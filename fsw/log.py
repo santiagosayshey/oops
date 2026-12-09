@@ -1,4 +1,4 @@
-"""Structured flight logging (console INFO + file DEBUG in logs/latest.log) and countdown helpers."""
+"""Structured flight logging (colored console INFO + plain file DEBUG in logs/latest.log) and audio cues."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from datetime import datetime
 import logging
 import math
+import os
 from pathlib import Path
 import shutil
 import struct
@@ -19,6 +20,69 @@ LOGS_DIR = ROOT_DIR / "logs"
 SOUNDS_DIR = ROOT_DIR / "assets" / "sounds"
 ROOT_LOGGER_NAME = "oops"
 
+_RESET = "\033[0m"
+_GREY = "\033[90m"
+_MUTED = "\033[38;5;103m"
+_CYAN = "\033[36m"
+_YELLOW = "\033[33m"
+_BOLD_RED = "\033[1;31m"
+_BOLD_BLUE = "\033[1;34m"
+
+_LEVEL_STYLE: dict[int, tuple[str, str]] = {
+    logging.DEBUG: ("DEBUG", _GREY),
+    logging.INFO: ("INFO ", _CYAN),
+    logging.WARNING: ("WARN ", _YELLOW),
+    logging.ERROR: ("ERROR", _BOLD_RED),
+    logging.CRITICAL: ("CRIT ", _BOLD_RED),
+}
+
+
+class ColorConsoleFormatter(logging.Formatter):
+    """Tokyo Night-friendly ANSI console formatter with grey timestamps, colored levels, and aligned tags."""
+
+    def __init__(self, use_color: bool = True) -> None:
+        super().__init__(datefmt="%H:%M:%S")
+        self.use_color = use_color
+
+    def format(self, record: logging.LogRecord) -> str:
+        ts = self.formatTime(record, self.datefmt)
+        lvl_label, lvl_color = _LEVEL_STYLE.get(record.levelno, (f"{record.levelname:<5s}", ""))
+        short = record.name[len(ROOT_LOGGER_NAME) + 1 :] if record.name.startswith(f"{ROOT_LOGGER_NAME}.") else record.name
+        tag = f"{short[:9]:<9s}"
+        msg = record.getMessage()
+
+        if msg.startswith("=== ") and msg.endswith(" ==="):
+            step = msg[4:-4].strip()
+            rule = f"── {step} " + "─" * max(4, 38 - len(step))
+            if self.use_color:
+                body = f"{_BOLD_BLUE}{rule}{_RESET}"
+            else:
+                body = rule
+        elif self.use_color and record.levelno == logging.DEBUG:
+            body = f"{_GREY}{msg}{_RESET}"
+        elif self.use_color and record.levelno >= logging.ERROR:
+            body = f"{_BOLD_RED}{msg}{_RESET}"
+        elif self.use_color and record.levelno == logging.WARNING:
+            body = f"{_YELLOW}{msg}{_RESET}"
+        else:
+            body = msg
+
+        if record.exc_info:
+            exc_text = self.formatException(record.exc_info)
+            body = f"{body}\n{exc_text}"
+
+        if self.use_color:
+            return f"{_GREY}{ts}{_RESET} {lvl_color}{lvl_label}{_RESET} {_MUTED}{tag}{_RESET} {body}"
+        return f"{ts} {lvl_label} {tag} {body}"
+
+
+def _color_enabled(stream) -> bool:
+    if os.environ.get("NO_COLOR"):
+        return False
+    if os.environ.get("OOPS_COLOR") == "1":
+        return True
+    return bool(getattr(stream, "isatty", lambda: False)())
+
 
 def get_logger(name: str = "fsw") -> logging.Logger:
     """Return a child logger under the 'oops' flight-software hierarchy."""
@@ -28,7 +92,7 @@ def get_logger(name: str = "fsw") -> logging.Logger:
 
 
 def setup_logging(mission_name: str, verbose: bool = False) -> tuple[logging.Logger, Path]:
-    """Configure console (INFO) + file (DEBUG -> logs/latest.log) logging for a mission."""
+    """Configure colored console (INFO) + plain file (DEBUG -> logs/latest.log) logging."""
     LOGS_DIR.mkdir(parents=True, exist_ok=True)
     safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in mission_name).strip("_") or "mission"
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -54,7 +118,7 @@ def setup_logging(mission_name: str, verbose: bool = False) -> tuple[logging.Log
 
     console = logging.StreamHandler(sys.stdout)
     console.setLevel(logging.DEBUG if verbose else logging.INFO)
-    console.setFormatter(logging.Formatter("%(asctime)s %(levelname)-5s [%(name)s] %(message)s", datefmt="%H:%M:%S"))
+    console.setFormatter(ColorConsoleFormatter(use_color=_color_enabled(sys.stdout)))
     root.addHandler(console)
 
     file_handler = logging.FileHandler(log_path, mode="w", encoding="utf-8")
@@ -80,7 +144,6 @@ def teardown_logging() -> None:
 
 
 def _write_tone_wav(path: Path, segments: list[tuple[float, float, float]], sample_rate: int = 44100) -> None:
-    """Synthesize a clean soft-enveloped 16-bit mono WAV file from (freq_hz, duration_s, gain) segments."""
     path.parent.mkdir(parents=True, exist_ok=True)
     frames = bytearray()
     fade_n = int(sample_rate * 0.008)
@@ -107,19 +170,14 @@ def _write_tone_wav(path: Path, segments: list[tuple[float, float, float]], samp
 
 
 _TONE_SPECS: dict[str, list[tuple[float, float, float]]] = {
-    # Subtle Mission Control countdown pip (880 Hz, 90 ms)
     "tick": [(880.0, 0.09, 0.28)],
-    # Crisp T-0 launch / liftoff pip (1320 Hz, 220 ms)
     "go": [(1320.0, 0.22, 0.34)],
-    # Pleasant Apollo-style two-tone completion chime (880 -> 1175 Hz)
     "done": [(880.0, 0.10, 0.26), (0.0, 0.03, 0.0), (1174.66, 0.18, 0.30)],
-    # Calm two-pulse attention cue for handovers / warnings (660 Hz x2)
     "alert": [(660.0, 0.11, 0.30), (0.0, 0.07, 0.0), (660.0, 0.14, 0.30)],
 }
 
 
 def ensure_sound_files() -> dict[str, Path]:
-    """Ensure synthesized WAV sound cues exist in assets/sounds/ (never overwrites custom user WAVs)."""
     paths: dict[str, Path] = {}
     for name, segments in _TONE_SPECS.items():
         p = SOUNDS_DIR / f"{name}.wav"
@@ -133,32 +191,23 @@ def ensure_sound_files() -> dict[str, Path]:
 
 
 def _play_wav(wav_path: Path) -> bool:
-    """Play a WAV file via WSLg PulseAudio (`ffplay` or `paplay`), non-blocking."""
     if not wav_path.exists():
         return False
-    ff = shutil.which("ffplay")
-    if ff:
-        try:
-            subprocess.Popen(
-                [ff, "-nodisp", "-autoexit", "-loglevel", "quiet", str(wav_path)],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            return True
-        except OSError:
-            pass
-    pa = shutil.which("paplay")
-    if pa:
-        try:
-            subprocess.Popen([pa, str(wav_path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return True
-        except OSError:
-            pass
+    for binary, args in (
+        ("ffplay", ["-nodisp", "-autoexit", "-loglevel", "quiet", str(wav_path)]),
+        ("paplay", [str(wav_path)]),
+    ):
+        exe = shutil.which(binary)
+        if exe:
+            try:
+                subprocess.Popen([exe, *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return True
+            except OSError:
+                pass
     return False
 
 
 def beep(times: int = 1, gap: float = 0.14, tone: str = "tick") -> None:
-    """Play a clean Mission Control WAV cue (tick, go, done, alert); falls back to terminal bell."""
     wav = ensure_sound_files().get(tone, SOUNDS_DIR / "tick.wav")
     for i in range(times):
         if not _play_wav(wav):
@@ -169,7 +218,6 @@ def beep(times: int = 1, gap: float = 0.14, tone: str = "tick") -> None:
 
 
 def countdown(seconds: int = 5, label: str = "LAUNCH", sound: bool = True) -> None:
-    """Run a concise mission-control countdown via the logger."""
     if seconds <= 0:
         return
     log = get_logger("countdown")

@@ -1,4 +1,4 @@
-"""OOPS Flight Software (FSW) — modular kRPC 0.8.0 + MechJeb automation library."""
+"""OOPS Flight Software (FSW) — thin kRPC 0.8.0 + MechJeb automation library."""
 
 from .ascent import AscentConfig, launch_to_orbit
 from .connection import FlightContext, connect
@@ -21,8 +21,8 @@ from .maneuver import (
 )
 from .mission import Mission, MissionAbort
 from .outcomes import BurnedOut, Failed, NoSignal, Ok, Outcome, ScienceResult, Tipped
-from .payload import deorbit_active_stage, deploy_solar_and_antennas, start_scansat_scanners
-from .reentry import reenter_and_land
+from .payload import deploy_solar_and_antennas, start_scansat_scanners
+from .reentry import lock_sas_retrograde, reenter_and_land
 from .rendezvous import find_vessel_in_soi, relative_state, rendezvous_with_target
 from .science import (
     ALL,
@@ -37,7 +37,6 @@ from .science import (
     TELEMETRY,
     THERMOMETER,
     TRANSMIT,
-    ScienceManager,
     collect_all_science,
     run_science,
     sweep_orbital_science,
@@ -47,7 +46,6 @@ from .warp import (
     stop as stop_warp,
     warp_to,
     warp_to_altitude,
-    warp_to_node,
     warp_to_soi,
 )
 
@@ -71,7 +69,6 @@ __all__ = [
     "Ok",
     "Outcome",
     "SEISMOMETER",
-    "ScienceManager",
     "ScienceResult",
     "TELEMETRY",
     "THERMOMETER",
@@ -88,7 +85,6 @@ __all__ = [
     "connect",
     "countdown",
     "course_correction",
-    "deorbit_active_stage",
     "deploy_solar_and_antennas",
     "execute_next_node",
     "find_vessel_in_soi",
@@ -97,6 +93,7 @@ __all__ = [
     "kill_relative_velocity",
     "land_on_body",
     "launch_to_orbit",
+    "lock_sas_retrograde",
     "mission_log",
     "moon_return",
     "pick_flat_site",
@@ -116,6 +113,5 @@ __all__ = [
     "wait_until_settled",
     "warp_to",
     "warp_to_altitude",
-    "warp_to_node",
     "warp_to_soi",
 ]

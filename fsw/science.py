@@ -1,21 +1,19 @@
-"""Generic composable science automation and Experiment Return Unit collection."""
+"""Composable kRPC science execution, Experiment Return Unit collection, and orbital sweeps."""
 
 from __future__ import annotations
 
-from collections import Counter
 from typing import Callable, Iterable
 import time
 
 import krpc
 
-from .connection import FlightContext, format_alt
+from .connection import FlightContext
 from .log import get_logger
 from .outcomes import ScienceResult
 from . import warp
 
 log = get_logger("science")
 
-# Common experiment identifiers / substrings
 ALL = None
 THERMOMETER = "temperatureScan"
 BAROMETER = "barometerScan"
@@ -25,13 +23,6 @@ GOO = "mysteryGoo"
 MATERIALS = "mobileMaterialsLab"
 TELEMETRY = "telemetryReport"
 CREW_REPORT = "crewReport"
-
-DEFAULT_TRANSMIT_PATTERNS = ("temp", "telemetry", "baro", "pressure")
-
-
-def should_transmit(exp_name: str, exp_title: str, patterns: tuple[str, ...]) -> bool:
-    haystack = f"{exp_name} {exp_title}".lower()
-    return any(p.lower() in haystack for p in patterns)
 
 
 def collect_all_science(vessel) -> int:
@@ -82,20 +73,16 @@ def collect_all_science(vessel) -> int:
     return triggered
 
 
-# Built-in on_data handlers for run_science()
 def KEEP(vessel, exp, result: ScienceResult) -> None:
-    """Leave recorded data inside the instrument."""
     return
 
 
 def TRANSMIT(vessel, exp, result: ScienceResult) -> None:
-    """Transmit recorded data immediately (requires active comm link and EC)."""
     exp.transmit()
     time.sleep(0.3)
 
 
 def COLLECT(vessel, exp, result: ScienceResult) -> None:
-    """Move recorded data into the vessel's Experiment Return Unit / Science Container."""
     collect_all_science(vessel)
 
 
@@ -116,14 +103,7 @@ def run_science(
     force: bool = True,
     one_per_type: bool = True,
 ) -> list[ScienceResult]:
-    """Run selected experiments on the active vessel and invoke on_data for each recorded result.
-
-    on_data can be:
-      - KEEP / "keep": leave data inside each instrument
-      - TRANSMIT / "transmit": transmit each experiment (checks comms + EC)
-      - COLLECT / "collect": record all selected experiments, then collect into Return Unit
-      - any callable(vessel, exp, ScienceResult) -> None
-    """
+    """Run selected experiments on the active vessel and handle each result via KEEP/TRANSMIT/COLLECT/callable."""
     vessel = ctx.vessel
     if isinstance(on_data, str):
         key = on_data.lower()
@@ -134,10 +114,8 @@ def run_science(
     else:
         handler = on_data
 
-    # For COLLECT, batch Collect All once at the end instead of per experiment.
     batch_collect = handler is COLLECT
     is_transmit = handler is TRANSMIT
-
     results: list[ScienceResult] = []
     fired_types: set[str] = set()
     targets = tuple(experiments) if experiments is not None else None
@@ -169,9 +147,8 @@ def run_science(
                     log.warning("Skipping transmit for %s (%s): low EC (%.0f < %.0f).", exp.title, subj.title, ec, min_ec)
                     results.append(ScienceResult(exp.name, exp.title, subj.title, 0.0, "low_ec"))
                     continue
-            else:
-                if exp.deployed:
-                    continue
+            elif exp.deployed:
+                continue
 
             exp.run()
             fired_types.add(exp_key)
@@ -192,7 +169,6 @@ def run_science(
                 if not batch_collect:
                     handler(vessel, exp, res)
                 log.info("Recorded %s: %s (~%.1f sci).", exp.title, subj.title, val)
-
             results.append(res)
         except (krpc.error.RemoteError, krpc.error.ServerError) as exc:
             log.warning("Science skipped during vessel change: %s", exc)
@@ -200,7 +176,6 @@ def run_science(
 
     if batch_collect and any(r.status == "recorded" for r in results):
         collect_all_science(vessel)
-
     return results
 
 
@@ -214,8 +189,8 @@ def sweep_orbital_science(
     warp_factor: int = 3,
     seen_subjects: set[str] | None = None,
 ) -> list[ScienceResult]:
-    """Rails-warp in orbit and auto-collect biome-specific orbital science (e.g. GRAVMAX) into Return Unit."""
-    ctx.require_flight()
+    """Rails-warp in orbit and collect biome-specific orbital science (e.g. GRAVMAX) into Return Unit."""
+    ctx.require_flight(require_mechjeb=False)
     targets = tuple(experiments) if experiments is not None else None
     seen = seen_subjects if seen_subjects is not None else set()
 
@@ -263,12 +238,9 @@ def sweep_orbital_science(
         while len(collected) < target_count and ctx.sc.ut < end_ut:
             v = ctx.vessel
             now = time.monotonic()
-            ready = _ready_subjects(v)
-
-            if ready:
+            if _ready_subjects(v):
                 warp.stop(ctx)
                 time.sleep(0.35)
-                # Re-verify after coming out of warp in case we crossed a biome edge.
                 v = ctx.vessel
                 ready_now = _ready_subjects(v)
                 if ready_now:
@@ -293,7 +265,6 @@ def sweep_orbital_science(
                                 r.value,
                                 v.biome,
                             )
-                    # If Return Unit already held a duplicate of this subject, free reusable sensor for next biome.
                     for exp in v.parts.experiments:
                         if _matches_experiments(exp, targets):
                             try:
@@ -334,145 +305,5 @@ def sweep_orbital_science(
     finally:
         warp.stop(ctx)
 
-    total_sci = sum(r.value for r in collected)
-    log.info(
-        "Orbital science sweep complete on %s: %d results (~%.1f sci).",
-        body_name,
-        len(collected),
-        total_sci,
-    )
+    log.info("Orbital sweep complete on %s: %d results (~%.1f sci).", body_name, len(collected), sum(r.value for r in collected))
     return collected
-
-
-class ScienceManager:
-    """Stateful background science runner usable standalone (auto_science.py) or ticked in loops."""
-
-    def __init__(
-        self,
-        mode: str = "auto",
-        transmit_patterns: tuple[str, ...] = DEFAULT_TRANSMIT_PATTERNS,
-        min_alt_km: float = 0.0,
-        min_science: float = 0.1,
-        min_ec: float = 15.0,
-        force: bool = False,
-    ) -> None:
-        if mode not in ("auto", "keep", "transmit"):
-            raise ValueError(f"Invalid science mode: {mode}")
-        self.mode = mode
-        self.transmit_patterns = transmit_patterns
-        self.min_alt_km = min_alt_km
-        self.min_science = min_science
-        self.min_ec = min_ec
-        self.force = force
-
-        self.done_subjects: set[str] = set()
-        self.low_ec_warned: set[str] = set()
-        self._last_vessel_name: str | None = None
-        self._last_zone: tuple[str, str, str] | None = None
-
-    def print_manifest(self, vessel) -> None:
-        counts: Counter[tuple[str, str, str]] = Counter()
-        for exp in vessel.parts.experiments:
-            tx = self._will_transmit(exp.name, exp.title)
-            counts[(exp.title, exp.name, "TRANSMIT" if tx else "KEEP")] += 1
-        if not counts:
-            log.info("Detected science experiments: none")
-            return
-        summary = ", ".join(f"{n}x {title} ({action})" for (title, _name, action), n in sorted(counts.items()))
-        log.info("Detected science experiments: %s", summary)
-
-    def _will_transmit(self, name: str, title: str) -> bool:
-        if self.mode == "keep":
-            return False
-        if self.mode == "transmit":
-            return True
-        return should_transmit(name, title, self.transmit_patterns)
-
-    def tick(self, ctx: FlightContext, quiet_zones: bool = False) -> None:
-        """Run one non-blocking science check pass on the active vessel."""
-        if ctx.scene != "flight":
-            self._last_vessel_name = None
-            self._last_zone = None
-            return
-
-        vessel = ctx.vessel
-        if vessel.name != self._last_vessel_name:
-            self._last_vessel_name = vessel.name
-            self.done_subjects.clear()
-            self.low_ec_warned.clear()
-            self._last_zone = None
-            if not quiet_zones:
-                log.info("ScienceManager tracking %s (mode=%s, min_alt=%.1f km).", vessel.name, self.mode, self.min_alt_km)
-                self.print_manifest(vessel)
-
-        alt = vessel.flight().mean_altitude
-        situation = vessel.situation.name
-        biome = vessel.biome
-        ec, ec_max = ctx.ec()
-
-        band = ("high" if alt >= 18000 else "low") if situation == "flying" else ""
-        zone_key = (situation, band, biome)
-        if not quiet_zones and zone_key != self._last_zone:
-            self._last_zone = zone_key
-            label = f"{situation}_{band}" if band else situation
-            log.info("Science zone: %s | %s | %s | EC %.0f/%.0f", format_alt(alt), label, biome, ec, ec_max)
-
-        if alt < self.min_alt_km * 1000.0:
-            return
-
-        for exp in vessel.parts.experiments:
-            try:
-                if exp.inoperable or exp.has_data or not exp.available:
-                    continue
-                subj = exp.science_subject
-                if subj is None or subj.id in self.done_subjects:
-                    continue
-
-                remaining = max(0.0, subj.science_cap - subj.science)
-                if not self.force and (subj.is_complete or remaining < self.min_science):
-                    self.done_subjects.add(subj.id)
-                    continue
-
-                tx = self._will_transmit(exp.name, exp.title)
-                if tx:
-                    if not vessel.comms.can_transmit_science:
-                        if subj.id not in self.low_ec_warned:
-                            log.debug("Holding transmit for %s (%s): no comm link.", exp.title, subj.title)
-                            self.low_ec_warned.add(subj.id)
-                        continue
-                    if ec < self.min_ec:
-                        if subj.id not in self.low_ec_warned:
-                            log.debug("Holding transmit for %s (%s): low EC %.0f.", exp.title, subj.title, ec)
-                            self.low_ec_warned.add(subj.id)
-                        continue
-
-                    exp.run()
-                    for _ in range(40):
-                        if exp.has_data:
-                            break
-                        time.sleep(0.05)
-
-                    data = exp.data
-                    tx_val = sum(d.transmit_value for d in data) if data else remaining
-                    exp.transmit()
-                    self.done_subjects.add(subj.id)
-                    self.low_ec_warned.discard(subj.id)
-                    log.info("Transmitted %s: %s (~%.1f sci).", exp.title, subj.title, tx_val)
-                    time.sleep(0.3)
-                    ec, _ = ctx.ec()
-                else:
-                    if exp.deployed:
-                        continue
-                    exp.run()
-                    for _ in range(40):
-                        if exp.has_data:
-                            break
-                        time.sleep(0.05)
-
-                    data = exp.data
-                    sci_val = sum(d.science_value for d in data) if data else remaining
-                    self.done_subjects.add(subj.id)
-                    log.info("Recorded %s: %s (~%.1f sci).", exp.title, subj.title, sci_val)
-            except (krpc.error.RemoteError, krpc.error.ServerError) as exc:
-                log.debug("Science tick skipped during vessel change: %s", exc)
-                break

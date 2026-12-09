@@ -1,4 +1,4 @@
-"""High-level Mission context manager: logging, kRPC lifecycle, CLI resume, and safe disarm."""
+"""Mission context manager: logging, kRPC lifecycle, CLI resume, step staging, and safe disarm."""
 
 from __future__ import annotations
 
@@ -15,12 +15,31 @@ class MissionAbort(RuntimeError):
     """Raised when a mission intentionally aborts after disarming flight control."""
 
 
-class Mission:
-    """Context manager for player-readable OOPS mission scripts.
+class _StepContext:
+    """Boolean-and-context-manager step guard supporting deterministic end-of-step stage shedding."""
 
-    Handles structured logging (INFO to console, DEBUG to logs/latest.log),
-    kRPC connection, standard CLI flags (--from, --dry-run, --verbose, --host, --port),
-    step-based resuming, and automatic MechJeb disarm on Ctrl+C or abort.
+    def __init__(self, active: bool, craft=None, top_stage: str | int | None = None) -> None:
+        self.active = active
+        self.craft = craft
+        self.top_stage = top_stage
+
+    def __bool__(self) -> bool:
+        return self.active
+
+    def __enter__(self) -> bool:
+        return self.active
+
+    def __exit__(self, exc_type, exc, tb) -> bool:
+        if self.active and exc_type is None and self.craft is not None and self.top_stage is not None:
+            self.craft.shed(self.top_stage)
+        return False
+
+
+class Mission:
+    """Context manager for OOPS mission scripts.
+
+    Handles logging (console INFO + logs/latest.log DEBUG), kRPC connection, CLI flags
+    (--from, --dry-run, --no-warp, -v), step resuming, deterministic step shedding, and Ctrl+C disarm.
     """
 
     def __init__(
@@ -57,15 +76,9 @@ class Mission:
 
     def _parse_cli(self) -> None:
         parser = argparse.ArgumentParser(description=f"{self.name} — OOPS automated mission.")
-        parser.add_argument(
-            "--from",
-            dest="start_from",
-            default=None,
-            metavar="STEP",
-            help="Resume mission starting at a named step (e.g. --from land).",
-        )
+        parser.add_argument("--from", dest="start_from", default=None, metavar="STEP", help="Resume at STEP.")
         parser.add_argument("--dry-run", action="store_true", help="Pre-flight check & configure launch only.")
-        parser.add_argument("--no-warp", action="store_true", help="Disable all automated rails/physics warp.")
+        parser.add_argument("--no-warp", action="store_true", help="Disable automated rails/physics warp.")
         parser.add_argument("-v", "--verbose", action="store_true", help="Print DEBUG telemetry to console.")
         parser.add_argument("--host", default=self.host, help="kRPC server IP (default: auto).")
         parser.add_argument("--port", type=int, default=self.port, help="kRPC server port (default: 50000).")
@@ -124,7 +137,7 @@ class Mission:
         return False
 
     def disarm_all(self) -> None:
-        """Safely disable all MechJeb autopilots, stop rails warp, and cut throttle."""
+        """Disable all MechJeb autopilots, stop warp, and cut throttle."""
         if self.ctx is None:
             return
         ctx = self.ctx
@@ -145,11 +158,11 @@ class Mission:
             except Exception:
                 pass
 
-    def step(self, name: str) -> bool:
-        """Return True if the named step should execute (supports --from STEP and --dry-run)."""
+    def step(self, name: str, *, craft=None, top_stage: str | int | None = None) -> _StepContext:
+        """Gate a named mission step. Use as `if mission.step('x'):` or `with mission.step('x', craft=craft, top_stage='core') as run:`."""
         self._steps_seen.append(name)
         if self._dry_run_done:
-            return False
+            return _StepContext(False)
         if not self._started:
             assert self.start_from is not None
             if name.lower() == self.start_from.lower():
@@ -157,12 +170,12 @@ class Mission:
                 self.log.info("Resuming mission at step '%s'.", name)
             else:
                 self.log.debug("Skipping step '%s' (resuming at '%s').", name, self.start_from)
-                return False
+                return _StepContext(False)
 
         self.log.info("=== %s ===", name.upper())
         if self.dry_run:
             self._dry_run_done = True
-        return True
+        return _StepContext(True, craft=craft, top_stage=top_stage)
 
     def craft(self, stages: list[str] | None = None):
         """Return a Craft controller bound to the active vessel."""
@@ -172,13 +185,11 @@ class Mission:
         return Craft(self, stages=stages)
 
     def countdown(self, seconds: int = 5, label: str = "LAUNCH", sound: bool = True) -> None:
-        """Run a countdown unless resuming mid-mission or doing a dry run."""
         if self.dry_run or self.start_from is not None:
             return
         _countdown(seconds=seconds, label=label, sound=sound)
 
     def wait_for_player(self, prompt: str) -> None:
-        """Pause safely for a manual player action and resume on ENTER."""
         if self.ctx is not None:
             warp.stop(self.ctx)
         beep(1, tone="alert")

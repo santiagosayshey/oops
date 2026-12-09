@@ -1,4 +1,4 @@
-"""Safe, no-reverts atmospheric reentry and parachute landing sequence."""
+"""Atmospheric reentry monitoring & parachute arming (staging is owned by the mission)."""
 
 from __future__ import annotations
 
@@ -6,79 +6,16 @@ import time
 
 from .connection import FlightContext
 from .log import get_logger
-from .maneuver import change_periapsis, set_smart_ass
-from .science import ScienceManager, collect_all_science
+from .maneuver import set_smart_ass
+from .science import collect_all_science
 from . import warp
 
 log = get_logger("reentry")
 
 
-def reenter_and_land(
-    ctx: FlightContext,
-    target_pe_km: float = 40.0,
-    decouple_before_entry: bool = True,
-    collect_science: bool = True,
-    brake_with_remaining_fuel: bool = True,
-    arm_chutes_alt_km: float = 15.0,
-    science_mgr: ScienceManager | None = None,
-    auto_yes: bool = False,
-) -> None:
-    """Deorbit, collect science, brake with leftover fuel, decouple, hold SAS retrograde, and land."""
-    ctx.require_flight(require_mechjeb=True)
-
-    if collect_science:
-        log.info("Collecting vessel science into Return/Storage Unit.")
-        collect_all_science(ctx.vessel)
-
-    if ctx.vessel.orbit.periapsis_altitude > (target_pe_km + 4.0) * 1000.0:
-        if not ctx.confirm(f"Execute deorbit burn to Pe = {target_pe_km:.0f} km?", auto_yes=auto_yes):
-            return
-        change_periapsis(ctx, target_pe_km, time_ref="x_from_now", lead_time=20.0, execute=True)
-
-    if brake_with_remaining_fuel:
-        v = ctx.vessel
-        ref = v.orbit.body.reference_frame
-        spd = v.flight(ref).speed
-        engines = list(v.parts.engines)
-        eng_diag = [
-            f"{e.part.title}(act={e.active},fuel={e.has_fuel},avail={e.available_thrust:.1f},stg={e.part.stage})"
-            for e in engines
-        ]
-        log.debug("Reentry brake check: speed=%.0f m/s | engines=%s", spd, eng_diag)
-
-        def _can_brake(eng) -> bool:
-            if not eng.active:
-                return False
-            if eng.has_fuel:
-                return True
-            try:
-                return eng.available_thrust > 0.0 and (
-                    v.resources.amount("LiquidFuel") > 0.5 and v.resources.amount("Oxidizer") > 0.5
-                )
-            except Exception:
-                return False
-
-        if spd > 2350.0 and any(_can_brake(e) for e in engines):
-            log.info("Entry speed %.0f m/s — braking retrograde with remaining fuel.", spd)
-            set_smart_ass(ctx, "surface_retrograde")
-            time.sleep(5.0)
-            v.control.throttle = 1.0
-            time.sleep(0.3)  # Allow physics tick for thrust spool-up before checking flameout.
-            try:
-                while v.flight(ref).speed > 2350.0 and v.flight().mean_altitude > 76_000.0:
-                    if v.thrust <= 0.01 or not ctx.has_comms():
-                        break
-                    time.sleep(0.2)
-            finally:
-                v.control.throttle = 0.0
-            log.info("Braking complete -> %.0f m/s (%s)", v.flight(ref).speed, ctx.status_line())
-        elif spd > 2350.0:
-            log.info("Skipping retro-brake at %.0f m/s (no active fueled engine: %s).", spd, eng_diag)
-
-    # Lock onboard SAS Retrograde BEFORE decoupling while the service stage's
-    # antenna still has signal — otherwise dropping the antenna on Kerbin's far
-    # side leaves the capsule with no comms to turn SAS on!
-    log.info("Locking onboard SAS Retrograde before separation (survives blackout & antenna drop).")
+def lock_sas_retrograde(ctx: FlightContext, settle_s: float = 4.0, retract_antennas: bool = True) -> None:
+    """Lock onboard stock SAS Retrograde (survives plasmaBlackout) and retract deployable antennas."""
+    log.info("Locking onboard SAS Retrograde before separation.")
     set_smart_ass(ctx, "off")
     v = ctx.vessel
     v.control.sas = True
@@ -87,80 +24,29 @@ def reenter_and_land(
         v.control.sas_mode = ctx.sc.SASMode.retrograde
     except Exception:
         set_smart_ass(ctx, "surface_retrograde")
-    time.sleep(4.0)
+    time.sleep(settle_s)
 
-    # Retract deployable antennas right before separation so capsule whip antennas don't snap off in plasma.
-    for ant in ctx.vessel.parts.antennas:
-        try:
-            if ant.deployable and ant.deployed:
-                ant.deployed = False
-        except Exception:
-            pass
-    time.sleep(0.5)
-
-    if decouple_before_entry:
-        all_decs = list(ctx.vessel.parts.decouplers)
-        dec_diag = [
-            f"{d.part.title}[{d.part.name}](dec={d.decoupled},staged={d.staged},stg={d.part.stage},omni={d.is_omni_decoupler})"
-            for d in all_decs
-        ]
-        log.debug("Reentry decoupler candidates: %s", dec_diag)
-
-        def _is_heatshield(part) -> bool:
-            if "heatshield" in part.name.lower() or "shield" in part.title.lower():
-                return True
+    if retract_antennas:
+        for ant in ctx.vessel.parts.antennas:
             try:
-                return any(m.name == "ModuleAblator" for m in part.modules)
+                if ant.deployable and ant.deployed:
+                    ant.deployed = False
             except Exception:
-                return False
+                pass
+        time.sleep(0.5)
 
-        # Exclude HeatShields (they carry a built-in ModuleDecouple with stage=-1).
-        eligible = [d for d in all_decs if not d.decoupled and not _is_heatshield(d.part)]
-        staged_decs = [d for d in eligible if d.part.stage >= 0]
-        if staged_decs:
-            top_dec = min(staged_decs, key=lambda d: d.part.stage)
-        elif eligible:
-            # Fallback for mid-flight detached sub-vessels whose separator/decoupler has staged=False / stage=-1.
-            top_dec = eligible[0]
-            log.info(
-                "No staged decoupler found; falling back to unstaged %s (stage=%d, staged=%s).",
-                top_dec.part.title,
-                top_dec.part.stage,
-                top_dec.staged,
-            )
-        else:
-            top_dec = None
-            log.warning("decouple_before_entry=True but no eligible decoupler found! (%s)", dec_diag)
 
-        if top_dec is not None:
-            if ctx.confirm(
-                f"Decouple service/engine stage via {top_dec.part.title} (stage {top_dec.part.stage})?",
-                auto_yes=auto_yes,
-            ):
-                before_parts = len(ctx.vessel.parts.all)
-                top_dec.decouple()
-                time.sleep(1.0)
-                after_parts = len(ctx.vessel.parts.all)
-                if after_parts < before_parts:
-                    log.info(
-                        "Decoupled service stage via %s (%d -> %d parts).",
-                        top_dec.part.title,
-                        before_parts,
-                        after_parts,
-                    )
-                else:
-                    log.warning(
-                        "Decouple called on %s but vessel part count stayed %d (check staging/separation!).",
-                        top_dec.part.title,
-                        after_parts,
-                    )
-                # Re-assert SAS Retrograde if we still have signal after separation.
-                if ctx.has_comms():
-                    try:
-                        ctx.vessel.control.sas = True
-                        ctx.vessel.control.sas_mode = ctx.sc.SASMode.retrograde
-                    except Exception:
-                        pass
+def reenter_and_land(
+    ctx: FlightContext,
+    collect_science: bool = True,
+    arm_chutes_alt_km: float = 15.0,
+) -> None:
+    """Collect science, arm parachutes at safe speed, and wait for touchdown/splashdown."""
+    ctx.require_flight(require_mechjeb=False)
+
+    if collect_science:
+        log.info("Collecting vessel science into Return/Storage Unit.")
+        collect_all_science(ctx.vessel)
 
     chutes_armed = False
     semi_seen_at: float | None = None
@@ -181,9 +67,6 @@ def reenter_and_land(
             vspd = fl_body.vertical_speed
             now = time.monotonic()
 
-            if science_mgr is not None:
-                science_mgr.tick(ctx, quiet_zones=True)
-
             if not chutes_armed and alt_km <= arm_chutes_alt_km and spd < 450.0:
                 warp.stop(ctx)
                 log.info("Arming parachutes at %.1f km (%.0f m/s).", alt_km, spd)
@@ -194,9 +77,6 @@ def reenter_and_land(
                         chute.arm()
                 chutes_armed = True
 
-            # Cinematic + safe warp pacing via fsw/warp.py:
-            # - 1x during plasma flames, chute arming/opening shocks, and final ~6s to touchdown.
-            # - Rails warp above 72 km; 3x-4x physics warp during quiet coast / chute float.
             chutes = list(v.parts.parachutes)
             any_semi = any(c.state == ctx.sc.ParachuteState.semi_deployed for c in chutes)
             any_full = any(c.state == ctx.sc.ParachuteState.deployed for c in chutes)
@@ -216,34 +96,17 @@ def reenter_and_land(
             if sit in ("landed", "splashed"):
                 warp.stop(ctx)
                 log.info("Touchdown confirmed (%s).", sit)
-                if science_mgr is not None:
-                    science_mgr.tick(ctx, quiet_zones=False)
                 break
             elif alt_km > 72.0:
-                warp.hold(ctx, rails=2)  # 10x rails down to atmospheric interface
-            elif alt_km > 55.0:
-                warp.hold(ctx, physics=2)  # 3x physics through thin upper atmosphere
+                warp.hold(ctx, rails=2)
             elif spd > 600.0:
-                warp.stop(ctx)  # 1x for peak plasma / Firefly show
-            elif not chutes_armed:
-                if alt_km <= arm_chutes_alt_km + 1.5 and spd < 520.0:
-                    warp.stop(ctx)  # 1x approaching chute arming
-                else:
-                    warp.hold(ctx, physics=2)
-            elif any_full:
-                # 1x for 4s after full open shock, and 1x for final ~6s before touchdown
-                if (now - (full_seen_at or now)) < 4.0 or eta_ground <= 6.5 or radar_m <= 45.0:
-                    warp.stop(ctx)
-                else:
-                    warp.hold(ctx, physics=3)  # 4x physics during steady chute float
-            elif any_semi:
-                # 1x for 3s after semi-open and approaching full-deploy altitude
-                if (now - (semi_seen_at or now)) < 3.0 or radar_m <= (max_deploy_alt + 250.0):
-                    warp.stop(ctx)
-                else:
-                    warp.hold(ctx, physics=2)  # 3x physics during semi-deployed descent
+                warp.stop(ctx)
+            elif any_full and (now - (full_seen_at or now)) >= 4.0 and eta_ground > 6.5 and radar_m > 45.0:
+                warp.hold(ctx, physics=3)
+            elif any_semi and (now - (semi_seen_at or now)) >= 3.0 and radar_m > (max_deploy_alt + 250.0):
+                warp.hold(ctx, physics=2)
             else:
-                warp.stop(ctx)  # 1x while armed and waiting for chutes to pop
+                warp.stop(ctx)
 
             if now - last_debug >= 2.0:
                 log.debug("Reentry: Alt %6.2f km | Speed %6.1f m/s | %s", alt_km, spd, sit)

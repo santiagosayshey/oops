@@ -1,4 +1,4 @@
-"""MechJeb Ascent Guidance wrapper with polar-safe circularization and structured logging."""
+"""Thin MechJeb Classic Ascent Guidance wrapper with polar-safe circularization."""
 
 from __future__ import annotations
 
@@ -9,9 +9,8 @@ import time
 from .connection import FlightContext
 from .log import get_logger
 from .maneuver import circularize, clear_nodes, execute_next_node
-from .outcomes import BurnedOut, Failed, Ok
+from .outcomes import BurnedOut, Failed
 from .payload import deploy_solar_and_antennas
-from .science import ScienceManager
 
 log = get_logger("ascent")
 
@@ -33,7 +32,6 @@ class AscentConfig:
 def launch_to_orbit(
     ctx: FlightContext,
     cfg: AscentConfig,
-    science_mgr: ScienceManager | None = None,
     dry_run: bool = False,
     auto_yes: bool = False,
 ) -> bool:
@@ -45,7 +43,6 @@ def launch_to_orbit(
     body = vessel.orbit.body
     atm_alt = body.atmosphere_depth if body.has_atmosphere else 0.0
     is_airless = atm_alt <= 0.0
-
     fairings = [f for f in vessel.parts.fairings if not f.jettisoned]
     ec, ec_max = ctx.ec()
 
@@ -60,8 +57,6 @@ def launch_to_orbit(
         ec,
         ec_max,
     )
-    if vessel.situation.name not in ("pre_launch", "landed"):
-        log.warning("Vessel situation is '%s', not pre_launch/landed.", vessel.situation.name)
 
     ascent = mj.ascent_guidance
     settings = ascent.settings
@@ -82,10 +77,8 @@ def launch_to_orbit(
     settings.limit_angle_of_attack = not is_airless
     settings.max_angle_of_attack = cfg.max_aoa
     settings.corrective_steering = True
-    # FSW (fsw/warp.py) owns all time warp; never let MechJeb warp during ascent.
-    settings.autowarp = False
-    # Always circularize via pure-prograde Maneuver Planner to avoid Classic Ascent's
-    # high-polar 180-deg retrograde U-turn bug.
+    settings.autowarp = cfg.autowarp and getattr(ctx, "autowarp", True)
+    # Circularize via pure-prograde Maneuver Planner to avoid Classic Ascent's polar U-turn bug.
     settings.skip_circularization = True
     settings.autodeploy_solar_panels = cfg.deploy_panels
     settings.auto_deploy_antennas = cfg.deploy_antennas
@@ -119,7 +112,7 @@ def launch_to_orbit(
     last_debug = 0.0
 
     try:
-        while True:
+        while ascent.enabled:
             v = ctx.vessel
             alt_km = v.flight().mean_altitude / 1000.0
             ap_km = v.orbit.apoapsis_altitude / 1000.0
@@ -134,9 +127,6 @@ def launch_to_orbit(
                     if not f.jettisoned:
                         f.jettison()
                 fairings_popped = True
-
-            if science_mgr is not None:
-                science_mgr.tick(ctx, quiet_zones=True)
 
             if status != last_status:
                 log.info(
@@ -161,11 +151,6 @@ def launch_to_orbit(
                     status,
                 )
                 last_debug = now
-
-            if not ascent.enabled:
-                log.info("Ascent burn complete; clearing atmosphere.")
-                break
-
             time.sleep(0.5)
 
         if not is_airless:
@@ -174,8 +159,6 @@ def launch_to_orbit(
                 if ctx.vessel.orbit.apoapsis_altitude < min_clear_m:
                     log.error("Apoapsis fell below atmosphere (%s).", ctx.status_line())
                     return False
-                if science_mgr is not None:
-                    science_mgr.tick(ctx, quiet_zones=True)
                 time.sleep(0.5)
 
         if not fairings_popped:
@@ -187,7 +170,7 @@ def launch_to_orbit(
 
         safe_pe_m = atm_alt if not is_airless else min(10_000.0, cfg.alt_km * 500.0)
         if ctx.vessel.orbit.periapsis_altitude < safe_pe_m:
-            log.info("Circularizing at apoapsis (pure prograde).")
+            log.info("Circularizing at apoapsis.")
             circularize(ctx, time_ref="apoapsis", execute=False, wait_comms=True)
             nodes = ctx.vessel.control.nodes
             if not nodes:
@@ -196,9 +179,9 @@ def launch_to_orbit(
             if n.prograde < 0.0 or n.delta_v > 2500.0:
                 clear_nodes(ctx)
                 raise RuntimeError(
-                    f"Safety abort: abnormal circularization node (dV={n.delta_v:.1f} m/s, prograde={n.prograde:.1f} m/s)."
+                    f"Abnormal circularization node (dV={n.delta_v:.1f} m/s, prograde={n.prograde:.1f} m/s)."
                 )
-            res = execute_next_node(ctx, autowarp=cfg.autowarp, wait_comms=True, autostage_stop=cfg.stop_stage)
+            res = execute_next_node(ctx, autowarp=cfg.autowarp, wait_comms=True)
             if isinstance(res, (BurnedOut, Failed)):
                 log.error("Circularization failed: %s", res)
                 return False
