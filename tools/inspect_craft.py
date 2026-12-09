@@ -1,0 +1,466 @@
+#!/usr/bin/env python3
+"""Pre-flight VAB .craft inspector with ModuleManager-accurate stage mass, TWR, and delta-v checks."""
+
+from __future__ import annotations
+
+import argparse
+from collections import defaultdict
+import math
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tools.parts import (
+    KSP_ROOT,
+    RESOURCE_DENSITY,
+    VAB_DIR,
+    _extract_subblocks,
+    load_part_catalog,
+    norm_name,
+)
+
+G0 = 9.80665
+G_MUN = 1.628
+
+
+def pick_craft(query: str | None) -> Path:
+    crafts = sorted(VAB_DIR.glob("*.craft"), key=lambda p: p.stat().st_mtime, reverse=True)
+    crafts = [c for c in crafts if c.name != "Auto-Saved Ship.craft"]
+    if not crafts:
+        raise FileNotFoundError(f"No .craft files found in {VAB_DIR}")
+    if not query:
+        return crafts[0]
+    q = query.lower()
+    for c in crafts:
+        if q in c.stem.lower():
+            return c
+    raise FileNotFoundError(f"No craft matching '{query}'. Available: {[c.stem for c in crafts[:10]]}")
+
+
+def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
+    raw_parts = text.split("\nPART\n")[1:]
+    parsed: list[dict] = []
+    for block in raw_parts:
+        lines = block.splitlines()
+        uid = next((l.split("=", 1)[1].strip() for l in lines if l.strip().startswith("part =")), "?")
+        base_name = uid.rsplit("_", 1)[0] if "_" in uid else uid
+        key = norm_name(base_name)
+        pos = next((l.split("=", 1)[1].strip() for l in lines if l.strip().startswith("pos =")), "0,0,0")
+        y = float(pos.split(",")[1]) if "," in pos else 0.0
+        istg = int(next((l.split("=", 1)[1].strip() for l in lines if l.strip().startswith("istg =")), "-1"))
+        thrust_str = next(
+            (l.split("=", 1)[1].strip() for l in lines if l.strip().startswith("thrustPercentage =")), ""
+        )
+        fprio = next(
+            (l.split("=", 1)[1].strip() for l in lines if l.strip().startswith(("resPri =", "flowPriority ="))),
+            "",
+        )
+        links = [l.split("=", 1)[1].strip() for l in lines if l.strip().startswith("link =")]
+        fsm = sum(1 for l in lines if "XSECTION" in l)
+
+        resources: dict[str, float] = {}
+        for rblk in _extract_subblocks(block, "RESOURCE"):
+            rn = re.search(r"^\s*name\s*=\s*(\S+)", rblk, re.M)
+            ra = re.search(r"^\s*amount\s*=\s*([0-9.eE+-]+)", rblk, re.M)
+            if rn and ra:
+                resources[rn.group(1)] = float(ra.group(1))
+
+        spec = catalog.get(key, {})
+        parsed.append(
+            {
+                "uid": uid,
+                "base": base_name,
+                "key": key,
+                "y": y,
+                "istg": istg,
+                "thrust_pct": float(thrust_str) if thrust_str else 100.0,
+                "thrust_str": thrust_str,
+                "fprio": fprio,
+                "links": links,
+                "fsm": fsm,
+                "resources": resources,
+                "dry_mass": float(spec.get("mass", 0.0)),
+                "engine": spec.get("engine"),
+                "gimbal": float(spec.get("gimbal", 0.0)),
+                "torque": float(spec.get("torque", 0.0)),
+                "is_decoupler": bool(spec.get("is_decoupler", False)),
+                "is_clamp": bool(spec.get("is_clamp", False)),
+                "is_fairing": bool(spec.get("is_fairing", False)),
+            }
+        )
+    return parsed
+
+
+def _simulate_stages(parts: list[dict]) -> list[dict]:
+    """Walk the part tree and compute per-stage wet/dry mass, TWR (SL/Vac/Mun), and delta-v."""
+    if not parts:
+        return []
+    by_uid = {p["uid"]: p for p in parts}
+    parent_of: dict[str, str] = {}
+    for p in parts:
+        for ch in p["links"]:
+            if ch in by_uid:
+                parent_of[ch] = p["uid"]
+
+    # Determine when each part leaves the vessel (highest ancestor decoupler/clamp istg).
+    dropped_at: dict[str, int] = {}
+    for p in parts:
+        uid = p["uid"]
+        drop = -1
+        cur: str | None = uid
+        while cur is not None:
+            cp = by_uid[cur]
+            if cp["is_clamp"] or cp["is_decoupler"]:
+                drop = max(drop, cp["istg"])
+            cur = parent_of.get(cur)
+        dropped_at[uid] = drop
+
+    max_stage = max((p["istg"] for p in parts if p["istg"] >= 0), default=0)
+    # Track remaining propellant mass per part & resource across stages.
+    rem_res: dict[str, dict[str, float]] = {p["uid"]: dict(p["resources"]) for p in parts}
+
+    def part_res_mass(uid: str) -> float:
+        return sum(amt * RESOURCE_DENSITY.get(rn, 0.0) for rn, amt in rem_res[uid].items())
+
+    def fuel_component(start_uid: str, present_set: set[str]) -> set[str]:
+        """Connected parts sharing fuel (stops at decoupler boundaries)."""
+        visited: set[str] = set()
+        stack = [start_uid]
+        while stack:
+            u = stack.pop()
+            if u in visited or u not in present_set:
+                continue
+            visited.add(u)
+            up = by_uid[u]
+            # Traverse to children unless child is a decoupler
+            for ch in up["links"]:
+                if ch in present_set and ch not in visited and not by_uid[ch]["is_decoupler"]:
+                    stack.append(ch)
+            # Traverse to parent unless current part is a decoupler
+            par = parent_of.get(u)
+            if par and par in present_set and par not in visited and not up["is_decoupler"]:
+                stack.append(par)
+        return visited
+
+    rows: list[dict] = []
+    for st in range(max_stage, -1, -1):
+        # Launch clamps drop at liftoff (istg == max_stage); decouplers drop their subtree when st <= drop.
+        present = [
+            p
+            for p in parts
+            if not p["is_clamp"]
+            and (dropped_at[p["uid"]] < st or (dropped_at[p["uid"]] == st and st == max_stage and p["is_clamp"]))
+        ]
+        # Wait: if a decoupler fires at stage `st`, its subtree is gone *during* stage `st`.
+        present = [p for p in parts if not p["is_clamp"] and dropped_at[p["uid"]] < st]
+        present_set = {p["uid"] for p in present}
+        if not present:
+            continue
+
+        # Identify engines active during stage st (already activated: istg >= st) that have propellant.
+        active_engines = []
+        for p in present:
+            eng = p["engine"]
+            if not eng or p["istg"] < st:
+                continue
+            props = eng["propellants"]
+            if eng["is_srb"]:
+                comp = {p["uid"]}
+            else:
+                comp = fuel_component(p["uid"], present_set)
+            # Check if every required propellant exists in the connected component
+            avail_mass = 0.0
+            has_all = True
+            for rn in props:
+                if rn == "ElectricCharge":
+                    continue
+                amt = sum(rem_res[u].get(rn, 0.0) for u in comp)
+                if amt <= 1e-4:
+                    has_all = False
+                    break
+                avail_mass += amt * RESOURCE_DENSITY.get(rn, 0.0)
+            if has_all and avail_mass > 1e-4:
+                active_engines.append((p, comp))
+
+        m_wet = sum(p["dry_mass"] + part_res_mass(p["uid"]) for p in present)
+        if not active_engines:
+            rows.append(
+                {
+                    "stage": st,
+                    "engines": [],
+                    "m_wet": m_wet,
+                    "m_dry": m_wet,
+                    "twr_sl": 0.0,
+                    "twr_vac": 0.0,
+                    "twr_mun": 0.0,
+                    "dv_sl": 0.0,
+                    "dv_vac": 0.0,
+                    "burn_s": 0.0,
+                    "min_gimbal": None,
+                }
+            )
+            continue
+
+        # Compute burn duration until the FIRST active fuel pool runs empty during this stage.
+        # Group engines by their fuel pool (component + propellant set).
+        pool_mdot: dict[frozenset[str], float] = defaultdict(float)
+        pool_res_names: dict[frozenset[str], set[str]] = defaultdict(set)
+        total_f_vac = 0.0
+        total_f_sl = 0.0
+        total_mdot = 0.0
+        gimbals: list[float] = []
+        eng_names: list[str] = []
+
+        for p, comp in active_engines:
+            eng = p["engine"]
+            scale = p["thrust_pct"] / 100.0
+            f_vac = eng["thrust_vac"] * scale
+            f_sl = f_vac * (eng["isp_sl"] / eng["isp_vac"]) if eng["isp_vac"] > 0 else f_vac
+            mdot = f_vac / (eng["isp_vac"] * G0)  # tonnes/s
+            total_f_vac += f_vac
+            total_f_sl += f_sl
+            total_mdot += mdot
+            gimbals.append(p["gimbal"])
+            eng_names.append(p["base"])
+
+            pool_key = frozenset(comp)
+            pool_mdot[pool_key] += mdot
+            for rn in eng["propellants"]:
+                if rn != "ElectricCharge":
+                    pool_res_names[pool_key].add(rn)
+
+        # Limiting burn time = shortest time for any active fuel pool to empty.
+        burn_s = float("inf")
+        for pool_key, mdot in pool_mdot.items():
+            if mdot <= 0:
+                continue
+            pool_mass = sum(
+                rem_res[u].get(rn, 0.0) * RESOURCE_DENSITY.get(rn, 0.0)
+                for u in pool_key
+                for rn in pool_res_names[pool_key]
+            )
+            burn_s = min(burn_s, pool_mass / mdot)
+        if not math.isfinite(burn_s):
+            burn_s = 0.0
+
+        # Subtract burned propellant proportionally from each active pool.
+        prop_burned = 0.0
+        for pool_key, mdot in pool_mdot.items():
+            need_mass = mdot * burn_s
+            pool_mass = sum(
+                rem_res[u].get(rn, 0.0) * RESOURCE_DENSITY.get(rn, 0.0)
+                for u in pool_key
+                for rn in pool_res_names[pool_key]
+            )
+            frac = min(1.0, need_mass / pool_mass) if pool_mass > 0 else 0.0
+            prop_burned += pool_mass * frac
+            for u in pool_key:
+                for rn in pool_res_names[pool_key]:
+                    if rn in rem_res[u]:
+                        rem_res[u][rn] *= 1.0 - frac
+
+        m_dry = max(0.01, m_wet - prop_burned)
+        stage_torque = sum(p["torque"] for p in present)
+        isp_vac_eff = total_f_vac / (total_mdot * G0) if total_mdot > 0 else 0.0
+        isp_sl_eff = total_f_sl / (total_mdot * G0) if total_mdot > 0 else 0.0
+        ln_ratio = math.log(m_wet / m_dry) if m_wet > m_dry else 0.0
+
+        rows.append(
+            {
+                "stage": st,
+                "engines": eng_names,
+                "m_wet": m_wet,
+                "m_dry": m_dry,
+                "twr_sl": total_f_sl / (m_wet * G0),
+                "twr_vac": total_f_vac / (m_wet * G0),
+                "twr_mun": total_f_vac / (m_wet * G_MUN),
+                "dv_sl": isp_sl_eff * G0 * ln_ratio,
+                "dv_vac": isp_vac_eff * G0 * ln_ratio,
+                "burn_s": burn_s,
+                "min_gimbal": min(gimbals) if gimbals else None,
+                "torque": stage_torque,
+            }
+        )
+
+    return rows
+
+
+def inspect_craft(path: Path) -> None:
+    text = path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+    catalog = load_part_catalog()
+    parts = _parse_craft_parts(text, catalog)
+
+    print(f"=== CRAFT PRE-FLIGHT: {path.stem} ({len(parts)} parts) ===")
+    stages: dict[int, list[tuple[float, str, str]]] = {}
+    tanks: list[tuple[float, str, str]] = []
+    payload_parts: list[tuple[float, str]] = []
+    warnings: list[str] = []
+
+    has_rnd = False
+    has_rw = False
+    has_solar = False
+    has_antenna = False
+    has_container = False
+    has_heatshield = False
+    has_legs = False
+
+    all_children = {ch for p in parts for ch in p["links"]}
+    roots = [p for p in parts if p["uid"] not in all_children]
+    root_part = roots[0] if roots else (parts[0] if parts else None)
+    if root_part is not None:
+        print(f"  ROOT : {root_part['uid']} (y={root_part['y']:.2f} m)")
+
+    for p in parts:
+        uid = p["uid"]
+        low = uid.lower()
+        y = p["y"]
+
+        if "fueltank" in low or "adapter" in low or "rockomax" in low or "size1p5" in low:
+            tanks.append((y, p["base"], f"prio={p['fprio'] or '0'}"))
+        if any(k in low for k in ("antenna", "relay", "dish", "solar", "battery", "scansat", "science")):
+            payload_parts.append((y, p["base"]))
+
+        if "probe-rnd" in low:
+            has_rnd = True
+        if any(k in low for k in ("sasmodule", "advsasmodule", "probecorehex", "probecoreocto")):
+            has_rw = True
+        if "solar" in low:
+            has_solar = True
+        if "antenna" in low or "relay" in low or "dish" in low:
+            has_antenna = True
+        if "sciencebox" in low:
+            has_container = True
+        if "heatshield" in low:
+            has_heatshield = True
+        if "landingleg" in low:
+            has_legs = True
+
+        interesting = (
+            "fairing",
+            "decoupler",
+            "separator",
+            "engine",
+            "pug",
+            "booster",
+            "shrimp",
+            "mite",
+            "clamp",
+            "parachute",
+            "heatshield",
+            "science",
+            "goo",
+            "antenna",
+            "relay",
+            "solar",
+            "winglet",
+            "fin",
+        )
+        if any(k in low for k in interesting) or p["engine"] or p["is_decoupler"]:
+            bits = []
+            if p["thrust_str"]:
+                bits.append(f"thrust={p['thrust_str']}%")
+            if p["fsm"]:
+                bits.append(f"fairing_xs={p['fsm']}")
+            stages.setdefault(p["istg"], []).append((y, uid, " ".join(bits)))
+
+    print("\nStaging (bottom -> top):")
+    for st in sorted(stages.keys(), reverse=True):
+        if st < 0:
+            continue
+        print(f"  Stage {st}:")
+        for y, uid, extra in sorted(stages[st], reverse=True):
+            print(f"    y={y:6.2f}  {uid:38s} {extra}")
+
+    if catalog:
+        rows = _simulate_stages(parts)
+        burn_rows = [r for r in rows if r["engines"]]
+        total_dv_vac = sum(r["dv_vac"] for r in burn_rows)
+        print("\nStage Performance (ModuleManager part specs):")
+        print("  Stg | Wet (t) | Dry (t) | TWR SL | TWR Vac | TWR Mun | dV SL  | dV Vac | Burn | RW (kNm) | Engines")
+        print("  ----+---------+---------+--------+---------+---------+--------+--------+------+----------+--------")
+        cum_dv = 0.0
+        for idx_r, r in enumerate(burn_rows):
+            eng_summary = ", ".join(sorted(set(f"{r['engines'].count(e)}x {e}" for e in r["engines"])))
+            trq = r.get("torque", 0.0)
+            print(
+                f"  {r['stage']:3d} | {r['m_wet']:7.2f} | {r['m_dry']:7.2f} | "
+                f"{r['twr_sl']:6.2f} | {r['twr_vac']:7.2f} | {r['twr_mun']:7.2f} | "
+                f"{r['dv_sl']:6.0f} | {r['dv_vac']:6.0f} | {r['burn_s']:4.0f}s | {trq:8.1f} | {eng_summary}"
+            )
+            if idx_r == 0 and r["twr_sl"] < 1.25:
+                warnings.append(f"Stage {r['stage']} pad TWR SL is {r['twr_sl']:.2f} (< 1.25 — sluggish liftoff).")
+            if idx_r == 0 and r["twr_sl"] > 2.50:
+                warnings.append(f"Stage {r['stage']} pad TWR SL is {r['twr_sl']:.2f} (> 2.50 — high Max-Q).")
+            if idx_r > 0 and cum_dv < 2400.0 and r["twr_vac"] < 1.25:
+                warnings.append(
+                    f"Stage {r['stage']} lower-atmosphere sustainer TWR Vac is {r['twr_vac']:.2f} "
+                    f"(< 1.25 after {cum_dv:.0f} m/s ascent — high risk of gravity-turn stall!)."
+                )
+            if cum_dv >= 2400.0 or idx_r == len(burn_rows) - 1:
+                trq_ratio = trq / max(0.1, r["m_wet"])
+                if trq <= 0.0:
+                    warnings.append(
+                        f"Stage {r['stage']} orbital stage has ZERO reaction-wheel torque — uncontrollable in vacuum!"
+                    )
+                elif trq_ratio < 0.25:
+                    warnings.append(
+                        f"Stage {r['stage']} orbital attitude torque is {trq:.1f} kNm ({trq_ratio:.2f} kNm/t < 0.25 kNm/t "
+                        f"on {r['m_wet']:.2f}t) — slow slews; add Small Inline Reaction Wheel (5 kNm) or Advanced Inline Stabilizer (15 kNm)."
+                    )
+            if has_legs and idx_r == len(burn_rows) - 1:
+                if r["twr_mun"] < 2.0:
+                    warnings.append(f"Final lander Stage {r['stage']} Mun TWR is {r['twr_mun']:.2f} (< 2.0).")
+                if r["min_gimbal"] == 0.0:
+                    warnings.append(
+                        f"Final lander Stage {r['stage']} uses a 0-deg gimbal engine ({eng_summary}) — unstable if asymmetric."
+                    )
+            cum_dv += r["dv_vac"]
+        print(f"  TOTAL VAC dV: {total_dv_vac:.0f} m/s")
+
+    if tanks:
+        print("\nFuel Tanks (top -> bottom):")
+        for y, name, extra in sorted(tanks, reverse=True):
+            print(f"    y={y:6.2f}  {name:32s} {extra}")
+
+    if payload_parts:
+        print("\nPayload / Power / Comms:")
+        for y, name in sorted(payload_parts, reverse=True):
+            print(f"    y={y:6.2f}  {name}")
+
+    if has_rnd and not has_rw:
+        warnings.append("Probodobodyne RND has NO built-in reaction wheel — add a sasModule!")
+    if not has_solar:
+        warnings.append("No solar panels detected — verify battery lasts the entire mission!")
+    if not has_antenna:
+        warnings.append("No external antenna detected (probe core internal 5k only).")
+
+    print(
+        f"\nSubsystems: Solar={'YES' if has_solar else 'NO'} | Antenna={'YES' if has_antenna else 'NO'} | "
+        f"ReturnUnit={'YES' if has_container else 'NO'} | HeatShield={'YES' if has_heatshield else 'NO'}"
+    )
+    if warnings:
+        print("\nWARNINGS:")
+        for w in warnings:
+            print(f"  ! {w}")
+    else:
+        print("\nNo obvious pre-flight hazards detected.")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Pre-flight inspect a saved OOPS VAB .craft file.")
+    parser.add_argument("craft", nargs="?", default=None, help="Craft name substring (default: newest saved craft)")
+    args = parser.parse_args()
+    try:
+        inspect_craft(pick_craft(args.craft))
+        return 0
+    except Exception as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

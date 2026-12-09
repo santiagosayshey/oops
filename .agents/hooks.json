@@ -1,0 +1,11 @@
+{
+  "compaction-alert": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/compaction_alert.py",
+        "timeout": 5
+      }
+    ]
+  }
+}

@@ -1,0 +1,34 @@
+---
+name: ksp-reference
+description: >-
+  Use when designing KSP rockets, checking KL-* booster subassemblies, naming programs,
+  or working with KSP/kRPC 0.8.0/MechJeb technical gotchas in the OOPS career save.
+---
+
+# OOPS KSP & kRPC Reference
+
+## Mod Stack & Save Settings
+- **Automation:** `kRPC 0.8.0` (`KRPC.MechJeb`, `KRPC.ScanSat`, `KRPC.KerbalEngineerRedux`) + `MechJeb2 2.15.4.0` + `MechJebUnlocked` (all modules unlocked from start).
+- **Mods:** `CommunityTechTree`, `ProbesBeforeCrew`, `ContractConfigurator` + `CareerEvolution`, `ReStock` + `ReStockPlus`, `NearFuture*`, `FarFutureTechnologies`, `CryoEngines`, `SCANsat`, `Snacks`, `KerbalEngineerRedux`, `OuterPlanetsMod`, `MinorPlanetsExpansion`.
+- **Hardcore settings:** No Reverts, `enableGroundStations = False` (KSC L2 50G only), `requireSignalForControl = True`, `plasmaBlackout = True`.
+- **CommNet / Mapping:** `Iris 1–6` provide Kerbin/Mun/Minmus relay coverage (`50M` direct `D-50` or `HG-20`/`DTS-M1` reaches Minmus); `Selene 3A` and `Boreas 2B` provide Mun/Minmus polar relays and SCANsat maps. Use `tools/status.py` or `persistent.sfs` for live vessel details.
+
+## Program Naming & Standardized Boosters (`KL-*`)
+- **Programs:** `Icarus` (uncrewed Kerbin), `Argus` (observation/SCANsat), `Iris` (CommNet), `Selene` (uncrewed Mun), `Boreas` (uncrewed Minmus), `Artemis` (crewed Mun), `Orion` (crewed Minmus), `Hermes` (rescue/recovery).
+- **Subassembly rules:** Top interface decoupler is root (`TD-12` / `TD-25`); wet adapters belong to the lower booster; stacked core tanks use bottom-up fuel flow priority (`0, -1, -2...`).
+- **`KL-125L`** (~2.5 t to 100 km LKO): `TD-12` + `3x FL-T400` + `Swivel` + `2x Hammer @ 75%`.
+- **`KL-125M`** (~5–6 t to LKO): `TD-12` + `4x FL-T400` + `Swivel` + `3x Thumper @ 80%`.
+- **`KL-187M`** (~9–11 t to LKO): `TD-12` + `FL-A151L` + `3x FL-TX900` + `Bobcat` + `2x Thumper @ 75%`.
+- **`KL-250`** (~17–20 t to LKO): `8x Rockomax X200-8` + `Mainsail @ 75%` + `2x Thumper @ 75%`.
+- **`KL-375`** (planned 3.75m heavy / OPM launcher).
+
+## Verified Technical Facts
+1. **kRPC `0.8.0` API names:** `krpc.Connection`, `conn.krpc.game_scene`, `krpc.error.RemoteError`; parachutes use `chute.arm()` / `chute.armed`; part modules use `action_list` (`act.activated = True`), `event_list` (`ev.trigger()`), `field_list` (`fld.value`).
+2. **Experiment Return Unit (`ModuleScienceContainer`):** `CollectAllEvent` stays inactive when the PAW is closed. Trigger `CollectAllAction` via `mod.action_list` instead.
+3. **`plasmaBlackout = True`:** Kills MechJeb Smart A.S.S. in plasma. Before separating the service stage (while comms are live), turn Smart A.S.S. off, enable stock SAS Retrograde, retract whip antennas, then stage.
+4. **MechJeb Classic Ascent polar bug:** Coasting past the pole causes Classic Ascent's built-in circularizer to plan a retrograde burn. Keep `skip_circularization = True` and circularize via MechJeb Maneuver Planner (`circularize`).
+5. **HeatShields:** `HeatShield1` appears in `vessel.parts.decouplers` with `stage = -1`. Never auto-decouple it.
+6. **Δv & KER:** `vessel.dry_mass` excludes all resources (including Heat Shield Ablator). Always query KER (`conn.kerbal_engineer_redux.stages(vessel)`).
+7. **Contract vessel types:** `Probe` contracts require the vessel to launch without relay antennas (or be renamed to `Probe` in KSP UI); mutating `vessel.type` via kRPC does not trigger Contract Configurator events.
+8. **Part catalog (`tools/parts.py`):** Always filter out `category = none` / `TechHidden = True` entries from `ModuleManager.ConfigCache` (ReStockPlus hidden Making History clones).
+9. **Rocket design:** `LV-303 'Pug'` has `0°` gimbal (avoid on asymmetric landers; use `LV-909 'Terrier'`). `Probodobodyne RND` has no reaction wheel. Disable fairing staging in VAB when `ascent.py` jettisons fairings directly at 55 km.
