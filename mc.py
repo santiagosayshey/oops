@@ -14,6 +14,10 @@ import subprocess
 import threading
 import time
 
+# WSL doesn't export COLORTERM=truecolor by default; force 24-bit RGB so Textual
+# doesn't quantize Tokyo Night colors to 256-color xterm (which turns darks pitch-black).
+os.environ.setdefault("COLORTERM", "truecolor")
+
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -311,46 +315,49 @@ class MissionControlApp(App):
     TITLE = "OOPS Mission Control"
     CSS = """
     * {
-        scrollbar-color: #3b4261 #1a1b26;
-        scrollbar-color-hover: #565f89 #1a1b26;
-        scrollbar-color-active: #7aa2f7 #1a1b26;
-        scrollbar-background: #1a1b26;
+        scrollbar-color: #383a42 #1e1e1e;
+        scrollbar-color-hover: #545866 #1e1e1e;
+        scrollbar-color-active: #7aa2f7 #1e1e1e;
+        scrollbar-background: #1e1e1e;
         scrollbar-size-vertical: 1;
         scrollbar-size-horizontal: 1;
     }
     Screen {
-        background: #1a1b26;
+        background: #1e1e1e;
         color: #c0caf5;
     }
     #status-bar {
         height: 2;
         padding: 0 2;
         content-align: left middle;
-        background: #16161e;
-        border-bottom: solid #292e42;
+        background: #1e1e1e;
+        border-bottom: solid #33353d;
     }
     #body {
         height: 1fr;
+        background: #1e1e1e;
     }
     #sidebar {
         width: 36;
-        background: #16161e;
-        border-right: solid #292e42;
+        background: #1e1e1e;
+        border-right: solid #33353d;
         padding: 0 1;
     }
     #vessel-card {
         height: auto;
         padding: 1 1;
-        border-bottom: solid #292e42;
+        background: #1e1e1e;
+        border-bottom: solid #33353d;
     }
     #section-title {
         padding: 1 1 0 1;
+        background: #1e1e1e;
         color: #7aa2f7;
         text-style: bold;
     }
     #mission-list {
         height: 1fr;
-        background: #16161e;
+        background: #1e1e1e;
         border: none;
         padding: 0;
     }
@@ -359,15 +366,15 @@ class MissionControlApp(App):
     }
     #mission-list > ListItem {
         padding: 0 1;
-        background: #16161e;
+        background: #1e1e1e;
         color: #a9b1d6;
     }
     #mission-list > ListItem:hover {
-        background: #1f2335;
+        background: #292929;
         color: #c0caf5;
     }
     #mission-list > ListItem.--highlight {
-        background: #24283b;
+        background: #292929;
         color: #7aa2f7;
         text-style: bold;
     }
@@ -375,44 +382,46 @@ class MissionControlApp(App):
         dock: bottom;
         height: 3;
         margin-top: 1;
-        background: #1f2335;
+        background: #252528;
         color: #c0caf5;
-        border: solid #292e42;
+        border: solid #33353d;
     }
     #cmd-input:focus {
         border: solid #7aa2f7;
     }
     #main-pane {
         width: 1fr;
-        background: #1a1b26;
+        background: #1e1e1e;
     }
     #step-strip {
-        height: 1;
+        height: 2;
         padding: 0 2;
-        background: #1f2335;
+        background: #1e1e1e;
         color: #a9b1d6;
+        border-bottom: solid #33353d;
     }
     #log-view {
         height: 1fr;
-        background: #1a1b26;
+        background: #1e1e1e;
         padding: 0 2;
     }
     Footer {
-        background: #16161e;
-        color: #565f89;
-        border-top: solid #292e42;
+        height: 2;
+        background: #1e1e1e;
+        color: #6b7089;
+        border-top: solid #33353d;
     }
     FooterKey {
-        background: #16161e;
+        background: #1e1e1e;
     }
     FooterKey .footer-key--key {
-        background: #16161e;
+        background: #1e1e1e;
         color: #7aa2f7;
         text-style: bold;
     }
     FooterKey .footer-key--description {
-        background: #16161e;
-        color: #565f89;
+        background: #1e1e1e;
+        color: #8e94b2;
     }
     """
 

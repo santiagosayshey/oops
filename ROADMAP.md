@@ -12,7 +12,7 @@ North-star progression aligned with **KARA (`ProbesBeforeCrew`)** and **Career E
 ## Phase 1 — Suborbital & First Orbit (`Castor`)
 - [x] **Castor 0 (uncrewed):** In-flight Max-Q LES abort test on `Mk1-3` + `Clamp-O-Tron` (`2,517 m` / `208.6 m/s`, peak `8.7 G`, `4,146 m` apogee, clean LES jettison, `5.4 m/s` touchdown, all 9 capsule parts intact).
 - [x] **Castor 1 — `SoundBarrier`** *(CE, completed)*: Jeb broke Mach 1 (`15.4 km` apogee) and recovered safely (`+1` sci, `+6.7` rep).
-- [ ] **Castor 2 — `UpperAtmo-Crew`** *(CE, after `SoundBarrier`)*: `1+` crew, `> 18 km` `FLYING`, return safely.
+- [x] **Castor 2 — `UpperAtmo-Crew`** *(CE, completed)*: `23.67 km` peak altitude (`FLYING`), Crew Report (`+8` sci), clean LES/booster sep, `5 m/s` splashdown (`+10` sci total, `2.05M` funds).
 - [ ] **Castor 3 — `KarmanLine-Crew` + KARA `CrewSpace`** *(after `UpperAtmo-Crew`; `CrewSpace` already offered)*: `1+` crew, `SUB_ORBITAL` `> 70 km`, heat-shield reentry & return.
 - [ ] **Castor 4 — `Orbit-Crew` + KARA `CStableOrbit`** *(after `UpperAtmo-Crew` + `CrewSpace`)*: `1+` crew, stable Kerbin orbit & return. *(Unlocks KARA `CrewMun` / `CrewMinmus`.)*
 
