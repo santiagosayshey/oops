@@ -130,6 +130,8 @@ def launch_to_orbit(
     fairings_popped = len(fairings) == 0
     last_status = ""
     last_debug = 0.0
+    t_awaiting: float | None = None
+    last_t_minus: int | None = None
 
     try:
         while ascent.enabled:
@@ -171,6 +173,18 @@ def launch_to_orbit(
                     status,
                 )
                 last_debug = now
+
+            if cfg.rendezvous_target and status == "Awaiting liftoff":
+                if ctx.sc.rails_warp_factor == 0:
+                    if t_awaiting is None:
+                        t_awaiting = now
+                    rem = int(math.ceil(ascent.warp_count_down - (now - t_awaiting)))
+                    if rem > 0 and rem != last_t_minus:
+                        log.info("T-%d", rem)
+                        last_t_minus = rem
+                time.sleep(0.25)
+                continue
+
             time.sleep(0.5)
 
         if not is_airless:

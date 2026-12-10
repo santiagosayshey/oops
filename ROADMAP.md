@@ -25,7 +25,7 @@ North-star progression aligned with **KARA (`ProbesBeforeCrew`)** and **Career E
 - [ ] **`OrbitTwoWeeks`** *(CE, active)*: `2+` crew, `14d` orbit & return (note: do NOT dock to an older vessel before finishing the 14d timer, or `NewVessel` resets; great for `Hestia 1` crew flight or solo LKO).
 - [x] **`Pollux 1`** *(completed)*: Parked in `120.0 × 120.0 km` (`0.1°`) equatorial LKO (`Clamp-O-Tron`, `HECS`, `15.5 kNm` RW, `120` MP + `4x RV-105`, `Terrier` with `3,384 m/s` remaining).
 - [x] **Castor 7 — `FirstDocking`** *(completed)*: Timed pad-warp launch (`Launch to Rendezvous`) + automated MechJeb Docking Autopilot hard-dock with `Pollux 1` (`2.65M` funds, `113.9` sci, `716.1` rep). *(Unlocks `FirstSpaceStation`, `DockedManeuver`, `MoonOrbit`, `MinmusOrbit`.)*
-- [ ] **`DockedManeuver`** *(CE, after `FirstDocking`)*: `2+` crew, dock with `Pollux 1` and boost `Ap >= 500 km` while docked.
+- [x] **Castor 8 — `DockedManeuver`** *(completed)*: Hard-docked with `Pollux 1`, shut down `Castor` `Poodle`, boosted combined stack to `520.0 × 119.6 km` using `Pollux 1`'s `Terrier` (`228.6 m/s`), undocked cleanly, and splashed down at `5.5 m/s` (`2.69M` funds, `132.9` sci, `725.4` rep). Phase 2 Gemini ladder complete!
 
 ## Phase 3 — Space Station (`Hestia`) & Crewed Moons (`Artemis` / `Orion`)
 *Unlocks after `FirstDocking` (+ `CrewEVA` for lunar contracts; uncrewed Mun/Minmus landings already done):*
