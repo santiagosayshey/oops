@@ -21,11 +21,8 @@ North-star progression aligned with **KARA (`ProbesBeforeCrew`)** and **Career E
 - [x] **Castor 5 — `OrbitOneDay` + `HighOrbit-Crew` + `TwoCrew`** *(completed)*: Jeb & Val in `Mk1-3` CSM (`1,600 × 100 km`, 1-day stay, High Space Crew Report, `5.4 m/s` touchdown; `2.67M` funds, `112.4` sci, `695.5` rep).
 
 *Unlocks after `TwoCrew`:*
-- [ ] **`ThreeCrew`** *(CE)*: `3+` crew (`Mk1-3`), LKO & return.
-- [ ] **`CrewEVA`** *(CE; `AstronautComplex` Tier 2 ready)*: `1+` crew, LKO EVA report (recover or transmit) & return.
-- [ ] **`OrbitOneWeek`** → **`OrbitTwoWeeks`** *(CE)*: `1+` crew `7d`, then `2+` crew `14d` & return (can stage at `Hestia 1` once built).
-- [x] **`Pollux 1`** *(completed)*: Parked in `124.8 × 119.9 km` (`0.1°`) equatorial LKO (`Clamp-O-Tron`, `HECS`, `15.5 kNm` RW, `120` MP + `4x RV-105`, `Terrier` with `3,384 m/s` remaining).
-- [ ] **`Rendezvous`** *(CE)*: `1+` crew within `100 m` of `Pollux 1` & return.
+- [x] **Castor 6 — `ThreeCrew` + `CrewEVA` + `OrbitOneWeek` + `Rendezvous`** *(completed)*: Jeb/Bill/Bob in `Mk1-3` CSM, `48.1 m` (`0.01 m/s`) rendezvous with `Pollux 1`, LKO EVA Report + EVA Science Kit, 7-day stay, `5.4 m/s` landing (`2.57M` funds, `104.9` sci, `710.3` rep).
+- [x] **`Pollux 1`** *(completed)*: Parked in `120.0 × 120.0 km` (`0.1°`) equatorial LKO (`Clamp-O-Tron`, `HECS`, `15.5 kNm` RW, `120` MP + `4x RV-105`, `Terrier` with `3,384 m/s` remaining).
 - [ ] **`FirstDocking`** *(CE, after `Rendezvous`)*: `1+` crew hard dock with `Pollux 1`. *(Unlocks `FirstSpaceStation`, `MoonOrbit`, `MinmusOrbit`.)*
 - [ ] **`DockedManeuver`** *(CE, after `FirstDocking`)*: `2+` crew, dock with `Pollux 1` and boost `Ap >= 500 km` while docked.
 

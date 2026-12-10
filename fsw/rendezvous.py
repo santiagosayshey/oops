@@ -17,11 +17,15 @@ def find_vessel_in_soi(ctx: FlightContext, query: str, body_name: str | None = N
     q = query.lower()
     matches = []
     for v in ctx.sc.vessels:
-        if v == ctx.vessel:
+        try:
+            if v == ctx.vessel:
+                continue
+            name_l = v.name.lower()
+            if q in name_l and "debris" not in name_l:
+                if body_name is None or v.orbit.body.name.lower() == body_name.lower():
+                    matches.append(v)
+        except Exception:
             continue
-        if q in v.name.lower() and "debris" not in v.name.lower():
-            if body_name is None or v.orbit.body.name.lower() == body_name.lower():
-                matches.append(v)
     if not matches:
         avail = [(v.name, v.orbit.body.name) for v in ctx.sc.vessels if v != ctx.vessel and "debris" not in v.name.lower()]
         raise RuntimeError(f"No vessel matching '{query}' in SOI '{body_name}'. Available: {avail}")
@@ -58,6 +62,13 @@ def rendezvous_with_target(
         )
 
     ctx.sc.target_vessel = target
+    tc = ctx.mj.target_controller
+    t_wait = time.monotonic()
+    while not tc.normal_target_exists and (time.monotonic() - t_wait) < 3.0:
+        time.sleep(0.1)
+    if not tc.normal_target_exists:
+        return Failed(reason=f"MechJeb TargetController did not acquire target '{target.name}'.")
+
     ra = ctx.mj.rendezvous_autopilot
     ra.enabled = False
     ra.desired_distance = desired_distance
@@ -97,5 +108,8 @@ def rendezvous_with_target(
         raise
 
     dist, rspd = relative_state(ctx.vessel, target)
+    if dist > max(desired_distance * 5.0, 500.0):
+        log.error("Rendezvous autopilot disengaged early at %.1f m (RelV %.2f m/s, status='%s').", dist, rspd, last_status)
+        return Failed(reason=f"Disengaged early at {dist:.0f} m ({last_status or 'no status'}).")
     log.info("Rendezvous complete (%.1f m, RelV %.2f m/s).", dist, rspd)
     return Ok(detail=f"{dist:.1f} m, {rspd:.2f} m/s")
