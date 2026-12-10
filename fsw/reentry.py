@@ -99,8 +99,10 @@ def reenter_and_land(
                 break
             elif alt_km > 72.0:
                 warp.hold(ctx, rails=2)
+            elif alt_km > 48.0:
+                warp.hold(ctx, physics=3)
             elif spd > 600.0:
-                warp.stop(ctx)
+                warp.hold(ctx, physics=1)
             elif any_full and (now - (full_seen_at or now)) >= 4.0 and eta_ground > 6.5 and radar_m > 45.0:
                 warp.hold(ctx, physics=3)
             elif any_semi and (now - (semi_seen_at or now)) >= 3.0 and radar_m > (max_deploy_alt + 250.0):
