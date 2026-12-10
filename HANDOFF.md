@@ -2,28 +2,32 @@
 
 ## Career State
 - **Save rules:** Hardcore — `No Reverts`, `enableGroundStations = False` (KSC L2 50G + Iris relays), `requireSignalForControl = True`, `plasmaBlackout = True`.
-- **Resources:** `1,962,341` funds | `35.0` science | `736.9` rep (`31/145` nodes unlocked — added `Precision Engineering` for `DSK`/`REKT`/`OKTO2` probes).
-- **Roster:** OG 4 (`Jeb`, `Val`, `Bill`, `Bob`) + hired Level 1 Scientists `Sivey` & `Leested`.
-- **Active contracts:** None (`MoonOrbit`, `MinmusOrbit`, `CrewMun`, `CrewMinmus`, `SSSixMonths` available in Mission Control).
+- **Resources:** `2,687,970` funds | `1,054.8` science | `758.8` rep (`32/145` nodes unlocked — unlocked `Specialized Control` for `30 kNm` large RW, `RV-105x5` 5-way RCS, heavy RCS, `Stratus-V` MP tanks).
+- **Roster:**
+  - **At KSC:** `Jeb` (Pilot), `Leested` (Scientist).
+  - **On `Hestia 1` (`4` crew):** `Val` (Pilot), `Bill` (Engineer), `Bob` + `Sivey` (`2/2` Scientists in `PMA-4 'Nature'` lab).
+- **Active contracts:** `CrewMun` (`Explore The Mun (Crew)` — `Fly By` done; `Land` + `Return Home` remaining for `Artemis 2`).
+- **Offered contracts of interest:** `MoonLanding-Crew` (unlocked by `MoonOrbit`), `MoonRover` (uncrewed Mun rover), `SCAN_Trivial.Mun.VisualHiRes` (`VS-1`), `MinmusOrbit`, `CrewMinmus`, `SSSixMonths`.
 - **In Orbit (Equatorial LKO):**
-  - **`Hestia 1`** (`74.4 t`, `151.4 × 145.7 km`, `0.1°`): Full LKO Space Station & Lunar Propellant Depot:
-    - **Crew:** `Jeb`, `Bill`, `Bob` (Expedition 2) + parked lifeboat CSM (`Poodle` safed).
-    - **Modules:** Core (`PMA-2 'Quay'`, `PMA-4 'Nature'` Lab, `PMA-3 'Spectra'`, `PMA-MULT`, `SCATTER-1`) + **`Hestia Refit 1`** (restored `PPD-12 Cupola`, `S-1500` Snacks, `4× KX-STAT-8`, `4× B-800`, `SEQ-3` EVA kits) + **`Hestia Depot 1`** (full `Rockomax Jumbo-64` orange tank `2,880 LF / 3,520 Ox` — **unlock LF/Ox flow arrows on the Jumbo-64 when refueling `Artemis`** — + `PMA-MULT` 5-port refueling pier) + **`Pollux 1`** orbital tug parked on the aft axial port (`Terrier` safed).
-    - **Live Telemetry:** `3,333 / 4,320` LF | `4,074 / 5,280` Ox | `408.5 / 730.0` MP | `2,507.6 / 3,000.0` Snacks | `7,900 / 7,900` EC | **`16+` working solar panels** (all broken panels repaired by Bill) | **`5` free `Clamp-O-Tron` ports** (`1` on station hub + `4` radial on depot pier).
-- **Completed (`Castor 0–8`, `Pollux 1`, `Hestia 1`, `Hestia Crew 1`, `Hestia Exp 1–2`, `Hestia Refit 1`, `Hestia Depot 1`, `Pollux Tug Depot`, all archived & committed):** Full Phase 1 + Phase 2 + `FirstSpaceStation` + `SSFirstCrew` + `OrbitTwoWeeks` + `SSThreeMonths` + station refit + `74.4 t` orbital propellant depot complete.
+  - **`Hestia 1`** (`151 × 146 km`, `0.1°`): Full LKO Space Station & Lunar Propellant Depot:
+    - **Crew:** `Val`, `Bill`, `Bob`, `Sivey` + parked lifeboat CSM (`Poodle` safed) + `Pollux 1` tug (`Terrier` safed).
+    - **Science Lab (`PMA-4 'Nature'`):** **`952.1 / 1,000` Data** loaded from `Artemis 1`'s `45`-experiment Mun polar drop (`~4,760` science cooking at `2×` Scientist rate with `Bob` + `Sivey`).
+    - **Propellant Depot:** `Rockomax Jumbo-64` orange tank (used `~40%` refueling `Artemis 1`, plenty remaining for `Orion 1` / `Artemis 2` top-ups).
+- **Completed (`Castor 0–8`, `Pollux 1`, `Hestia 1`, `Hestia Crew 1`, `Hestia Exp 1–2`, `Hestia Refit 1`, `Hestia Depot 1`, `Pollux Tug Depot`, `Artemis 1`, all archived & committed):** Full Phase 1 + Phase 2 + `OrbitTwoWeeks` + `FirstSpaceStation` + `SSFirstCrew` + `SSThreeMonths` + station refit + depot + `MoonOrbit`.
 - **Proven craft templates:**
-  - **`Hestia Crew 1.craft`:** `Castor` CSM with LES in Stage 3 core-sep (`5,148 m/s` vac, Stage 3 TWR `1.20`, zero debris; jumps to `~2,850 m/s` in LKO after refueling at `Hestia 1`).
-  - **`Hestia Depot 1.craft` (`KL-250 Heavy`):** `3× Mainsail` crossfeed heavy lifter (`245.1 t`, `1.72` TWR SL, `~4,014 m/s` vac, lifts `40+ t` to `150 km` LKO; mount `Hydraulic Detachment Manifold` above side-core CoM or add `Sepratron I` once `Precision Propulsion` is unlocked).
+  - **`Artemis 1.craft` (`Artemis Block I CSM` on `KL-250`):** Standardized `Mk1-3` CSM (`60` parts, `81.04 t` pad, `5,056 m/s` vac; `21.66 t` / `2,772 m/s` refueled in LKO, `4× RV-105x5`, `2× ScienceBox` hidden in `FL-T6000` bay, tucked `3× Mk2-R` + `2× Mk12-R` nose chutes under `Clamp-O-Tron`, full sensor suite). Proven full Mun polar round-trip + `Hestia 1` science drop + recovery with `43 m/s` reserve.
+  - **`Hestia Depot 1.craft` (`KL-250 Heavy`):** `3× Mainsail` crossfeed heavy lifter (`245.1 t`, `1.72` TWR SL, `~4,014 m/s` vac, lifts `40+ t` to `150 km` LKO).
 
-## Completed Infrastructure Changes
-- `fsw/ascent.py`: Added `suborbital_hop`, `rendezvous_target` (`LaunchToRendezvous`), post-warp `T-5..T-1` countdown logging, pad upright guard (`pitch < 60°` aborts pre-ignition), and `mj.utilities.staging` circularization autostaging.
-- `fsw/rendezvous.py`: Added `dock_with_target` (facing-port selection, optional explicit `my_port`/`tgt_port`, `my_port.state == docked` check, `< 200 m` `target_docking_port` lock guard) + `undock` (`1.5 s` aft RCS back-away + `20 s` drift clearance).
-- `fsw/payload.py` & `fsw/reentry.py`: Auto-open `cargo_bays` at `70.5 km` alongside panels/antennas, and close `cargo_bays` before reentry (`4x` / `2x` physics warp).
-- `tools/inspect_craft.py` & `ksp-reference`: Added fairing-below-decoupler pre-flight warning.
-- `mc.py`: Simplified to missions-only truecolor `#1e1e1e` matte charcoal + Tokyo Night TUI.
+## Operational Conventions Agreed
+- **Manual undocking at stations:** Always use a `wait_for_player` checkpoint for undocking around multi-module stations like `Hestia 1` (avoids `fsw/rendezvous.py` `undock()` detaching `ports[0]`).
+- **Manual rover driving:** With `ParallaxContinued` `collisionLevel = 2`, fly transfer & precision landing to `Site Alpha` via MechJeb, then hand control to the operator for manual boulder driving across `Alpha -> Beta -> Charlie`.
+- **Contract `NewVessel` / `VesselParameterGroup` rules:** Do not hard-dock to `Hestia 1` on the return leg before `ReturnHome` (station-keep `30 m` and EVA transfer instead). For `CrewMun` + `MoonLanding-Crew`, the same `≥2`-crew vessel that lands on the Mun must return to Kerbin (use `Artemis CSM` + detachable wide `2.5 m` Descent Stage).
 
 ## Next Tasks (see `ROADMAP.md`)
-- **`Artemis 1` (`MoonOrbit`):** Launch crewed CSM -> refuel to 100% (`~2,850 m/s`) at `Hestia 1`'s orange tank pier -> Mun orbit (`~1,420 m/s` direct return, or `~2,370 m/s` full round-trip back to `Hestia 1` to drop Mun science into `PMA-4 'Nature'` lab for `5×` science!) -> recover at Kerbin.
-- **Tech unlocks after `Artemis 1` (`160` sci each):** `Precision Propulsion` (`Sepratron I` for `KL-250 Heavy` side cores) and `Specialized Control` (`30 kNm` large RW + heavy RCS blocks for docking heavy ships).
-- **Future `fsw/` improvements to consider:** Bump MechJeb maneuver `lead_time` for heavy stacks (`~15–20 s`), and enforce a quarter-orbit coast or normal/radial offset before expendable tug deorbit burns near stations.
-- **`Orion 1` (`MinmusOrbit`), `Artemis 2` (`MoonLanding-Crew` + `CrewMun`), and `Hestia Expedition 3` (`SSSixMonths`).**
+1. **Tech unlocks (`1,054.8` science available now):**
+   - `Precision Propulsion` (`160` sci — `Sepratron I` for `KL-250 Heavy` side cores, `Twitch`, `LV-601`).
+   - `Advanced Exploration` (`160` sci — `Kelus-LV` ladders, `CRSY Light Scanning Arm` for rovers, `M700`).
+   - `Recycling` (`90`) + `Hydroponics` (`160`) = `250` sci (`PAS-G 'G4RD3N'` garden cupola & centrifuges for `Hestia 1` food recycling).
+   - Optionally `Very Heavy Rocketry` (`550` sci — `Wolfhound` `380 s` CSM engine, `Clydesdale` SLS SRBs, `Mastodon`, `Fuji` LH2) or `Large Volume Containment` (`300` sci — `3.75 m` tanks).
+2. **`mc.py` TUI upgrades:** Clickable AST step picker (replaces typing `--from`), dedicated `Continue` / `Take Manual Control` <-> `Resume from <step>` / `Abort & Safe` control bar (removing raw text `Input`), live ESU/Crew/Δv header pill.
+3. **`Iris-Mun` (`3`-sat `RA-2` equatorial relay at `800 km` + `VS-1` HiRes Mun scan)** -> **`Selene 6` (`MoonRover`, uncrewed)** -> **`Artemis 2` (`MoonLanding-Crew` + `CrewMun`)**.
