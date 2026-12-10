@@ -29,7 +29,7 @@ North-star progression aligned with **KARA (`ProbesBeforeCrew`)** and **Career E
 
 ## Phase 3 — Space Station (`Hestia`) & Crewed Moons (`Artemis` / `Orion`)
 *Unlocks after `FirstDocking` (+ `CrewEVA` for lunar contracts; uncrewed Mun/Minmus landings already done):*
-- [ ] **`Hestia 1` — `FirstSpaceStation`** *(CE, must be `NewVessel` launched after accepting contract)*: `>= 2` crew capacity, `>= 1` Docking Port, solar, `PMA-4 'Nature' Science Lab`, optional `PPD-12 Cupola`, vessel type `Station`, plus `Snacks` / fuel depot.
+- [x] **`Hestia 1` — `FirstSpaceStation`** *(completed)*: Parked in `150.1 × 150.0 km` (`0.1°`) equatorial LKO (`PMA-2 'Quay'` root + `PMA-4 'Nature'` Lab + `PMA-3 'Spectra'` + `PPD-12 Cupola` + `PMA-MULT` hub + `SCATTER-1` airlock + `5x Clamp-O-Tron`, `8` crew cap, `46.5 EC/s` solar, `7,200 EC`, `800` Snacks; upper stage deorbited to ocean; `2.71M` funds, `123.9` sci, `720.3` rep).
 - [ ] **`SSFirstCrew`** *(CE, after `FirstSpaceStation`)*: Dock first crew to `Hestia 1` (pair with `OrbitOneWeek` / `OrbitTwoWeeks`).
 - [ ] **`Artemis` (`MoonOrbit` → `MoonLanding-Crew` + KARA `CrewMun` → `MoonLandingStay`)**.
 - [ ] **`Orion` (`MinmusOrbit` → `MinmusLanding-Crew` + KARA `CrewMinmus` → `MinmusLandingStay`)**.

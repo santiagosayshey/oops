@@ -690,7 +690,9 @@ class MissionControlApp(App):
         item = event.item
         if not isinstance(item, MissionItem):
             return
-        extra = self.query_one("#cmd-input", Input).value.strip()
+        inp = self.query_one("#cmd-input", Input)
+        extra = inp.value.strip()
+        inp.value = ""
         self._run_mission(item.mission_key, item.mission_path, extra.split() if extra else [])
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
