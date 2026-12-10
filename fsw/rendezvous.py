@@ -138,7 +138,20 @@ def dock_with_target(
         return Failed(reason=f"No ready docking port found on target '{target.name}'.")
 
     my_port = my_ports[0]
-    tgt_port = tgt_ports[0]
+
+    # Prefer the ready target port facing closest toward our approaching vessel to avoid
+    # flying around the far side of a station or hitting MechJeb's antipode dead-zone.
+    frame = v.orbit.body.non_rotating_reference_frame
+    my_pos = my_port.position(frame)
+
+    def _port_score(p) -> float:
+        p_pos = p.position(frame)
+        p_dir = p.direction(frame)
+        vec = tuple(a - b for a, b in zip(my_pos, p_pos))
+        mag = math.sqrt(sum(c * c for c in vec)) or 1.0
+        return sum((c / mag) * d for c, d in zip(vec, p_dir))
+
+    tgt_port = max(tgt_ports, key=_port_score)
 
     v.parts.controlling = my_port.part
     sc.target_docking_port = tgt_port
@@ -197,14 +210,27 @@ def dock_with_target(
     return Failed(reason=f"Docking autopilot ended without hard dock (last status: '{last_status}').")
 
 
-def undock(ctx: FlightContext, settle_s: float = 8.0) -> Outcome:
-    """Undock the active vessel from any docked port and let it drift clear."""
+def undock(ctx: FlightContext, settle_s: float = 20.0, backaway_s: float = 1.5) -> Outcome:
+    """Undock the active vessel from any docked port, back clear via RCS, and let it drift clear."""
     docked = ctx.sc.DockingPortState.docked
     ports = [p for p in ctx.vessel.parts.docking_ports if p.state == docked]
     if not ports:
         return Failed(reason="No docked port found on active vessel.")
     log.info("Undocking from %s.", ports[0].part.title)
     ports[0].undock()
+    time.sleep(2.0)
+
+    v = ctx.vessel
+    if backaway_s > 0.0 and v.type.name != "station" and v.parts.rcs:
+        log.info("Backing clear of target with %.1fs aft RCS pulse.", backaway_s)
+        try:
+            v.control.rcs = True
+            v.control.forward = -0.5
+            time.sleep(backaway_s)
+        finally:
+            v.control.forward = 0.0
+            v.control.rcs = False
+
     time.sleep(settle_s)
     log.info("Undocked cleanly -> %s", ctx.status_line())
     return Ok(detail="Undocked")
