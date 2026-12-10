@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from typing import Callable, Iterable
 
-from .ascent import AscentConfig, launch_to_orbit as _launch_to_orbit
+from .ascent import AscentConfig, launch_to_orbit as _launch_to_orbit, suborbital_hop as _suborbital_hop
 from .connection import FlightContext
 from .landing import airless_liftoff_to_orbit, land_on_body, pick_flat_site
 from .log import get_logger
@@ -156,6 +156,25 @@ class Craft:
         if not self.mission.dry_run and (deploy_panels or deploy_antennas):
             deploy_solar_and_antennas(self.ctx)
         return Ok(detail=self.ctx.status_line())
+
+    def suborbital_hop(
+        self,
+        *,
+        min_speed_ms: float | None = None,
+        min_alt_km: float | None = None,
+        min_ap_km: float | None = None,
+        heading_deg: float = 90.0,
+        pitch_deg: float = 85.0,
+    ) -> Outcome:
+        return _suborbital_hop(
+            self.ctx,
+            min_speed_ms=min_speed_ms,
+            min_alt_km=min_alt_km,
+            min_ap_km=min_ap_km,
+            heading_deg=heading_deg,
+            pitch_deg=pitch_deg,
+            dry_run=self.mission.dry_run,
+        )
 
     def transfer_to(self, body_name: str, plan_capture: bool = False) -> Outcome:
         """Plan and execute a MechJeb Hohmann transfer burn (mission calls warp_to_soi next)."""

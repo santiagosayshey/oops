@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""OOPS Mission Control — Textual TUI with persistent kRPC push streams, live logs, and tools."""
+"""OOPS Mission Control — minimal Tokyo Night TUI for running missions with live telemetry & logs."""
 
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import math
 import os
 from pathlib import Path
@@ -18,7 +18,7 @@ from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
-from textual.widgets import Footer, Input, Label, ListItem, ListView, RichLog, Static, TabbedContent, TabPane
+from textual.widgets import Footer, Input, Label, ListItem, ListView, RichLog, Static
 
 from fsw import FlightContext, beep, connect
 from fsw.connection import format_alt
@@ -34,14 +34,6 @@ STEP_RE = re.compile(r"^===\s+(.+?)\s+===$")
 
 
 @dataclass(frozen=True)
-class ContractInfo:
-    title: str
-    state: str
-    funds_comp: float
-    sci_comp: float
-
-
-@dataclass(frozen=True)
 class TelemetrySnapshot:
     connected: bool = False
     scene: str = "OFFLINE"
@@ -49,8 +41,6 @@ class TelemetrySnapshot:
     funds: float = 0.0
     science: float = 0.0
     reputation: float = 0.0
-    active_contracts: int = 0
-    contracts: tuple[ContractInfo, ...] = field(default_factory=tuple)
     # Flight-only fields
     vessel_name: str = ""
     body_name: str = ""
@@ -137,26 +127,17 @@ def _bar(pct: float, width: int = 10) -> tuple[str, str]:
     return bar, color
 
 
-def discover_missions() -> list[tuple[str, Path, str]]:
+def discover_missions() -> list[tuple[str, Path]]:
     missions_dir = ROOT / "missions"
-    found: list[tuple[float, str, Path, str]] = []
+    found: list[tuple[float, str, Path]] = []
     if missions_dir.is_dir():
         for path in missions_dir.glob("*.py"):
             if path.name.startswith("_"):
                 continue
             label = path.stem.replace("_", " ").title()
-            desc = ""
-            try:
-                for line in path.read_text(encoding="utf-8").splitlines()[:5]:
-                    s = line.strip().strip('"').strip("'")
-                    if s and not s.startswith("#!"):
-                        desc = s
-                        break
-            except OSError:
-                pass
-            found.append((path.stat().st_mtime, label, path, desc))
+            found.append((path.stat().st_mtime, label, path))
     found.sort(key=lambda x: x[0], reverse=True)
-    return [(label, path, desc) for _, label, path, desc in found]
+    return [(label, path) for _, label, path in found]
 
 
 def _read_dv(conn, vessel) -> tuple[float | None, float | None, str]:
@@ -188,7 +169,7 @@ def _read_dv(conn, vessel) -> tuple[float | None, float | None, str]:
 
 
 class TelemetryWorker(threading.Thread):
-    """Persistent kRPC connection using native push streams (rate=2 Hz) for live TUI telemetry."""
+    """Persistent kRPC connection using native push streams (2 Hz) for live TUI telemetry."""
 
     def __init__(self, on_snapshot) -> None:
         super().__init__(daemon=True, name="krpc-telemetry")
@@ -215,7 +196,6 @@ class TelemetryWorker(threading.Thread):
         ctx = FlightContext(conn)
         sc = conn.space_center
 
-        # Persistent career/scene streams pushed by kRPC at 2 Hz.
         s_scene = conn.add_stream(getattr, conn.krpc, "game_scene")
         s_funds = conn.add_stream(getattr, sc, "funds")
         s_sci = conn.add_stream(getattr, sc, "science")
@@ -227,9 +207,6 @@ class TelemetryWorker(threading.Thread):
 
         flight_streams: dict[str, object] = {}
         tracked_vessel_id: int | None = None
-        last_contracts_t = 0.0
-        cached_contracts: tuple[ContractInfo, ...] = ()
-        active_count = 0
 
         def _clear_flight_streams() -> None:
             nonlocal tracked_vessel_id
@@ -245,23 +222,6 @@ class TelemetryWorker(threading.Thread):
             while not self.stop_event.is_set():
                 scene_obj = s_scene()
                 scene = scene_obj.name if scene_obj else "unknown"
-                now = time.monotonic()
-
-                if now - last_contracts_t >= 4.0:
-                    try:
-                        cm = sc.contract_manager
-                        act = list(cm.active_contracts)
-                        off = list(cm.offered_contracts)
-                        active_count = len(act)
-                        items: list[ContractInfo] = []
-                        for c in act:
-                            items.append(ContractInfo(c.title, "ACTIVE", c.funds_completion, c.science_completion))
-                        for c in off[:12]:
-                            items.append(ContractInfo(c.title, "OFFERED", c.funds_completion, c.science_completion))
-                        cached_contracts = tuple(items)
-                        last_contracts_t = now
-                    except Exception:
-                        pass
 
                 rw = int(s_rwarp() or 0)
                 pw = int(s_pwarp() or 0)
@@ -280,8 +240,6 @@ class TelemetryWorker(threading.Thread):
                     "funds": float(s_funds() or 0.0),
                     "science": float(s_sci() or 0.0),
                     "reputation": float(s_rep() or 0.0),
-                    "active_contracts": active_count,
-                    "contracts": cached_contracts,
                 }
 
                 if scene == "flight":
@@ -342,13 +300,11 @@ class TelemetryWorker(threading.Thread):
             _clear_flight_streams()
 
 
-class ActionItem(ListItem):
-    def __init__(self, key: str, label: str, kind: str, path: Path | None = None) -> None:
+class MissionItem(ListItem):
+    def __init__(self, key: str, label: str, path: Path) -> None:
         super().__init__(Label(label))
-        self.action_key = key
-        self.action_label = label
-        self.kind = kind  # "mission" | "tool"
-        self.path = path
+        self.mission_key = key
+        self.mission_path = path
 
 
 class MissionControlApp(App):
@@ -377,7 +333,7 @@ class MissionControlApp(App):
         height: 1fr;
     }
     #sidebar {
-        width: 38;
+        width: 36;
         background: #16161e;
         border-right: solid #292e42;
         padding: 0 1;
@@ -392,31 +348,32 @@ class MissionControlApp(App):
         color: #7aa2f7;
         text-style: bold;
     }
-    #action-list {
+    #mission-list {
         height: 1fr;
         background: #16161e;
         border: none;
         padding: 0;
     }
-    #action-list:focus {
+    #mission-list:focus {
         border: none;
     }
-    #action-list > ListItem {
+    #mission-list > ListItem {
         padding: 0 1;
         background: #16161e;
         color: #a9b1d6;
     }
-    #action-list > ListItem:hover {
+    #mission-list > ListItem:hover {
         background: #1f2335;
         color: #c0caf5;
     }
-    #action-list > ListItem.--highlight {
+    #mission-list > ListItem.--highlight {
         background: #24283b;
         color: #7aa2f7;
         text-style: bold;
     }
     #cmd-input {
         dock: bottom;
+        height: 3;
         margin-top: 1;
         background: #1f2335;
         color: #c0caf5;
@@ -429,45 +386,13 @@ class MissionControlApp(App):
         width: 1fr;
         background: #1a1b26;
     }
-    TabbedContent {
-        background: #1a1b26;
-    }
-    TabbedContent > ContentSwitcher {
-        background: #1a1b26;
-    }
-    Tabs {
-        background: #16161e;
-        border-bottom: solid #292e42;
-    }
-    Tab {
-        background: #16161e;
-        color: #565f89;
-        padding: 0 2;
-    }
-    Tab:hover {
-        color: #a9b1d6;
-        background: #1f2335;
-    }
-    Tab.-active {
-        color: #c0caf5;
-        background: #1a1b26;
-        text-style: bold;
-    }
-    Underline > .underline--bar {
-        color: #7aa2f7;
-        background: #292e42;
-    }
-    TabPane {
-        padding: 0;
-        background: #1a1b26;
-    }
     #step-strip {
         height: 1;
         padding: 0 2;
         background: #1f2335;
         color: #a9b1d6;
     }
-    #log-view, #contracts-view, #craft-view {
+    #log-view {
         height: 1fr;
         background: #1a1b26;
         padding: 0 2;
@@ -477,40 +402,31 @@ class MissionControlApp(App):
         color: #565f89;
         border-top: solid #292e42;
     }
-    Footer > .footer--key {
+    FooterKey {
+        background: #16161e;
+    }
+    FooterKey .footer-key--key {
         background: #16161e;
         color: #7aa2f7;
         text-style: bold;
     }
-    Footer > .footer--description {
+    FooterKey .footer-key--description {
         background: #16161e;
-        color: #a9b1d6;
-    }
-    Footer > .footer--highlight {
-        background: #24283b;
-        color: #c0caf5;
-    }
-    Footer > .footer--highlight-key {
-        background: #24283b;
-        color: #bb9af7;
-        text-style: bold;
+        color: #565f89;
     }
     """
 
     BINDINGS = [
-        Binding("1", "tab('tab-logs')", "Logs"),
-        Binding("2", "tab('tab-contracts')", "Contracts"),
-        Binding("3", "tab('tab-craft')", "Craft"),
         Binding("d", "toggle_debug", "Debug"),
         Binding("f", "toggle_follow", "Follow"),
         Binding("b", "toggle_sound", "Sound"),
-        Binding("r", "refresh_all", "Refresh"),
         Binding("x", "abort_run", "Abort"),
         Binding("q", "quit", "Quit"),
     ]
 
     def __init__(self) -> None:
         super().__init__()
+        self.theme = "tokyo-night"
         self.snapshot = TelemetrySnapshot()
         self.show_debug = False
         self.auto_follow = True
@@ -522,6 +438,7 @@ class MissionControlApp(App):
         self.awaiting_handover = False
         self._tail_path: Path | None = None
         self._tail_offset = 0
+        self._missions_sig: tuple[str, ...] = ()
         self._telemetry: TelemetryWorker | None = None
 
     def compose(self) -> ComposeResult:
@@ -529,77 +446,67 @@ class MissionControlApp(App):
         with Horizontal(id="body"):
             with Vertical(id="sidebar"):
                 yield Static(id="vessel-card")
-                yield Static("MISSIONS & TOOLS", id="section-title")
-                yield ListView(id="action-list")
-                yield Input(placeholder="Args (e.g. --from hop_2) or Enter for handover", id="cmd-input")
+                yield Static("MISSIONS", id="section-title")
+                yield ListView(id="mission-list")
+                yield Input(placeholder="Args (--from step) / Enter handover", id="cmd-input")
             with Vertical(id="main-pane"):
-                with TabbedContent(initial="tab-logs", id="tabs"):
-                    with TabPane("1: Logs", id="tab-logs"):
-                        yield Static(id="step-strip")
-                        yield RichLog(id="log-view", auto_scroll=True, wrap=True, highlight=False)
-                    with TabPane("2: Contracts", id="tab-contracts"):
-                        yield RichLog(id="contracts-view", auto_scroll=False, wrap=True, highlight=False)
-                    with TabPane("3: Craft Check", id="tab-craft"):
-                        yield RichLog(id="craft-view", auto_scroll=False, wrap=True, highlight=False)
-        yield Footer()
+                yield Static(id="step-strip")
+                yield RichLog(id="log-view", auto_scroll=True, wrap=True, highlight=False)
+        yield Footer(show_command_palette=False, compact=True)
 
     def on_mount(self) -> None:
-        self.theme = "tokyo-night"
-        self._populate_actions()
+        self._refresh_missions(force=True)
         self._render_status()
         self._render_vessel()
         self._render_steps()
-        self._refresh_craft_check()
         self._telemetry = TelemetryWorker(lambda snap: self.call_from_thread(self._on_snapshot, snap))
         self._telemetry.start()
         self.set_interval(0.35, self._poll_latest_log)
+        self.set_interval(1.5, self._refresh_missions)
 
     def on_unmount(self) -> None:
         if self._telemetry:
             self._telemetry.stop_event.set()
         self._stop_proc()
 
-    def _populate_actions(self) -> None:
-        lv = self.query_one("#action-list", ListView)
+    def _refresh_missions(self, force: bool = False) -> None:
+        missions = discover_missions()
+        sig = tuple(f"{p.stem}:{self.active_name == p.stem}" for _, p in missions)
+        if not force and sig == self._missions_sig:
+            return
+        self._missions_sig = sig
+        lv = self.query_one("#mission-list", ListView)
         lv.clear()
-        for label, path, _ in discover_missions():
+        if not missions:
+            lv.append(ListItem(Label("No missions in missions/")))
+            return
+        for label, path in missions:
             badge = " [RUN]" if self.active_name == path.stem else ""
-            lv.append(ActionItem(path.stem, f"▶ {label}{badge}", "mission", path))
-        for key, label in (
-            ("inspect_craft", "⚙ Inspect Craft (VAB)"),
-            ("parts", "⚙ Parts (--next)"),
-            ("auto_science", "⚙ Auto-Science Monitor"),
-            ("launch_orbit", "⚙ Launch to Orbit"),
-        ):
-            badge = " [RUN]" if self.active_name == key else ""
-            lv.append(ActionItem(key, f"{label}{badge}", "tool"))
+            lv.append(MissionItem(path.stem, f"▶ {label}{badge}", path))
 
     def _on_snapshot(self, snap: TelemetrySnapshot) -> None:
         self.snapshot = snap
         self._render_status()
         self._render_vessel()
-        self._render_contracts()
 
     def _render_status(self) -> None:
         s = self.snapshot
         t = Text()
         if s.connected:
-            t.append("● KSP ONLINE", style="bold #9ece6a")
-            t.append(f"   {s.scene:<8s}", style="bold #c0caf5")
+            t.append("● KSP", style="bold #9ece6a")
+            t.append(f"  {s.scene:<8s}", style="bold #c0caf5")
             warp_style = "#e0af68" if s.warp_label != "1x" else "#565f89"
-            t.append(f"  Warp {s.warp_label:<7s}", style=warp_style)
-            t.append(" │ ", style="#3b4261")
+            t.append(f"  {s.warp_label:<7s}", style=warp_style)
+            t.append(" │ ", style="#292e42")
             t.append("Funds ", style="#565f89")
             t.append(f"{s.funds:,.0f}", style="#e0af68")
             t.append("   Sci ", style="#565f89")
             t.append(f"{s.science:.1f}", style="#7dcfff")
             t.append("   Rep ", style="#565f89")
             t.append(f"{s.reputation:.0f}", style="#bb9af7")
-            t.append("   Contracts ", style="#565f89")
-            t.append(f"{s.active_contracts}", style="#c0caf5")
         else:
             t.append("○ KSP OFFLINE", style="bold #f7768e")
-            t.append("   Waiting for kRPC on 127.0.0.1:50000", style="#565f89")
+            t.append("   waiting for kRPC :50000", style="#565f89")
         self.query_one("#status-bar", Static).update(t)
 
     def _render_vessel(self) -> None:
@@ -614,17 +521,18 @@ class MissionControlApp(App):
 
         t.append(f"{s.vessel_name}\n", style="bold #c0caf5")
         t.append(f"{s.body_name} · {s.biome} ({s.situation})\n\n", style="#a9b1d6")
-        t.append(f"Alt   {format_alt(s.alt_m):>8s}   Ap {format_alt(s.ap_m):>8s}\n", style="#c0caf5")
-        t.append(f"Radar {format_alt(s.radar_m):>8s}   Pe {format_alt(s.pe_m):>8s}\n", style="#c0caf5")
-        t.append(f"Vspd  {s.vspd:+7.1f}   Hs {s.hspd:7.1f}\n", style="#a9b1d6")
+        t.append(f"Alt   {format_alt(s.alt_m):>8s}  Ap {format_alt(s.ap_m):>8s}\n", style="#c0caf5")
+        t.append(f"Radar {format_alt(s.radar_m):>8s}  Pe {format_alt(s.pe_m):>8s}\n", style="#c0caf5")
+        t.append(f"Vspd  {s.vspd:+7.1f}  Hs {s.hspd:7.1f}\n", style="#a9b1d6")
         t.append(f"Stage {s.stage:<3d} Inc {s.inc_deg:5.1f}°\n", style="#a9b1d6")
+
         t.append("dV    ", style="#565f89")
         if s.stage_dv is None or s.total_dv is None:
             t.append(f"-- ({s.dv_err or 'KER n/a'})\n", style="#565f89")
         else:
             dv_style = "#9ece6a" if s.stage_dv >= 400 else ("#e0af68" if s.stage_dv >= 150 else "#f7768e")
             t.append(f"{s.stage_dv:,.0f} m/s", style=f"bold {dv_style}")
-            t.append(f"  (tot {s.total_dv:,.0f})\n", style="#565f89")
+            t.append(f" (tot {s.total_dv:,.0f})\n", style="#565f89")
 
         ec_pct = (s.ec / s.ec_max * 100.0) if s.ec_max > 0 else 0.0
         ec_bar, ec_col = _bar(ec_pct)
@@ -652,50 +560,8 @@ class MissionControlApp(App):
                     t.append(f"✓ {step}  ", style="#9ece6a")
         else:
             t.append("Idle  ", style="#565f89")
-        t.append(f"│ Filter:{flt}  Follow:{flw}  Sound:{snd}", style="#565f89")
+        t.append(f"│ {flt}  Follow:{flw}  Sound:{snd}", style="#565f89")
         self.query_one("#step-strip", Static).update(t)
-
-    def _render_contracts(self) -> None:
-        view = self.query_one("#contracts-view", RichLog)
-        view.clear()
-        if not self.snapshot.connected:
-            view.write(Text("KSP offline — no contract data.", style="#565f89"))
-            return
-        if not self.snapshot.contracts:
-            view.write(Text("No active or offered contracts loaded yet.", style="#565f89"))
-            return
-        for section in ("ACTIVE", "OFFERED"):
-            rows = [c for c in self.snapshot.contracts if c.state == section]
-            if not rows:
-                continue
-            view.write(Text(f"── {section} ({len(rows)}) ──────────────────────────", style="bold #7aa2f7"))
-            for c in rows:
-                line = Text()
-                line.append(f"  {c.title}", style="#c0caf5")
-                rewards = []
-                if c.funds_comp > 0:
-                    rewards.append(f"{c.funds_comp:,.0f} funds")
-                if c.sci_comp > 0:
-                    rewards.append(f"{c.sci_comp:.0f} sci")
-                if rewards:
-                    line.append(f"  ({', '.join(rewards)})", style="#565f89")
-                view.write(line)
-
-    def _refresh_craft_check(self, craft_name: str = "") -> None:
-        def _worker() -> None:
-            cmd = [PYTHON, "tools/inspect_craft.py"] + ([craft_name] if craft_name else [])
-            res = subprocess.run(cmd, cwd=str(ROOT), text=True, capture_output=True)
-            out = (res.stdout or "") + (res.stderr or "")
-            self.call_from_thread(self._set_craft_output, out.strip() or "(no output)")
-
-        threading.Thread(target=_worker, daemon=True).start()
-
-    def _set_craft_output(self, text: str) -> None:
-        view = self.query_one("#craft-view", RichLog)
-        view.clear()
-        for line in text.splitlines():
-            style = "#7aa2f7" if line.startswith("===") else ("#e0af68" if "WARN" in line else "#c0caf5")
-            view.write(Text(line, style=style))
 
     def _append_entry(self, entry: LogEntry) -> None:
         self.log_buffer.append(entry)
@@ -707,8 +573,7 @@ class MissionControlApp(App):
             self._render_steps()
         if entry.level == "DEBUG" and not self.show_debug:
             return
-        view = self.query_one("#log-view", RichLog)
-        view.write(render_log_entry(entry))
+        self.query_one("#log-view", RichLog).write(render_log_entry(entry))
 
     def _rebuild_log_view(self) -> None:
         view = self.query_one("#log-view", RichLog)
@@ -743,16 +608,18 @@ class MissionControlApp(App):
         except OSError:
             pass
 
-    def _run_subprocess(self, name: str, cmd: list[str], self_logged: bool) -> None:
+    def _run_mission(self, name: str, path: Path, extra_args: list[str]) -> None:
         if self.active_proc is not None and self.active_proc.poll() is None:
-            self._append_entry(LogEntry(raw="", level="WARN", ts=time.strftime("%H:%M:%S"), tag="mc", msg="A process is already running (press x to abort)."))
+            self._append_entry(
+                LogEntry(raw="", level="WARN", ts=time.strftime("%H:%M:%S"), tag="mc", msg="A mission is already running (press x to abort).")
+            )
             return
 
         self.active_name = name
         self.awaiting_handover = False
-        self._populate_actions()
-        self.query_one("#tabs", TabbedContent).active = "tab-logs"
-        self._append_entry(LogEntry(raw="", level="INFO", ts=time.strftime("%H:%M:%S"), tag="mc", msg=f"Running: {' '.join(cmd)}"))
+        self._refresh_missions(force=True)
+        cmd = [PYTHON, "-u", str(path.relative_to(ROOT)), *extra_args]
+        self._append_entry(LogEntry(raw="", level="INFO", ts=time.strftime("%H:%M:%S"), tag="mc", msg=f"Starting {name}..."))
 
         env = dict(os.environ)
         env["NO_COLOR"] = "1"
@@ -772,8 +639,6 @@ class MissionControlApp(App):
             for line in proc.stdout:
                 if "PLAYER ACTION REQUIRED" in line or "Press ENTER" in line:
                     self.call_from_thread(self._prompt_handover, line.strip())
-                if not self_logged:
-                    self.call_from_thread(self._append_entry, parse_log_line(line))
             rc = proc.wait()
             self.call_from_thread(self._on_proc_exit, name, rc)
 
@@ -792,8 +657,8 @@ class MissionControlApp(App):
         self.active_proc = None
         self.active_name = None
         self.awaiting_handover = False
-        self.query_one("#cmd-input", Input).placeholder = "Args (e.g. --from hop_2) or Enter for handover"
-        self._populate_actions()
+        self.query_one("#cmd-input", Input).placeholder = "Args (--from step) / Enter handover"
+        self._refresh_missions(force=True)
         lvl = "INFO" if rc == 0 else "WARN"
         self._append_entry(LogEntry(raw="", level=lvl, ts=time.strftime("%H:%M:%S"), tag="mc", msg=f"{name} finished (exit {rc})."))
         if self.sound:
@@ -814,26 +679,10 @@ class MissionControlApp(App):
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
         item = event.item
-        if not isinstance(item, ActionItem):
+        if not isinstance(item, MissionItem):
             return
         extra = self.query_one("#cmd-input", Input).value.strip()
-        extra_args = extra.split() if extra else []
-
-        if item.kind == "mission" and item.path is not None:
-            cmd = [PYTHON, "-u", str(item.path.relative_to(ROOT)), *extra_args]
-            self._run_subprocess(item.action_key, cmd, self_logged=True)
-        elif item.action_key == "inspect_craft":
-            self.query_one("#tabs", TabbedContent).active = "tab-craft"
-            self._refresh_craft_check(extra)
-        elif item.action_key == "parts":
-            cmd = [PYTHON, "-u", "tools/parts.py", *(extra_args or ["--next"])]
-            self._run_subprocess("parts", cmd, self_logged=False)
-        elif item.action_key == "auto_science":
-            cmd = [PYTHON, "-u", "tools/auto_science.py", *extra_args]
-            self._run_subprocess("auto_science", cmd, self_logged=True)
-        elif item.action_key == "launch_orbit":
-            cmd = [PYTHON, "-u", "tools/launch_orbit.py", "--yes", *extra_args]
-            self._run_subprocess("launch_orbit", cmd, self_logged=True)
+        self._run_mission(item.mission_key, item.mission_path, extra.split() if extra else [])
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if self.awaiting_handover and self.active_proc and self.active_proc.stdin:
@@ -844,13 +693,8 @@ class MissionControlApp(App):
                 pass
             self.awaiting_handover = False
             event.input.value = ""
-            event.input.placeholder = "Args (e.g. --from hop_2) or Enter for handover"
+            event.input.placeholder = "Args (--from step) / Enter handover"
             self._append_entry(LogEntry(raw="", level="INFO", ts=time.strftime("%H:%M:%S"), tag="mc", msg="Operator confirmed handover."))
-
-    def action_tab(self, tab_id: str) -> None:
-        self.query_one("#tabs", TabbedContent).active = tab_id
-        if tab_id == "tab-craft":
-            self._refresh_craft_check()
 
     def action_toggle_debug(self) -> None:
         self.show_debug = not self.show_debug
@@ -868,13 +712,9 @@ class MissionControlApp(App):
             beep(1, tone="tick")
         self._render_steps()
 
-    def action_refresh_all(self) -> None:
-        self._populate_actions()
-        self._refresh_craft_check(self.query_one("#cmd-input", Input).value.strip())
-
     def action_abort_run(self) -> None:
         if self.active_proc is not None and self.active_proc.poll() is None:
-            self._append_entry(LogEntry(raw="", level="WARN", ts=time.strftime("%H:%M:%S"), tag="mc", msg="Sending SIGINT to active process..."))
+            self._append_entry(LogEntry(raw="", level="WARN", ts=time.strftime("%H:%M:%S"), tag="mc", msg="Sending SIGINT to active mission..."))
             self._stop_proc()
 
 

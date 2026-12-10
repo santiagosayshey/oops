@@ -8,8 +8,8 @@ import time
 
 from .connection import FlightContext
 from .log import get_logger
-from .maneuver import circularize, clear_nodes, execute_next_node
-from .outcomes import BurnedOut, Failed
+from .maneuver import circularize, clear_nodes, execute_next_node, set_smart_ass
+from .outcomes import BurnedOut, Failed, Ok, Outcome
 from .payload import deploy_solar_and_antennas
 
 log = get_logger("ascent")
@@ -197,3 +197,81 @@ def launch_to_orbit(
         except Exception:
             pass
         raise
+
+
+def suborbital_hop(
+    ctx: FlightContext,
+    *,
+    min_speed_ms: float | None = None,
+    min_alt_km: float | None = None,
+    min_ap_km: float | None = None,
+    heading_deg: float = 90.0,
+    pitch_deg: float = 85.0,
+    dry_run: bool = False,
+) -> Outcome:
+    """Fly a suborbital burn holding MechJeb Smart A.S.S. surface attitude until target threshold(s) are met."""
+    if min_speed_ms is None and min_alt_km is None and min_ap_km is None:
+        raise ValueError("suborbital_hop requires at least one of min_speed_ms, min_alt_km, or min_ap_km.")
+
+    ctx.require_flight(require_mechjeb=True)
+    v = ctx.vessel
+    srf_ref = v.orbit.body.reference_frame
+
+    log.info(
+        "Suborbital hop: %s | hdg=%.0f° pitch=%.0f° | targets: speed=%s alt=%s ap=%s",
+        v.name,
+        heading_deg,
+        pitch_deg,
+        f"{min_speed_ms:.0f}m/s" if min_speed_ms is not None else "-",
+        f"{min_alt_km:.1f}km" if min_alt_km is not None else "-",
+        f"{min_ap_km:.1f}km" if min_ap_km is not None else "-",
+    )
+    if dry_run:
+        log.info("Dry-run complete (not launching).")
+        return Ok(detail="dry-run")
+
+    sa = ctx.mj.smart_ass
+    sa.surface_heading = heading_deg
+    sa.surface_pitch = pitch_deg
+    sa.surface_roll = 0.0
+    sa.autopilot_mode = ctx.mj.SmartASSAutopilotMode.surface
+    sa.update(False)
+
+    v.control.throttle = 1.0
+    if v.situation.name == "pre_launch":
+        v.control.activate_next_stage()
+        log.info("Liftoff from %s.", v.orbit.body.name)
+
+    last_info = 0.0
+    try:
+        while True:
+            fl = v.flight(srf_ref)
+            spd = fl.speed
+            alt_km = fl.mean_altitude / 1000.0
+            ap_km = v.orbit.apoapsis_altitude / 1000.0
+            now = time.monotonic()
+
+            if now - last_info >= 4.0:
+                log.info("Climb: Alt %.2f km | Ap %.1f km | Speed %.0f m/s | G %.2f", alt_km, ap_km, spd, fl.g_force)
+                last_info = now
+
+            speed_ok = min_speed_ms is None or spd >= min_speed_ms
+            alt_ok = min_alt_km is None or alt_km >= min_alt_km
+            ap_ok = min_ap_km is None or ap_km >= min_ap_km
+            if speed_ok and alt_ok and ap_ok:
+                v.control.throttle = 0.0
+                log.info("Cutoff: Alt %.2f km | Ap %.1f km | Speed %.0f m/s.", alt_km, ap_km, spd)
+                return Ok(detail=f"Alt {alt_km:.1f} km, Ap {ap_km:.1f} km, {spd:.0f} m/s")
+
+            if v.available_thrust <= 0.1 and v.situation.name != "pre_launch":
+                v.control.throttle = 0.0
+                log.warning("Booster burned out before target (Alt %.2f km, Ap %.1f km, %.0f m/s).", alt_km, ap_km, spd)
+                return BurnedOut()
+
+            time.sleep(0.1)
+    finally:
+        try:
+            ctx.vessel.control.throttle = 0.0
+            set_smart_ass(ctx, "off")
+        except Exception:
+            pass

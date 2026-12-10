@@ -1,6 +1,6 @@
 """OOPS Flight Software (FSW) — thin kRPC 0.8.0 + MechJeb automation library."""
 
-from .ascent import AscentConfig, launch_to_orbit
+from .ascent import AscentConfig, launch_to_orbit, suborbital_hop
 from .connection import FlightContext, connect
 from .craft import Craft, stage_dv_ms
 from .landing import airless_liftoff_to_orbit, land_on_body, pick_flat_site, wait_until_settled
@@ -107,6 +107,7 @@ __all__ = [
     "stage_dv_ms",
     "start_scansat_scanners",
     "stop_warp",
+    "suborbital_hop",
     "sweep_orbital_science",
     "teardown_logging",
     "transfer_to_body",
