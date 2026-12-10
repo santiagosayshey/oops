@@ -18,9 +18,7 @@ North-star progression aligned with **KARA (`ProbesBeforeCrew`)** and **Career E
 
 ## Phase 2 — Multi-Crew, EVA, Endurance & Docking (`Castor` + `Pollux`)
 *Unlocks after `Orbit-Crew`:*
-- [ ] **`OrbitOneDay`** *(CE)*: `1+` crew, `1d` orbit & return.
-- [ ] **`HighOrbit-Crew`** *(CE)*: `1+` crew, `Ap >= 1,500 km` & return (high-speed reentry test).
-- [ ] **`TwoCrew`** *(CE)*: `2+` crew (`Mk2 Command Pod` or `Mk1-3`), LKO & return.
+- [x] **Castor 5 — `OrbitOneDay` + `HighOrbit-Crew` + `TwoCrew`** *(completed)*: Jeb & Val in `Mk1-3` CSM (`1,600 × 100 km`, 1-day stay, High Space Crew Report, `5.4 m/s` touchdown; `2.67M` funds, `112.4` sci, `695.5` rep).
 
 *Unlocks after `TwoCrew`:*
 - [ ] **`ThreeCrew`** *(CE)*: `3+` crew (`Mk1-3`), LKO & return.
