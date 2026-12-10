@@ -431,6 +431,17 @@ def inspect_craft(path: Path) -> None:
         for y, name in sorted(payload_parts, reverse=True):
             print(f"    y={y:6.2f}  {name}")
 
+    fairing_parts = [p for p in parts if "fairing" in p["uid"].lower()]
+    decoupler_parts = [p for p in parts if p["is_decoupler"] and "radial" not in p["uid"].lower()]
+    for fp in fairing_parts:
+        above_decs = [d for d in decoupler_parts if d["y"] > fp["y"] + 0.2 and d["istg"] > 0]
+        if above_decs:
+            warnings.append(
+                f"Fairing {fp['base']} (y={fp['y']:.2f}m) sits BELOW decoupler {above_decs[0]['base']} "
+                f"(y={above_decs[0]['y']:.2f}m, stage {above_decs[0]['istg']}) — mount fairing above core decoupler "
+                f"or set fairing_alt_km below core-burnout altitude!"
+            )
+
     if has_rnd and not has_rw:
         warnings.append("Probodobodyne RND has NO built-in reaction wheel — add a sasModule!")
     if not has_solar:

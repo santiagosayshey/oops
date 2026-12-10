@@ -48,6 +48,14 @@ def launch_to_orbit(
     fairings = [f for f in vessel.parts.fairings if not f.jettisoned]
     ec, ec_max = ctx.ec()
 
+    if vessel.situation.name == "pre_launch":
+        pad_pitch = vessel.flight().pitch
+        if pad_pitch < 60.0:
+            raise RuntimeError(
+                f"Pad control point '{vessel.parts.controlling.title}' is not upright "
+                f"(pitch={pad_pitch:.1f} deg < 60 deg) — aborting before ignition."
+            )
+
     log.info(
         "Pre-flight: %s on %s | Stage %d (stop %d) | Target %.1f km @ %.1f deg | EC %.0f/%.0f",
         vessel.name,

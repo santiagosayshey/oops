@@ -31,4 +31,4 @@ description: >-
 6. **Δv & KER:** `vessel.dry_mass` excludes all resources (including Heat Shield Ablator). Always query KER (`conn.kerbal_engineer_redux.stages(vessel)`).
 7. **Contract vessel types:** `Probe` contracts require the vessel to launch without relay antennas (or be renamed to `Probe` in KSP UI); mutating `vessel.type` via kRPC does not trigger Contract Configurator events.
 8. **Part catalog (`tools/parts.py`):** Always filter out `category = none` / `TechHidden = True` entries from `ModuleManager.ConfigCache` (ReStockPlus hidden Making History clones).
-9. **Rocket design:** `LV-303 'Pug'` has `0°` gimbal (avoid on asymmetric landers; use `LV-909 'Terrier'`). `Probodobodyne RND` has no reaction wheel. Disable fairing staging in VAB when `ascent.py` jettisons fairings directly at 55 km.
+9. **Rocket design:** `LV-303 'Pug'` has `0°` gimbal (avoid on asymmetric landers; use `LV-909 'Terrier'`). `Probodobodyne RND` has no reaction wheel. Disable fairing staging in VAB when `ascent.py` jettisons fairings directly, and always mount fairing bases **above** the core/booster decoupler (or pass `fairing_alt_km` below core burnout altitude).
