@@ -155,6 +155,11 @@ def dock_with_target(
 
     v.parts.controlling = my_port.part
     sc.target_docking_port = tgt_port
+    time.sleep(0.2)
+    if sc.target_docking_port is None:
+        return Failed(
+            reason=f"KSP did not lock target docking port on '{target.name}' (must be within 200 m physics range)."
+        )
     tc = ctx.mj.target_controller
     t_wait = time.monotonic()
     while not tc.normal_target_exists and (time.monotonic() - t_wait) < 3.0:
@@ -175,15 +180,15 @@ def dock_with_target(
     last_debug = 0.0
     try:
         while da.enabled:
-            if any(p.state == docked for p in ctx.vessel.parts.docking_ports):
+            try:
+                if my_port.state == docked:
+                    break
+                dist, rspd = relative_state(ctx.vessel, target)
+            except Exception:
+                # Target vessel (or my_port reference) merges the instant hard-dock completes.
                 break
             now = time.monotonic()
             status = da.status
-            try:
-                dist, rspd = relative_state(ctx.vessel, target)
-            except Exception:
-                # Target vessel object is destroyed the instant hard-dock merges both craft.
-                break
 
             if status != last_status:
                 log.info("Docking [%s]: Dist %.1f m | RelV %.2f m/s", status, dist, rspd)
@@ -204,7 +209,11 @@ def dock_with_target(
             pass
 
     time.sleep(1.0)
-    if any(p.state == docked for p in ctx.vessel.parts.docking_ports):
+    try:
+        target_merged = target not in ctx.sc.vessels
+    except Exception:
+        target_merged = True
+    if target_merged or my_port.state == docked:
         log.info("Hard dock confirmed on %s.", ctx.vessel.name)
         return Ok(detail=f"Docked ({ctx.vessel.name})")
     return Failed(reason=f"Docking autopilot ended without hard dock (last status: '{last_status}').")

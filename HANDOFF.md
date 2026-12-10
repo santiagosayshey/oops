@@ -14,13 +14,13 @@
 
 ## Completed Infrastructure Changes
 - Added `suborbital_hop`, `rendezvous_target` (`LaunchToRendezvous`), post-warp `T-5..T-1` countdown logging, pad upright guard (`pitch < 60°` aborts pre-ignition), and `mj.utilities.staging` circularization autostaging to `fsw/ascent.py`.
-- Added `dock_with_target` (with facing-port selection to prevent antipode stalls) + `undock` (with `1.5 s` aft RCS back-away + `20 s` drift clearance) + target-sync / destroyed-debris guards to `fsw/rendezvous.py`.
+- Added `dock_with_target` (with facing-port selection, `my_port.state == docked` check so pre-attached aft ports don't false-trigger hard-dock, and `< 200 m` `target_docking_port` lock guard) + `undock` (with `1.5 s` aft RCS back-away + `20 s` drift clearance) + target-sync / destroyed-debris guards to `fsw/rendezvous.py`.
 - Updated `fsw/payload.py` to open `cargo_bays` (service bays) alongside solar panels/antennas at `70.5 km`, and `fsw/reentry.py` to close `cargo_bays` before reentry (`4x` / `2x` physics warp).
 - Added fairing-below-decoupler pre-flight warning to `tools/inspect_craft.py`.
 - Simplified `mc.py` to missions-only truecolor `#1e1e1e` matte charcoal + Tokyo Night TUI with auto-refreshing mission list and auto-clearing args input.
 
 ## Next Tasks (see `ROADMAP.md`)
-- **`Hestia Depot 1` (`missions/hestia_depot_1.py` ready):** Previous attempt ended in Alt+F4 after accidental Spacebar stage during ascent — check Tracking Station / save state on boot, optionally slide side-core radial decouplers above CoM in VAB, and fly `hestia_depot_1` to dock the full orange tank + 5-port refueling pier onto `Hestia 1`.
+- **`Hestia Depot 1` (`missions/hestia_depot_1.py` ready):** Previous attempt Alt+F4'd (check Tracking Station on boot — if `Hestia Depot 1` is still in orbit near `Hestia 1`, close to `60–120 m` before running `--from dock`, never `< 30 m` or `> 200 m`; if re-launching from pad, slide side-core radial decouplers above CoM in VAB and note safe tug deorbit needs a radial/normal offset or quarter-orbit coast so retrograde doesn't burn back toward the station).
 - **`Artemis 1` (`MoonOrbit`):** Launch crewed CSM -> refuel to 100% (`~2,850 m/s`) at `Hestia 1`'s orange tank pier -> Mun orbit (`~1,420 m/s` direct return, or `~2,370 m/s` full round-trip back to `Hestia 1` to load Mun science into `PMA-4 'Nature'` lab for `5×` science!) -> recover at Kerbin.
 - **Next tech unlock (`160` sci after `Artemis 1`):** `Precision Propulsion` (`Sepratron I` for `KL-250 Heavy` side cores) and `Specialized Control` (heavy RCS for docking heavy modules).
 - **`Orion 1` (`MinmusOrbit`) & `Hestia Expedition 3` (`SSSixMonths`, 180-day stay).**
