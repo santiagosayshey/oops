@@ -33,6 +33,12 @@ def lock_sas_retrograde(ctx: FlightContext, settle_s: float = 4.0, retract_anten
                     ant.deployed = False
             except Exception:
                 pass
+        for bay in ctx.vessel.parts.cargo_bays:
+            try:
+                if bay.open:
+                    bay.open = False
+            except Exception:
+                pass
         time.sleep(0.5)
 
 

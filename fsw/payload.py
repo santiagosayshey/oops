@@ -9,11 +9,22 @@ log = get_logger("payload")
 
 
 def deploy_solar_and_antennas(ctx: FlightContext) -> None:
-    """Extend all deployable solar panels and antennas via MechJeb Utilities."""
+    """Extend all deployable solar panels, antennas, and open service/cargo bays."""
     utils = ctx.mj.utilities
     utils.solar_panels.extend_all()
     utils.antennas.extend_all()
-    log.info("Extended solar panels and antennas.")
+    opened = 0
+    for bay in ctx.vessel.parts.cargo_bays:
+        try:
+            if not bay.open:
+                bay.open = True
+                opened += 1
+        except Exception:
+            pass
+    if opened:
+        log.info("Extended solar panels/antennas and opened %d service/cargo bay(s).", opened)
+    else:
+        log.info("Extended solar panels and antennas.")
 
 
 def start_scansat_scanners(ctx: FlightContext) -> int:
