@@ -22,7 +22,6 @@ from textual.widgets import Footer, Input, Label, ListItem, ListView, RichLog, S
 
 from fsw import FlightContext, beep, connect
 from fsw.connection import format_alt
-from fsw.craft import stage_dv_ms
 
 ROOT = Path(__file__).resolve().parent
 PYTHON = str(ROOT / ".venv" / "bin" / "python")
@@ -65,8 +64,9 @@ class TelemetrySnapshot:
     hspd: float = 0.0
     inc_deg: float = 0.0
     stage: int = 0
-    stage_dv: float = 0.0
-    total_dv: float = 0.0
+    stage_dv: float | None = None
+    total_dv: float | None = None
+    dv_err: str = ""
     ec: float = 0.0
     ec_max: float = 0.0
     signal_pct: float = 0.0
@@ -157,6 +157,34 @@ def discover_missions() -> list[tuple[str, Path, str]]:
             found.append((path.stat().st_mtime, label, path, desc))
     found.sort(key=lambda x: x[0], reverse=True)
     return [(label, path, desc) for _, label, path, desc in found]
+
+
+def _read_dv(conn, vessel) -> tuple[float | None, float | None, str]:
+    """Query KER once for (active_stage_dv, total_dv, err_str)."""
+    try:
+        ker = getattr(conn, "kerbal_engineer_redux", None)
+        if ker is None or not ker.available:
+            return None, None, "KER n/a"
+        stages = list(ker.stages(vessel))
+        if not stages:
+            return 0.0, 0.0, ""
+        cur = vessel.control.current_stage
+        tot = max((max(0.0, float(s.total_delta_v)) for s in stages), default=0.0)
+        if tot <= 0.0:
+            tot = sum(max(0.0, float(s.delta_v)) for s in stages)
+        stg: float | None = None
+        for s in stages:
+            if s.number == cur:
+                stg = max(0.0, float(s.delta_v))
+                break
+        if stg is None:
+            for s in reversed(stages):
+                if float(s.delta_v) > 0.0:
+                    stg = float(s.delta_v)
+                    break
+        return (0.0 if stg is None else stg), tot, ""
+    except Exception as exc:
+        return None, None, type(exc).__name__
 
 
 class TelemetryWorker(threading.Thread):
@@ -284,6 +312,7 @@ class TelemetryWorker(threading.Thread):
 
                     ec, ec_max = ctx.ec()
                     sig = float(flight_streams["sig"]() or 0.0) * 100.0 if flight_streams["comms"]() else 0.0
+                    stg_dv, tot_dv, dv_err = _read_dv(conn, v)
                     snap_kw.update(
                         vessel_name=v.name,
                         body_name=v.orbit.body.name,
@@ -297,8 +326,9 @@ class TelemetryWorker(threading.Thread):
                         hspd=float(flight_streams["hspd"]() or 0.0),
                         inc_deg=math.degrees(float(flight_streams["inc"]() or 0.0)),
                         stage=int(flight_streams["stage"]() or 0),
-                        stage_dv=stage_dv_ms(ctx, total=False),
-                        total_dv=stage_dv_ms(ctx, total=True),
+                        stage_dv=stg_dv,
+                        total_dv=tot_dv,
+                        dv_err=dv_err,
                         ec=ec,
                         ec_max=ec_max,
                         signal_pct=sig,
@@ -324,16 +354,24 @@ class ActionItem(ListItem):
 class MissionControlApp(App):
     TITLE = "OOPS Mission Control"
     CSS = """
+    * {
+        scrollbar-color: #3b4261 #1a1b26;
+        scrollbar-color-hover: #565f89 #1a1b26;
+        scrollbar-color-active: #7aa2f7 #1a1b26;
+        scrollbar-background: #1a1b26;
+        scrollbar-size-vertical: 1;
+        scrollbar-size-horizontal: 1;
+    }
     Screen {
         background: #1a1b26;
         color: #c0caf5;
     }
     #status-bar {
-        height: 3;
+        height: 2;
         padding: 0 2;
         content-align: left middle;
         background: #16161e;
-        border-bottom: solid #3b4261;
+        border-bottom: solid #292e42;
     }
     #body {
         height: 1fr;
@@ -341,13 +379,13 @@ class MissionControlApp(App):
     #sidebar {
         width: 38;
         background: #16161e;
-        border-right: solid #3b4261;
+        border-right: solid #292e42;
         padding: 0 1;
     }
     #vessel-card {
         height: auto;
         padding: 1 1;
-        border-bottom: solid #3b4261;
+        border-bottom: solid #292e42;
     }
     #section-title {
         padding: 1 1 0 1;
@@ -358,37 +396,104 @@ class MissionControlApp(App):
         height: 1fr;
         background: #16161e;
         border: none;
+        padding: 0;
+    }
+    #action-list:focus {
+        border: none;
     }
     #action-list > ListItem {
         padding: 0 1;
+        background: #16161e;
+        color: #a9b1d6;
+    }
+    #action-list > ListItem:hover {
+        background: #1f2335;
+        color: #c0caf5;
     }
     #action-list > ListItem.--highlight {
-        background: #283457;
-        color: #c0caf5;
+        background: #24283b;
+        color: #7aa2f7;
+        text-style: bold;
     }
     #cmd-input {
         dock: bottom;
         margin-top: 1;
         background: #1f2335;
-        border: tall #3b4261;
+        color: #c0caf5;
+        border: solid #292e42;
+    }
+    #cmd-input:focus {
+        border: solid #7aa2f7;
     }
     #main-pane {
         width: 1fr;
         background: #1a1b26;
     }
+    TabbedContent {
+        background: #1a1b26;
+    }
+    TabbedContent > ContentSwitcher {
+        background: #1a1b26;
+    }
+    Tabs {
+        background: #16161e;
+        border-bottom: solid #292e42;
+    }
+    Tab {
+        background: #16161e;
+        color: #565f89;
+        padding: 0 2;
+    }
+    Tab:hover {
+        color: #a9b1d6;
+        background: #1f2335;
+    }
+    Tab.-active {
+        color: #c0caf5;
+        background: #1a1b26;
+        text-style: bold;
+    }
+    Underline > .underline--bar {
+        color: #7aa2f7;
+        background: #292e42;
+    }
+    TabPane {
+        padding: 0;
+        background: #1a1b26;
+    }
     #step-strip {
         height: 1;
-        padding: 0 1;
+        padding: 0 2;
         background: #1f2335;
         color: #a9b1d6;
     }
     #log-view, #contracts-view, #craft-view {
         height: 1fr;
         background: #1a1b26;
-        padding: 0 1;
+        padding: 0 2;
     }
     Footer {
         background: #16161e;
+        color: #565f89;
+        border-top: solid #292e42;
+    }
+    Footer > .footer--key {
+        background: #16161e;
+        color: #7aa2f7;
+        text-style: bold;
+    }
+    Footer > .footer--description {
+        background: #16161e;
+        color: #a9b1d6;
+    }
+    Footer > .footer--highlight {
+        background: #24283b;
+        color: #c0caf5;
+    }
+    Footer > .footer--highlight-key {
+        background: #24283b;
+        color: #bb9af7;
+        text-style: bold;
     }
     """
 
@@ -439,6 +544,7 @@ class MissionControlApp(App):
         yield Footer()
 
     def on_mount(self) -> None:
+        self.theme = "tokyo-night"
         self._populate_actions()
         self._render_status()
         self._render_vessel()
@@ -512,10 +618,13 @@ class MissionControlApp(App):
         t.append(f"Radar {format_alt(s.radar_m):>8s}   Pe {format_alt(s.pe_m):>8s}\n", style="#c0caf5")
         t.append(f"Vspd  {s.vspd:+7.1f}   Hs {s.hspd:7.1f}\n", style="#a9b1d6")
         t.append(f"Stage {s.stage:<3d} Inc {s.inc_deg:5.1f}°\n", style="#a9b1d6")
-        dv_style = "#9ece6a" if s.stage_dv >= 400 else ("#e0af68" if s.stage_dv >= 150 else "#f7768e")
         t.append("dV    ", style="#565f89")
-        t.append(f"{s.stage_dv:,.0f} m/s", style=f"bold {dv_style}")
-        t.append(f"  (tot {s.total_dv:,.0f})\n", style="#565f89")
+        if s.stage_dv is None or s.total_dv is None:
+            t.append(f"-- ({s.dv_err or 'KER n/a'})\n", style="#565f89")
+        else:
+            dv_style = "#9ece6a" if s.stage_dv >= 400 else ("#e0af68" if s.stage_dv >= 150 else "#f7768e")
+            t.append(f"{s.stage_dv:,.0f} m/s", style=f"bold {dv_style}")
+            t.append(f"  (tot {s.total_dv:,.0f})\n", style="#565f89")
 
         ec_pct = (s.ec / s.ec_max * 100.0) if s.ec_max > 0 else 0.0
         ec_bar, ec_col = _bar(ec_pct)

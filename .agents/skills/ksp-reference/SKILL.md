@@ -14,7 +14,7 @@ description: >-
 - **CommNet / Mapping:** `Iris 1–6` provide Kerbin/Mun/Minmus relay coverage (`50M` direct `D-50` or `HG-20`/`DTS-M1` reaches Minmus); `Selene 3A` and `Boreas 2B` provide Mun/Minmus polar relays and SCANsat maps. Use `tools/status.py` or `persistent.sfs` for live vessel details.
 
 ## Program Naming & Standardized Boosters (`KL-*`)
-- **Programs:** `Icarus` (uncrewed Kerbin), `Argus` (observation/SCANsat), `Iris` (CommNet), `Selene` (uncrewed Mun), `Boreas` (uncrewed Minmus), `Artemis` (crewed Mun), `Orion` (crewed Minmus), `Hermes` (rescue/recovery).
+- **Programs:** `Icarus` (uncrewed Kerbin), `Argus` (observation/SCANsat), `Iris` (CommNet), `Selene` (uncrewed Mun), `Boreas` (uncrewed Minmus), `Castor` (crewed Kerbin Mercury/Gemini), `Pollux` (uncrewed LKO docking target/tug), `Hestia` (orbital space stations), `Artemis` (crewed Mun), `Orion` (crewed Minmus), `Hermes` (rescue/recovery).
 - **Subassembly rules:** Top interface decoupler is root (`TD-12` / `TD-25`); wet adapters belong to the lower booster; stacked core tanks use bottom-up fuel flow priority (`0, -1, -2...`).
 - **`KL-125L`** (~2.5 t to 100 km LKO): `TD-12` + `3x FL-T400` + `Swivel` + `2x Hammer @ 75%`.
 - **`KL-125M`** (~5–6 t to LKO): `TD-12` + `4x FL-T400` + `Swivel` + `3x Thumper @ 80%`.

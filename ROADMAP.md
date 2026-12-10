@@ -1,0 +1,39 @@
+# OOPS Crewed & Station Roadmap
+
+North-star progression aligned with **KARA (`ProbesBeforeCrew`)** and **Career Evolution (`05-CrewedMilestones`, `05b-AdvancedCrewedMilestones`, `10-SpaceStations`)**.
+
+## Programs
+- **`Castor`** — Crewed Kerbin progression (LES tests, suborbital, LKO, multi-crew, EVA, endurance, rendezvous/docking).
+- **`Pollux`** — Uncrewed Agena-style orbital docking target / tug (docking port + propellant + engine).
+- **`Hestia`** — Space stations (LKO first, then Mun/Minmus; science lab, fuel & Snacks depot, endurance staging).
+- **`Artemis`** — Crewed Mun program (unlocks after `FirstDocking` + `CrewEVA`).
+- **`Orion`** — Crewed Minmus program (unlocks after `FirstDocking` + `CrewEVA`).
+
+## Phase 1 — Suborbital & First Orbit (`Castor`)
+- [x] **Castor 0 (uncrewed):** In-flight Max-Q LES abort test on `Mk1-3` + `Clamp-O-Tron` (`2,517 m` / `208.6 m/s`, peak `8.7 G`, `4,146 m` apogee, clean LES jettison, `5.4 m/s` touchdown, all 9 capsule parts intact).
+- [ ] **Castor 1 — `SoundBarrier`** *(CE, offered)*: `1+` crew, `> 343 m/s` `FLYING`, return safely.
+- [ ] **Castor 2 — `UpperAtmo-Crew`** *(CE, after `SoundBarrier`)*: `1+` crew, `> 18 km` `FLYING`, return safely.
+- [ ] **Castor 3 — `KarmanLine-Crew` + KARA `CrewSpace`** *(after `UpperAtmo-Crew`; `CrewSpace` already offered)*: `1+` crew, `SUB_ORBITAL` `> 70 km`, heat-shield reentry & return.
+- [ ] **Castor 4 — `Orbit-Crew` + KARA `CStableOrbit`** *(after `UpperAtmo-Crew` + `CrewSpace`)*: `1+` crew, stable Kerbin orbit & return. *(Unlocks KARA `CrewMun` / `CrewMinmus`.)*
+
+## Phase 2 — Multi-Crew, EVA, Endurance & Docking (`Castor` + `Pollux`)
+*Unlocks after `Orbit-Crew`:*
+- [ ] **`OrbitOneDay`** *(CE)*: `1+` crew, `1d` orbit & return.
+- [ ] **`HighOrbit-Crew`** *(CE)*: `1+` crew, `Ap >= 1,500 km` & return (high-speed reentry test).
+- [ ] **`TwoCrew`** *(CE)*: `2+` crew (`Mk2 Command Pod` or `Mk1-3`), LKO & return.
+
+*Unlocks after `TwoCrew`:*
+- [ ] **`ThreeCrew`** *(CE)*: `3+` crew (`Mk1-3`), LKO & return.
+- [ ] **`CrewEVA`** *(CE; `AstronautComplex` Tier 2 ready)*: `1+` crew, LKO EVA report (recover or transmit) & return.
+- [ ] **`OrbitOneWeek`** → **`OrbitTwoWeeks`** *(CE)*: `1+` crew `7d`, then `2+` crew `14d` & return (can stage at `Hestia 1` once built).
+- [ ] **`Pollux 1`** *(uncrewed target)*: LKO Agena-style target with `Clamp-O-Tron`, propellant, engine, probe core, solar.
+- [ ] **`Rendezvous`** *(CE)*: `1+` crew within `100 m` of `Pollux 1` & return.
+- [ ] **`FirstDocking`** *(CE, after `Rendezvous`)*: `1+` crew hard dock with `Pollux 1`. *(Unlocks `FirstSpaceStation`, `MoonOrbit`, `MinmusOrbit`.)*
+- [ ] **`DockedManeuver`** *(CE, after `FirstDocking`)*: `2+` crew, dock with `Pollux 1` and boost `Ap >= 500 km` while docked.
+
+## Phase 3 — Space Station (`Hestia`) & Crewed Moons (`Artemis` / `Orion`)
+*Unlocks after `FirstDocking` (+ `CrewEVA` for lunar contracts; uncrewed Mun/Minmus landings already done):*
+- [ ] **`Hestia 1` — `FirstSpaceStation`** *(CE, must be `NewVessel` launched after accepting contract)*: `>= 2` crew capacity, `>= 1` Docking Port, solar, `PMA-4 'Nature' Science Lab`, optional `PPD-12 Cupola`, vessel type `Station`, plus `Snacks` / fuel depot.
+- [ ] **`SSFirstCrew`** *(CE, after `FirstSpaceStation`)*: Dock first crew to `Hestia 1` (pair with `OrbitOneWeek` / `OrbitTwoWeeks`).
+- [ ] **`Artemis` (`MoonOrbit` → `MoonLanding-Crew` + KARA `CrewMun` → `MoonLandingStay`)**.
+- [ ] **`Orion` (`MinmusOrbit` → `MinmusLanding-Crew` + KARA `CrewMinmus` → `MinmusLandingStay`)**.
