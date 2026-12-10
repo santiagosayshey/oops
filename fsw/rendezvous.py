@@ -113,3 +113,98 @@ def rendezvous_with_target(
         return Failed(reason=f"Disengaged early at {dist:.0f} m ({last_status or 'no status'}).")
     log.info("Rendezvous complete (%.1f m, RelV %.2f m/s).", dist, rspd)
     return Ok(detail=f"{dist:.1f} m, {rspd:.2f} m/s")
+
+
+def dock_with_target(
+    ctx: FlightContext,
+    target,
+    speed_limit: float = 0.5,
+    wait_comms: bool = True,
+) -> Outcome:
+    """Use MechJeb Docking Autopilot to hard-dock our ready Clamp-O-Tron to target's ready port."""
+    if wait_comms:
+        ctx.wait_for_comms()
+
+    sc = ctx.sc
+    v = ctx.vessel
+    ready = sc.DockingPortState.ready
+    docked = sc.DockingPortState.docked
+
+    my_ports = [p for p in v.parts.docking_ports if p.state == ready]
+    if not my_ports:
+        return Failed(reason="No ready docking port found on active vessel.")
+    tgt_ports = [p for p in target.parts.docking_ports if p.state == ready]
+    if not tgt_ports:
+        return Failed(reason=f"No ready docking port found on target '{target.name}'.")
+
+    my_port = my_ports[0]
+    tgt_port = tgt_ports[0]
+
+    v.parts.controlling = my_port.part
+    sc.target_docking_port = tgt_port
+    tc = ctx.mj.target_controller
+    t_wait = time.monotonic()
+    while not tc.normal_target_exists and (time.monotonic() - t_wait) < 3.0:
+        time.sleep(0.1)
+    if not tc.normal_target_exists:
+        return Failed(reason=f"MechJeb TargetController did not acquire docking port on '{target.name}'.")
+
+    v.control.rcs = True
+    da = ctx.mj.docking_autopilot
+    da.enabled = False
+    da.speed_limit = speed_limit
+    da.force_roll = False
+
+    log.info("Engaging MechJeb Docking Autopilot -> '%s' (speed limit %.2f m/s).", target.name, speed_limit)
+    da.enabled = True
+
+    last_status = ""
+    last_debug = 0.0
+    try:
+        while da.enabled:
+            if any(p.state == docked for p in ctx.vessel.parts.docking_ports):
+                break
+            now = time.monotonic()
+            status = da.status
+            try:
+                dist, rspd = relative_state(ctx.vessel, target)
+            except Exception:
+                # Target vessel object is destroyed the instant hard-dock merges both craft.
+                break
+
+            if status != last_status:
+                log.info("Docking [%s]: Dist %.1f m | RelV %.2f m/s", status, dist, rspd)
+                last_status = status
+                last_debug = now
+            elif (now - last_debug) >= 2.5:
+                log.debug("Docking [%s]: Dist %.1f m | RelV %.2f m/s", status, dist, rspd)
+                last_debug = now
+            time.sleep(0.4)
+    except KeyboardInterrupt:
+        log.warning("KeyboardInterrupt — disarming MechJeb Docking Autopilot.")
+        raise
+    finally:
+        try:
+            da.enabled = False
+            ctx.vessel.control.rcs = False
+        except Exception:
+            pass
+
+    time.sleep(1.0)
+    if any(p.state == docked for p in ctx.vessel.parts.docking_ports):
+        log.info("Hard dock confirmed on %s.", ctx.vessel.name)
+        return Ok(detail=f"Docked ({ctx.vessel.name})")
+    return Failed(reason=f"Docking autopilot ended without hard dock (last status: '{last_status}').")
+
+
+def undock(ctx: FlightContext, settle_s: float = 8.0) -> Outcome:
+    """Undock the active vessel from any docked port and let it drift clear."""
+    docked = ctx.sc.DockingPortState.docked
+    ports = [p for p in ctx.vessel.parts.docking_ports if p.state == docked]
+    if not ports:
+        return Failed(reason="No docked port found on active vessel.")
+    log.info("Undocking from %s.", ports[0].part.title)
+    ports[0].undock()
+    time.sleep(settle_s)
+    log.info("Undocked cleanly -> %s", ctx.status_line())
+    return Ok(detail="Undocked")

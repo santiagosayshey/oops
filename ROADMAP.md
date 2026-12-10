@@ -22,8 +22,9 @@ North-star progression aligned with **KARA (`ProbesBeforeCrew`)** and **Career E
 
 *Unlocks after `TwoCrew`:*
 - [x] **Castor 6 — `ThreeCrew` + `CrewEVA` + `OrbitOneWeek` + `Rendezvous`** *(completed)*: Jeb/Bill/Bob in `Mk1-3` CSM, `48.1 m` (`0.01 m/s`) rendezvous with `Pollux 1`, LKO EVA Report + EVA Science Kit, 7-day stay, `5.4 m/s` landing (`2.57M` funds, `104.9` sci, `710.3` rep).
+- [ ] **`OrbitTwoWeeks`** *(CE, active)*: `2+` crew, `14d` orbit & return (note: do NOT dock to an older vessel before finishing the 14d timer, or `NewVessel` resets; great for `Hestia 1` crew flight or solo LKO).
 - [x] **`Pollux 1`** *(completed)*: Parked in `120.0 × 120.0 km` (`0.1°`) equatorial LKO (`Clamp-O-Tron`, `HECS`, `15.5 kNm` RW, `120` MP + `4x RV-105`, `Terrier` with `3,384 m/s` remaining).
-- [ ] **`FirstDocking`** *(CE, after `Rendezvous`)*: `1+` crew hard dock with `Pollux 1`. *(Unlocks `FirstSpaceStation`, `MoonOrbit`, `MinmusOrbit`.)*
+- [x] **Castor 7 — `FirstDocking`** *(completed)*: Timed pad-warp launch (`Launch to Rendezvous`) + automated MechJeb Docking Autopilot hard-dock with `Pollux 1` (`2.65M` funds, `113.9` sci, `716.1` rep). *(Unlocks `FirstSpaceStation`, `DockedManeuver`, `MoonOrbit`, `MinmusOrbit`.)*
 - [ ] **`DockedManeuver`** *(CE, after `FirstDocking`)*: `2+` crew, dock with `Pollux 1` and boost `Ap >= 500 km` while docked.
 
 ## Phase 3 — Space Station (`Hestia`) & Crewed Moons (`Artemis` / `Orion`)

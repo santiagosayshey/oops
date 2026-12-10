@@ -142,10 +142,12 @@ class Mission:
             return
         ctx = self.ctx
         for action in (
+            lambda: ctx.mj.ascent_guidance.abort_timed_launch(),
             lambda: setattr(ctx.mj.ascent_guidance, "enabled", False),
             lambda: ctx.mj.maneuver_planner.abort_node_execution(),
             lambda: ctx.mj.landing_guidance.abort_autoland(),
             lambda: setattr(ctx.mj.rendezvous_autopilot, "enabled", False),
+            lambda: setattr(ctx.mj.docking_autopilot, "enabled", False),
             lambda: (
                 setattr(ctx.mj.smart_ass, "autopilot_mode", ctx.mj.SmartASSAutopilotMode.off),
                 ctx.mj.smart_ass.update(False),

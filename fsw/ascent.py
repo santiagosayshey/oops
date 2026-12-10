@@ -11,6 +11,7 @@ from .log import get_logger
 from .maneuver import circularize, clear_nodes, execute_next_node, set_smart_ass
 from .outcomes import BurnedOut, Failed, Ok, Outcome
 from .payload import deploy_solar_and_antennas
+from .rendezvous import find_vessel_in_soi
 
 log = get_logger("ascent")
 
@@ -27,6 +28,7 @@ class AscentConfig:
     autowarp: bool = True
     deploy_panels: bool = True
     deploy_antennas: bool = True
+    rendezvous_target: str | None = None
 
 
 def launch_to_orbit(
@@ -99,13 +101,31 @@ def launch_to_orbit(
     if not ctx.confirm("Engage MechJeb and ignite liftoff?", auto_yes=auto_yes):
         return False
 
-    ascent.enabled = True
-    if vessel.situation.name == "pre_launch":
-        vessel.control.activate_next_stage()
-        log.info("Liftoff from %s.", body.name)
-    elif vessel.situation.name == "landed":
-        vessel.control.gear = False
-        log.info("Liftoff from %s surface.", body.name)
+    if cfg.rendezvous_target:
+        target = find_vessel_in_soi(ctx, cfg.rendezvous_target, body_name=body.name)
+        ctx.sc.target_vessel = target
+        tc = mj.target_controller
+        t_wait = time.monotonic()
+        while not tc.normal_target_exists and (time.monotonic() - t_wait) < 3.0:
+            time.sleep(0.1)
+        if not tc.normal_target_exists:
+            raise RuntimeError(f"MechJeb TargetController did not acquire launch target '{target.name}'.")
+        ascent.warp_count_down = 5
+        ascent.enabled = True
+        ascent.launch_to_rendezvous()
+        log.info(
+            "Timed launch armed -> '%s' (phase angle %.1f deg).",
+            target.name,
+            ascent.launch_phase_angle,
+        )
+    else:
+        ascent.enabled = True
+        if vessel.situation.name == "pre_launch":
+            vessel.control.activate_next_stage()
+            log.info("Liftoff from %s.", body.name)
+        elif vessel.situation.name == "landed":
+            vessel.control.gear = False
+            log.info("Liftoff from %s surface.", body.name)
 
     fairings_popped = len(fairings) == 0
     last_status = ""
@@ -199,6 +219,7 @@ def launch_to_orbit(
     except KeyboardInterrupt:
         log.warning("KeyboardInterrupt — disarming MechJeb and cutting throttle.")
         try:
+            ascent.abort_timed_launch()
             ascent.enabled = False
             mj.maneuver_planner.abort_node_execution()
             ctx.vessel.control.throttle = 0.0

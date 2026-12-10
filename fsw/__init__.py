@@ -23,7 +23,7 @@ from .mission import Mission, MissionAbort
 from .outcomes import BurnedOut, Failed, NoSignal, Ok, Outcome, ScienceResult, Tipped
 from .payload import deploy_solar_and_antennas, start_scansat_scanners
 from .reentry import lock_sas_retrograde, reenter_and_land
-from .rendezvous import find_vessel_in_soi, relative_state, rendezvous_with_target
+from .rendezvous import dock_with_target, find_vessel_in_soi, relative_state, rendezvous_with_target, undock
 from .science import (
     ALL,
     BAROMETER,
@@ -86,6 +86,7 @@ __all__ = [
     "countdown",
     "course_correction",
     "deploy_solar_and_antennas",
+    "dock_with_target",
     "execute_next_node",
     "find_vessel_in_soi",
     "get_logger",
@@ -111,6 +112,7 @@ __all__ = [
     "sweep_orbital_science",
     "teardown_logging",
     "transfer_to_body",
+    "undock",
     "wait_until_settled",
     "warp_to",
     "warp_to_altitude",

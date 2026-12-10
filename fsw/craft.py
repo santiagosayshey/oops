@@ -24,7 +24,7 @@ from .mission import Mission, MissionAbort
 from .outcomes import Failed, Ok, Outcome, ScienceResult
 from .payload import deploy_solar_and_antennas, start_scansat_scanners
 from .reentry import lock_sas_retrograde as _lock_sas_retrograde, reenter_and_land as _reenter_and_land
-from .rendezvous import find_vessel_in_soi, rendezvous_with_target
+from .rendezvous import dock_with_target, find_vessel_in_soi, rendezvous_with_target, undock as _undock
 from .science import ALL, COLLECT, GRAVIOLI, KEEP, run_science, sweep_orbital_science as _sweep_orbital_science
 from . import warp
 
@@ -140,6 +140,7 @@ class Craft:
         fairing_alt_km: float = 55.0,
         deploy_panels: bool = True,
         deploy_antennas: bool = True,
+        rendezvous_target: str | None = None,
     ) -> Outcome:
         stop_stage = self.stage_number(stop_at)
         cfg = AscentConfig(
@@ -149,6 +150,7 @@ class Craft:
             fairing_alt_km=fairing_alt_km,
             deploy_panels=deploy_panels,
             deploy_antennas=deploy_antennas,
+            rendezvous_target=rendezvous_target,
         )
         ok = _launch_to_orbit(self.ctx, cfg, dry_run=self.mission.dry_run, auto_yes=True)
         if not ok:
@@ -229,6 +231,13 @@ class Craft:
     def rendezvous(self, target_name: str, body: str | None = None, distance_m: float = 50.0) -> Outcome:
         target = find_vessel_in_soi(self.ctx, target_name, body_name=body or self.body_name)
         return rendezvous_with_target(self.ctx, target, desired_distance=distance_m)
+
+    def dock_with(self, target_name: str, body: str | None = None, speed_limit: float = 0.5) -> Outcome:
+        target = find_vessel_in_soi(self.ctx, target_name, body_name=body or self.body_name)
+        return dock_with_target(self.ctx, target, speed_limit=speed_limit)
+
+    def undock(self, settle_s: float = 8.0) -> Outcome:
+        return _undock(self.ctx, settle_s=settle_s)
 
     # --- Reentry, payload, science & operator controls ---
 
