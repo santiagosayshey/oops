@@ -120,6 +120,8 @@ def dock_with_target(
     target,
     speed_limit: float = 0.5,
     wait_comms: bool = True,
+    my_port=None,
+    tgt_port=None,
 ) -> Outcome:
     """Use MechJeb Docking Autopilot to hard-dock our ready Clamp-O-Tron to target's ready port."""
     if wait_comms:
@@ -130,28 +132,30 @@ def dock_with_target(
     ready = sc.DockingPortState.ready
     docked = sc.DockingPortState.docked
 
-    my_ports = [p for p in v.parts.docking_ports if p.state == ready]
-    if not my_ports:
-        return Failed(reason="No ready docking port found on active vessel.")
-    tgt_ports = [p for p in target.parts.docking_ports if p.state == ready]
-    if not tgt_ports:
-        return Failed(reason=f"No ready docking port found on target '{target.name}'.")
+    if my_port is None:
+        my_ports = [p for p in v.parts.docking_ports if p.state == ready]
+        if not my_ports:
+            return Failed(reason="No ready docking port found on active vessel.")
+        my_port = my_ports[0]
 
-    my_port = my_ports[0]
+    if tgt_port is None:
+        tgt_ports = [p for p in target.parts.docking_ports if p.state == ready]
+        if not tgt_ports:
+            return Failed(reason=f"No ready docking port found on target '{target.name}'.")
 
-    # Prefer the ready target port facing closest toward our approaching vessel to avoid
-    # flying around the far side of a station or hitting MechJeb's antipode dead-zone.
-    frame = v.orbit.body.non_rotating_reference_frame
-    my_pos = my_port.position(frame)
+        # Prefer the ready target port facing closest toward our approaching vessel to avoid
+        # flying around the far side of a station or hitting MechJeb's antipode dead-zone.
+        frame = v.orbit.body.non_rotating_reference_frame
+        my_pos = my_port.position(frame)
 
-    def _port_score(p) -> float:
-        p_pos = p.position(frame)
-        p_dir = p.direction(frame)
-        vec = tuple(a - b for a, b in zip(my_pos, p_pos))
-        mag = math.sqrt(sum(c * c for c in vec)) or 1.0
-        return sum((c / mag) * d for c, d in zip(vec, p_dir))
+        def _port_score(p) -> float:
+            p_pos = p.position(frame)
+            p_dir = p.direction(frame)
+            vec = tuple(a - b for a, b in zip(my_pos, p_pos))
+            mag = math.sqrt(sum(c * c for c in vec)) or 1.0
+            return sum((c / mag) * d for c, d in zip(vec, p_dir))
 
-    tgt_port = max(tgt_ports, key=_port_score)
+        tgt_port = max(tgt_ports, key=_port_score)
 
     v.parts.controlling = my_port.part
     sc.target_docking_port = tgt_port
