@@ -181,7 +181,15 @@ def launch_to_orbit(
                 raise RuntimeError(
                     f"Abnormal circularization node (dV={n.delta_v:.1f} m/s, prograde={n.prograde:.1f} m/s)."
                 )
-            res = execute_next_node(ctx, autowarp=cfg.autowarp, wait_comms=True)
+            util_stg = mj.utilities.staging
+            util_stg.autostage_limit = cfg.stop_stage
+            util_stg.autostage_pre_delay = 0.5
+            util_stg.autostage_post_delay = 0.5
+            util_stg.enabled = True
+            try:
+                res = execute_next_node(ctx, autowarp=cfg.autowarp, wait_comms=True)
+            finally:
+                util_stg.enabled = False
             if isinstance(res, (BurnedOut, Failed)):
                 log.error("Circularization failed: %s", res)
                 return False

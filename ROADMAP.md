@@ -24,7 +24,7 @@ North-star progression aligned with **KARA (`ProbesBeforeCrew`)** and **Career E
 - [ ] **`ThreeCrew`** *(CE)*: `3+` crew (`Mk1-3`), LKO & return.
 - [ ] **`CrewEVA`** *(CE; `AstronautComplex` Tier 2 ready)*: `1+` crew, LKO EVA report (recover or transmit) & return.
 - [ ] **`OrbitOneWeek`** → **`OrbitTwoWeeks`** *(CE)*: `1+` crew `7d`, then `2+` crew `14d` & return (can stage at `Hestia 1` once built).
-- [ ] **`Pollux 1`** *(uncrewed target)*: LKO Agena-style target with `Clamp-O-Tron`, propellant, engine, probe core, solar.
+- [x] **`Pollux 1`** *(completed)*: Parked in `124.8 × 119.9 km` (`0.1°`) equatorial LKO (`Clamp-O-Tron`, `HECS`, `15.5 kNm` RW, `120` MP + `4x RV-105`, `Terrier` with `3,384 m/s` remaining).
 - [ ] **`Rendezvous`** *(CE)*: `1+` crew within `100 m` of `Pollux 1` & return.
 - [ ] **`FirstDocking`** *(CE, after `Rendezvous`)*: `1+` crew hard dock with `Pollux 1`. *(Unlocks `FirstSpaceStation`, `MoonOrbit`, `MinmusOrbit`.)*
 - [ ] **`DockedManeuver`** *(CE, after `FirstDocking`)*: `2+` crew, dock with `Pollux 1` and boost `Ap >= 500 km` while docked.
