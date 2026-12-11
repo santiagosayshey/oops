@@ -19,8 +19,10 @@ description: >-
 - **`KL-125L`** (~2.5 t to 100 km LKO): `TD-12` + `3x FL-T400` + `Swivel` + `2x Hammer @ 75%`.
 - **`KL-125M`** (~5–6 t to LKO): `TD-12` + `4x FL-T400` + `Swivel` + `3x Thumper @ 80%`.
 - **`KL-187M`** (~9–11 t to LKO): `TD-12` + `FL-A151L` + `3x FL-TX900` + `Bobcat` + `2x Thumper @ 75%`.
-- **`KL-250`** (~17–20 t to LKO): `8x Rockomax X200-8` + `Mainsail @ 75%` + `2x Thumper @ 75%`.
-- **`KL-375`** (planned 3.75m heavy / OPM launcher).
+- **`KL-250M`** (~17–22 t to LKO): `Jumbo-64` + `Mainsail @ 75%` + `2x Thumper @ 75%`.
+- **`KL-250H`** (~25–30 t to LKO): `Jumbo-64` + `X200-16` + `Mainsail @ 90%` + `4x Thumper @ 85%`.
+- **`KL-250SH`** (~45–55 t to LKO): `3x Mainsail` + `3x Jumbo-64` + `3x X200-32` + `4x Sepratron I` asparagus triple-core.
+- **`KL-375`** (planned Gen-2 3.75m / cryo heavy / OPM launcher).
 
 ## Verified Technical Facts
 1. **kRPC `0.8.0` API names:** `krpc.Connection`, `conn.krpc.game_scene`, `krpc.error.RemoteError`; parachutes use `chute.arm()` / `chute.armed`; part modules use `action_list` (`act.activated = True`), `event_list` (`ev.trigger()`), `field_list` (`fld.value`).

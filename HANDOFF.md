@@ -2,7 +2,7 @@
 
 ## Career State
 - **Save rules:** Hardcore — `No Reverts`, `enableGroundStations = False` (KSC L2 50G + Iris relays), `requireSignalForControl = True`, `plasmaBlackout = True`.
-- **Resources:** `317,787` funds (`+$192k` pending passively from `ResourceLoRes` + `VisualHiRes` background scans on `Iris-Mun Mapper`) | `665.2` science (enough to unlock `Advanced Science Tech` `550` sci for Minmus ISRU) | `510.3` rep (`42/145` nodes unlocked).
+- **Resources:** `258,064` funds (`+$192k` pending passively from `ResourceLoRes` + `VisualHiRes` background scans on `Iris-Mun Mapper`) | `665.2` science (enough to unlock `Advanced Science Tech` `550` sci for Minmus ISRU) | `510.3` rep (`42/145` nodes unlocked).
 - **Roster (`9` Kerbals):**
   - **At KSC (`5` Available):** `Jeb` (Pilot), `Val` (Pilot), `Bill` (Engineer), `Bob` (Scientist), `Sivey` (Scientist).
   - **On `Hestia 1` (`4` Assigned):** `Munbro` (Pilot, `PPD-12 Cupola`), `Lagergee` (Engineer, `PPD-F412M`), `Leested` + `Jouki` (`2/2` Scientists in `PMA-4 'Nature'` lab).
@@ -25,13 +25,13 @@
 - **In Orbit (Equatorial LKO):**
   - **`Hestia 1`** (`~95 t`, `150.9 × 145.7 km`, `0.1°`): Full LKO Space Station, Lunar Propellant Depot, & `FreeIVA` Hydroponics/Centrifuge Wing:
     - **Crew:** `Munbro`, `Lagergee`, `Leested`, `Jouki` + parked `3`-seat `Mk1-3` lifeboat (`Poodle` safed) + `Pollux 1` tug (`Terrier` safed).
-    - **Modules:** Core (`PMA-2`, `PMA-4` Lab, `PMA-3`, `PMA-MULT`, `SCATTER-1`) + `Hestia Refit 1` + `Hestia Depot 1` (`Jumbo-64` orange tank, `~3,600` LF) + `Hestia Hab 1` (`100% FreeIVA`: `PPD-F412M` greenhouse + `6× OX-10L` solar + **`PPF-C 'Coriolis'` inflated & spinning at `0.51 g`** + `PMA-MULT` hub + `2× PAS-G 'G4RD3N'` + `3` extra ports).
-    - **Life support:** `Snacks = 869/3,400`, `Soil = 600/600` (converting backlog). Both `PPD-F412M` and `PPF-C 'Coriolis'` `SoilRecycler`s are now **ON** (`7.2` net Snacks/day -> `~140–154` days autonomy).
+    - **Modules:** Core (`PMA-2`, `PMA-4` Lab, `PMA-3`, `PMA-MULT`, `SCATTER-1`) + `Hestia Refit 1` + `Hestia Depot 1` (`Jumbo-64`, `3,606` LF / `4,412` Ox) + `Hestia Hab 1` (`100% FreeIVA`: `PPD-F412M` + `Coriolis` @ `0.51 g` + `PMA-MULT` + `2× G4RD3N`) + `Hestia Supply 1` (SSPXr-adapted logistics wing: `3× S-1500` + `3× FL-R750` + aft pass-through port; `Pollux 1` relocated to new port).
+    - **Life support & MP:** `Snacks = 3,718/6,400` (`~515+` days), `Soil = 595/2,100` (both recyclers actively drawing down backlog), `MP = 2,217/2,605` (`85%`).
 - **In Orbit / Surface (Mun):**
   - **`Iris-Mun 1/2/3`** (`800.0 × 799.9 km`, `0.8°`, `6.84 h`, `119.9° / 117.8° / 122.3°` spacing): `2G` `RA-2` equilateral relay constellation providing 24/7 farside Mun coverage.
   - **`Iris-Mun Mapper`** (`100.0 × 99.9 km`, `86.1°` polar, `429 m/s` rem): `M700` (`ResourceLoRes`, `DisableStockResource = True`), `SCAN-R` (`ResourceHiRes` done), and `VS-1` (`VisualHiRes`) scanning passively.
   - **`Selene 6 Rover`** (Mun Highlands surface near `Site Charlie`, `-6.48° S, +129.23° E`): `MoonRover` completed; operational surface rover.
-- **Completed (all archived & committed):** `Castor 0–8`, `Pollux 1`, `Hestia 1`, `Hestia Crew 1`, `Hestia Exp 1–3`, `Hestia Refit 1`, `Hestia Depot 1`, `Pollux Tug Depot`, `Artemis 1`, `Hestia Hab 1`, `Athena 1` Pad Systems & LES Test, `Iris-Mun`, `Selene 6`.
+- **Completed (all archived & committed):** `Castor 0–8`, `Pollux 1`, `Hestia 1`, `Hestia Crew 1`, `Hestia Exp 1–3`, `Hestia Refit 1`, `Hestia Depot 1`, `Pollux Tug Depot`, `Artemis 1`, `Hestia Hab 1`, `Athena 1` Pad Systems & LES Test, `Iris-Mun`, `Selene 6`, `Hestia Supply 1`.
 - **Proven craft templates:**
   - **`Athena 1` / `Hestia Expedition 3.craft` (`4`-seat `Mk3B 'Pandora'` CSM on `KL-250 M`):** `81.98 t` pad, `4,843 m/s` vac (`LES` in Stage 3 with `Poodle` + booster sep -> `22.59 t`, `1.13` vac TWR, `2,600 m/s` CSM, `1,006 m/s` remaining in `150 km` LKO), `140` MP (`60` pod + `80` `FL-T6000`), built-in `0.8 kN` pod RCS, `2× OX-10L`, `2× FuelCell`, `DTS-M1`, `2× ScienceBox`, `probeCoreOcto2`, tucked `2×` drogues + `4×` mains (`4.5 m/s` touchdown).
   - **`Hestia Hab 1.craft` (`KL-250 Heavy` w/ `4× Sepratron I`):** `215 t` pad, `4,342 m/s` vac, clean `Sepratron I` side-core sep.
