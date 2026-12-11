@@ -37,8 +37,17 @@ def _great_circle_dist_bearing(
     return dist_m, bearing
 
 
-def _tune_wheels(wheels: list, *, friction: float, brake_pct: float, steer_limit: float) -> None:
-    """Apply baseline anti-rollover tuning across all rover wheels."""
+def _tune_wheels(
+    wheels: list,
+    *,
+    friction: float,
+    traction: float,
+    brake_pct: float,
+    steer_limit: float,
+    spring: float | None = None,
+    damper: float | None = None,
+) -> None:
+    """Apply baseline climbing-grip and anti-rollover tuning across all rover wheels."""
     for w in wheels:
         try:
             w.auto_friction_control = False
@@ -46,13 +55,22 @@ def _tune_wheels(wheels: list, *, friction: float, brake_pct: float, steer_limit
         except Exception:
             pass
         try:
-            w.traction_control_enabled = True
-            w.traction_control = 2.0
+            w.traction_control_enabled = traction > 0.0
+            if traction > 0.0:
+                w.traction_control = traction
         except Exception:
             pass
         try:
             if w.has_brakes:
                 w.brakes = brake_pct
+        except Exception:
+            pass
+        try:
+            if w.has_suspension:
+                if spring is not None:
+                    w.suspension_spring_strength = spring
+                if damper is not None:
+                    w.suspension_damper_strength = damper
         except Exception:
             pass
         try:
@@ -76,10 +94,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="OOPS Rover Driving Assist (stability, speed & steering guard).")
     parser.add_argument("--speed", type=float, default=10.0, help="Target max speed in m/s (default: 10)")
     parser.add_argument("--cruise", action="store_true", help="Enable MechJeb hands-free speed cruise control")
-    parser.add_argument("--friction", type=float, default=0.6, help="Manual wheel friction 0..5 (default: 0.6)")
+    parser.add_argument("--friction", type=float, default=2.0, help="Manual wheel friction 0..5 (default: 2.0)")
+    parser.add_argument("--traction", type=float, default=0.0, help="Traction control 0=off..5 (default: 0.0)")
+    parser.add_argument("--drive-max", type=float, default=65.0, help="Max wheel motor drive %% (default: 65)")
+    parser.add_argument("--spring", type=float, default=None, help="Suspension spring strength (auto by body if unset)")
+    parser.add_argument("--damper", type=float, default=1.3, help="Suspension damper strength (default: 1.3)")
     parser.add_argument("--brake", type=float, default=55.0, help="Wheel brake force %% (default: 55)")
     parser.add_argument("--steer-low", type=float, default=65.0, help="Steering limit %% at <=3 m/s (default: 65)")
-    parser.add_argument("--steer-high", type=float, default=22.0, help="Steering limit %% at max speed (default: 22)")
+    parser.add_argument("--steer-high", type=float, default=18.0, help="Steering limit %% at max speed (default: 18)")
     parser.add_argument("--lat", type=float, default=None, help="Optional target waypoint latitude (deg)")
     parser.add_argument("--lon", type=float, default=None, help="Optional target waypoint longitude (deg)")
     parser.add_argument("--name", default="Target", help="Optional target waypoint label")
@@ -96,7 +118,21 @@ def main() -> int:
             print(f"ERROR: No wheels found on active vessel '{v.name}'.", file=sys.stderr)
             return 1
 
-        _tune_wheels(wheels, friction=args.friction, brake_pct=args.brake, steer_limit=args.steer_low)
+        body = v.orbit.body
+        spring = args.spring
+        if spring is None:
+            g = body.surface_gravity
+            spring = 0.35 if g < 0.8 else (0.65 if g < 3.0 else 1.0)
+
+        _tune_wheels(
+            wheels,
+            friction=args.friction,
+            traction=args.traction,
+            brake_pct=args.brake,
+            steer_limit=args.steer_low,
+            spring=spring,
+            damper=args.damper,
+        )
 
         ra = mj.rover_autopilot if mj.available else None
         if ra is not None:
@@ -108,12 +144,12 @@ def main() -> int:
 
         mode = f"CRUISE {args.speed:.0f} m/s" if args.cruise else f"MANUAL (cap {args.speed:.0f} m/s)"
         print(
-            f"Rover Assist ACTIVE on '{v.name}' ({len(wheels)} wheels) | {mode} | "
-            f"friction={args.friction} brake={args.brake:.0f}% steer={args.steer_low:.0f}%->{args.steer_high:.0f}%"
+            f"Rover Assist ACTIVE on '{v.name}'@{body.name} ({len(wheels)} wheels) | {mode} | "
+            f"fric={args.friction} tc={args.traction} spr={spring:.2f} dmp={args.damper:.1f} "
+            f"drive<={args.drive_max:.0f}% steer={args.steer_low:.0f}%->{args.steer_high:.0f}%"
         )
         print("Press Ctrl+C to stop assist and engage brakes cleanly.\n")
 
-        body = v.orbit.body
         srf_frame = body.reference_frame
         last_steer = -1.0
         last_drive = -1.0
@@ -142,9 +178,9 @@ def main() -> int:
                     if spd >= args.speed:
                         drive = 0.0
                     elif spd >= args.speed * 0.75:
-                        drive = round(100.0 * (args.speed - spd) / (args.speed * 0.25), 0)
+                        drive = round(args.drive_max * (args.speed - spd) / (args.speed * 0.25), 0)
                     else:
-                        drive = 100.0
+                        drive = args.drive_max
                     if abs(drive - last_drive) >= 5.0:
                         for w in wheels:
                             if w.motor_enabled:
