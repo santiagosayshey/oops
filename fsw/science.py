@@ -173,6 +173,9 @@ def run_science(
         except (krpc.error.RemoteError, krpc.error.ServerError) as exc:
             log.warning("Science skipped during vessel change: %s", exc)
             break
+        except Exception as exc:
+            log.debug("Skipping experiment %s (%s: %s).", exp.title, type(exc).__name__, exc)
+            continue
 
     if batch_collect and any(r.status == "recorded" for r in results):
         collect_all_science(vessel)
