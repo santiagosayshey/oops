@@ -2,7 +2,7 @@
 
 ## Career State
 - **Save rules:** Hardcore — `No Reverts`, `enableGroundStations = False` (KSC L2 50G + Iris relays), `requireSignalForControl = True`, `plasmaBlackout = True`.
-- **Resources:** `258,064` funds (`+$192k` pending passively from `ResourceLoRes` + `VisualHiRes` background scans on `Iris-Mun Mapper`) | `665.2` science (enough to unlock `Advanced Science Tech` `550` sci for Minmus ISRU) | `510.3` rep (`42/145` nodes unlocked).
+- **Resources:** `450,281` funds | `3.6` science (`46/145` nodes unlocked: `Advanced MetalWorks`, `Nanolathing`, `High-Performance Fuel Systems`, `Experimental Rocketry` unlocked via `Hestia 1` lab warp; `133` Data still trickling) | `513.3` rep.
 - **Roster (`9` Kerbals):**
   - **At KSC (`5` Available):** `Jeb` (Pilot), `Val` (Pilot), `Bill` (Engineer), `Bob` (Scientist), `Sivey` (Scientist).
   - **On `Hestia 1` (`4` Assigned):** `Munbro` (Pilot, `PPD-12 Cupola`), `Lagergee` (Engineer, `PPD-F412M`), `Leested` + `Jouki` (`2/2` Scientists in `PMA-4 'Nature'` lab).
@@ -37,7 +37,7 @@
   - **`Hestia Hab 1.craft` (`KL-250 Heavy` w/ `4× Sepratron I`):** `215 t` pad, `4,342 m/s` vac, clean `Sepratron I` side-core sep.
 
 ## Operational Conventions & Known Issues
-- **Zero-debris booster disposal:** Never leave spent booster stages in stable orbit — drop Stage 1 suborbitally, and size/fly Stage 2 so it drops suborbitally (payload finishes final circularization), impacts target body on transfer, or actively deorbits.
+- **Zero-debris Gen-2 booster rule:** Gen-2 boosters (`Atlas 1 Booster`, `Kronos 1 Booster`) own 100% of Pad → circular LKO (payload stays 100% full); Stage 1 drops suborbitally and smart Stage 2 (`OKTO2` + `10 kNm` RW + `8×` RCS + `2× 16-S` + `2× SP-W 3x2`) always self-deorbits after payload release.
 - **One active vessel per mission script:** Split multi-craft missions into separate files; operator decouples, undocks, and switches vessels manually.
 - **Station rendezvous floor (`>= 150 m`):** Always use `distance_m >= 150.0` at `Hestia 1` (stays inside KSP's `200 m` docking-port targeting range while clear of station modules).
 - **Manual undocking at stations:** Always use `wait_for_player` checkpoints around `Hestia 1` (never `craft.undock()`). On returning CSMs after docking, include direct `Decoupler.2` fallback in `deorbit` in case KSP renumbers stages.
