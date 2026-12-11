@@ -16,13 +16,17 @@ description: >-
 ## Program Naming & Standardized Boosters (`KL-*`)
 - **Programs:** `Icarus` (uncrewed Kerbin), `Argus` (observation/SCANsat), `Iris` (CommNet), `Selene` (uncrewed Mun), `Boreas` (uncrewed Minmus), `Castor` (crewed Kerbin Mercury/Gemini), `Pollux` (uncrewed LKO docking target/tug), `Hestia` (orbital space stations), `Artemis` (crewed Mun), `Orion` (crewed Minmus), `Hermes` (rescue/recovery).
 - **Subassembly rules:** Top interface decoupler is root (`TD-12` / `TD-25`); wet adapters belong to the lower booster; stacked core tanks use bottom-up fuel flow priority (`0, -1, -2...`).
-- **`KL-125L`** (~2.5 t to 100 km LKO): `TD-12` + `3x FL-T400` + `Swivel` + `2x Hammer @ 75%`.
-- **`KL-125M`** (~5–6 t to LKO): `TD-12` + `4x FL-T400` + `Swivel` + `3x Thumper @ 80%`.
-- **`KL-187M`** (~9–11 t to LKO): `TD-12` + `FL-A151L` + `3x FL-TX900` + `Bobcat` + `2x Thumper @ 75%`.
-- **`KL-250M`** (~17–22 t to LKO): `Jumbo-64` + `Mainsail @ 75%` + `2x Thumper @ 75%`.
-- **`KL-250H`** (~25–30 t to LKO): `Jumbo-64` + `X200-16` + `Mainsail @ 90%` + `4x Thumper @ 85%`.
-- **`KL-250SH`** (~45–55 t to LKO): `3x Mainsail` + `3x Jumbo-64` + `3x X200-32` + `4x Sepratron I` asparagus triple-core.
-- **`KL-375`** (planned Gen-2 3.75m / cryo heavy / OPM launcher).
+- **Zero-debris booster disposal (mandatory):** Never abandon spent booster stages in stable orbit. Stage 1 always drops suborbitally; Stage 2 must either burn dry suborbitally (payload finishes the last `~30–100 m/s` circularization), be expended onto a planetary/lunar impact trajectory, or be actively deorbited if it carries a probe core.
+- **Gen-2 Pure-Inline Boosters (zero SRBs, `EnginePlate` interstages, subassemblies):**
+  - **`Atlas 1 Booster`** (`2.5 m`, ~`20–25 t` to LKO): `TD-25` (Root) + S2 `X200-32`/`X200-16` (`LCH4/Ox`, `prio 0/1`) + `EP-25` + `Harrier` (`376 s`) | S1 `2× Jumbo-64` (`LCH4/Ox`, `prio 0/1`) + `Allosaur` (`1,850 kN`, `330/345 s`) + `4× Delta-Deluxe` (no roll) + `4×` clamps. (`116.2 t` pad @ `25 t`, `1.55` SL TWR, `3,647 m/s` vac.)
+  - **`Kronos 1 Booster`** (`3.75 m`, ~`55–65 t` to LKO): `TD-25` (Root) + S2 `ADTP-2-3`/`S3-7200` (`LCH4/Ox`, `prio 0/1`) + `EP-37` + `Vulture` (`1,000 kN`, `386 s`) | S1 `2× S3-14400` (`LF/Ox`, `prio 0/1`) + `Manatee` (`4,500 kN`, `285/315 s`) + `4×` clamps, finless. (`284.9 t` pad @ `55 t`, `1.46` SL TWR, `3,914 m/s` vac; `3,627 m/s` @ `65 t`.)
+- **Legacy Gen-1 Boosters (`KL-*`):**
+  - **`KL-125L`** (~2.5 t to 100 km LKO): `TD-12` + `3x FL-T400` + `Swivel` + `2x Hammer @ 75%`.
+  - **`KL-125M`** (~5–6 t to LKO): `TD-12` + `4x FL-T400` + `Swivel` + `3x Thumper @ 80%`.
+  - **`KL-187M`** (~9–11 t to LKO): `TD-12` + `FL-A151L` + `3x FL-TX900` + `Bobcat` + `2x Thumper @ 75%`.
+  - **`KL-250M`** (~17–22 t to LKO): `Jumbo-64` + `Mainsail @ 75%` + `2x Thumper @ 75%`.
+  - **`KL-250H`** (~25–30 t to LKO): `Jumbo-64` + `X200-16` + `Mainsail @ 90%` + `4x Thumper @ 85%`.
+  - **`KL-250SH`** (~45–55 t to LKO): `3x Mainsail` + `3x Jumbo-64` + `3x X200-32` + `4x Sepratron I` asparagus triple-core.
 
 ## Verified Technical Facts
 1. **kRPC `0.8.0` API names:** `krpc.Connection`, `conn.krpc.game_scene`, `krpc.error.RemoteError`; parachutes use `chute.arm()` / `chute.armed`; part modules use `action_list` (`act.activated = True`), `event_list` (`ev.trigger()`), `field_list` (`fld.value`).

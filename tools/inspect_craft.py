@@ -16,27 +16,40 @@ if str(ROOT) not in sys.path:
 
 from tools.parts import (
     RESOURCE_DENSITY,
+    SAVE_DIR,
     VAB_DIR,
     _extract_subblocks,
     load_part_catalog,
     norm_name,
 )
 
+SUBASSEMBLIES_DIR = SAVE_DIR / "Subassemblies"
+
 G0 = 9.80665
 G_MUN = 1.628
 
 
 def pick_craft(query: str | None) -> Path:
+    if query:
+        direct = Path(query)
+        if direct.is_file():
+            return direct
     crafts = sorted(VAB_DIR.glob("*.craft"), key=lambda p: p.stat().st_mtime, reverse=True)
     crafts = [c for c in crafts if c.name != "Auto-Saved Ship.craft"]
-    if not crafts:
+    subs = sorted(SUBASSEMBLIES_DIR.glob("*.craft"), key=lambda p: p.stat().st_mtime, reverse=True) if SUBASSEMBLIES_DIR.is_dir() else []
+    if not crafts and not subs:
         raise FileNotFoundError(f"No .craft files found in {VAB_DIR}")
     if not query:
-        return crafts[0]
+        return crafts[0] if crafts else subs[0]
     q = query.lower()
-    for c in crafts:
-        if q in c.stem.lower():
-            return c
+    for pool in (crafts, subs):
+        for c in pool:
+            if c.stem.lower() == q:
+                return c
+    for pool in (crafts, subs):
+        for c in pool:
+            if q in c.stem.lower():
+                return c
     raise FileNotFoundError(f"No craft matching '{query}'. Available: {[c.stem for c in crafts[:10]]}")
 
 
@@ -60,6 +73,23 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
         )
         links = [l.split("=", 1)[1].strip() for l in lines if l.strip().startswith("link =")]
         fsm = sum(1 for l in lines if "XSECTION" in l)
+        is_engine_plate = "engineplate" in base_name.lower()
+        bottom_child = None
+        for l in lines:
+            ls = l.strip()
+            if ls.startswith("attN = bottom,"):
+                rhs = ls.split("attN = bottom,", 1)[1].strip()
+                if not rhs.startswith("Null"):
+                    # Format: <part_uid>_<x>|<y>|<z>_...
+                    m_att = re.match(r"(.+?_\d+)_", rhs)
+                    if m_att:
+                        bottom_child = m_att.group(1)
+        decoupler_enabled = True
+        for mblk in _extract_subblocks(block, "MODULE"):
+            if re.search(r"^\s*name\s*=\s*ModuleDecouple\b", mblk, re.M):
+                m_se = re.search(r"^\s*stagingEnabled\s*=\s*(\S+)", mblk, re.M)
+                if m_se and m_se.group(1).lower() == "false":
+                    decoupler_enabled = False
 
         resources: dict[str, float] = {}
         for rblk in _extract_subblocks(block, "RESOURCE"):
@@ -86,7 +116,9 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
                 "engine": spec.get("engine"),
                 "gimbal": float(spec.get("gimbal", 0.0)),
                 "torque": float(spec.get("torque", 0.0)),
-                "is_decoupler": bool(spec.get("is_decoupler", False)),
+                "is_decoupler": bool(spec.get("is_decoupler", False)) and decoupler_enabled,
+                "is_engine_plate": is_engine_plate,
+                "decoupled_child": bottom_child if is_engine_plate else None,
                 "is_clamp": bool(spec.get("is_clamp", False)),
                 "is_fairing": bool(spec.get("is_fairing", False)),
             }
@@ -94,7 +126,7 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
     return parsed
 
 
-def _simulate_stages(parts: list[dict]) -> list[dict]:
+def _simulate_stages(parts: list[dict], payload_t: float = 0.0) -> list[dict]:
     """Walk the part tree and compute per-stage wet/dry mass, TWR (SL/Vac/Mun), and delta-v."""
     if not parts:
         return []
@@ -106,15 +138,24 @@ def _simulate_stages(parts: list[dict]) -> list[dict]:
                 parent_of[ch] = p["uid"]
 
     # Determine when each part leaves the vessel (highest ancestor decoupler/clamp istg).
+    # Engine plates stay with the upper stage and only drop the subtree attached to their `bottom` node.
     dropped_at: dict[str, int] = {}
     for p in parts:
         uid = p["uid"]
         drop = -1
         cur: str | None = uid
+        child_prev: str | None = None
         while cur is not None:
             cp = by_uid[cur]
-            if cp["is_clamp"] or cp["is_decoupler"]:
+            if cp["is_clamp"]:
                 drop = max(drop, cp["istg"])
+            elif cp["is_decoupler"]:
+                if cp["is_engine_plate"]:
+                    if child_prev is not None and child_prev == cp["decoupled_child"]:
+                        drop = max(drop, cp["istg"])
+                else:
+                    drop = max(drop, cp["istg"])
+            child_prev = cur
             cur = parent_of.get(cur)
         dropped_at[uid] = drop
 
@@ -125,8 +166,15 @@ def _simulate_stages(parts: list[dict]) -> list[dict]:
     def part_res_mass(uid: str) -> float:
         return sum(amt * RESOURCE_DENSITY.get(rn, 0.0) for rn, amt in rem_res[uid].items())
 
+    def _edge_blocks_fuel(parent_uid: str, child_uid: str) -> bool:
+        pp = by_uid[parent_uid]
+        cp = by_uid[child_uid]
+        if pp["is_engine_plate"]:
+            return child_uid == pp["decoupled_child"]
+        return cp["is_decoupler"] and not cp["is_engine_plate"]
+
     def fuel_component(start_uid: str, present_set: set[str]) -> set[str]:
-        """Connected parts sharing fuel (stops at decoupler boundaries)."""
+        """Connected parts sharing fuel (stops at decoupler / engine-plate bottom boundaries)."""
         visited: set[str] = set()
         stack = [start_uid]
         while stack:
@@ -135,13 +183,11 @@ def _simulate_stages(parts: list[dict]) -> list[dict]:
                 continue
             visited.add(u)
             up = by_uid[u]
-            # Traverse to children unless child is a decoupler
             for ch in up["links"]:
-                if ch in present_set and ch not in visited and not by_uid[ch]["is_decoupler"]:
+                if ch in present_set and ch not in visited and not _edge_blocks_fuel(u, ch):
                     stack.append(ch)
-            # Traverse to parent unless current part is a decoupler
             par = parent_of.get(u)
-            if par and par in present_set and par not in visited and not up["is_decoupler"]:
+            if par and par in present_set and par not in visited and not _edge_blocks_fuel(par, u):
                 stack.append(par)
         return visited
 
@@ -185,7 +231,7 @@ def _simulate_stages(parts: list[dict]) -> list[dict]:
             if has_all and avail_mass > 1e-4:
                 active_engines.append((p, comp))
 
-        m_wet = sum(p["dry_mass"] + part_res_mass(p["uid"]) for p in present)
+        m_wet = sum(p["dry_mass"] + part_res_mass(p["uid"]) for p in present) + payload_t
         if not active_engines:
             rows.append(
                 {
@@ -288,12 +334,29 @@ def _simulate_stages(parts: list[dict]) -> list[dict]:
     return rows
 
 
-def inspect_craft(path: Path) -> None:
+def _fuel_label(resources: dict[str, float]) -> str:
+    if "LqdMethane" in resources and "Oxidizer" in resources:
+        return "LCH4/Ox"
+    if "LqdHydrogen" in resources and "Oxidizer" in resources:
+        return "LH2/Ox"
+    if "LiquidFuel" in resources and "Oxidizer" in resources:
+        return "LF/Ox"
+    if "LqdMethane" in resources:
+        return "LCH4"
+    if "LqdHydrogen" in resources:
+        return "LH2"
+    if "LiquidFuel" in resources:
+        return "LF"
+    return "Other"
+
+
+def inspect_craft(path: Path, payload_t: float = 0.0) -> None:
     text = path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
     catalog = load_part_catalog()
     parts = _parse_craft_parts(text, catalog)
 
-    print(f"=== CRAFT PRE-FLIGHT: {path.stem} ({len(parts)} parts) ===")
+    pay_note = f", +{payload_t:.1f}t dummy payload" if payload_t > 0 else ""
+    print(f"=== CRAFT PRE-FLIGHT: {path.stem} ({len(parts)} parts{pay_note}) ===")
     stages: dict[int, list[tuple[float, str, str]]] = {}
     tanks: list[tuple[float, str, str]] = []
     payload_parts: list[tuple[float, str]] = []
@@ -318,8 +381,9 @@ def inspect_craft(path: Path) -> None:
         low = uid.lower()
         y = p["y"]
 
-        if "fueltank" in low or "adapter" in low or "rockomax" in low or "size1p5" in low:
-            tanks.append((y, p["base"], f"prio={p['fprio'] or '0'}"))
+        is_prop_tank = any(r in p["resources"] for r in ("LiquidFuel", "LqdMethane", "LqdHydrogen")) and not p["engine"]
+        if is_prop_tank or "fueltank" in low or "adapter" in low or "rockomax" in low or "size1p5" in low:
+            tanks.append((y, p["base"], f"{_fuel_label(p['resources']):7s} prio={p['fprio'] or '0'}"))
         if any(k in low for k in ("antenna", "relay", "dish", "solar", "battery", "scansat", "science")):
             payload_parts.append((y, p["base"]))
 
@@ -375,7 +439,7 @@ def inspect_craft(path: Path) -> None:
             print(f"    y={y:6.2f}  {uid:38s} {extra}")
 
     if catalog:
-        rows = _simulate_stages(parts)
+        rows = _simulate_stages(parts, payload_t=payload_t)
         burn_rows = [r for r in rows if r["engines"]]
         total_dv_vac = sum(r["dv_vac"] for r in burn_rows)
         print("\nStage Performance (ModuleManager part specs):")
@@ -461,11 +525,12 @@ def inspect_craft(path: Path) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Pre-flight inspect a saved OOPS VAB .craft file.")
-    parser.add_argument("craft", nargs="?", default=None, help="Craft name substring (default: newest saved craft)")
+    parser = argparse.ArgumentParser(description="Pre-flight inspect a saved OOPS VAB or Subassembly .craft file.")
+    parser.add_argument("craft", nargs="?", default=None, help="Craft name substring or file path (default: newest VAB craft)")
+    parser.add_argument("--payload", type=float, default=0.0, help="Optional simulated payload mass in tonnes on top of root")
     args = parser.parse_args()
     try:
-        inspect_craft(pick_craft(args.craft))
+        inspect_craft(pick_craft(args.craft), payload_t=args.payload)
         return 0
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

@@ -37,6 +37,7 @@
   - **`Hestia Hab 1.craft` (`KL-250 Heavy` w/ `4× Sepratron I`):** `215 t` pad, `4,342 m/s` vac, clean `Sepratron I` side-core sep.
 
 ## Operational Conventions & Known Issues
+- **Zero-debris booster disposal:** Never leave spent booster stages in stable orbit — drop Stage 1 suborbitally, and size/fly Stage 2 so it drops suborbitally (payload finishes final circularization), impacts target body on transfer, or actively deorbits.
 - **One active vessel per mission script:** Split multi-craft missions into separate files; operator decouples, undocks, and switches vessels manually.
 - **Station rendezvous floor (`>= 150 m`):** Always use `distance_m >= 150.0` at `Hestia 1` (stays inside KSP's `200 m` docking-port targeting range while clear of station modules).
 - **Manual undocking at stations:** Always use `wait_for_player` checkpoints around `Hestia 1` (never `craft.undock()`). On returning CSMs after docking, include direct `Decoupler.2` fallback in `deorbit` in case KSP renumbers stages.
