@@ -97,6 +97,7 @@ class Mission:
         self.ctx = FlightContext(self._conn, autowarp=self.warp)
         self.ctx.require_flight(require_mechjeb=self.require_mechjeb)
         self.log.info("Connected to %s -> %s", self.ctx.vessel.name, self.ctx.status_line())
+        self.log.debug("%s", self.ctx.diagnostic_line("CONNECT"))
         return self
 
     def __exit__(self, exc_type, exc, tb) -> bool:
@@ -107,6 +108,8 @@ class Mission:
                 self.log.warning("Detached by operator (all MechJeb modules disarmed, throttle cut).")
                 return True
             if exc_type is MissionAbort:
+                if self.ctx is not None:
+                    self.log.debug("%s", self.ctx.diagnostic_line("ABORT"))
                 self.disarm_all()
                 self.log.error("Mission aborted: %s", exc)
                 exit_code = 1
@@ -121,6 +124,8 @@ class Mission:
                 else:
                     self.log.info("Mission '%s' finished cleanly.", self.name)
             else:
+                if self.ctx is not None:
+                    self.log.debug("%s", self.ctx.diagnostic_line("EXCEPTION"))
                 self.disarm_all()
                 self.log.exception("Unhandled error in mission '%s': %s", self.name, exc)
         finally:
@@ -175,6 +180,8 @@ class Mission:
                 return _StepContext(False)
 
         self.log.info("=== %s ===", name.upper())
+        if self.ctx is not None:
+            self.log.debug("%s", self.ctx.diagnostic_line(f"STEP:{name}"))
         if self.dry_run:
             self._dry_run_done = True
         return _StepContext(True, craft=craft, top_stage=top_stage)

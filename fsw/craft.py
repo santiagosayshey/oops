@@ -111,13 +111,49 @@ class Craft:
             time.sleep(1.0)
 
     def shed(self, stage: str | int) -> None:
-        """Deterministically shed `stage` (and anything below it), advancing to the next stage above."""
+        """Advance past `stage` by firing the stage above it (target = stage_number - 1).
+
+        Use `shed('core')` when `core` is currently burning and the decoupler is in the next stage
+        above it. To fire a specific decoupler stage directly, use `stage_to(stage)` or `stage_next()`.
+        """
         num = self.stage_number(stage)
         assert num is not None
         target = max(0, num - 1)
         if self.current_stage > target:
             log.info("Shedding stage '%s' (%d -> %d).", stage, self.current_stage, target)
             self.stage_to(target)
+
+    # --- Common discrete kRPC & mission checks ---
+
+    def has_contract(self, title_substr: str) -> bool:
+        """Return True if an active contract title contains `title_substr` (case-insensitive)."""
+        needle = title_substr.lower()
+        return any(needle in c.title.lower() for c in self.ctx.sc.contract_manager.active_contracts)
+
+    def set_control_from_root(self) -> None:
+        """Set flight control point to the active vessel's root part."""
+        v = self.vessel
+        root = v.parts.root
+        if v.parts.controlling != root:
+            v.parts.controlling = root
+        log.info("Control point set to root %s.", root.title)
+
+    def activate_engines(self) -> int:
+        """Activate all inactive engines on the active vessel (useful on detached single-stage craft)."""
+        count = 0
+        for eng in self.vessel.parts.engines:
+            if not eng.active:
+                eng.active = True
+                count += 1
+        if count:
+            log.info("Activated %d engine(s) on %s.", count, self.vessel.name)
+        return count
+
+    def require(self, outcome: Outcome, label: str) -> None:
+        """Assert a MechJeb/FSW outcome is Ok; otherwise log diagnostics and hand over to operator."""
+        if isinstance(outcome, Ok):
+            return
+        self.hand_over(f"{label} did not complete cleanly: {outcome}")
 
     # --- Explicit mission-owned inter-phase warp ---
 
@@ -283,9 +319,11 @@ class Craft:
         )
 
     def hand_over(self, message: str) -> None:
+        log.debug("%s", self.ctx.diagnostic_line("HANDOVER"))
         self.mission.disarm_all()
         self.mission.wait_for_player(f"HANDOVER: {message}")
 
     def abort(self, message: str) -> None:
+        log.debug("%s", self.ctx.diagnostic_line("ABORT"))
         self.mission.disarm_all()
         raise MissionAbort(message)

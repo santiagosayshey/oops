@@ -6,12 +6,15 @@
    - **kRPC** reads telemetry (`orbit`, `biome`, KER Δv, `comms`, `situation`) and triggers discrete actions (`stage`, `science`, `chutes`, `gear`, `sc.warp_to`).
    - **Missions** own all decisions, staging, and inter-phase coasts (`warp_to_soi`, `warp_to_altitude`).
 2. **Zero bespoke flight code in `fsw/`.** Do not write custom throttle loops, pitch loops, abort loops, TWR limiters, burn-time warpers, or heuristic recovery loops. If MechJeb misbehaves, fix the mission parameters or MechJeb configuration. Never add custom flight code to `fsw/` without explicit user approval.
-3. **Subtract before adding.** Do not patch `fsw/` for hypothetical edge cases or make unrequested edits to `fsw/` before a launch.
-4. **No hidden staging or warping in `fsw/`.** Stage drops belong explicitly in mission steps; inter-phase warps belong explicitly in missions.
-5. **Verify against ground truth.** Check `GameData/kRPC/*.json` for kRPC/MechJeb APIs and `.venv/bin/python tools/parts.py` for unlocked VAB part titles. Never guess API names or part titles.
-6. **Δv budgeting.** Always use KER (`craft.stage_dv_ms`) or `tools/inspect_craft.py`. Never compute Δv from `vessel.dry_mass` (it excludes Ablator and other non-fuel resources).
-7. **Logging.** Zero `print()` in `fsw/` and `missions/`. Use `fsw.log` (`INFO` to console, `DEBUG` to `logs/latest.log`).
-8. **Git history.** Commit after each completed mission or `fsw/` change so diffs stay auditable.
+3. **Minimize new code per mission; promote reusable primitives.** Freeze proven flight-control wrappers (`ascent.py`, `maneuver.py`, `landing.py`) unless fixing a confirmed bug — never patch them for hypothetical edge cases. When a non-flight kRPC helper (`has_contract`, `set_control_from_root`, `activate_engines`, `require`) is needed by more than one mission, promote it cleanly into `fsw/` rather than duplicating it across mission scripts.
+4. **One active vessel per mission script.** Split multi-craft missions into separate files (e.g., carrier vs child lander/relay). The operator handles decoupling, undocking, and vessel switching manually at `wait_for_player` checkpoints or between scripts — do not write `sc.active_vessel =` switching/hunting logic inside mission scripts.
+5. **No hidden staging or warping in `fsw/`.** Stage drops belong explicitly in mission steps (`stage_next()` / `stage_to()` for a specific decoupler stage; `shed()` only when advancing past a currently burning stage); inter-phase warps belong explicitly in missions.
+6. **Verify against ground truth.** Check `GameData/kRPC/*.json` for kRPC/MechJeb APIs and `.venv/bin/python tools/parts.py` for unlocked VAB part titles. Never guess API names or part titles.
+7. **Δv budgeting.** Always use KER (`craft.stage_dv_ms`) or `tools/inspect_craft.py`. Never compute Δv from `vessel.dry_mass` (it excludes Ablator and other non-fuel resources).
+8. **Logging & telemetry standard.** Zero `print()` in `fsw/` and `missions/`. Use `fsw.log`:
+   - `INFO` (console / `mc.py`): state transitions only (step start, burn start/end, staging, warnings, handovers, aborts). No periodic spam while unchanged.
+   - `DEBUG` (`logs/latest.log`): automatic `ctx.diagnostic_line()` at connect, every step entry, burnout, handover, abort, and exception (`vessel`, `stage`, `dV`, `throttle/thrust`, `engines`, `SAS/Smart A.S.S.`, `warp`, `MP`, `EC`, `Sig`), plus changed-state burn telemetry.
+9. **Lint & git hygiene.** Run `.venv/bin/python tools/lint.py` before committing. Commit after each completed mission or `fsw/` change so diffs stay auditable.
 
 ## Communication & Session Hygiene
 - Keep responses short, factual, and direct.
@@ -25,5 +28,5 @@
   - Save & crafts: `saves/OOPS/`
   - kRPC API schemas: `GameData/kRPC/`
 - **Steam screenshots:** `/mnt/c/Program Files (x86)/Steam/userdata/1097649422/760/remote/220200/screenshots/`
-- **Core commands:** `mc.py`, `tools/parts.py`, `tools/inspect_craft.py`, `tools/status.py`, `logs/latest.log`
+- **Core commands:** `mc.py`, `tools/parts.py`, `tools/inspect_craft.py`, `tools/status.py`, `tools/lint.py`, `logs/latest.log`
 - **Session state:** Read `HANDOFF.md` at the start of a session. Use the `ksp-reference` skill when designing rockets or working with KSP/kRPC/MechJeb quirks.

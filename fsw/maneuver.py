@@ -57,7 +57,8 @@ def execute_next_node(
     mp.execute_next_node()
 
     last_debug = 0.0
-    last_info = 0.0
+    last_info = time.monotonic()
+    last_rem: float | None = None
     dry_since: float | None = None
 
     try:
@@ -66,23 +67,33 @@ def execute_next_node(
             v = ctx.vessel
             active_nodes = v.control.nodes
             rem = active_nodes[0].remaining_delta_v if active_nodes else 0.0
+            burning = v.thrust > 0.1
 
             has_fueled = any(e.active and e.has_fuel for e in v.parts.engines)
-            if rem > 3.0 and (not has_fueled or (v.control.throttle > 0.05 and v.thrust < 0.1)):
+            if rem > 3.0 and (not has_fueled or (v.control.throttle > 0.05 and not burning)):
                 if dry_since is None:
                     dry_since = now
                 elif (now - dry_since) >= 4.0:
                     log.warning("Burned out mid-maneuver with %.1f m/s remaining.", rem)
+                    log.debug("%s", ctx.diagnostic_line("BURNOUT"))
                     mp.abort_node_execution()
                     v.control.throttle = 0.0
                     return BurnedOut(remaining_dv=rem, detail=ctx.status_line())
             else:
                 dry_since = None
 
-            if now - last_debug >= 2.0:
-                log.debug("%s", ctx.status_line(f"Burn rem {rem:.1f} m/s"))
+            rem_changed = last_rem is None or abs(rem - last_rem) >= 0.5
+            debug_interval = 2.0 if (burning and rem_changed) else 10.0
+            if now - last_debug >= debug_interval:
+                log.debug(
+                    "%s",
+                    ctx.status_line(
+                        f"Burn rem {rem:.1f} m/s | Thr {v.control.throttle * 100:.0f}% ({v.thrust / 1000:.1f}kN)"
+                    ),
+                )
                 last_debug = now
-            if now - last_info >= 15.0:
+                last_rem = rem
+            if burning and now - last_info >= 20.0:
                 log.info("%s", ctx.status_line(f"Burn rem {rem:.1f} m/s"))
                 last_info = now
             time.sleep(0.5)

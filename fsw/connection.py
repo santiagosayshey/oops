@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 import re
 import subprocess
-import sys
 import time
 from dataclasses import dataclass
 
@@ -128,6 +127,43 @@ class FlightContext:
             f"EC {ec:4.0f}/{ec_max:.0f} | Sig {sig:3.0f}%"
         )
         return f"{line} | {extra}" if extra else line
+
+    def diagnostic_line(self, label: str = "") -> str:
+        """Rich one-line diagnostic snapshot for DEBUG logs at step boundaries and failures."""
+        v = self.vessel
+        try:
+            o = v.orbit
+            body = o.body.name
+            ctrl = v.control
+            engines = list(v.parts.engines)
+            active_eng = sum(1 for e in engines if e.active)
+            fueled_eng = sum(1 for e in engines if e.active and e.has_fuel)
+            res = v.resources
+            mp = res.amount("MonoPropellant")
+            mp_max = res.max("MonoPropellant")
+            mp_str = f"MP {mp:.0f}/{mp_max:.0f}" if mp_max > 0 else "MP -"
+            warp = self.sc.rails_warp_factor or self.sc.physics_warp_factor
+            sas = ctrl.sas_mode.name if ctrl.sas else "off"
+            try:
+                sa = self.mj.smart_ass.autopilot_mode.name
+            except Exception:
+                sa = "?"
+            dv_str = "?"
+            ker = getattr(self.conn, "kerbal_engineer_redux", None)
+            if ker is not None and ker.available:
+                stages = list(ker.stages(v))
+                cur = ctrl.current_stage
+                hit = next((s.delta_v for s in stages if s.number == cur), None)
+                if hit is not None:
+                    dv_str = f"{hit:.0f}"
+            head = f"[{label}] " if label else ""
+            return (
+                f"{head}{v.name}@{body} ({v.situation.name}) | Stg {ctrl.current_stage} dV {dv_str}m/s | "
+                f"Thr {ctrl.throttle * 100:.0f}% ({v.thrust / 1000:.1f}kN) Eng {fueled_eng}/{active_eng} | "
+                f"SAS={sas} SA={sa} Warp={warp} | {mp_str} | {self.status_line()}"
+            )
+        except Exception as exc:
+            return f"[{label}] diagnostic snapshot unavailable: {exc}"
 
     @staticmethod
     def confirm(prompt: str, auto_yes: bool = False) -> bool:

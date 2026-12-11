@@ -15,7 +15,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from tools.parts import (
-    KSP_ROOT,
     RESOURCE_DENSITY,
     VAB_DIR,
     _extract_subblocks,
