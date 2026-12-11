@@ -7,7 +7,7 @@ import math
 import time
 
 from .connection import FlightContext
-from .log import get_logger
+from .log import beep, countdown, get_logger
 from .maneuver import circularize, clear_nodes, execute_next_node, set_smart_ass
 from .outcomes import BurnedOut, Failed, Ok, Outcome
 from .payload import deploy_solar_and_antennas
@@ -28,6 +28,8 @@ class AscentConfig:
     autowarp: bool = True
     deploy_panels: bool = True
     deploy_antennas: bool = True
+    open_bays: bool = False
+    countdown_s: int = 5
     rendezvous_target: str | None = None
 
 
@@ -118,7 +120,7 @@ def launch_to_orbit(
             time.sleep(0.1)
         if not tc.normal_target_exists:
             raise RuntimeError(f"MechJeb TargetController did not acquire launch target '{target.name}'.")
-        ascent.warp_count_down = 5
+        ascent.warp_count_down = max(1, cfg.countdown_s)
         ascent.enabled = True
         ascent.launch_to_rendezvous()
         log.info(
@@ -127,6 +129,8 @@ def launch_to_orbit(
             ascent.launch_phase_angle,
         )
     else:
+        if cfg.countdown_s > 0 and vessel.situation.name in ("pre_launch", "landed"):
+            countdown(cfg.countdown_s, f"Launching {vessel.name}")
         ascent.enabled = True
         if vessel.situation.name == "pre_launch":
             vessel.control.activate_next_stage()
@@ -189,9 +193,14 @@ def launch_to_orbit(
                     rem = int(math.ceil(ascent.warp_count_down - (now - t_awaiting)))
                     if rem > 0 and rem != last_t_minus:
                         log.info("T-%d", rem)
+                        beep(1, tone="tick")
                         last_t_minus = rem
                 time.sleep(0.25)
                 continue
+            if last_t_minus is not None and last_t_minus > 0:
+                log.info("T-0 — Liftoff from %s.", body.name)
+                beep(1, tone="go")
+                last_t_minus = 0
 
             time.sleep(0.5)
 
@@ -208,7 +217,7 @@ def launch_to_orbit(
                 if not f.jettisoned:
                     f.jettison()
         if cfg.deploy_panels or cfg.deploy_antennas:
-            deploy_solar_and_antennas(ctx)
+            deploy_solar_and_antennas(ctx, open_bays=cfg.open_bays)
 
         safe_pe_m = atm_alt if not is_airless else min(10_000.0, cfg.alt_km * 500.0)
         if ctx.vessel.orbit.periapsis_altitude < safe_pe_m:

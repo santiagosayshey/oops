@@ -10,30 +10,32 @@ from .log import get_logger
 log = get_logger("payload")
 
 
-def deploy_solar_and_antennas(ctx: FlightContext) -> None:
-    """Open service/cargo bays first, then extend all deployable solar panels and antennas."""
+def deploy_solar_and_antennas(ctx: FlightContext, *, open_bays: bool = False) -> None:
+    """Extend all deployable solar panels and antennas (opening service/cargo bays only when open_bays=True)."""
     opened = 0
-    for bay in ctx.vessel.parts.cargo_bays:
-        try:
-            if not bay.open:
-                bay.open = True
-                opened += 1
-        except Exception:
-            pass
-    if opened:
-        time.sleep(1.5)
+    if open_bays:
+        for bay in ctx.vessel.parts.cargo_bays:
+            try:
+                if not bay.open:
+                    bay.open = True
+                    opened += 1
+            except Exception:
+                pass
+        if opened:
+            time.sleep(1.5)
 
     utils = ctx.mj.utilities
     utils.solar_panels.extend_all()
     utils.antennas.extend_all()
 
-    # Fallback for panels stowed inside freshly opened service bays that MechJeb skipped.
-    for sp in ctx.vessel.parts.solar_panels:
-        try:
-            if sp.deployable and not sp.deployed:
-                sp.deployed = True
-        except Exception:
-            pass
+    if open_bays:
+        # Fallback for panels stowed inside freshly opened service bays that MechJeb skipped.
+        for sp in ctx.vessel.parts.solar_panels:
+            try:
+                if sp.deployable and not sp.deployed:
+                    sp.deployed = True
+            except Exception:
+                pass
 
     if opened:
         log.info("Opened %d service/cargo bay(s) and extended solar panels/antennas.", opened)

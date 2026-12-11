@@ -176,6 +176,8 @@ class Craft:
         fairing_alt_km: float = 55.0,
         deploy_panels: bool = True,
         deploy_antennas: bool = True,
+        open_bays: bool = False,
+        countdown_s: int = 5,
         rendezvous_target: str | None = None,
     ) -> Outcome:
         stop_stage = self.stage_number(stop_at)
@@ -186,13 +188,15 @@ class Craft:
             fairing_alt_km=fairing_alt_km,
             deploy_panels=deploy_panels,
             deploy_antennas=deploy_antennas,
+            open_bays=open_bays,
+            countdown_s=countdown_s,
             rendezvous_target=rendezvous_target,
         )
         ok = _launch_to_orbit(self.ctx, cfg, dry_run=self.mission.dry_run, auto_yes=True)
         if not ok:
             return Failed(reason="Launch to orbit did not achieve target periapsis.")
         if not self.mission.dry_run and (deploy_panels or deploy_antennas):
-            deploy_solar_and_antennas(self.ctx)
+            deploy_solar_and_antennas(self.ctx, open_bays=open_bays)
         return Ok(detail=self.ctx.status_line())
 
     def suborbital_hop(
@@ -284,8 +288,8 @@ class Craft:
         _reenter_and_land(self.ctx, collect_science=collect_science, arm_chutes_alt_km=arm_chutes_alt_km)
         return Ok(detail=self.ctx.vessel.situation.name)
 
-    def deploy_payload(self) -> None:
-        deploy_solar_and_antennas(self.ctx)
+    def deploy_payload(self, *, open_bays: bool = False) -> None:
+        deploy_solar_and_antennas(self.ctx, open_bays=open_bays)
 
     def start_scansat(self) -> None:
         start_scansat_scanners(self.ctx)
