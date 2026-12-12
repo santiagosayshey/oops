@@ -1,0 +1,111 @@
+# OOPS Mod Inventory & Local Fixes
+
+Single source of truth for custom ModuleManager patches, manually installed mods, and CKAN-managed mods in the OOPS career install. Run `.venv/bin/python tools/export_mods.py` after adding or removing CKAN mods to refresh Section 3 automatically without touching Sections 1–2.
+
+## 1. Custom Patches & Local Fixes
+All local fixes live in `GameData/OOPS_Patches/` so original mod files remain untouched and CKAN updates stay clean.
+
+| Date | Mod & Symptom | Patch / Location | Change Applied | How to Revert |
+|---|---|---|---|---|
+| 2026-12-13 | **Minor Planets Expansion (`MPE`)** — Kopernicus startup popup (`Could not find built-in texture MinmusSnowBoulder / MinmusIceBoulder / MinmusBoulder` on `Flake`, `Havous`, `Kal`) | [MPE_MinmusBoulderFix.cfg](file:///mnt/c/Program%20Files%20(x86)/Steam/steamapps/common/Kerbal%20Space%20Program/GameData/OOPS_Patches/MPE_MinmusBoulderFix.cfg) | `@Kopernicus:NEEDS[MPE]:AFTER[MPE]` appends the missing ` [Diffuse]` suffix to `IceBoulder` and `SnowBoulder` `mainTex` / `bumpMap` on `Flake`, `Havous`, and `Kal`. | Delete `GameData/OOPS_Patches/MPE_MinmusBoulderFix.cfg` and restart KSP (ModuleManager auto-rebuilds its cache). |
+
+## 2. Manually Installed / Local Mods
+| Folder / File (`GameData/`) | Purpose | Install Method | Notes |
+|---|---|---|---|
+| `StockVolumetricClouds` | Blackrack True Volumetric Clouds (raymarched clouds, shadows, weather) | Manual (Patreon) | Paired with `Deferred` + `Scatterer` |
+| `SPVE` | Stock Planetary Visual Enhancements (Volumetric Clouds v5 fog, auroras, lightning, rings) | Manual | Adds Minmus surface fog, Duna/Eve/Jool/Laythe/Tylo/Vall effects |
+| `Blackrack_TUFX.cfg` | Blackrack TUFX color-grading / post-processing profile | Manual (Patreon) | Companion profile for `TUFX` |
+| `OOPS` | Custom OOPS agency flags (`OOPS/Flags/`) | Local | Career mission flags |
+| `OOPS_Patches` | Local ModuleManager bugfix patches (see Section 1) | Local | Managed & tracked in this file |
+| `Sigma` | Sigma Replacements config (`Sigma/Replacements/Settings.cfg`) | Manual | Local config |
+| `MechJebUnlocked` | Unlocks all MechJeb2 modules from Career start | Manual / Local | Required for full FSW automation from Day 1 |
+
+<!-- BEGIN CKAN -->
+## 3. CKAN-Managed Mods (53 User-Selected)
+
+Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` (excluding `32` auto-installed dependencies and `13` DLC/texture/config sub-packs).
+
+### Automation, Flight & Telemetry
+| Mod | CKAN ID | Version | Summary |
+|---|---|---|---|
+| **Kerbal Engineer Redux** | `KerbalEngineerRedux` | `1.1.9.5` | Reveals important statistics about your ship and its orbit during building and flight |
+| **MechJeb 2** | `MechJeb2` | `2.15.4.0` | Anatid Robotics and Multiversal Mechatronics proudly presents the first flight assistant au… |
+| **RasterPropMonitor** | `RasterPropMonitor` | `1:v1.1.0.1` | Modifies stock and some modded IVAs with functional props |
+| **SCANsat** | `SCANsat` | `v21.1` | SCANsat: Real Scanning, Real Science, Warp Speed! |
+| **kRPC: Remote Procedure Call Server** | `kRPC` | `v0.8.0` | kRPC allows you to control the game from external programs. |
+
+### Visuals & Audio
+| Mod | CKAN ID | Version | Summary |
+|---|---|---|---|
+| **Chatterer** | `Chatterer` | `0.9.99` | A plugin for Kerbal Space Program which adds some SSTV, beeps, and nonsensical radio chatte… |
+| **Chatterer Extended** | `ChattererExtended` | `0.6.2` | This add-on for the formidable "Chatterer" mod by Athlonic will currently add 625 new kerba… |
+| **Deferred** | `Deferred` | `1.3.5.0` | Add deferred rendering to KSP |
+| **Distant Object Enhancement /L** | `DistantObject` | `v2.2.1.8` | Visual enhancement mod that makes objects realistically visible over large distances |
+| **Docking Port Sound FX** | `DockingPortSoundFX` | `v2.1.12` | Add docking sounds to stock docking ports! |
+| **Environmental Visual Enhancements Redux** | `EnvironmentalVisualEnhancements` | `3:1.11.7.2` | Version of EVE plugins which highly improves performance. |
+| **Firefly** | `Firefly` | `1.0.6` | A mod for Kerbal Space Program that enhances reentry and aerodynamic effects. |
+| **Rocket Sound Enhancement** | `RocketSoundEnhancement` | `0.9.13` | Plugin for modders to add more detailed sound effects to the game, featuring a robust Layer… |
+| **Scatterer** | `Scatterer` | `3:v0.0878` | Atmospheric scattering shaders |
+| **TUFX** | `TUFX` | `1.1.1` | Post-processing FX for KSP |
+| **VaporCones** | `VaporCones` | `1.2.0` | VaporCones adds a vapor cone effect to high-speed flight in Kerbal Space Program. |
+| **Waterfall Core** | `Waterfall` | `0.11.0` | Core Waterfall plugin to drive engine effects, plus default effect templates. |
+| **Waterfall - Restock** | `WaterfallRestock` | `0.2.3` | Waterfall configuration for the Restock and Restock+ mods. |
+| **ZTheme** | `ZTheme` | `v1.2.2` | A (very cool) dark UI mod for KSP |
+
+### Planets & Terrain
+| Mod | CKAN ID | Version | Summary |
+|---|---|---|---|
+| **Minor Planets Expansion** | `MinorPlanetsExpansion` | `v1.1.1` | Official GitHub of Exo's Minor Planets Expansion, where indev features and full builds can… |
+| **OuterParallax-MPE** | `OuterParallax-MPE` | `0.7.1` | Adds Parallax Continued configs for MPE with custom assets. |
+| **OuterParallax-OPM** | `OuterParallax-OPM` | `0.7.1` | Adds Parallax Continued configs for OPM with custom assets. |
+| **Outer Planets Mod** | `OuterPlanetsMod` | `2:2.2.12` | The Outer Planets Mod is a mod that expands the outer edges of the Kerbol system to create… |
+| **Parallax Continued** | `ParallaxContinued` | `1.1.1` | A visual mod which overhauls the planet shaders and adds grass, forest, and other types of… |
+| **Parallax Continued Lifeless Eve Patch** | `ParallaxContinued-Lifeless-Eve-Patch` | `1.0.0` | Removes the complex life and bubbles from Eve |
+
+### Parts & Construction
+| Mod | CKAN ID | Version | Summary |
+|---|---|---|---|
+| **Cryogenic Engines** | `CryoEngines` | `1:2.0.8` | Provides new, very high efficiency engines in 1.25m, 2.5m and 3.75m size classes that burn… |
+| **Cryo Tanks** | `CryoTanks` | `1.6.7` | Liquid Hydrogen fuel tanks and Liquid Hydrogen storage for most stock tanks |
+| **Far Future Technologies** | `FarFutureTechnologies` | `1.4.2` | Adds far future but still more or less possible engine, power generation and resource parts. |
+| **Kerbal Attachment System** | `KAS` | `1.12` | KAS introduces new gameplay mechanics by adding winches, struts, and pipes. |
+| **Kerbal Planetary Base Systems** | `KerbalPlanetaryBaseSystems` | `v1.6.16` | KPBS adds multiple parts for bases on other planets including Habitats, Greenhouses, Labora… |
+| **Near Future Aeronautics** | `NearFutureAeronautics` | `2.1.2` | Advanced aerospace parts including intakes, propellers, jet/multimode/nuclear engines for g… |
+| **Near Future Construction** | `NearFutureConstruction` | `1.3.3` | Structural components and truss segments for building deep space vessels and bases. |
+| **Near Future Electrical** | `NearFutureElectrical` | `2.0.1` | Nuclear reactors, capacitors and more batteries that fit right in with stock |
+| **Near Future Exploration** | `NearFutureExploration` | `1.1.3` | Expands probe selection with new cores, new probe bus parts, mini satellite parts and a lar… |
+| **Near Future Launch Vehicles** | `NearFutureLaunchVehicles` | `2.2.2` | Large launch vehicle parts in the 5 and 7.5m size categories |
+| **Near Future Propulsion** | `NearFuturePropulsion` | `1.3.6` | Advanced electric engines and two new fuel types in a fully developed stockalike aesthetic. |
+| **Near Future Solar** | `NearFutureSolar` | `1.3.3` | New solar panels in a variety of sizes and types |
+| **Near Future Spacecraft** | `NearFutureSpacecraft` | `1.4.6` | New command pods, control systems and engines for crewed spacecraft |
+| **ReStock** | `ReStock` | `1.5.1` | A community-built replacement for KSP's part models and textures. |
+| **ReStock+** | `ReStockPlus` | `1.5.1` | A carefully curated set of new parts that fill gaping holes in the stock lineup, adding for… |
+| **ReStock Extra - Rigid Legs** | `RestockRigidLegs` | `1.5.1` | A copy of the redone Restock legs with no suspension included |
+| **Stockalike Station Parts Expansion Redux** | `StationPartsExpansionRedux` | `2.0.11` | A plethora of new station parts in several size classes. |
+
+### Career, Gameplay & Life Support
+| Mod | CKAN ID | Version | Summary |
+|---|---|---|---|
+| **Community Tech Tree** | `CommunityTechTree` | `1:3.4.5` | Community-developed tech tree extension, with support for many mods. |
+| **Career Evolution Contract Pack** | `ContractConfigurator-CareerEvolution` | `1.3.3` | Contract Pack that takes the player from uncrewed launches like sounding rockets, to the fi… |
+| **Contracts Window +** | `ContractsWindowPlus` | `9.4` | A new, more flexible contract monitoring window. |
+| **FreeIva** | `FreeIva` | `0.2.20.2` | Get out of your seat in IVA and float around your ship |
+| **Hide Empty Tech Tree Nodes** | `HideEmptyTechNodes` | `1.3.2` | Hides any tech tree nodes that don't have parts and reassigns parent-node connections so th… |
+| **Probes Before Crew** | `ProbesBeforeCrew` | `3.3.2` | Tech tree overhaul that places probes before crew |
+| **Ship Manifest** | `ShipManifest` | `6.0.8.0` | Manages Crew, Science, & Resources on a given vessel |
+| **Snacks** | `Snacks` | `v1.29.0` | Add a simple life support system based on Snacks! |
+
+### QoL, Physics & Fixes
+| Mod | CKAN ID | Version | Summary |
+|---|---|---|---|
+| **Easy Vessel Switch (EVS)** | `EasyVesselSwitch` | `2.3` | The stock game doesn't offer a consistent model of the camera positioning when the active v… |
+| **KSP Community Fixes** | `KSPCommunityFixes` | `1:1.41.1` | Fixes for stock bugs, also provides various QoL/UI improvements |
+| **Kerbal Joint Reinforcement Continued** | `KerbalJointReinforcementContinued` | `v3.8.7.0` | KJR tightens up the joints between parts and adds some physics-adjusting parameters to make… |
+
+<details>
+<summary>Auto-installed dependencies (32) &amp; companion sub-packs (13)</summary>
+
+- **Dependencies:** `B9PartSwitch`, `ClickThroughBlocker`, `CommunityCategoryKit`, `CommunityResourcePack`, `CommunityTerrainTexturePack`, `ContractConfigurator`, `ContractParser`, `CryoTanks-Core`, `DeployableEngines`, `DistantObject-default`, `DynamicBatteryStorage`, `FireflyAPI`, `Harmony2`, `KSPBurst-Lite`, `KSPTextureLoader`, `KerbalActuators`, `Kopernicus`, `ModularFlightIntegrator`, `ModuleManager`, `NearFutureElectrical-Core`, `NearFutureProps`, `NearFutureSolar-Core`, `OuterParallax`, `ProgressParser`, `RasterPropMonitor-Core`, `RocketSoundEnhancement-Config-Default`, `Shabby`, `SpaceDust`, `SystemHeat`, `ToolbarController`, `VertexHeightOblateAdvanced`, `VertexMitchellNetravaliHeightMap`
+- **Companion / DLC packs:** `BreakingGround-DLC`, `EnvironmentalVisualEnhancements-HR`, `HUDReplacer`, `KSPBurst`, `KSPCommunityPartModules`, `MakingHistory-DLC`, `ParallaxContinued-Planet-Textures`, `ParallaxContinued-Scatter-Textures`, `ParallaxContinued-Terrain-Textures`, `Scatterer-config`, `Scatterer-sunflare`, `StationPartsExpansionRedux-IVAs`, `Toolbar`
+</details>
+<!-- END CKAN -->
