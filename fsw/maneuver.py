@@ -143,6 +143,7 @@ def change_apoapsis(
     execute: bool = True,
     wait_comms: bool = True,
 ) -> Outcome:
+    """Plan (and optionally execute) a MechJeb OperationApoapsis node to `alt_km`."""
     clear_nodes(ctx)
     op = ctx.mj.maneuver_planner.operation_apoapsis
     op.new_apoapsis = alt_km * 1000.0
@@ -162,6 +163,7 @@ def change_periapsis(
     execute: bool = True,
     wait_comms: bool = True,
 ) -> Outcome:
+    """Plan (and optionally execute) a MechJeb OperationPeriapsis node to `alt_km`."""
     clear_nodes(ctx)
     op = ctx.mj.maneuver_planner.operation_periapsis
     op.new_periapsis = alt_km * 1000.0
@@ -179,6 +181,7 @@ def circularize(
     execute: bool = True,
     wait_comms: bool = True,
 ) -> Outcome:
+    """Plan (and optionally execute) a MechJeb OperationCircularize node at `time_ref`."""
     clear_nodes(ctx)
     op = ctx.mj.maneuver_planner.operation_circularize
     op.time_selector.time_reference = _time_ref(ctx, time_ref)
@@ -195,6 +198,7 @@ def change_inclination(
     execute: bool = True,
     wait_comms: bool = True,
 ) -> Outcome:
+    """Plan (and optionally execute) a MechJeb OperationInclination node to `inc_deg`."""
     clear_nodes(ctx)
     op = ctx.mj.maneuver_planner.operation_inclination
     op.new_inclination = inc_deg
@@ -214,6 +218,7 @@ def resonant_orbit(
     execute: bool = True,
     wait_comms: bool = True,
 ) -> Outcome:
+    """Plan (and optionally execute) a MechJeb OperationResonantOrbit node for `numerator`/`denominator`."""
     clear_nodes(ctx)
     op = ctx.mj.maneuver_planner.operation_resonant_orbit
     op.resonance_numerator = numerator
@@ -262,6 +267,7 @@ def transfer_to_body(
     avoid_obstruction: bool = True,
     max_avoid_attempts: int = 8,
 ) -> Outcome:
+    """Plan/execute MechJeb Hohmann transfer to `body_name`, auto-warping >= 2 h if a sibling moon obstructs next_orbit."""
     bodies = ctx.sc.bodies
     if body_name not in bodies:
         raise ValueError(f"Unknown body '{body_name}'.")
@@ -331,6 +337,7 @@ def course_correction(
     execute: bool = True,
     wait_comms: bool = True,
 ) -> Outcome:
+    """Plan (and optionally execute) a MechJeb OperationCourseCorrection node to `final_pe_km`."""
     clear_nodes(ctx)
     op = ctx.mj.maneuver_planner.operation_course_correction
     op.final_periapsis_altitude = final_pe_km * 1000.0
@@ -345,6 +352,7 @@ def moon_return(
     execute: bool = True,
     wait_comms: bool = True,
 ) -> Outcome:
+    """Plan (and optionally execute) a MechJeb OperationMoonReturn burn targeting `kerbin_pe_km`."""
     clear_nodes(ctx)
     op = ctx.mj.maneuver_planner.operation_moon_return
     op.moon_return_altitude = kerbin_pe_km * 1000.0
@@ -360,6 +368,7 @@ def kill_relative_velocity(
     execute: bool = True,
     wait_comms: bool = True,
 ) -> Outcome:
+    """Plan (and optionally execute) a MechJeb OperationKillRelVel node at `time_ref`."""
     clear_nodes(ctx)
     op = ctx.mj.maneuver_planner.operation_kill_rel_vel
     op.time_selector.time_reference = _time_ref(ctx, time_ref)

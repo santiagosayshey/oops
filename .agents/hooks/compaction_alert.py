@@ -10,10 +10,11 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
-# Pre-compaction watermarks tuned for agy's ~250k-256k auto-compaction clamp.
+# Pre-compaction watermarks tuned for agy 1.5.30's 512k server auto-compact default
+# (keeps session stamina sharp while leaving generous room for 1-2 full missions).
 # Hook stays completely silent below SOFT_TOKEN_LIMIT to avoid cache churn and anxious nagging.
-SOFT_TOKEN_LIMIT = 180_000
-HARD_TOKEN_LIMIT = 220_000
+SOFT_TOKEN_LIMIT = 280_000
+HARD_TOKEN_LIMIT = 380_000
 
 
 def _inspect_transcript(transcript_path: Path) -> tuple[int, int]:
@@ -162,9 +163,10 @@ def main() -> None:
         k_tok = ctx_tokens // 1000
         _emit_step(
             f"Context has reached ~{k_tok}k tokens (hard pre-compaction threshold: {HARD_TOKEN_LIMIT // 1000}k, "
-            "close to agy's ~250k auto-compaction clamp). Address the user's current request concisely, "
-            "then advise updating HANDOFF.md now from full lossless context, committing, and starting a fresh session.",
-            f"**[CONTEXT ~{k_tok}k]** Near auto-compaction (~250k clamp). "
+            "well ahead of agy's 512k auto-compact default to protect session stamina). Address the user's current "
+            "request concisely, then advise updating HANDOFF.md now from full lossless context, committing, and "
+            "starting a fresh session.",
+            f"**[CONTEXT ~{k_tok}k / 512k]** Hard stamina/pre-compaction watermark reached. "
             "Update `HANDOFF.md` from lossless context now, commit, and start a fresh session.",
         )
         return
@@ -174,10 +176,11 @@ def main() -> None:
         _save_state(checkpoints, 1)
         k_tok = ctx_tokens // 1000
         _emit_step(
-            f"Context has reached ~{k_tok}k tokens (soft threshold: {SOFT_TOKEN_LIMIT // 1000}k). "
+            f"Context has reached ~{k_tok}k tokens (soft threshold: {SOFT_TOKEN_LIMIT // 1000}k / 512k). "
             "Do NOT refuse or interrupt the current task — finish it normally. At the end of your reply, "
-            "add a brief one-line note that context is past 180k so we should hand off before starting a new mission.",
-            f"**[CONTEXT ~{k_tok}k]** Finish the active task normally, then update `HANDOFF.md` "
+            f"add a brief one-line note that context is past {SOFT_TOKEN_LIMIT // 1000}k so we should hand off "
+            "before starting a new mission.",
+            f"**[CONTEXT ~{k_tok}k / 512k]** Finish the active task normally, then update `HANDOFF.md` "
             "and start a fresh session before the next mission.",
         )
         return

@@ -74,15 +74,18 @@ def collect_all_science(vessel) -> int:
 
 
 def KEEP(vessel, exp, result: ScienceResult) -> None:
+    """Science on_data handler: leave recorded data on the instrument."""
     return
 
 
 def TRANSMIT(vessel, exp, result: ScienceResult) -> None:
+    """Science on_data handler: transmit recorded data over CommNet."""
     exp.transmit()
     time.sleep(0.3)
 
 
 def COLLECT(vessel, exp, result: ScienceResult) -> None:
+    """Science on_data handler: sweep recorded data into any ModuleScienceContainer."""
     collect_all_science(vessel)
 
 

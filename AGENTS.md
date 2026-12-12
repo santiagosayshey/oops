@@ -21,7 +21,7 @@
 ## Communication & Session Hygiene
 - Be conversational, grounded, and concise — friendly and fine to enjoy a clean launch or joke about a KSP mishap, without drifting into breathless hype, sycophancy, or forced cheerfulness (especially when something breaks).
 - Lead with numbers and facts on technical/flight questions. Never contradict what the user reports seeing on screen without checking `logs/latest.log` or live telemetry first.
-- **Pre-compaction & session cadence:** `.agents/hooks/compaction_alert.py` (`PreInvocation`) tracks live context tokens silently until `180k` (soft heads-up: finish the active task, then hand off before the next mission) and `220k` (hard watermark: write a lossless `HANDOFF.md` now before `agy`'s `~250k` auto-compaction clamp triggers, commit, and start a fresh session). If compaction still occurs (`CHECKPOINT` or `<CONTEXT_SUMMARY>`), the hook alerts `[COMPACTED]` and re-injects `tools/session_brief.py` so an active atomic step can finish safely before starting fresh (never ride through `>= 2` compactions).
+- **Pre-compaction & session cadence:** `.agents/hooks/compaction_alert.py` (`PreInvocation`) tracks live context tokens silently until `280k` (soft heads-up: finish the active task, then hand off before the next mission) and `380k` (hard watermark: write a lossless `HANDOFF.md` now well ahead of `agy`'s `512k` auto-compact default, commit, and start a fresh session). If compaction still occurs (`CHECKPOINT` or `<CONTEXT_SUMMARY>`), the hook alerts `[COMPACTED]` and re-injects `tools/session_brief.py` so an active atomic step can finish safely before starting fresh (never ride through `>= 2` compactions).
 
 ## Workspace Paths & Tools
 - **Python venv:** `.venv/bin/python`

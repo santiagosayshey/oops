@@ -242,6 +242,29 @@ def lint_file(
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "print":
                 errors.append(f"{rel}:{node.lineno}: forbidden print() (use fsw.log)")
 
+    # 1b. Enforce contract docstrings on fsw/ modules, public functions, and Mission/Craft methods
+    #     (session_brief.py extracts these directly via AST as the single source of truth).
+    if is_fsw:
+        if not (ast.get_docstring(tree) or "").strip():
+            errors.append(f"{rel}:1: missing module docstring (required for fsw/ session brief)")
+        if path.name != "__init__.py":
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef) and not node.name.startswith("_"):
+                    if not (ast.get_docstring(node) or "").strip():
+                        errors.append(
+                            f"{rel}:{node.lineno}: public fsw function '{node.name}()' missing docstring"
+                        )
+                elif isinstance(node, ast.ClassDef) and node.name in ("Mission", "Craft"):
+                    for item in node.body:
+                        if isinstance(item, ast.FunctionDef) and not item.name.startswith("_"):
+                            is_prop = any(
+                                isinstance(d, ast.Name) and d.id == "property" for d in item.decorator_list
+                            )
+                            if not is_prop and not (ast.get_docstring(item) or "").strip():
+                                errors.append(
+                                    f"{rel}:{item.lineno}: {node.name}.{item.name}() missing docstring"
+                                )
+
     # 2. One active vessel per mission script (no sc.active_vessel = ... in missions/)
     if is_mission:
         for node in ast.walk(tree):

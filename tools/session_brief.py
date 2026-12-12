@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a deterministic, AST-derived FSW API codemap & repo/career brief for session start and post-compaction."""
+"""Generate a deterministic, AST-derived FSW API + docstring codemap & repo/career brief."""
 
 from __future__ import annotations
 
@@ -30,16 +30,11 @@ _KEY_FSW_EXPORTS = (
     "transfer_to_body",
 )
 
-# Verified runtime semantics in fsw/*.py that signatures alone do not convey.
-_FSW_INVARIANTS = (
-    "Mission CLI & lifecycle: supports --from STEP, --dry-run, --no-warp, -v; Ctrl+C/MissionAbort/exception auto-disarms all MechJeb modules, stops warp, cuts throttle, and converts captured screenshots to lossless WebP.",
-    "Ascent (ascent.py): pad upright check (pitch >= 60 deg); T-N countdown runs smooth 20 Hz hold-down ramp (10%->100%, ~10-15 m/s) when launch clamps + liquid S1 exist; auto-jettisons fairings at fairing_alt_km (55 km) and LES at les_alt_km (60 km, suborbital); always sets skip_circularization=True and circularizes via Maneuver Planner to avoid Classic Ascent polar bug.",
-    "Maneuvers (maneuver.py): execute_next_node() checks KER total_delta_v before ignition and returns BurnedOut if node.delta_v > total_dv + 5 m/s; detects mid-burn burnout after 4 s dry; transfer_to_body(avoid_obstruction=True) inspects next_orbit and warps >= 2 h to clear sibling-moon SOI photobombs.",
-    "Rendezvous & Docking (rendezvous.py): max_phasing_orbits=None auto-computes Snacks-aware cap in [5, 25] (25 uncrewed; min(5% endurance, 2 Kerbin days)/T crewed); dock_with_target() requires <= 200 m physics range and auto-picks nearest facing ready port unless tgt_port is passed; undock() fires 1.5 s aft RCS backaway on non-stations.",
-    "Reentry (reentry.py): lock_sas_retrograde() uses stock SAS (survives plasmaBlackout) and retracts antennas/bays; reenter_and_land() handles both stock ModuleParachute and RealChuteModule (deploy() + retry, avoids CheckStock() crash), arms <= arm_chutes_alt_km at < 450 m/s, holds 3x physics warp on drogue above 2,850 m and 4x once -vspd < 15 m/s.",
+# Cross-module runtime invariants not owned by a single method docstring.
+_CROSS_CUTTING_INVARIANTS = (
+    "Mission CLI & teardown: supports --from STEP, --dry-run, --no-warp, -v; Ctrl+C/MissionAbort/exception auto-disarms all MechJeb modules, stops warp, cuts throttle, and archives screenshots to lossless WebP.",
     "Comms (connection.py): wait_for_comms() bypasses CommNet wait when vessel.crew_count > 0 and ControlState == full (local Pilot control).",
-    "Staging (craft.py): stages list is bottom -> top (index 0 = highest stage number, last = stage 0). Use stage_to()/stage_next() for explicit decoupler stages; shed() advances past a currently burning stage (num - 1). On detached single-stage payloads prefer activate_engines() over stage_to() to avoid tripping Stage 0.",
-    "Safety & Separation: call craft.require_vessel(...) at step starts; switch vessel.parts.controlling to retained craft BEFORE decoupling; keep post-sep control-point + activate_engines() outside carrier-presence guards.",
+    "Safety & Separation: call craft.require_vessel(...) at step starts; switch vessel.parts.controlling to retained craft BEFORE decoupling; keep post-sep control-point + craft.activate_engines() outside carrier-presence guards.",
 )
 
 # Current Gen-2 canonical reference missions (do NOT mimic older pre-refactor archive scripts).
@@ -50,6 +45,14 @@ _CANONICAL_MISSIONS = (
     ("missions/archive/vigilance_1.py", "Atlas 1 Minmus transfer, zero-debris tug impact sep, pinpoint landing, skycrane release, surface science"),
     ("missions/archive/athena_ft_2.py", "Suborbital hop + hands-off RealChute qualification test"),
 )
+
+
+def _doc_summary(node: ast.AST) -> str:
+    doc = (ast.get_docstring(node) or "").strip()
+    if not doc:
+        return ""
+    first_line = doc.splitlines()[0].strip()
+    return " ".join(first_line.split())
 
 
 def _format_arg(arg: ast.arg, default: ast.expr | None) -> str:
@@ -82,7 +85,14 @@ def _format_sig(node: ast.FunctionDef, drop_self: bool = False) -> str:
     return f"{node.name}({', '.join(parts)}){ret}"
 
 
+def _format_entry(prefix: str, node: ast.FunctionDef, drop_self: bool = False) -> str:
+    sig = _format_sig(node, drop_self=drop_self)
+    doc = _doc_summary(node)
+    return f"  - `{prefix}{sig}` — {doc}" if doc else f"  - `{prefix}{sig}`"
+
+
 def _parse_fsw_codemap() -> str:
+    modules: list[str] = []
     mission_methods: list[str] = []
     craft_props: list[str] = []
     craft_methods: list[str] = []
@@ -94,14 +104,16 @@ def _parse_fsw_codemap() -> str:
         if py.name == "__init__.py":
             continue
         tree = ast.parse(py.read_text(encoding="utf-8"), filename=str(py))
+        mod_doc = _doc_summary(tree)
+        modules.append(f"  - `fsw/{py.name}` — {mod_doc}" if mod_doc else f"  - `fsw/{py.name}`")
         for node in tree.body:
             if isinstance(node, ast.FunctionDef) and node.name in _KEY_FSW_EXPORTS:
-                exports[node.name] = f"{py.stem}.{_format_sig(node)}"
+                exports[node.name] = _format_entry(f"{py.stem}.", node, drop_self=False)
             elif isinstance(node, ast.ClassDef):
                 if node.name == "Mission":
                     for item in node.body:
                         if isinstance(item, ast.FunctionDef) and (item.name == "__init__" or not item.name.startswith("_")):
-                            mission_methods.append(_format_sig(item, drop_self=True))
+                            mission_methods.append(_format_entry("Mission.", item, drop_self=True))
                 elif node.name == "Craft":
                     for item in node.body:
                         if isinstance(item, ast.FunctionDef) and not item.name.startswith("_"):
@@ -111,7 +123,7 @@ def _parse_fsw_codemap() -> str:
                             if is_prop:
                                 craft_props.append(item.name)
                             else:
-                                craft_methods.append(_format_sig(item, drop_self=True))
+                                craft_methods.append(_format_entry("craft.", item, drop_self=True))
                 elif node.name == "AscentConfig":
                     for item in node.body:
                         if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
@@ -126,17 +138,19 @@ def _parse_fsw_codemap() -> str:
                     outcomes.append(f"{node.name}({', '.join(flds)})")
 
     lines = [
-        "### FSW API Codemap (AST-derived from fsw/*.py — authoritative)",
+        "### FSW API & Contract Codemap (AST-derived from fsw/*.py — single source of truth, lint-enforced)",
+        "- **Modules:**",
+        *modules,
         f"- **Outcomes:** {', '.join(outcomes)}",
-        f"- **Science constants:** ALL, KEEP, TRANSMIT, COLLECT, THERMOMETER, BAROMETER, SEISMOMETER, GRAVIOLI, GOO, MATERIALS, TELEMETRY, CREW_REPORT",
+        "- **Science constants:** ALL, KEEP, TRANSMIT, COLLECT, THERMOMETER, BAROMETER, SEISMOMETER, GRAVIOLI, GOO, MATERIALS, TELEMETRY, CREW_REPORT",
         f"- **AscentConfig defaults:** {', '.join(ascent_fields)}",
         "- **Mission:**",
-        *[f"  - `Mission.{m}`" for m in mission_methods],
+        *mission_methods,
         f"- **Craft properties:** {', '.join(craft_props)}",
         "- **Craft methods:**",
-        *[f"  - `craft.{m}`" for m in craft_methods],
+        *craft_methods,
         "- **Key direct fsw exports:**",
-        *[f"  - `{exports[name]}`" for name in _KEY_FSW_EXPORTS if name in exports],
+        *[exports[name] for name in _KEY_FSW_EXPORTS if name in exports],
     ]
     return "\n".join(lines)
 
@@ -199,7 +213,7 @@ def build_brief(*, include_handoff: bool = True, full_handoff: bool = False) -> 
         "# OOPS Deterministic Session Brief",
         _git_summary(),
         _parse_fsw_codemap(),
-        "### FSW Behavioral Invariants\n" + "\n".join(f"- {item}" for item in _FSW_INVARIANTS),
+        "### Cross-Cutting FSW Invariants\n" + "\n".join(f"- {item}" for item in _CROSS_CUTTING_INVARIANTS),
         "### Canonical Gen-2 Reference Missions (ignore pre-refactor Gen-1 archive scripts like boreas_3.py / selene_5.py)\n"
         + "\n".join(f"- `{path}` — {desc}" for path, desc in _CANONICAL_MISSIONS),
     ]

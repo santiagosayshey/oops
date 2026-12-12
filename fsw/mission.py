@@ -203,6 +203,7 @@ class Mission:
         return Craft(self, stages=stages)
 
     def countdown(self, seconds: int = 10, label: str = "LAUNCH", sound: bool = True) -> None:
+        """Run T-N launch countdown with audio cues (auto-skipped on --dry-run or --from resume)."""
         if self.dry_run or self.start_from is not None:
             return
         _countdown(seconds=seconds, label=label, sound=sound)
@@ -224,6 +225,7 @@ class Mission:
         return path
 
     def wait_for_player(self, prompt: str) -> None:
+        """Stop warp, play handover jingle, and block until operator presses ENTER."""
         if self.ctx is not None:
             warp.stop(self.ctx)
         play_jingle("handover")

@@ -50,6 +50,7 @@ def connect(
 
 
 def format_alt(alt_m: float) -> str:
+    """Format an altitude in meters as a human-readable m / km / Mm string."""
     if abs(alt_m) >= 1_000_000:
         return f"{alt_m / 1_000_000:.2f} Mm"
     if abs(alt_m) >= 1000:

@@ -88,6 +88,7 @@ class Craft:
     # --- Explicit mission-owned staging ---
 
     def stage_number(self, stage: str | int | None) -> int | None:
+        """Resolve a named stage (bottom -> top list; index 0 = highest stage, last = 0) to its KSP stage index."""
         if stage is None or isinstance(stage, int):
             return stage
         lowered = [s.lower() for s in self.stages]
@@ -190,12 +191,15 @@ class Craft:
     # --- Explicit mission-owned inter-phase warp ---
 
     def warp_to_soi(self, target_body: str, lead_s: float = 30.0) -> None:
+        """Rails-warp across an SOI transition into `target_body` (plays soi_entry cue)."""
         warp.warp_to_soi(self.ctx, target_body, lead_s=lead_s)
 
     def warp_to_altitude(self, alt_km: float, falling: bool = True, lead_s: float = 10.0) -> None:
+        """Analytically rails-warp to `alt_km` on the current orbit (falling or rising)."""
         warp.warp_to_altitude(self.ctx, alt_km, falling=falling, lead_s=lead_s)
 
     def stop_warp(self) -> None:
+        """Zero both rails and physics time warp cleanly."""
         warp.stop(self.ctx)
 
     # --- MechJeb flight operations ---
@@ -214,6 +218,7 @@ class Craft:
         hold_down_s: int = 2,
         rendezvous_target: str | None = None,
     ) -> Outcome:
+        """Fly MechJeb Classic Ascent (pad upright check, hold-down ramp, 55 km fairing / 60 km LES drop, Maneuver Planner circularize)."""
         stop_stage = self.stage_number(stop_at)
         cfg = AscentConfig(
             alt_km=alt_km,
@@ -242,6 +247,7 @@ class Craft:
         heading_deg: float = 90.0,
         pitch_deg: float = 85.0,
     ) -> Outcome:
+        """Burn at full throttle under Smart A.S.S. surface attitude until speed/alt/Ap target is reached (or BurnedOut)."""
         return _suborbital_hop(
             self.ctx,
             min_speed_ms=min_speed_ms,
@@ -285,23 +291,29 @@ class Craft:
         )
 
     def course_correction(self, pe_km: float) -> Outcome:
+        """Execute MechJeb fine-tune course correction targeting `pe_km` at next SOI body."""
         return _course_correction(self.ctx, final_pe_km=pe_km, execute=True, wait_comms=True)
 
     def circularize(self, at: str = "periapsis") -> Outcome:
+        """Circularize orbit via MechJeb Maneuver Planner at `at` TimeReference and clear nodes."""
         res = _circularize(self.ctx, time_ref=at, execute=True, wait_comms=True)
         clear_nodes(self.ctx)
         return res
 
     def change_apoapsis(self, alt_km: float, at: str = "periapsis", lead_time: float = 30.0) -> Outcome:
+        """Change apoapsis to `alt_km` via MechJeb Maneuver Planner (pre-burn KER dV guarded)."""
         return _change_apoapsis(self.ctx, alt_km, time_ref=at, lead_time=lead_time, execute=True, wait_comms=True)
 
     def change_periapsis(self, alt_km: float, at: str = "apoapsis", lead_time: float = 30.0) -> Outcome:
+        """Change periapsis to `alt_km` via MechJeb Maneuver Planner (pre-burn KER dV guarded)."""
         return _change_periapsis(self.ctx, alt_km, time_ref=at, lead_time=lead_time, execute=True, wait_comms=True)
 
     def change_inclination(self, inc_deg: float, at: str = "eq_highest_ad", lead_time: float = 30.0) -> Outcome:
+        """Change orbital inclination to `inc_deg` via MechJeb (use `eq_highest_ad` on ellipses)."""
         return _change_inclination(self.ctx, inc_deg, time_ref=at, lead_time=lead_time, execute=True, wait_comms=True)
 
     def resonant_orbit(self, numerator: int, denominator: int, at: str = "apoapsis") -> Outcome:
+        """Burn into a `numerator`/`denominator` resonant deployment orbit via MechJeb."""
         return _resonant_orbit(self.ctx, numerator, denominator, time_ref=at, execute=True, wait_comms=True)
 
     def return_to_kerbin(self, pe_km: float = 36.0) -> Outcome:
@@ -320,6 +332,7 @@ class Craft:
         touchdown_speed: float = 0.5,
         use_rcs: bool = False,
     ) -> Outcome:
+        """Execute MechJeb powered landing (auto-picks flat/sunlit site if lat/lon omitted; verifies upright settle)."""
         if lat is None or lon is None:
             try:
                 lat, lon = pick_flat_site(self.ctx, biome=biome, exclude_biomes=exclude_biomes, daylight=daylight)
@@ -328,6 +341,7 @@ class Craft:
         return land_on_body(self.ctx, lat=lat, lon=lon, touchdown_speed=touchdown_speed, use_rcs=use_rcs)
 
     def liftoff_to_orbit(self, alt_km: float = 30.0, heading_deg: float = 90.0) -> Outcome:
+        """Airless-body liftoff via Smart A.S.S. Surface pitch profile + Maneuver Planner circularize (returns Tipped if tilted)."""
         self.ctx.wait_for_comms()
         return airless_liftoff_to_orbit(self.ctx, target_alt_km=alt_km, heading_deg=heading_deg)
 
@@ -338,6 +352,7 @@ class Craft:
         distance_m: float = 50.0,
         max_phasing_orbits: int | None = None,
     ) -> Outcome:
+        """Rendezvous to `distance_m` off `target_name` via MechJeb (auto Snacks-aware phasing cap in [5, 25] when None)."""
         target = find_vessel_in_soi(self.ctx, target_name, body_name=body or self.body_name)
         return rendezvous_with_target(
             self.ctx,
@@ -347,22 +362,27 @@ class Craft:
         )
 
     def dock_with(self, target_name: str, body: str | None = None, speed_limit: float = 0.5) -> Outcome:
+        """Hard-dock active vessel's ready port to nearest facing ready port on `target_name` (requires <= 200 m range)."""
         target = find_vessel_in_soi(self.ctx, target_name, body_name=body or self.body_name)
         return dock_with_target(self.ctx, target, speed_limit=speed_limit)
 
     def undock(self, settle_s: float = 8.0) -> Outcome:
+        """Undock active vessel, fire 1.5 s aft RCS backaway (non-stations), and settle for `settle_s`."""
         return _undock(self.ctx, settle_s=settle_s)
 
     # --- Reentry, payload, science & operator controls ---
 
     def lock_sas_retrograde(self, settle_s: float = 4.0, retract_antennas: bool = True) -> None:
+        """Lock stock SAS Retrograde (survives plasmaBlackout) and optionally retract antennas/bays."""
         _lock_sas_retrograde(self.ctx, settle_s=settle_s, retract_antennas=retract_antennas)
 
     def reenter_and_land(self, collect_science: bool = True, arm_chutes_alt_km: float = 15.0) -> Outcome:
+        """Monitor atmospheric reentry, arm stock/RealChute parachutes (< 450 m/s), manage safe physics warp, and wait for touchdown."""
         _reenter_and_land(self.ctx, collect_science=collect_science, arm_chutes_alt_km=arm_chutes_alt_km)
         return Ok(detail=self.ctx.vessel.situation.name)
 
     def deploy_payload(self, *, open_bays: bool = False) -> None:
+        """Extend all deployable solar panels and antennas (opening cargo/service bays only when `open_bays=True`)."""
         deploy_solar_and_antennas(self.ctx, open_bays=open_bays)
 
     def stow_payload(
@@ -372,6 +392,7 @@ class Craft:
         retract_antennas: bool = False,
         close_bays: bool = True,
     ) -> None:
+        """Retract deployable solar panels/antennas and close bays before reentry, landing, or rover driving."""
         stow_solar_and_antennas(
             self.ctx,
             retract_panels=retract_panels,
@@ -380,6 +401,7 @@ class Craft:
         )
 
     def start_scansat(self) -> None:
+        """Activate all inactive SCANsat scanners on the active vessel."""
         start_scansat_scanners(self.ctx)
 
     def do_science(
@@ -389,6 +411,7 @@ class Craft:
         force: bool = True,
         one_per_type: bool = True,
     ) -> list[ScienceResult]:
+        """Run matching science experiments and handle results via KEEP, TRANSMIT, COLLECT, or callback."""
         return run_science(self.ctx, experiments=experiments, on_data=on_data, force=force, one_per_type=one_per_type)
 
     def sweep_orbital_science(
@@ -400,6 +423,7 @@ class Craft:
         max_orbits: float = 3.0,
         warp_factor: int = 3,
     ) -> list[ScienceResult]:
+        """Rails-warp in orbit collecting fresh biome-specific science into storage/transmission until target or max_orbits."""
         return _sweep_orbital_science(
             self.ctx,
             experiments=experiments,
@@ -415,11 +439,13 @@ class Craft:
         return self.mission.screenshot(label, hide_ui=hide_ui, scale=scale)
 
     def hand_over(self, message: str) -> None:
+        """Log diagnostics, disarm all MechJeb modules, and pause for manual operator takeover."""
         log.debug("%s", self.ctx.diagnostic_line("HANDOVER"))
         self.mission.disarm_all()
         self.mission.wait_for_player(f"HANDOVER: {message}")
 
     def abort(self, message: str) -> None:
+        """Log diagnostics, disarm all MechJeb modules, and raise MissionAbort (exits non-zero)."""
         log.debug("%s", self.ctx.diagnostic_line("ABORT"))
         self.mission.disarm_all()
         raise MissionAbort(message)

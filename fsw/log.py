@@ -134,6 +134,7 @@ def setup_logging(mission_name: str, verbose: bool = False) -> tuple[logging.Log
 
 
 def teardown_logging() -> None:
+    """Close and detach all handlers from the 'oops' root logger."""
     root = logging.getLogger(ROOT_LOGGER_NAME)
     for h in list(root.handlers):
         root.removeHandler(h)
@@ -292,6 +293,7 @@ _TONE_ALIASES: dict[str, str] = {
 
 
 def ensure_sound_files() -> dict[str, Path]:
+    """Synthesize missing or outdated Mission Control WAV jingles under assets/sounds/."""
     ver_file = SOUNDS_DIR / ".sound_pack_version"
     stale = True
     try:
@@ -347,6 +349,7 @@ def play_jingle(name: str) -> None:
 
 
 def beep(times: int = 1, gap: float = 0.14, tone: str = "tick") -> None:
+    """Play a short audio cue `times` times (respects OOPS_MUTE=1)."""
     if os.environ.get("OOPS_MUTE") == "1":
         return
     resolved = _TONE_ALIASES.get(tone, tone)
@@ -360,6 +363,7 @@ def beep(times: int = 1, gap: float = 0.14, tone: str = "tick") -> None:
 
 
 def countdown(seconds: int = 10, label: str = "LAUNCH", sound: bool = True) -> None:
+    """Log and chime a T-N to T-0 countdown sequence."""
     if seconds <= 0:
         return
     log = get_logger("countdown")
