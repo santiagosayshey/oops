@@ -2,17 +2,12 @@
 
 ## Career State
 - **Save rules:** Hardcore — `No Reverts`, `enableGroundStations = False` (KSC L2 50G + Iris relays), `requireSignalForControl = True`, `plasmaBlackout = True`.
-- **Resources:** `450,281` funds | `3.6` science (`46/145` nodes unlocked: `Advanced MetalWorks`, `Nanolathing`, `High-Performance Fuel Systems`, `Experimental Rocketry` unlocked via `Hestia 1` lab warp; `133` Data still trickling) | `513.3` rep.
+- **Resources:** `1,178,136` funds | `476.5` science (`46/145` nodes unlocked; `Hestia 1` `PMA-4 'Nature'` lab holds `549.0` Data from `Artemis 2` Copy #1 = `~2,745` sci queued) | `683.0` rep.
 - **Roster (`9` Kerbals):**
   - **At KSC (`5` Available):** `Jeb` (Pilot), `Val` (Pilot), `Bill` (Engineer), `Bob` (Scientist), `Sivey` (Scientist).
   - **On `Hestia 1` (`4` Assigned):** `Munbro` (Pilot, `PPD-12 Cupola`), `Lagergee` (Engineer, `PPD-F412M`), `Leested` + `Jouki` (`2/2` Scientists in `PMA-4 'Nature'` lab).
-- **Active contracts (`6`):**
-  - `CrewMun` (`Explore The Mun (Crew)` — `Land` + `Return Home` remaining for `Artemis 2`).
-  - `MoonLanding-Crew` (`First Crewed Landing on The Mun` — `+$90k` rew, stacked with `Artemis 2`).
-  - `DeployedScienceContract` (Mun `Go-ob ED Monitor` — `+$162.5k` rew, stacked with `Artemis 2`).
-  - `RoverConstructionContract` (`Contract Rover 2b` at `-12.99° S, +143.04° E` -> `Zone 9F34-S` `1.9 km`, `+$312.5k` rew — stacked with `Artemis 2`; pack `3× RoveMax Model M1` + battery + `2× OX-STAT` for Bill).
-  - `SCAN_Trivial.Mun.ResourceLoRes` (`+$108k` rew — `M700` scanning passively on `Iris-Mun Mapper`).
-  - `SCAN_Trivial.Mun.VisualHiRes` (`+$84k` rew — `VS-1` scanning passively on `Iris-Mun Mapper`).
+- **Active contracts (`1`):**
+  - `DeployedScienceContract` (Mun `Go-ob ED Monitor` — `+$162.5k` rew, deployed on Mun by Bob at `Rate=35` with `4/4` power; generating science passively).
 - **High-value offered contracts (for rebuilding cash):**
   - `MoonRover` (`Robotic Rover on The Mun (uncrewed)`): `$60k` adv + `$60k` rew = `$120k`.
   - `MinmusRover` (`Robotic Rover on Minmus (uncrewed)`): `$75k` adv + `$75k` rew = `$150k`.
@@ -31,7 +26,8 @@
   - **`Iris-Mun 1/2/3`** (`800.0 × 799.9 km`, `0.8°`, `6.84 h`, `119.9° / 117.8° / 122.3°` spacing): `2G` `RA-2` equilateral relay constellation providing 24/7 farside Mun coverage.
   - **`Iris-Mun Mapper`** (`100.0 × 99.9 km`, `86.1°` polar, `429 m/s` rem): `M700` (`ResourceLoRes`, `DisableStockResource = True`), `SCAN-R` (`ResourceHiRes` done), and `VS-1` (`VisualHiRes`) scanning passively.
   - **`Selene 6 Rover`** (Mun Highlands surface near `Site Charlie`, `-6.48° S, +129.23° E`): `MoonRover` completed; operational surface rover.
-- **Completed (all archived & committed):** `Castor 0–8`, `Pollux 1`, `Hestia 1`, `Hestia Crew 1`, `Hestia Exp 1–3`, `Hestia Refit 1`, `Hestia Depot 1`, `Pollux Tug Depot`, `Artemis 1`, `Hestia Hab 1`, `Athena 1` Pad Systems & LES Test, `Iris-Mun`, `Selene 6`, `Hestia Supply 1`.
+  - **`Artemis 2 Landing Site`** (Mun Lowlands, `-12.9336° S, +143.0274° E`): OOPS flag + full 6-unit Breaking Ground station (`Control Station`, `2× OX-Stat-PD`, `HG-48`, `Grand Slam`, `Go-ob ED` by Bob at `Rate=35`) + stranded `Artemis 2` `Pandora` hulk.
+- **Completed (all archived & committed):** `Castor 0–8`, `Pollux 1`, `Hestia 1`, `Hestia Crew 1`, `Hestia Exp 1–3`, `Hestia Refit 1`, `Hestia Depot 1`, `Pollux Tug Depot`, `Artemis 1`, `Hestia Hab 1`, `Athena 1` Pad Systems & LES Test, `Iris-Mun`, `Selene 6`, `Hestia Supply 1`, `Artemis 2` + `Hermes 2` Mun Rescue (full report: [reports/artemis_2_hermes_2.md](reports/artemis_2_hermes_2.md)).
 - **Proven craft templates:**
   - **`Athena 1` / `Hestia Expedition 3.craft` (`4`-seat `Mk3B 'Pandora'` CSM on `KL-250 M`):** `81.98 t` pad, `4,843 m/s` vac (`LES` in Stage 3 with `Poodle` + booster sep -> `22.59 t`, `1.13` vac TWR, `2,600 m/s` CSM, `1,006 m/s` remaining in `150 km` LKO), `140` MP (`60` pod + `80` `FL-T6000`), built-in `0.8 kN` pod RCS, `2× OX-10L`, `2× FuelCell`, `DTS-M1`, `2× ScienceBox`, `probeCoreOcto2`, tucked `2×` drogues + `4×` mains (`4.5 m/s` touchdown).
   - **`Hestia Hab 1.craft` (`KL-250 Heavy` w/ `4× Sepratron I`):** `215 t` pad, `4,342 m/s` vac, clean `Sepratron I` side-core sep.
@@ -42,9 +38,11 @@
 - **Station rendezvous floor (`>= 150 m`):** Always use `distance_m >= 150.0` at `Hestia 1` (stays inside KSP's `200 m` docking-port targeting range while clear of station modules).
 - **Manual undocking at stations:** Always use `wait_for_player` checkpoints around `Hestia 1` (never `craft.undock()`). On returning CSMs after docking, include direct `Decoupler.2` fallback in `deorbit` in case KSP renumbers stages.
 - **Manual rover driving & idle-only deployables:** `ParallaxContinued` has `collisionLevel = 2` (physical rock colliders); land via MechJeb near target and drive manually with `tools/rover_assist.py` (`--speed 10 --lat ... --lon ...`). Keep deployable solar panels and dishes stowed while driving (only extend while parked/brakes ON to charge or transmit; use fixed `OX-STAT` + `16-S` while moving).
-- **Lander roll stability (`Artemis 2`):** Avoid radial gimbaling engines with huge RW authority (`> 5 kNm/t`) during MechJeb Landing Guidance (caused roll spin on `Selene 6` skycrane). Use a centered descent engine (or disable Roll gimbal on radial engines) and keep RW around `~1 kNm/t`.
-- **Contract rules:** Keep return ships undocked (`30 m` EVA station-keep) before `ReturnHome` to protect `NewVessel` GUIDs; for `CrewMun` + `MoonLanding-Crew`, the same `>= 2`-crew vessel that lands must return (`Athena` CSM + detachable wide `2.5 m` Descent Stage).
+- **Lander design & surface ops (from `Artemis 2` / `Hermes 2`):** Standardize on **`~1:1` squat wide landers** (`Hermes 2` Athena, `5.46 m × 5.5 m`, `Clamp-O-Tron` on top for `Hestia 1` emergency refuel) + `150 m` radar hover option on Parallax boulder fields (`Ctrl + P` -> `Highlight Collideable Objects`). Skip manual pre-landing inclination burns (let MechJeb Landing Guidance combine it from equatorial), enable RCS (`R`) on heavy stacks, retract gear (`G`) on liftoff, and deploy Breaking Ground items via normal inventory tiles (never `I` mode).
+- **Kerbin return & LKO rendezvous:** For inclined Mun/Minmus returns, capture `Ap <= 6,000 km` at Pe first and use **`eq_highest_ad`** (never `eq_nearest_ad`). Capture into **`120 km`** LKO rather than `Hestia 1`'s exact `150 km` so MechJeb phases cheaply without climbing to `268 km`. After a retrograde impact-tug separation (`Pe -5 km`), wait clear or offset normal before burning prograde on the lander.
+- **Contract rules:** Keep return ships undocked (`30 m` EVA station-keep) before `ReturnHome` to protect `NewVessel` GUIDs (only dock to `Hestia 1` if refueling is needed); for `CrewMun` / `CrewMinmus`, the same `>= 2`-crew vessel that lands must return.
 
 ## Next Tasks (see `ROADMAP.md`)
-1. **`Artemis 2` (`CrewMun` + `MoonLanding-Crew` + Mun `DeployedScience` + `RoverConstructionContract` — `$817.5k` combined payout)** — `4`-seat `Athena` (`Pandora`) CSM + detachable wide `2.5 m` Mun Descent Stage (`Kelus-LV` ladders + `4× LTR-2` outriggers + cargo container with `Go-ob ED` kit & `3× RoveMax M1` + battery + `2× OX-STAT` for `Contract Rover 2b` at `-12.99° S, +143.04° E` → `1.9 km` drive to `Zone 9F34-S`) on `KL-250 Heavy`, crewed by the OG 4 (`Jeb`, `Val`, `Bill`, `Bob`).
-2. **Future `Orion` Minmus ISRU goal:** Unlock `Advanced Science Tech` (`550` sci — `Drill-O-Matic Jr.` + `Convert-O-Tron 125`; `665.2` sci in hand) to pair with `PPD-F412M` (`Ore -> Snacks`) for net-positive infinite food & fuel, then fly `MinmusOrbit` + `CrewMinmus` + `MinmusRover`.
+1. **`Hestia 1` Lab Warp & Tech Unlocks:** Warp/transmit `549.0` Data (`~2,745` sci) in `PMA-4 'Nature'` (plus `476.5` sci in hand) to unlock **`Advanced Science Tech` (`550` sci — `Drill-O-Matic Jr.` + `Convert-O-Tron 125`)** and next-tier nodes for Minmus ISRU.
+2. **`Orion` Minmus Program (`MinmusOrbit` → `CrewMinmus` / `MinmusLanding-Crew` + `MinmusRover`):** Pair squat wide `Athena` lander (on `Atlas 1` / `Kronos 1`) with flat Minmus lakes, plus `PPD-F412M` (`Ore -> Snacks`) + ISRU for self-sustaining Minmus operations.
+3. **Optional cash / fleet tasks:** `Artemis 3` (`MoonLandingStay`), `FlybyEve` uncrewed probe (`$300k`), `RecoverAsset` (`Save Milmal Kerman`, `$230k`).
