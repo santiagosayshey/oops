@@ -148,6 +148,7 @@ def land_on_body(
     touchdown_speed: float = 0.5,
     deploy_gears: bool = True,
     deploy_chutes: bool = False,
+    use_rcs: bool = False,
     autowarp: bool = True,
     wait_comms: bool = True,
 ) -> Outcome:
@@ -165,6 +166,8 @@ def land_on_body(
     lg.deploy_chutes = deploy_chutes
     lg.autowarp = autowarp and getattr(ctx, "autowarp", True)
     lg.rcs_adjustment = False
+    if use_rcs:
+        v.control.rcs = True
 
     if lat is not None and lon is not None:
         log.info("Landing on %s at (lat=%+.2f, lon=%+.2f), touchdown %.1f m/s.", body.name, lat, lon, touchdown_speed)
@@ -230,6 +233,12 @@ def land_on_body(
         except Exception:
             pass
         raise
+    finally:
+        if use_rcs:
+            try:
+                ctx.vessel.control.rcs = False
+            except Exception:
+                pass
 
 
 def _set_surface_attitude(ctx: FlightContext, heading_deg: float, pitch_deg: float, roll_deg: float = 0.0) -> None:
@@ -294,6 +303,12 @@ def airless_liftoff_to_orbit(
             if not airborne and radar > 50.0:
                 airborne = True
                 v.control.gear = False
+                for leg in v.parts.legs:
+                    try:
+                        if leg.deployable and leg.deployed:
+                            leg.deployed = False
+                    except Exception:
+                        pass
                 v.control.throttle = 1.0
 
             if airborne:

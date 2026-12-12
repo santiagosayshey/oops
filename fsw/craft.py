@@ -22,7 +22,7 @@ from .maneuver import (
 )
 from .mission import Mission, MissionAbort
 from .outcomes import Failed, Ok, Outcome, ScienceResult
-from .payload import deploy_solar_and_antennas, start_scansat_scanners
+from .payload import deploy_solar_and_antennas, start_scansat_scanners, stow_solar_and_antennas
 from .reentry import lock_sas_retrograde as _lock_sas_retrograde, reenter_and_land as _reenter_and_land
 from .rendezvous import dock_with_target, find_vessel_in_soi, rendezvous_with_target, undock as _undock
 from .science import ALL, COLLECT, GRAVIOLI, KEEP, run_science, sweep_orbital_science as _sweep_orbital_science
@@ -155,6 +155,32 @@ class Craft:
             return
         self.hand_over(f"{label} did not complete cleanly: {outcome}")
 
+    def require_vessel(
+        self,
+        *,
+        part_name: str | None = None,
+        min_crew: int | None = None,
+        max_crew: int | None = None,
+        forbid_station: bool = True,
+    ) -> None:
+        """Safety guard: verify the active vessel matches expected part/crew constraints before acting."""
+        v = self.vessel
+        if forbid_station and (
+            v.name.strip().lower() == "hestia 1"
+            or v.parts.with_name("sspx-inflatable-centrifuge-25-1")
+            or v.parts.with_name("sspx-greenhouse-25-1")
+        ):
+            self.abort(f"SAFETY ABORT: Active vessel is '{v.name}' (station) — switch back to mission vessel.")
+        if part_name is not None and not v.parts.with_name(part_name):
+            self.abort(
+                f"SAFETY ABORT: Active vessel '{v.name}' missing expected part '{part_name}' — switch vessels."
+            )
+        crew_n = len(v.crew)
+        if min_crew is not None and crew_n < min_crew:
+            self.abort(f"SAFETY ABORT: Active vessel '{v.name}' has {crew_n} crew (need >= {min_crew}).")
+        if max_crew is not None and crew_n > max_crew:
+            self.abort(f"SAFETY ABORT: Active vessel '{v.name}' has {crew_n} crew (need <= {max_crew}).")
+
     # --- Explicit mission-owned inter-phase warp ---
 
     def warp_to_soi(self, target_body: str, lead_s: float = 30.0) -> None:
@@ -195,8 +221,6 @@ class Craft:
         ok = _launch_to_orbit(self.ctx, cfg, dry_run=self.mission.dry_run, auto_yes=True)
         if not ok:
             return Failed(reason="Launch to orbit did not achieve target periapsis.")
-        if not self.mission.dry_run and (deploy_panels or deploy_antennas):
-            deploy_solar_and_antennas(self.ctx, open_bays=open_bays)
         return Ok(detail=self.ctx.status_line())
 
     def suborbital_hop(
@@ -236,7 +260,7 @@ class Craft:
     def change_periapsis(self, alt_km: float, at: str = "apoapsis", lead_time: float = 30.0) -> Outcome:
         return _change_periapsis(self.ctx, alt_km, time_ref=at, lead_time=lead_time, execute=True, wait_comms=True)
 
-    def change_inclination(self, inc_deg: float, at: str = "eq_ascending", lead_time: float = 30.0) -> Outcome:
+    def change_inclination(self, inc_deg: float, at: str = "eq_highest_ad", lead_time: float = 30.0) -> Outcome:
         return _change_inclination(self.ctx, inc_deg, time_ref=at, lead_time=lead_time, execute=True, wait_comms=True)
 
     def resonant_orbit(self, numerator: int, denominator: int, at: str = "apoapsis") -> Outcome:
@@ -256,21 +280,33 @@ class Craft:
         exclude_biomes: tuple[str, ...] = (),
         daylight: str = "prefer",
         touchdown_speed: float = 0.5,
+        use_rcs: bool = False,
     ) -> Outcome:
         if lat is None or lon is None:
             try:
                 lat, lon = pick_flat_site(self.ctx, biome=biome, exclude_biomes=exclude_biomes, daylight=daylight)
             except RuntimeError as exc:
                 return Failed(reason=str(exc))
-        return land_on_body(self.ctx, lat=lat, lon=lon, touchdown_speed=touchdown_speed)
+        return land_on_body(self.ctx, lat=lat, lon=lon, touchdown_speed=touchdown_speed, use_rcs=use_rcs)
 
     def liftoff_to_orbit(self, alt_km: float = 30.0, heading_deg: float = 90.0) -> Outcome:
         self.ctx.wait_for_comms()
         return airless_liftoff_to_orbit(self.ctx, target_alt_km=alt_km, heading_deg=heading_deg)
 
-    def rendezvous(self, target_name: str, body: str | None = None, distance_m: float = 50.0) -> Outcome:
+    def rendezvous(
+        self,
+        target_name: str,
+        body: str | None = None,
+        distance_m: float = 50.0,
+        max_phasing_orbits: int = 5,
+    ) -> Outcome:
         target = find_vessel_in_soi(self.ctx, target_name, body_name=body or self.body_name)
-        return rendezvous_with_target(self.ctx, target, desired_distance=distance_m)
+        return rendezvous_with_target(
+            self.ctx,
+            target,
+            desired_distance=distance_m,
+            max_phasing_orbits=max_phasing_orbits,
+        )
 
     def dock_with(self, target_name: str, body: str | None = None, speed_limit: float = 0.5) -> Outcome:
         target = find_vessel_in_soi(self.ctx, target_name, body_name=body or self.body_name)
@@ -290,6 +326,20 @@ class Craft:
 
     def deploy_payload(self, *, open_bays: bool = False) -> None:
         deploy_solar_and_antennas(self.ctx, open_bays=open_bays)
+
+    def stow_payload(
+        self,
+        *,
+        retract_panels: bool = True,
+        retract_antennas: bool = False,
+        close_bays: bool = True,
+    ) -> None:
+        stow_solar_and_antennas(
+            self.ctx,
+            retract_panels=retract_panels,
+            retract_antennas=retract_antennas,
+            close_bays=close_bays,
+        )
 
     def start_scansat(self) -> None:
         start_scansat_scanners(self.ctx)

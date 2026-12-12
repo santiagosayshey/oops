@@ -21,7 +21,7 @@ from .maneuver import (
 )
 from .mission import Mission, MissionAbort
 from .outcomes import BurnedOut, Failed, NoSignal, Ok, Outcome, ScienceResult, Tipped
-from .payload import deploy_solar_and_antennas, start_scansat_scanners
+from .payload import deploy_solar_and_antennas, start_scansat_scanners, stow_solar_and_antennas
 from .reentry import lock_sas_retrograde, reenter_and_land
 from .rendezvous import dock_with_target, find_vessel_in_soi, relative_state, rendezvous_with_target, undock
 from .science import (
@@ -108,6 +108,7 @@ __all__ = [
     "stage_dv_ms",
     "start_scansat_scanners",
     "stop_warp",
+    "stow_solar_and_antennas",
     "suborbital_hop",
     "sweep_orbital_science",
     "teardown_logging",

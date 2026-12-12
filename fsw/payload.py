@@ -43,6 +43,52 @@ def deploy_solar_and_antennas(ctx: FlightContext, *, open_bays: bool = False) ->
         log.info("Extended solar panels and antennas.")
 
 
+def stow_solar_and_antennas(
+    ctx: FlightContext,
+    *,
+    retract_panels: bool = True,
+    retract_antennas: bool = False,
+    close_bays: bool = True,
+) -> None:
+    """Retract deployable solar panels/antennas and close service/cargo bays before landing or driving."""
+    v = ctx.vessel
+    panels = 0
+    ants = 0
+    bays = 0
+
+    if retract_panels:
+        for sp in v.parts.solar_panels:
+            try:
+                if sp.deployable and sp.deployed:
+                    sp.deployed = False
+                    panels += 1
+            except Exception:
+                pass
+
+    if retract_antennas:
+        for ant in v.parts.antennas:
+            try:
+                if ant.deployable and ant.deployed:
+                    ant.deployed = False
+                    ants += 1
+            except Exception:
+                pass
+
+    if close_bays:
+        for bay in v.parts.cargo_bays:
+            try:
+                if bay.open:
+                    bay.open = False
+                    bays += 1
+            except Exception:
+                pass
+
+    if panels or ants or bays:
+        log.info("Stowed payload (%d panel(s), %d antenna(s), %d bay(s)).", panels, ants, bays)
+    else:
+        log.debug("Payload already stowed.")
+
+
 def start_scansat_scanners(ctx: FlightContext) -> int:
     """Activate all SCANsat scanners on the active vessel. Returns count started."""
     ss = ctx.conn.scan_sat

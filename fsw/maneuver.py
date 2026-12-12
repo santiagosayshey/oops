@@ -165,7 +165,7 @@ def circularize(
 def change_inclination(
     ctx: FlightContext,
     inc_deg: float,
-    time_ref: str = "eq_ascending",
+    time_ref: str = "eq_highest_ad",
     lead_time: float = 30.0,
     execute: bool = True,
     wait_comms: bool = True,
