@@ -2,7 +2,7 @@
 
 ## Career State
 - **Save rules:** Hardcore — `No Reverts`, `enableGroundStations = False` (KSC L2 50G + Iris relays), `requireSignalForControl = True`, `plasmaBlackout = True`.
-- **Resources:** `1,678,578` funds | `572.5` science (`46/145` nodes unlocked; `Hestia 1` `PMA-4 'Nature'` lab holds `549.0` Data from `Artemis 2` Copy #1 = `~2,745` sci queued) | `685.1` rep.
+- **Resources:** `1,453,578` funds | `412.5` science (`47/145` nodes unlocked — `Actuators` unlocked; `Hestia 1` `PMA-4 'Nature'` lab holds `549.0` Data from `Artemis 2` Copy #1 = `~2,745` sci queued) | `685.1` rep.
 - **Roster (`9` Kerbals):**
   - **At KSC (`5` Available):** `Jeb` (Pilot), `Val` (Pilot), `Bill` (Engineer), `Bob` (Scientist), `Sivey` (Scientist).
   - **On `Hestia 1` (`4` Assigned):** `Munbro` (Pilot, `PPD-12 Cupola`), `Lagergee` (Engineer, `PPD-F412M`), `Leested` + `Jouki` (`2/2` Scientists in `PMA-4 'Nature'` lab).
@@ -49,6 +49,16 @@
 - **Contract rules:** Keep return ships undocked (`30 m` EVA station-keep) before `ReturnHome` to protect `NewVessel` GUIDs (only dock to `Hestia 1` if refueling is needed); for `CrewMun` / `CrewMinmus`, the same `>= 2`-crew vessel that lands must return.
 
 ## Next Tasks (see `ROADMAP.md`)
-1. **`Hestia 1` Lab Warp & Tech Unlocks:** Warp/transmit `549.0` Data (`~2,745` sci) in `PMA-4 'Nature'` (plus `476.5` sci in hand) to unlock **`Advanced Science Tech` (`550` sci — `Drill-O-Matic Jr.` + `Convert-O-Tron 125`)** and next-tier nodes for Minmus ISRU.
-2. **`Orion` Minmus Program (`MinmusOrbit` → `CrewMinmus` / `MinmusLanding-Crew` + `MinmusRover`):** Pair squat wide `Athena` lander (on `Atlas 1` / `Kronos 1`) with flat Minmus lakes, plus `PPD-F412M` (`Ore -> Snacks`) + ISRU for self-sustaining Minmus operations.
-3. **Optional cash / fleet tasks:** `Artemis 3` (`MoonLandingStay`), `FlybyEve` uncrewed probe (`$300k`), `RecoverAsset` (`Save Milmal Kerman`, `$230k`).
+1. **`Boreas 5 'Vigilance 1'` (`MinmusRover`, `$150k` — READY FOR 4 QUICK VAB FIXES + LAUNCH):**
+   - **Full stack saved in `Ships/VAB/Vigilance 1.craft`** (`132` parts — `Vigilance 1` rover + `1P2` telescoping skycrane `755 m/s` / `6.3` Minmus TWR mounted upright on **`Atlas 1 Booster`**):
+     - Proven KSC-runway-tested `6`-wheel high-clearance NASA-style rocker-bogie (`2× RoveMate`, `4× M-06` servos: Main Rocker `Motorized=True, Output 10–15%, Damping 30, Limit ±15°`; Rear Bogie `Motorized=False, Damping 20, Limit ±20°`; `6× RoveMax M1` snapped vertical `up_y=+1.00`, Front+Rear `Normal` steer, Middle `Disabled`; `Small Inline RW` = `SAS Only`; `2,600 EC`, `14× OX-STAT` + `SP-L 1x6`, `40` MP + `4× RV-1X`, `CRSY Light Scanning Arm`, `SCAN BTDT`, full surface science, `2× 16-S` + `1× DTS-M1`).
+     - Telescoping overhead jetpack skycrane: top `TD-06` (`30%` ejection, arrow DOWN) → `1P2 Hydraulic Cylinder` (`locked=True` for launch) → `2× R-12 Doughnut` + `4× LV-1R "Spider"` (`755 m/s` vac, `6.3` Minmus TWR) + `Small Inline RW` + `Probodobodyne RND` + `Z-200` + `6× OX-STAT` + `Communotron 16` (no Sepratrons — manual `15°` fly-away after touchdown).
+   - **4 VAB fixes caught on final inspection before rollout:**
+     1. **Re-Root (`4`) back to front `Probodobodyne RoveMate`** (currently Root is skycrane `nfex-probe-rnd-1`, which would destroy the `MinmusRover` `NewVessel` GUID when the skycrane detaches and crashes).
+     2. **Fix staging (bottom → top):** `4: Allosaur + 4× clamps` → `3: EP-25 + Harrier` → `2: Belly TD-06 (y=32.02)` → `1: 4× Spider` → `0: Top TD-06 (y=32.69)` (currently belly `TD-06` is merged with `Allosaur` in Stage 2, and `4× Spider` are merged with `Harrier` in Stage 1).
+     3. **Add `1× Communotron DTS-M1`** on `Atlas 1` Stage 2 `service-tank-25` (currently Stage 2 only has `16-S`).
+     4. **Trim `Allosaur` Gimbal Limit to `50%`** (currently `100%`).
+   - **Then:** Re-verify `Vigilance 1.craft` and write `missions/boreas_5.py` (`Site Alpha +8.0776° N, -161.3063° W` → `Site Beta +6.9163° N, -161.7770° W` `1.31 km` → `Site Charlie +7.9509° N, -161.6825° W` `1.09 km`; `Atlas 1` Stage 2 flies LKO → Minmus TMI → `30 km` capture → `Pe -5 km` impact).
+2. **Duna Probe (`FlybyDuna` `$300k` + KARA `ProbeDuna` — active, no deadline):** Uncrewed probe on `Atlas 1` (tagged `Probe`, no relay antenna) after `Argus-Minmus` clears its `3` Minmus SCANsat contracts (`$459.0k`).
+3. **`Hestia 1` Lab Warp & `Orion` Minmus Program (`MinmusOrbit` → `CrewMinmus` + ISRU):** Transmit `Hestia 1` `PMA-4 'Nature'` lab sci (`~2,745` queued) to unlock `Advanced Science Tech` (`550` sci — ISRU) and `Unmanned Tech` (`300` sci — `RC-001S` / `CHFR` guidance units), then post-`Orion` aviation → spaceplanes (`Daedalus`).
+4. **Optional `mc.py` upgrade:** Add a tmux-style Subroutine slot when a parent mission is parked at `wait_for_player` so `tools/deorbit.py` and `Cadmus` child scripts run right inside `mc.py`.
