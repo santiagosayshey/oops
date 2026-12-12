@@ -162,6 +162,15 @@ def _print_active_vessel(conn, dv_to_km: float | None, deorbit_pe_km: float | No
     print(f"  Orbit  : Alt {alt_km:.1f} km | Ap {ap_km:.1f} km x Pe {pe_km:.1f} km | Inc {inc_deg:.2f} deg | Period {o.period/60:.1f} min")
     print(f"  Mass   : {v.mass/1e3:.2f} t wet ({v.dry_mass/1e3:.2f} t structural dry) | Crew {v.crew_count} | Stage {v.control.current_stage}")
 
+    if v.crew_count > 0:
+        by_part: dict[str, list[str]] = {}
+        for cm in v.crew:
+            ptitle = cm.part.title if cm.part else "?"
+            by_part.setdefault(ptitle, []).append(f"{cm.name} ({cm.trait})")
+        print("  Crew   :")
+        for ptitle, names in by_part.items():
+            print(f"    - {ptitle}: {', '.join(names)}")
+
     ker = conn.kerbal_engineer_redux
     if ker.available:
         stages = ker.stages(v)

@@ -16,7 +16,7 @@ def main() -> int:
     try:
         payload = json.load(sys.stdin)
     except Exception:
-        print("{}")
+        _emit("ask", "Failed to parse hook input.")
         return 0
 
     tc = payload.get("toolCall") or {}
@@ -90,14 +90,17 @@ def main() -> int:
 
         # Uncovered inline python -c: prompt user (Allow Once) and flag for potential tool promotion.
         _emit(
-            "ask",
+            "force_ask",
             "Uncovered inline `python -c` command. Tell the user what it checks and whether it "
             "should be promoted into `tools/` (Allow Once now, or Always Allow once moved to `tools/`).",
         )
         return 0
 
-    # Everything else (tools/*, git, ls, etc.) passes through normally.
-    print("{}")
+    # Clean commands: auto-allow inside sandbox; defer to Always-Allow cache when BypassSandbox=True.
+    if bypass:
+        _emit("ask", "")
+    else:
+        _emit("allow", "")
     return 0
 
 
