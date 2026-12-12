@@ -54,13 +54,16 @@ def _hold_down_countdown(vessel, seconds: int, hold_down_s: int, label: str) -> 
     ignited = False
     for t in range(seconds, 0, -1):
         if t == hold_down_s:
-            log.info("T-%d — Main engine start (clamps locked).", t)
+            init_thr = 0.30 if hold_down_s >= 2 else 1.0
+            log.info("T-%d — Main engine start (%.0f%% throttle, clamps locked).", t, init_thr * 100.0)
             play_jingle("ignition")
-            vessel.control.throttle = 1.0
+            vessel.control.throttle = init_thr
             for eng in liquid_s1:
                 eng.active = True
             ignited = True
         elif t == 1 and ignited:
+            vessel.control.throttle = 1.0
+            time.sleep(0.15)
             thrust_kn = vessel.thrust / 1000.0
             if thrust_kn < 1.0:
                 vessel.control.throttle = 0.0
@@ -69,7 +72,14 @@ def _hold_down_countdown(vessel, seconds: int, hold_down_s: int, label: str) -> 
                 play_jingle("abort_warn")
                 log.error("PAD ABORT HOLD at T-1: main engines built %.1f kN thrust (clamps kept locked).", thrust_kn)
                 return False
-            log.info("T-1 — Thrust nominal (%.0f kN).", thrust_kn)
+            log.info("T-1 — Full thrust nominal (%.0f kN).", thrust_kn)
+            play_jingle("countdown_tick")
+            time.sleep(0.85)
+            continue
+        elif ignited and hold_down_s >= 3:
+            frac = 0.30 + 0.70 * ((hold_down_s - t) / (hold_down_s - 1))
+            vessel.control.throttle = min(0.95, frac)
+            log.info("T-%d — Throttling up (%.0f%%).", t, vessel.control.throttle * 100.0)
             play_jingle("countdown_tick")
         else:
             log.info("T-%d", t)
