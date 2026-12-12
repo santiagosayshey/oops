@@ -537,13 +537,49 @@ def inspect_craft(path: Path, payload_t: float = 0.0) -> int:
     return 1 if blockers else 0
 
 
+def _print_parts_table(craft_path: Path) -> int:
+    catalog = load_part_catalog()
+    text = craft_path.read_text(encoding="utf-8", errors="replace")
+    parts = _parse_craft_parts(text, catalog)
+    print(f"=== PARTS TABLE: {craft_path.stem} ({len(parts)} parts) ===")
+    total_wet = 0.0
+    for p in sorted(parts, key=lambda x: x["y"], reverse=True):
+        wet = p["dry_mass"] + sum(amt * RESOURCE_DENSITY.get(rn, 0.0) for rn, amt in p["resources"].items())
+        total_wet += wet
+        res_s = ", ".join(f"{rn}={amt:.0f}" for rn, amt in p["resources"].items() if amt > 0.01)
+        stg_s = "off" if not p["decoupler_enabled"] else str(p["istg"])
+        print(f"  y={p['y']:6.2f} stg={stg_s:>3s} wet={wet:6.3f}t  {p['base']:34s} {res_s}")
+    print(f"TOTAL WET: {total_wet:.3f} t")
+    return 0
+
+
+def _list_crafts() -> int:
+    vabs = sorted(VAB_DIR.glob("*.craft"), key=lambda p: p.stat().st_mtime, reverse=True)
+    subs = sorted(SUBASSEMBLIES_DIR.glob("*.craft"), key=lambda p: p.stat().st_mtime, reverse=True) if SUBASSEMBLIES_DIR.is_dir() else []
+    print(f"=== VAB CRAFTS ({len(vabs)}) ===")
+    for p in vabs[:20]:
+        if p.name != "Auto-Saved Ship.craft":
+            print(f"  {p.stem}")
+    print(f"\n=== SUBASSEMBLIES ({len(subs)}) ===")
+    for p in subs:
+        print(f"  {p.stem}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Pre-flight inspect a saved OOPS VAB or Subassembly .craft file.")
     parser.add_argument("craft", nargs="?", default=None, help="Craft name substring or file path (default: newest VAB craft)")
     parser.add_argument("--payload", type=float, default=0.0, help="Optional simulated payload mass in tonnes on top of root")
+    parser.add_argument("--parts", action="store_true", help="Dump full per-part mass, staging, and resource table")
+    parser.add_argument("--list", action="store_true", help="List available VAB crafts and subassemblies")
     args = parser.parse_args()
     try:
-        return inspect_craft(pick_craft(args.craft), payload_t=args.payload)
+        if args.list:
+            return _list_crafts()
+        path = pick_craft(args.craft)
+        if args.parts:
+            return _print_parts_table(path)
+        return inspect_craft(path, payload_t=args.payload)
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

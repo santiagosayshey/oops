@@ -30,5 +30,15 @@
   - Save & crafts: `saves/OOPS/`
   - kRPC API schemas: `GameData/kRPC/`
 - **Steam screenshots:** `/mnt/c/Program Files (x86)/Steam/userdata/1097649422/760/remote/220200/screenshots/`
-- **Core commands:** `mc.py`, `tools/parts.py`, `tools/inspect_craft.py`, `tools/status.py`, `tools/lint.py`, `logs/latest.log`
 - **Session state:** Read `HANDOFF.md` at the start of a session. Use the `ksp-reference` skill when designing rockets or working with KSP/kRPC/MechJeb quirks.
+- **Tool-first rule (enforced by `.agents/hooks.json`):** Never write inline `python -c` scripts for kRPC, `persistent.sfs`, `.craft`, or `GameData/kRPC` lookups, never shell out to read `logs/latest.log` (use `read_file`), and never chain commands (`&&` / `;`) when `BypassSandbox=True` (keep elevated commands single and prefix-matchable so `Always Allow` works). If an uncovered check is needed, stop and ask the user whether to promote it into `tools/`.
+
+### Core CLI Tools (exact flags — always prefer over ad-hoc scripts)
+| Tool | Mode | Common Commands |
+|---|---|---|
+| `tools/status.py` | Live (kRPC) & Offline (`.sfs`) | `.venv/bin/python tools/status.py` (active vessel, KER Δv, engines, resources, contracts); `--offered`; `--dv-to <km>`; `--deorbit <pe_km>`; **offline (sandboxed):** `--save`, `--vessel "<name>"`, `--science` |
+| `tools/inspect_craft.py` | Offline (sandboxed) | `.venv/bin/python tools/inspect_craft.py "<name>"` (staging, TWR, Vac Δv, hard blockers); `--payload <t>` (subassembly rating); `--parts` (per-part mass/staging/resources); `--list` |
+| `tools/parts.py` | Offline (sandboxed) | `.venv/bin/python tools/parts.py "<query>"` (exact VAB titles & tech nodes); `--unlocked`; `--next --steps N`; `-c <Category>`; `-s <Size>`; `--node <id>` |
+| `tools/krpc_api.py` | Offline (sandboxed) | `.venv/bin/python tools/krpc_api.py "<ClassOrEnum>"` (exact snake_case kRPC/MechJeb/KER properties, methods, enums from `GameData/kRPC/*.json`) |
+| `tools/lint.py` | Offline (sandboxed) | `.venv/bin/python tools/lint.py` (AST check for `Mission`/`Craft`/`fsw` signatures, kRPC enums, zero `print()`, single-vessel rules) |
+| `tools/export_mods.py` | Offline (sandboxed) | `.venv/bin/python tools/export_mods.py` (regenerates Section 3 of `MODS.md` from CKAN registry) |

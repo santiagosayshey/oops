@@ -211,7 +211,7 @@ class Craft:
         deploy_antennas: bool = True,
         open_bays: bool = False,
         countdown_s: int = 10,
-        hold_down_s: int = 3,
+        hold_down_s: int = 2,
         rendezvous_target: str | None = None,
     ) -> Outcome:
         stop_stage = self.stage_number(stop_at)
@@ -336,7 +336,7 @@ class Craft:
         target_name: str,
         body: str | None = None,
         distance_m: float = 50.0,
-        max_phasing_orbits: int = 15,
+        max_phasing_orbits: int | None = None,
     ) -> Outcome:
         target = find_vessel_in_soi(self.ctx, target_name, body_name=body or self.body_name)
         return rendezvous_with_target(

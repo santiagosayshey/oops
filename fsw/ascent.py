@@ -31,12 +31,12 @@ class AscentConfig:
     deploy_antennas: bool = True
     open_bays: bool = False
     countdown_s: int = 10
-    hold_down_s: int = 3
+    hold_down_s: int = 2
     rendezvous_target: str | None = None
 
 
 def _hold_down_countdown(vessel, seconds: int, hold_down_s: int, label: str) -> bool:
-    """Run T-N countdown with T-3 hold-down liquid engine ignition when launch clamps are present."""
+    """Run T-N countdown with short hold-down liquid ramp (~10-15 m/s) when launch clamps are present."""
     clamps = list(vessel.parts.launch_clamps)
     first_stage = vessel.control.current_stage - 1
     liquid_s1 = [
@@ -51,55 +51,47 @@ def _hold_down_countdown(vessel, seconds: int, hold_down_s: int, label: str) -> 
         return True
 
     log.info("%s in T-%ds (hold-down ignition at T-%ds).", label, seconds, hold_down_s)
-    ignited = False
-    ramp_hz = 20
-    ramp_start = 0.15
-    for t in range(seconds, 0, -1):
-        if t == hold_down_s:
-            init_thr = ramp_start if hold_down_s >= 2 else 1.0
-            log.info("T-%d — Main engine start (ramping %.0f%% -> 100%%, clamps locked).", t, init_thr * 100.0)
-            play_jingle("ignition")
-            vessel.control.throttle = init_thr
-            for eng in liquid_s1:
-                eng.active = True
-            ignited = True
-            if hold_down_s >= 2:
-                # Smooth monotonic ramp from ramp_start at T-hold_down_s to 1.00 at T-1.
-                frac_end = ramp_start + (1.0 - ramp_start) * (1.0 / (hold_down_s - 1))
-                for step in range(1, ramp_hz + 1):
-                    time.sleep(1.0 / ramp_hz)
-                    vessel.control.throttle = init_thr + (frac_end - init_thr) * (step / ramp_hz)
-                continue
-        elif t == 1 and ignited:
-            vessel.control.throttle = 1.0
-            time.sleep(0.15)
-            thrust_kn = vessel.thrust / 1000.0
-            if thrust_kn < 1.0:
-                vessel.control.throttle = 0.0
-                for eng in liquid_s1:
-                    eng.active = False
-                play_jingle("abort_warn")
-                log.error("PAD ABORT HOLD at T-1: main engines built %.1f kN thrust (clamps kept locked).", thrust_kn)
-                return False
-            log.info("T-1 — Full thrust nominal (%.0f kN).", thrust_kn)
-            play_jingle("countdown_tick")
-            time.sleep(0.85)
-            continue
-        elif ignited and hold_down_s >= 3:
-            frac_start = ramp_start + (1.0 - ramp_start) * ((hold_down_s - t) / (hold_down_s - 1))
-            frac_end = ramp_start + (1.0 - ramp_start) * ((hold_down_s - t + 1) / (hold_down_s - 1))
-            log.info("T-%d — Throttling up (%.0f%% -> %.0f%%).", t, frac_start * 100.0, frac_end * 100.0)
-            play_jingle("countdown_tick")
-            for step in range(1, ramp_hz + 1):
-                time.sleep(1.0 / ramp_hz)
-                vessel.control.throttle = frac_start + (frac_end - frac_start) * (step / ramp_hz)
-            continue
-        else:
-            log.info("T-%d", t)
-            play_jingle("countdown_tick")
+    for t in range(seconds, hold_down_s, -1):
+        log.info("T-%d", t)
+        play_jingle("countdown_tick")
         time.sleep(1.0)
 
-    log.info("T-0 — Clamp release & %s.", label)
+    # Smooth 20 Hz monotonic ramp (10% -> 100%) ending ~0.25 s before T-0 (~10-15 m/s total pad dV).
+    ramp_hz = 20
+    ramp_start = 0.10
+    hold_check_s = 0.25
+    ramp_s = max(0.4, min(1.4, hold_down_s - hold_check_s))
+    pre_wait_s = max(0.0, hold_down_s - ramp_s - hold_check_s)
+
+    if pre_wait_s > 0.05:
+        log.info("T-%d — Standing by for ignition.", hold_down_s)
+        play_jingle("countdown_tick")
+        time.sleep(pre_wait_s)
+
+    log.info("Main engine start (smooth ramp %.0f%% -> 100%% over %.1fs, clamps locked).", ramp_start * 100.0, ramp_s)
+    play_jingle("ignition")
+    vessel.control.throttle = ramp_start
+    for eng in liquid_s1:
+        eng.active = True
+
+    steps = max(1, int(round(ramp_s * ramp_hz)))
+    dt = ramp_s / steps
+    for step in range(1, steps + 1):
+        time.sleep(dt)
+        vessel.control.throttle = ramp_start + (1.0 - ramp_start) * (step / steps)
+
+    vessel.control.throttle = 1.0
+    time.sleep(hold_check_s)
+    thrust_kn = vessel.thrust / 1000.0
+    if thrust_kn < 1.0:
+        vessel.control.throttle = 0.0
+        for eng in liquid_s1:
+            eng.active = False
+        play_jingle("abort_warn")
+        log.error("PAD ABORT HOLD: main engines built %.1f kN thrust (clamps kept locked).", thrust_kn)
+        return False
+
+    log.info("T-0 — Full thrust nominal (%.0f kN), clamp release & %s.", thrust_kn, label)
     play_jingle("liftoff")
     return True
 

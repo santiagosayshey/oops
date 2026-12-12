@@ -81,13 +81,14 @@ def _sig_from_funcdef(node: ast.FunctionDef, drop_self: bool = False) -> FuncSig
     )
 
 
-def _load_fsw_signatures() -> tuple[dict[str, FuncSig], dict[str, FuncSig]]:
-    """Extract (craft_methods, fsw_top_level_funcs) from fsw/*.py via AST."""
+def _load_fsw_signatures() -> tuple[dict[str, FuncSig], dict[str, FuncSig], dict[str, FuncSig]]:
+    """Extract (craft_methods, mission_methods, fsw_top_level_funcs) from fsw/*.py via AST."""
     craft_methods: dict[str, FuncSig] = {}
+    mission_methods: dict[str, FuncSig] = {}
     fsw_funcs: dict[str, FuncSig] = {}
     fsw_dir = ROOT / "fsw"
     if not fsw_dir.is_dir():
-        return craft_methods, fsw_funcs
+        return craft_methods, mission_methods, fsw_funcs
 
     for py in sorted(fsw_dir.glob("*.py")):
         if py.name == "__init__.py":
@@ -99,7 +100,8 @@ def _load_fsw_signatures() -> tuple[dict[str, FuncSig], dict[str, FuncSig]]:
         for node in tree.body:
             if isinstance(node, ast.FunctionDef):
                 fsw_funcs[node.name] = _sig_from_funcdef(node, drop_self=False)
-            elif isinstance(node, ast.ClassDef) and node.name == "Craft":
+            elif isinstance(node, ast.ClassDef) and node.name in ("Craft", "Mission"):
+                target_map = craft_methods if node.name == "Craft" else mission_methods
                 for item in node.body:
                     if isinstance(item, ast.FunctionDef) and not item.name.startswith("_"):
                         is_prop = any(
@@ -107,8 +109,8 @@ def _load_fsw_signatures() -> tuple[dict[str, FuncSig], dict[str, FuncSig]]:
                             for dec in item.decorator_list
                         )
                         if not is_prop:
-                            craft_methods[item.name] = _sig_from_funcdef(item, drop_self=True)
-    return craft_methods, fsw_funcs
+                            target_map[item.name] = _sig_from_funcdef(item, drop_self=True)
+    return craft_methods, mission_methods, fsw_funcs
 
 
 def _load_krpc_enums() -> dict[str, frozenset[str]]:
@@ -211,6 +213,7 @@ def _fsw_import_map(tree: ast.Module) -> dict[str, str]:
 def lint_file(
     path: Path,
     craft_methods: dict[str, FuncSig] | None = None,
+    mission_methods: dict[str, FuncSig] | None = None,
     fsw_funcs: dict[str, FuncSig] | None = None,
     krpc_enums: dict[str, frozenset[str]] | None = None,
 ) -> tuple[list[str], list[str]]:
@@ -228,6 +231,7 @@ def lint_file(
         return [f"{rel}:{exc.lineno}: syntax error: {exc.msg}"], []
 
     craft_methods = craft_methods or {}
+    mission_methods = mission_methods or {}
     fsw_funcs = fsw_funcs or {}
     krpc_enums = krpc_enums or {}
     imported_fsw = _fsw_import_map(tree)
@@ -299,6 +303,19 @@ def lint_file(
                                 f"{rel}:{node.lineno}: invalid TimeReference '{ref_node.value}' in craft.{mname}()"
                             )
 
+        # 3b-ii. mission.<method>(...) and Mission.<method>(...) calls
+        elif (
+            isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id in ("mission", "Mission")
+            and mission_methods
+        ):
+            mname = node.func.attr
+            if mname not in mission_methods:
+                errors.append(f"{rel}:{node.lineno}: unknown Mission method '{node.func.value.id}.{mname}()'")
+            else:
+                errors.extend(_check_call_against_sig(node, f"Mission.{mname}", mission_methods[mname], rel))
+
         # 3c. Direct imported fsw function calls
         elif isinstance(node.func, ast.Name) and node.func.id in imported_fsw:
             orig = imported_fsw[node.func.id]
@@ -354,14 +371,20 @@ def lint_file(
 
 
 def main() -> int:
-    craft_methods, fsw_funcs = _load_fsw_signatures()
+    craft_methods, mission_methods, fsw_funcs = _load_fsw_signatures()
     krpc_enums = _load_krpc_enums()
 
     all_errors: list[str] = []
     all_warnings: list[str] = []
     files = _collect_files()
     for p in files:
-        errs, warns = lint_file(p, craft_methods=craft_methods, fsw_funcs=fsw_funcs, krpc_enums=krpc_enums)
+        errs, warns = lint_file(
+            p,
+            craft_methods=craft_methods,
+            mission_methods=mission_methods,
+            fsw_funcs=fsw_funcs,
+            krpc_enums=krpc_enums,
+        )
         all_errors.extend(errs)
         all_warnings.extend(warns)
 
@@ -372,7 +395,7 @@ def main() -> int:
 
     print(
         f"Linted {len(files)} file(s) "
-        f"({len(craft_methods)} Craft methods, {len(fsw_funcs)} fsw funcs, {len(krpc_enums)} kRPC enums): "
+        f"({len(craft_methods)} Craft, {len(mission_methods)} Mission, {len(fsw_funcs)} fsw funcs, {len(krpc_enums)} kRPC enums): "
         f"{len(all_errors)} error(s), {len(all_warnings)} warning(s)."
     )
     return 1 if all_errors else 0

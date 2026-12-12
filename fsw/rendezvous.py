@@ -43,11 +43,29 @@ def relative_state(vessel, target) -> tuple[float, float]:
     return dist, rspd
 
 
+def _auto_phasing_orbits(vessel) -> int:
+    """Compute diminishing-returns + Snacks-aware max_phasing_orbits in [5, 25] for any body."""
+    if vessel.crew_count <= 0:
+        return 25
+    try:
+        snacks = float(vessel.resources.amount("Snacks"))
+        period_s = float(vessel.orbit.period)
+    except Exception:
+        return 15
+    if period_s <= 0.0:
+        return 15
+    # 3 meals/Kerbin-day (21,600 s) per crewmember; spend <= min(5% endurance, 2 Kerbin days = 43,200 s).
+    burn_per_s = 3.0 * vessel.crew_count / 21600.0
+    endurance_s = snacks / burn_per_s if burn_per_s > 0.0 else 43200.0
+    budget_s = min(0.05 * endurance_s, 43200.0)
+    return max(5, min(25, int(budget_s / period_s)))
+
+
 def rendezvous_with_target(
     ctx: FlightContext,
     target,
     desired_distance: float = 50.0,
-    max_phasing_orbits: int = 15,
+    max_phasing_orbits: int | None = None,
     max_closing_speed: float = 50.0,
     autowarp: bool = True,
     wait_comms: bool = True,
@@ -69,15 +87,21 @@ def rendezvous_with_target(
     if not tc.normal_target_exists:
         return Failed(reason=f"MechJeb TargetController did not acquire target '{target.name}'.")
 
+    phasing_cap = _auto_phasing_orbits(ctx.vessel) if max_phasing_orbits is None else max_phasing_orbits
     ra = ctx.mj.rendezvous_autopilot
     ra.enabled = False
     ra.desired_distance = desired_distance
-    ra.max_phasing_orbits = max_phasing_orbits
+    ra.max_phasing_orbits = phasing_cap
     ra.max_closing_speed = max_closing_speed
     ra.autowarp = autowarp and getattr(ctx, "autowarp", True)
 
     dist0, _ = relative_state(ctx.vessel, target)
-    log.info("Engaging MechJeb Rendezvous Autopilot -> '%s' (%.1f km).", target.name, dist0 / 1000.0)
+    log.info(
+        "Engaging MechJeb Rendezvous Autopilot -> '%s' (%.1f km, max %d phasing orbits).",
+        target.name,
+        dist0 / 1000.0,
+        phasing_cap,
+    )
     ra.enabled = True
 
     last_status = ""
