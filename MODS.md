@@ -8,6 +8,7 @@ All local fixes live in `GameData/OOPS_Patches/` so original mod files remain un
 | Date | Mod & Symptom | Patch / Location | Change Applied | How to Revert |
 |---|---|---|---|---|
 | 2026-12-13 | **Minor Planets Expansion (`MPE`)** — Kopernicus startup popup (`Could not find built-in texture MinmusSnowBoulder / MinmusIceBoulder / MinmusBoulder` on `Flake`, `Havous`, `Kal`) | [MPE_MinmusBoulderFix.cfg](file:///mnt/c/Program%20Files%20(x86)/Steam/steamapps/common/Kerbal%20Space%20Program/GameData/OOPS_Patches/MPE_MinmusBoulderFix.cfg) | `@Kopernicus:NEEDS[MPE]:AFTER[MPE]` appends the missing ` [Diffuse]` suffix to `IceBoulder` and `SnowBoulder` `mainTex` / `bumpMap` on `Flake`, `Havous`, and `Kal`. | Delete `GameData/OOPS_Patches/MPE_MinmusBoulderFix.cfg` and restart KSP (ModuleManager auto-rebuilds its cache). |
+| 2026-12-13 | **RealChute (`RealChute`)** — Default patches hide all 5 stock/ReStock chutes (`category = none`) and swap `ModuleParachute` -> `RealChuteModule`, risking active craft (`Hestia 1` `Mk1-3` lifeboat) | `GameData/RealChute/Patches/RC_ReStockPatches.cfg.disabled` & `RC_StockPatches.cfg.disabled` | Renamed both stock-replacement patches to `.cfg.disabled` so all 5 stock/ReStock chutes stay untouched `ModuleParachute` while all new `RealChute` + `SDHI ParaDock` parts work normally. | Rename `.cfg.disabled` back to `.cfg` and restart KSP. |
 
 ## 2. Manually Installed / Local Mods
 | Folder / File (`GameData/`) | Purpose | Install Method | Notes |
@@ -21,9 +22,9 @@ All local fixes live in `GameData/OOPS_Patches/` so original mod files remain un
 | `MechJebUnlocked` | Unlocks all MechJeb2 modules from Career start | Manual / Local | Required for full FSW automation from Day 1 |
 
 <!-- BEGIN CKAN -->
-## 3. CKAN-Managed Mods (53 User-Selected)
+## 3. CKAN-Managed Mods (55 User-Selected)
 
-Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` (excluding `32` auto-installed dependencies and `13` DLC/texture/config sub-packs).
+Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` (excluding `35` auto-installed dependencies and `13` DLC/texture/config sub-packs).
 
 ### Automation, Flight & Telemetry
 | Mod | CKAN ID | Version | Summary |
@@ -81,6 +82,7 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 | **ReStock** | `ReStock` | `1.5.1` | A community-built replacement for KSP's part models and textures. |
 | **ReStock+** | `ReStockPlus` | `1.5.1` | A carefully curated set of new parts that fill gaping holes in the stock lineup, adding for… |
 | **ReStock Extra - Rigid Legs** | `RestockRigidLegs` | `1.5.1` | A copy of the redone Restock legs with no suspension included |
+| **Sum Dum Heavy Industries - Service Module System** | `SDHI-ServiceModuleSystem` | `v4.0.4` | Service Module and accessories designed specifically for use with the stock Mk1-2 Command P… |
 | **Stockalike Station Parts Expansion Redux** | `StationPartsExpansionRedux` | `2.0.11` | A plethora of new station parts in several size classes. |
 
 ### Career, Gameplay & Life Support
@@ -102,10 +104,15 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 | **KSP Community Fixes** | `KSPCommunityFixes` | `1:1.41.1` | Fixes for stock bugs, also provides various QoL/UI improvements |
 | **Kerbal Joint Reinforcement Continued** | `KerbalJointReinforcementContinued` | `v3.8.7.0` | KJR tightens up the joints between parts and adds some physics-adjusting parameters to make… |
 
-<details>
-<summary>Auto-installed dependencies (32) &amp; companion sub-packs (13)</summary>
+### Other User-Installed Mods
+| Mod | CKAN ID | Version | Summary |
+|---|---|---|---|
+| **RealChute for Stock** | `RealChuteForStock` | `v1.4.10.1` | Gives stock/ReStock parachutes RealChute capabilities |
 
-- **Dependencies:** `B9PartSwitch`, `ClickThroughBlocker`, `CommunityCategoryKit`, `CommunityResourcePack`, `CommunityTerrainTexturePack`, `ContractConfigurator`, `ContractParser`, `CryoTanks-Core`, `DeployableEngines`, `DistantObject-default`, `DynamicBatteryStorage`, `FireflyAPI`, `Harmony2`, `KSPBurst-Lite`, `KSPTextureLoader`, `KerbalActuators`, `Kopernicus`, `ModularFlightIntegrator`, `ModuleManager`, `NearFutureElectrical-Core`, `NearFutureProps`, `NearFutureSolar-Core`, `OuterParallax`, `ProgressParser`, `RasterPropMonitor-Core`, `RocketSoundEnhancement-Config-Default`, `Shabby`, `SpaceDust`, `SystemHeat`, `ToolbarController`, `VertexHeightOblateAdvanced`, `VertexMitchellNetravaliHeightMap`
+<details>
+<summary>Auto-installed dependencies (35) &amp; companion sub-packs (13)</summary>
+
+- **Dependencies:** `AnimatedDecouplers`, `B9PartSwitch`, `ClickThroughBlocker`, `CommunityCategoryKit`, `CommunityResourcePack`, `CommunityTerrainTexturePack`, `ContractConfigurator`, `ContractParser`, `CryoTanks-Core`, `DeployableEngines`, `DistantObject-default`, `DynamicBatteryStorage`, `FireflyAPI`, `Harmony2`, `KSPBurst-Lite`, `KSPTextureLoader`, `KerbalActuators`, `Kopernicus`, `ModularFlightIntegrator`, `ModuleManager`, `NearFutureElectrical-Core`, `NearFutureProps`, `NearFutureSolar-Core`, `OuterParallax`, `ProgressParser`, `RasterPropMonitor-Core`, `RealChute`, `RocketSoundEnhancement-Config-Default`, `SDHI-SharedAssets`, `Shabby`, `SpaceDust`, `SystemHeat`, `ToolbarController`, `VertexHeightOblateAdvanced`, `VertexMitchellNetravaliHeightMap`
 - **Companion / DLC packs:** `BreakingGround-DLC`, `EnvironmentalVisualEnhancements-HR`, `HUDReplacer`, `KSPBurst`, `KSPCommunityPartModules`, `MakingHistory-DLC`, `ParallaxContinued-Planet-Textures`, `ParallaxContinued-Scatter-Textures`, `ParallaxContinued-Terrain-Textures`, `Scatterer-config`, `Scatterer-sunflare`, `StationPartsExpansionRedux-IVAs`, `Toolbar`
 </details>
 <!-- END CKAN -->
