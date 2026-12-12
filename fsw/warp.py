@@ -6,7 +6,7 @@ import math
 import time
 
 from .connection import FlightContext
-from .log import get_logger
+from .log import get_logger, play_jingle
 
 log = get_logger("warp")
 
@@ -94,6 +94,7 @@ def warp_to_soi(ctx: FlightContext, target_body: str, lead_s: float = 30.0) -> N
         time.sleep(0.5)
 
     stop(ctx)
+    play_jingle("soi_entry")
     log.info("Entered %s SOI -> %s", target_body, ctx.status_line())
 
 

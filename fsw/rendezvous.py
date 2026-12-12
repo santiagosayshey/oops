@@ -6,7 +6,7 @@ import math
 import time
 
 from .connection import FlightContext
-from .log import get_logger
+from .log import get_logger, play_jingle
 from .outcomes import Failed, Ok, Outcome
 
 log = get_logger("rendezvous")
@@ -218,6 +218,7 @@ def dock_with_target(
     except Exception:
         target_merged = True
     if target_merged or my_port.state == docked:
+        play_jingle("docking")
         log.info("Hard dock confirmed on %s.", ctx.vessel.name)
         return Ok(detail=f"Docked ({ctx.vessel.name})")
     return Failed(reason=f"Docking autopilot ended without hard dock (last status: '{last_status}').")

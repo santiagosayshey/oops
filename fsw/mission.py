@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 from pathlib import Path
 import sys
 
 from .connection import FlightContext, connect
-from .log import beep, countdown as _countdown, get_logger, setup_logging, teardown_logging
+from .log import countdown as _countdown, get_logger, play_jingle, setup_logging, teardown_logging
+from .photo import convert_mission_screenshots, take_screenshot
 from . import warp
 
 
@@ -73,6 +75,9 @@ class Mission:
         self._started = self.start_from is None
         self._dry_run_done = False
         self._steps_seen: list[str] = []
+        safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in self.name).strip("_") or "mission"
+        self._run_id = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{safe_name}"
+        self._raw_screenshots: list[Path] = []
 
     def _parse_cli(self) -> None:
         parser = argparse.ArgumentParser(description=f"{self.name} — OOPS automated mission.")
@@ -111,6 +116,7 @@ class Mission:
                 if self.ctx is not None:
                     self.log.debug("%s", self.ctx.diagnostic_line("ABORT"))
                 self.disarm_all()
+                play_jingle("abort_warn")
                 self.log.error("Mission aborted: %s", exc)
                 exit_code = 1
             elif exc_type is None:
@@ -127,6 +133,7 @@ class Mission:
                 if self.ctx is not None:
                     self.log.debug("%s", self.ctx.diagnostic_line("EXCEPTION"))
                 self.disarm_all()
+                play_jingle("abort_warn")
                 self.log.exception("Unhandled error in mission '%s': %s", self.name, exc)
         finally:
             if self._conn is not None:
@@ -135,6 +142,8 @@ class Mission:
                 except Exception:
                     pass
                 self._conn = None
+            if self._raw_screenshots:
+                convert_mission_screenshots(self._raw_screenshots, self._run_id)
             teardown_logging()
 
         if exit_code is not None:
@@ -193,15 +202,31 @@ class Mission:
         assert self.ctx is not None, "Mission must be entered via 'with Mission(...) as mission:'"
         return Craft(self, stages=stages)
 
-    def countdown(self, seconds: int = 5, label: str = "LAUNCH", sound: bool = True) -> None:
+    def countdown(self, seconds: int = 10, label: str = "LAUNCH", sound: bool = True) -> None:
         if self.dry_run or self.start_from is not None:
             return
         _countdown(seconds=seconds, label=label, sound=sound)
 
+    def screenshot(self, label: str, *, hide_ui: bool = True, scale: int = 1) -> Path | None:
+        """Capture a HUD-free photo op during flight; converted to lossless WebP on mission exit."""
+        if self.dry_run or self.ctx is None:
+            return None
+        path = take_screenshot(
+            self.ctx,
+            self._run_id,
+            len(self._raw_screenshots) + 1,
+            label,
+            hide_ui=hide_ui,
+            scale=scale,
+        )
+        if path is not None:
+            self._raw_screenshots.append(path)
+        return path
+
     def wait_for_player(self, prompt: str) -> None:
         if self.ctx is not None:
             warp.stop(self.ctx)
-        beep(1, tone="alert")
+        play_jingle("handover")
         self.log.info("PLAYER ACTION REQUIRED: %s", prompt)
         sys.stdout.flush()
         input("Press ENTER when ready to continue... ")

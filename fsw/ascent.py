@@ -7,7 +7,7 @@ import math
 import time
 
 from .connection import FlightContext
-from .log import beep, countdown, get_logger
+from .log import countdown, get_logger, play_jingle
 from .maneuver import circularize, clear_nodes, execute_next_node, set_smart_ass
 from .outcomes import BurnedOut, Failed, Ok, Outcome
 from .payload import deploy_solar_and_antennas
@@ -29,8 +29,55 @@ class AscentConfig:
     deploy_panels: bool = True
     deploy_antennas: bool = True
     open_bays: bool = False
-    countdown_s: int = 5
+    countdown_s: int = 10
+    hold_down_s: int = 3
     rendezvous_target: str | None = None
+
+
+def _hold_down_countdown(vessel, seconds: int, hold_down_s: int, label: str) -> bool:
+    """Run T-N countdown with T-3 hold-down liquid engine ignition when launch clamps are present."""
+    clamps = list(vessel.parts.launch_clamps)
+    first_stage = vessel.control.current_stage - 1
+    liquid_s1 = [
+        e
+        for e in vessel.parts.engines
+        if e.part.stage == first_stage and e.can_shutdown and not e.active
+    ]
+    do_hold_down = bool(clamps and liquid_s1 and hold_down_s > 0 and seconds >= hold_down_s + 1)
+
+    if not do_hold_down:
+        countdown(seconds, label)
+        return True
+
+    log.info("%s in T-%ds (hold-down ignition at T-%ds).", label, seconds, hold_down_s)
+    ignited = False
+    for t in range(seconds, 0, -1):
+        if t == hold_down_s:
+            log.info("T-%d — Main engine start (clamps locked).", t)
+            play_jingle("ignition")
+            vessel.control.throttle = 1.0
+            for eng in liquid_s1:
+                eng.active = True
+            ignited = True
+        elif t == 1 and ignited:
+            thrust_kn = vessel.thrust / 1000.0
+            if thrust_kn < 1.0:
+                vessel.control.throttle = 0.0
+                for eng in liquid_s1:
+                    eng.active = False
+                play_jingle("abort_warn")
+                log.error("PAD ABORT HOLD at T-1: main engines built %.1f kN thrust (clamps kept locked).", thrust_kn)
+                return False
+            log.info("T-1 — Thrust nominal (%.0f kN).", thrust_kn)
+            play_jingle("countdown_tick")
+        else:
+            log.info("T-%d", t)
+            play_jingle("countdown_tick")
+        time.sleep(1.0)
+
+    log.info("T-0 — Clamp release & %s.", label)
+    play_jingle("liftoff")
+    return True
 
 
 def launch_to_orbit(
@@ -129,7 +176,10 @@ def launch_to_orbit(
             ascent.launch_phase_angle,
         )
     else:
-        if cfg.countdown_s > 0 and vessel.situation.name in ("pre_launch", "landed"):
+        if cfg.countdown_s > 0 and vessel.situation.name == "pre_launch":
+            if not _hold_down_countdown(vessel, cfg.countdown_s, cfg.hold_down_s, f"Launching {vessel.name}"):
+                return False
+        elif cfg.countdown_s > 0 and vessel.situation.name == "landed":
             countdown(cfg.countdown_s, f"Launching {vessel.name}")
         ascent.enabled = True
         if vessel.situation.name == "pre_launch":
@@ -160,6 +210,7 @@ def launch_to_orbit(
                 for f in v.parts.fairings:
                     if not f.jettisoned:
                         f.jettison()
+                play_jingle("staging_fairing")
                 fairings_popped = True
 
             if status != last_status:
@@ -193,13 +244,13 @@ def launch_to_orbit(
                     rem = int(math.ceil(ascent.warp_count_down - (now - t_awaiting)))
                     if rem > 0 and rem != last_t_minus:
                         log.info("T-%d", rem)
-                        beep(1, tone="tick")
+                        play_jingle("ignition" if rem == 3 and ascent.warp_count_down >= 5 else "countdown_tick")
                         last_t_minus = rem
                 time.sleep(0.25)
                 continue
             if last_t_minus is not None and last_t_minus > 0:
                 log.info("T-0 — Liftoff from %s.", body.name)
-                beep(1, tone="go")
+                play_jingle("liftoff")
                 last_t_minus = 0
 
             time.sleep(0.5)
@@ -246,7 +297,10 @@ def launch_to_orbit(
                 return False
 
         log.info("Orbit achieved -> %s", ctx.status_line())
-        return ctx.vessel.orbit.periapsis_altitude > safe_pe_m
+        ok = ctx.vessel.orbit.periapsis_altitude > safe_pe_m
+        if ok:
+            play_jingle("orbit_burn")
+        return ok
     except KeyboardInterrupt:
         log.warning("KeyboardInterrupt — disarming MechJeb and cutting throttle.")
         try:

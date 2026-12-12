@@ -6,7 +6,7 @@ import math
 import time
 
 from .connection import FlightContext
-from .log import get_logger
+from .log import get_logger, play_jingle
 from .maneuver import circularize, clear_nodes, set_smart_ass
 from .outcomes import BurnedOut, Failed, Ok, Outcome, Tipped
 
@@ -218,6 +218,7 @@ def land_on_body(
                 v.control.throttle = 0.0
                 lg.enabled = False
                 v.control.sas = True
+                play_jingle("touchdown")
                 log.info("Touchdown on %s (lat=%+.2f, lon=%+.2f, alt=%.0f m).", body.name, fl.latitude, fl.longitude, fl.mean_altitude)
                 return wait_until_settled(ctx, hold_sec=4.0)
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 
 from .connection import FlightContext
-from .log import get_logger
+from .log import get_logger, play_jingle
 from .maneuver import set_smart_ass
 from .science import collect_all_science
 from . import warp
@@ -172,6 +172,7 @@ def reenter_and_land(
 
             if sit in ("landed", "splashed"):
                 warp.stop(ctx)
+                play_jingle("touchdown")
                 log.info("Touchdown confirmed (%s).", sit)
                 break
             elif alt_km > 72.0:

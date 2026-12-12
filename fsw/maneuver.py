@@ -6,7 +6,7 @@ import math
 import time
 
 from .connection import FlightContext
-from .log import get_logger
+from .log import get_logger, play_jingle
 from .outcomes import BurnedOut, Ok, Outcome
 from . import warp
 
@@ -78,6 +78,7 @@ def execute_next_node(
                 elif (now - dry_since) >= 4.0:
                     log.warning("Burned out mid-maneuver with %.1f m/s remaining.", rem)
                     log.debug("%s", ctx.diagnostic_line("BURNOUT"))
+                    play_jingle("abort_warn")
                     mp.abort_node_execution()
                     v.control.throttle = 0.0
                     return BurnedOut(remaining_dv=rem, detail=ctx.status_line())
@@ -109,6 +110,7 @@ def execute_next_node(
         raise
 
     log.info("Burn complete -> %s", ctx.status_line())
+    play_jingle("orbit_burn")
     return Ok(detail=ctx.status_line())
 
 

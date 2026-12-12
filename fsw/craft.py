@@ -8,7 +8,7 @@ from typing import Callable, Iterable
 from .ascent import AscentConfig, launch_to_orbit as _launch_to_orbit, suborbital_hop as _suborbital_hop
 from .connection import FlightContext
 from .landing import airless_liftoff_to_orbit, land_on_body, pick_flat_site
-from .log import get_logger
+from .log import get_logger, play_jingle
 from .maneuver import (
     change_apoapsis as _change_apoapsis,
     change_inclination as _change_inclination,
@@ -99,6 +99,7 @@ class Craft:
     def stage_next(self, settle_s: float = 1.0) -> None:
         """Fire one stage event explicitly."""
         log.info("Staging %d -> %d.", self.current_stage, self.current_stage - 1)
+        play_jingle("staging_fairing")
         self.vessel.control.activate_next_stage()
         time.sleep(settle_s)
 
@@ -106,10 +107,14 @@ class Craft:
         """Activate stages until current_stage reaches target stage."""
         target = self.stage_number(stage)
         assert target is not None
+        staged = False
         while self.current_stage > target:
             log.info("Staging %d -> %d (%s).", self.current_stage, self.current_stage - 1, stage)
             self.vessel.control.activate_next_stage()
+            staged = True
             time.sleep(1.0)
+        if staged:
+            play_jingle("staging_fairing")
 
     def shed(self, stage: str | int) -> None:
         """Advance past `stage` by firing the stage above it (target = stage_number - 1).
@@ -204,7 +209,8 @@ class Craft:
         deploy_panels: bool = True,
         deploy_antennas: bool = True,
         open_bays: bool = False,
-        countdown_s: int = 5,
+        countdown_s: int = 10,
+        hold_down_s: int = 3,
         rendezvous_target: str | None = None,
     ) -> Outcome:
         stop_stage = self.stage_number(stop_at)
@@ -217,6 +223,7 @@ class Craft:
             deploy_antennas=deploy_antennas,
             open_bays=open_bays,
             countdown_s=countdown_s,
+            hold_down_s=hold_down_s,
             rendezvous_target=rendezvous_target,
         )
         ok = _launch_to_orbit(self.ctx, cfg, dry_run=self.mission.dry_run, auto_yes=True)
@@ -400,6 +407,10 @@ class Craft:
             max_orbits=max_orbits,
             warp_factor=warp_factor,
         )
+
+    def screenshot(self, label: str, *, hide_ui: bool = True, scale: int = 1):
+        """Capture a HUD-free mission photo op (converted to lossless WebP on mission exit)."""
+        return self.mission.screenshot(label, hide_ui=hide_ui, scale=scale)
 
     def hand_over(self, message: str) -> None:
         log.debug("%s", self.ctx.diagnostic_line("HANDOVER"))

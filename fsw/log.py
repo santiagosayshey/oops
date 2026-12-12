@@ -143,25 +143,85 @@ def teardown_logging() -> None:
             pass
 
 
-def _write_tone_wav(path: Path, segments: list[tuple[float, float, float]], sample_rate: int = 44100) -> None:
+_SOUND_VERSION = 2
+
+_PURE = ((1.0, 1.0),)
+_BELL = ((1.0, 1.0), (2.0, 0.32), (3.0, 0.14), (4.0, 0.06))
+_WARM = ((1.0, 1.0), (2.0, 0.45), (3.0, 0.18))
+_CHIRP = ((1.0, 1.0), (2.0, 0.22), (5.0, 0.08))
+
+
+def _voice(
+    start_s: float,
+    dur_s: float,
+    freq: float | tuple[float, float],
+    gain: float = 0.32,
+    harmonics: tuple[tuple[float, float], ...] = _PURE,
+    attack_s: float = 0.006,
+    decay_tau: float | None = None,
+    release_s: float = 0.02,
+) -> dict:
+    return {
+        "start_s": start_s,
+        "dur_s": dur_s,
+        "freq": freq,
+        "gain": gain,
+        "harmonics": harmonics,
+        "attack_s": attack_s,
+        "decay_tau": decay_tau,
+        "release_s": release_s,
+    }
+
+
+def _write_jingle_wav(path: Path, voices: list[dict], sample_rate: int = 44100) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    frames = bytearray()
-    fade_n = int(sample_rate * 0.008)
-    for freq_hz, dur_s, gain in segments:
+    rendered: list[tuple[int, list[float]]] = []
+    for spec in voices:
+        dur_s = float(spec["dur_s"])
         n = max(1, int(sample_rate * dur_s))
+        offset = int(sample_rate * float(spec["start_s"]))
+        freq = spec["freq"]
+        f0, f1 = freq if isinstance(freq, tuple) else (float(freq), float(freq))
+        gain = float(spec["gain"])
+        harmonics = spec["harmonics"]
+        attack_s = float(spec["attack_s"])
+        decay_tau = spec["decay_tau"]
+        release_s = float(spec["release_s"])
+        norm = sum(a for _, a in harmonics) or 1.0
+
+        samples = [0.0] * n
+        phase = 0.0
         for i in range(n):
-            if freq_hz <= 0.0 or gain <= 0.0:
-                val = 0
-            else:
-                env = 1.0
-                if fade_n > 0:
-                    if i < fade_n:
-                        env = i / fade_n
-                    elif i > n - fade_n:
-                        env = max(0.0, (n - i) / fade_n)
-                s = math.sin(2.0 * math.pi * freq_hz * (i / sample_rate))
-                val = int(max(-32767, min(32767, 32767 * gain * env * s)))
-            frames.extend(struct.pack("<h", val))
+            t = i / sample_rate
+            frac = i / max(1, n - 1)
+            f_cur = f0 * ((f1 / f0) ** frac) if (f0 > 0 and f1 > 0 and f0 != f1) else f0
+            phase += 2.0 * math.pi * f_cur / sample_rate
+
+            env = 1.0
+            if attack_s > 0.0 and t < attack_s:
+                env *= t / attack_s
+            if decay_tau is not None and decay_tau > 0.0:
+                env *= math.exp(-max(0.0, t - attack_s) / decay_tau)
+            rem = dur_s - t
+            if release_s > 0.0 and rem < release_s:
+                env *= max(0.0, rem / release_s)
+
+            val = sum(amp * math.sin(phase * mult) for mult, amp in harmonics)
+            samples[i] = gain * env * (val / norm)
+        rendered.append((offset, samples))
+
+    total = max((off + len(s) for off, s in rendered), default=1) + int(sample_rate * 0.04)
+    buf = [0.0] * total
+    for off, s in rendered:
+        for i, v in enumerate(s):
+            buf[off + i] += v
+    peak = max((abs(x) for x in buf), default=1.0)
+    scale = min(1.0, 0.88 / peak) if peak > 0.88 else 1.0
+
+    frames = bytearray()
+    for x in buf:
+        val = int(max(-32767, min(32767, 32767 * x * scale)))
+        frames.extend(struct.pack("<h", val))
     with wave.open(str(path), "wb") as wf:
         wf.setnchannels(1)
         wf.setsampwidth(2)
@@ -169,29 +229,97 @@ def _write_tone_wav(path: Path, segments: list[tuple[float, float, float]], samp
         wf.writeframes(frames)
 
 
-_TONE_SPECS: dict[str, list[tuple[float, float, float]]] = {
-    "tick": [(880.0, 0.09, 0.28)],
-    "go": [(1320.0, 0.22, 0.34)],
-    "done": [(880.0, 0.10, 0.26), (0.0, 0.03, 0.0), (1174.66, 0.18, 0.30)],
-    "alert": [(660.0, 0.11, 0.30), (0.0, 0.07, 0.0), (660.0, 0.14, 0.30)],
+# OOPS Mission Control Audio Pack (selected mix:
+#   countdown_tick=A, ignition=C, liftoff=C, staging_fairing=C,
+#   orbit_burn=B, soi_entry=B, docking=B, touchdown=B, handover=B, abort_warn=A)
+_JINGLE_SPECS: dict[str, list[dict]] = {
+    "countdown_tick": [_voice(0.0, 0.075, 1000.0, 0.40, _PURE, 0.004, 0.08, 0.015)],
+    "ignition": [
+        _voice(0.00, 0.06, 740.0, 0.32, _CHIRP, 0.002, 0.04, 0.01),
+        _voice(0.08, 0.06, 880.0, 0.34, _CHIRP, 0.002, 0.04, 0.01),
+        _voice(0.16, 0.14, 1108.7, 0.38, _CHIRP, 0.002, 0.10, 0.02),
+    ],
+    "liftoff": [
+        _voice(0.00, 0.09, 659.25, 0.32, _CHIRP, 0.003, 0.07, 0.015),
+        _voice(0.09, 0.09, 987.77, 0.34, _CHIRP, 0.003, 0.07, 0.015),
+        _voice(0.18, 0.26, 1318.5, 0.38, _BELL, 0.004, 0.20, 0.04),
+    ],
+    "staging_fairing": [
+        _voice(0.00, 0.055, 1174.66, 0.34, _CHIRP, 0.002, 0.035, 0.01),
+        _voice(0.075, 0.09, 1567.98, 0.36, _CHIRP, 0.002, 0.06, 0.015),
+    ],
+    "orbit_burn": [
+        _voice(0.00, 0.22, 523.25, 0.28, _BELL, 0.005, 0.14, 0.03),
+        _voice(0.08, 0.22, 659.25, 0.28, _BELL, 0.005, 0.14, 0.03),
+        _voice(0.16, 0.24, 783.99, 0.30, _BELL, 0.005, 0.16, 0.03),
+        _voice(0.24, 0.42, 1046.5, 0.32, _BELL, 0.005, 0.28, 0.06),
+    ],
+    "soi_entry": [
+        _voice(0.00, 0.65, 293.66, 0.24, _BELL, 0.03, 0.42, 0.10),
+        _voice(0.04, 0.61, 440.00, 0.24, _BELL, 0.03, 0.40, 0.10),
+        _voice(0.18, 0.55, 587.33, 0.28, _BELL, 0.02, 0.36, 0.10),
+    ],
+    "docking": [
+        _voice(0.00, 0.16, 392.00, 0.32, _WARM, 0.006, 0.12, 0.02),
+        _voice(0.15, 0.42, 523.25, 0.30, _BELL, 0.006, 0.28, 0.06),
+        _voice(0.15, 0.42, 659.25, 0.24, _BELL, 0.006, 0.28, 0.06),
+    ],
+    "touchdown": [
+        _voice(0.00, 0.18, 523.25, 0.28, _WARM, 0.005, 0.12, 0.02),
+        _voice(0.11, 0.18, 659.25, 0.28, _WARM, 0.005, 0.12, 0.02),
+        _voice(0.22, 0.20, 783.99, 0.30, _WARM, 0.005, 0.14, 0.02),
+        _voice(0.34, 0.55, 1046.5, 0.32, _BELL, 0.006, 0.38, 0.08),
+        _voice(0.34, 0.55, 523.25, 0.22, _WARM, 0.006, 0.38, 0.08),
+    ],
+    "handover": [
+        _voice(0.00, 0.26, 880.0, 0.32, _BELL, 0.005, 0.18, 0.04),
+        _voice(0.22, 0.34, 659.25, 0.32, _BELL, 0.005, 0.24, 0.05),
+    ],
+    "abort_warn": [
+        _voice(0.00, 0.13, 800.0, 0.36, _WARM, 0.004, None, 0.01),
+        _voice(0.14, 0.13, 600.0, 0.36, _WARM, 0.004, None, 0.01),
+        _voice(0.28, 0.13, 800.0, 0.36, _WARM, 0.004, None, 0.01),
+        _voice(0.42, 0.16, 600.0, 0.36, _WARM, 0.004, None, 0.02),
+    ],
+}
+
+_TONE_ALIASES: dict[str, str] = {
+    "tick": "countdown_tick",
+    "go": "liftoff",
+    "done": "orbit_burn",
+    "alert": "handover",
 }
 
 
 def ensure_sound_files() -> dict[str, Path]:
+    ver_file = SOUNDS_DIR / ".sound_pack_version"
+    stale = True
+    try:
+        stale = ver_file.read_text(encoding="utf-8").strip() != str(_SOUND_VERSION)
+    except OSError:
+        stale = True
+
     paths: dict[str, Path] = {}
-    for name, segments in _TONE_SPECS.items():
+    for name, voices in _JINGLE_SPECS.items():
         p = SOUNDS_DIR / f"{name}.wav"
-        if not p.exists():
+        if stale or not p.exists():
             try:
-                _write_tone_wav(p, segments)
+                _write_jingle_wav(p, voices)
             except OSError:
                 pass
         paths[name] = p
+
+    if stale:
+        try:
+            ver_file.parent.mkdir(parents=True, exist_ok=True)
+            ver_file.write_text(str(_SOUND_VERSION), encoding="utf-8")
+        except OSError:
+            pass
     return paths
 
 
 def _play_wav(wav_path: Path) -> bool:
-    if not wav_path.exists():
+    if os.environ.get("OOPS_MUTE") == "1" or not wav_path.exists():
         return False
     for binary, args in (
         ("ffplay", ["-nodisp", "-autoexit", "-loglevel", "quiet", str(wav_path)]),
@@ -207,8 +335,22 @@ def _play_wav(wav_path: Path) -> bool:
     return False
 
 
+def play_jingle(name: str) -> None:
+    """Play a named Mission Control audio cue (non-blocking, respects OOPS_MUTE=1)."""
+    if os.environ.get("OOPS_MUTE") == "1":
+        return
+    resolved = _TONE_ALIASES.get(name, name)
+    wav = ensure_sound_files().get(resolved, SOUNDS_DIR / "countdown_tick.wav")
+    if not _play_wav(wav):
+        sys.stdout.write("\a")
+        sys.stdout.flush()
+
+
 def beep(times: int = 1, gap: float = 0.14, tone: str = "tick") -> None:
-    wav = ensure_sound_files().get(tone, SOUNDS_DIR / "tick.wav")
+    if os.environ.get("OOPS_MUTE") == "1":
+        return
+    resolved = _TONE_ALIASES.get(tone, tone)
+    wav = ensure_sound_files().get(resolved, SOUNDS_DIR / "countdown_tick.wav")
     for i in range(times):
         if not _play_wav(wav):
             sys.stdout.write("\a")
@@ -217,7 +359,7 @@ def beep(times: int = 1, gap: float = 0.14, tone: str = "tick") -> None:
             time.sleep(gap)
 
 
-def countdown(seconds: int = 5, label: str = "LAUNCH", sound: bool = True) -> None:
+def countdown(seconds: int = 10, label: str = "LAUNCH", sound: bool = True) -> None:
     if seconds <= 0:
         return
     log = get_logger("countdown")
@@ -225,11 +367,11 @@ def countdown(seconds: int = 5, label: str = "LAUNCH", sound: bool = True) -> No
     for t in range(seconds, 0, -1):
         log.info("T-%d", t)
         if sound:
-            beep(1, tone="tick")
+            play_jingle("ignition" if t == 3 and seconds >= 5 else "countdown_tick")
         time.sleep(1.0)
     log.info("T-0 — %s", label)
     if sound:
-        beep(1, tone="go")
+        play_jingle("liftoff")
 
 
 class _TeeStream:

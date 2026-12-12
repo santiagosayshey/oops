@@ -4,7 +4,7 @@ from .ascent import AscentConfig, launch_to_orbit, suborbital_hop
 from .connection import FlightContext, connect
 from .craft import Craft, stage_dv_ms
 from .landing import airless_liftoff_to_orbit, land_on_body, pick_flat_site, wait_until_settled
-from .log import beep, countdown, get_logger, mission_log, setup_logging, teardown_logging
+from .log import beep, countdown, get_logger, mission_log, play_jingle, setup_logging, teardown_logging
 from .maneuver import (
     change_apoapsis,
     change_inclination,
@@ -100,6 +100,7 @@ __all__ = [
     "mission_log",
     "moon_return",
     "pick_flat_site",
+    "play_jingle",
     "reenter_and_land",
     "relative_state",
     "rendezvous_with_target",
