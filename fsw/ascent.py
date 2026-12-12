@@ -52,15 +52,24 @@ def _hold_down_countdown(vessel, seconds: int, hold_down_s: int, label: str) -> 
 
     log.info("%s in T-%ds (hold-down ignition at T-%ds).", label, seconds, hold_down_s)
     ignited = False
+    ramp_hz = 20
+    ramp_start = 0.15
     for t in range(seconds, 0, -1):
         if t == hold_down_s:
-            init_thr = 0.30 if hold_down_s >= 2 else 1.0
-            log.info("T-%d — Main engine start (%.0f%% throttle, clamps locked).", t, init_thr * 100.0)
+            init_thr = ramp_start if hold_down_s >= 2 else 1.0
+            log.info("T-%d — Main engine start (ramping %.0f%% -> 100%%, clamps locked).", t, init_thr * 100.0)
             play_jingle("ignition")
             vessel.control.throttle = init_thr
             for eng in liquid_s1:
                 eng.active = True
             ignited = True
+            if hold_down_s >= 2:
+                # Smooth monotonic ramp from ramp_start at T-hold_down_s to 1.00 at T-1.
+                frac_end = ramp_start + (1.0 - ramp_start) * (1.0 / (hold_down_s - 1))
+                for step in range(1, ramp_hz + 1):
+                    time.sleep(1.0 / ramp_hz)
+                    vessel.control.throttle = init_thr + (frac_end - init_thr) * (step / ramp_hz)
+                continue
         elif t == 1 and ignited:
             vessel.control.throttle = 1.0
             time.sleep(0.15)
@@ -77,10 +86,14 @@ def _hold_down_countdown(vessel, seconds: int, hold_down_s: int, label: str) -> 
             time.sleep(0.85)
             continue
         elif ignited and hold_down_s >= 3:
-            frac = 0.30 + 0.70 * ((hold_down_s - t) / (hold_down_s - 1))
-            vessel.control.throttle = min(0.95, frac)
-            log.info("T-%d — Throttling up (%.0f%%).", t, vessel.control.throttle * 100.0)
+            frac_start = ramp_start + (1.0 - ramp_start) * ((hold_down_s - t) / (hold_down_s - 1))
+            frac_end = ramp_start + (1.0 - ramp_start) * ((hold_down_s - t + 1) / (hold_down_s - 1))
+            log.info("T-%d — Throttling up (%.0f%% -> %.0f%%).", t, frac_start * 100.0, frac_end * 100.0)
             play_jingle("countdown_tick")
+            for step in range(1, ramp_hz + 1):
+                time.sleep(1.0 / ramp_hz)
+                vessel.control.throttle = frac_start + (frac_end - frac_start) * (step / ramp_hz)
+            continue
         else:
             log.info("T-%d", t)
             play_jingle("countdown_tick")

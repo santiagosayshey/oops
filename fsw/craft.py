@@ -336,7 +336,7 @@ class Craft:
         target_name: str,
         body: str | None = None,
         distance_m: float = 50.0,
-        max_phasing_orbits: int = 5,
+        max_phasing_orbits: int = 15,
     ) -> Outcome:
         target = find_vessel_in_soi(self.ctx, target_name, body_name=body or self.body_name)
         return rendezvous_with_target(

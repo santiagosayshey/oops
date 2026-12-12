@@ -98,16 +98,20 @@ class FlightContext:
         return bool(comms.can_communicate and comms.signal_strength > 0.0)
 
     def wait_for_comms(self, poll: float = 1.0, min_signal: float = 0.01) -> None:
-        """Pause (without forcing warp) until CommNet has a live control link.
+        """Pause (without forcing warp) until CommNet has a live control link or local crewed control.
 
         Essential when playing with Extra Ground Stations disabled.
         """
         v = self.vessel
+        if v.crew_count > 0 and v.control.state == self.sc.ControlState.full:
+            return
         if v.comms.can_communicate and v.comms.signal_strength >= min_signal:
             return
         log.warning("No CommNet signal — waiting for KSC or relay line of sight.")
         while True:
             v = self.vessel
+            if v.crew_count > 0 and v.control.state == self.sc.ControlState.full:
+                return
             if v.comms.can_communicate and v.comms.signal_strength >= min_signal:
                 log.info("CommNet signal acquired (%.0f%%).", v.comms.signal_strength * 100.0)
                 return

@@ -50,6 +50,27 @@ def execute_next_node(
     if not nodes:
         raise RuntimeError("No maneuver node exists to execute.")
 
+    # Pre-burn dV check: abort before ignition if total vessel dV cannot complete the node.
+    node_dv = nodes[0].delta_v
+    total_dv = 0.0
+    try:
+        ker = ctx.conn.kerbal_engineer_redux
+        if ker.available:
+            stages = ker.stages(ctx.vessel)
+            if stages:
+                total_dv = float(stages[0].total_delta_v)
+    except Exception:
+        total_dv = 0.0
+    if total_dv > 0.0 and node_dv > total_dv + 5.0:
+        log.warning(
+            "Insufficient dV before ignition: node needs %.1f m/s, vessel has %.1f m/s total — handing back control.",
+            node_dv,
+            total_dv,
+        )
+        log.debug("%s", ctx.diagnostic_line("DV_SHORTFALL"))
+        play_jingle("abort_warn")
+        return BurnedOut(remaining_dv=node_dv, detail=f"need {node_dv:.0f} m/s, have {total_dv:.0f} m/s")
+
     mp = ctx.mj.maneuver_planner
     mp.autowarp = autowarp and getattr(ctx, "autowarp", True)
     mp.lead_time = lead_time
