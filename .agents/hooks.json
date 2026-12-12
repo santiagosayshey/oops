@@ -1,4 +1,24 @@
 {
+  "oops-session-start": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/session_start.py",
+        "timeout": 10
+      }
+    ]
+  },
+  "oops-compaction-rehydrate": {
+    "enabled": true,
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/compaction_alert.py",
+        "timeout": 10
+      }
+    ]
+  },
   "oops-tool-guard": {
     "enabled": true,
     "PreToolUse": [

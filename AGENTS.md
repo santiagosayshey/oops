@@ -19,10 +19,9 @@
 9. **Lint & git hygiene.** Run `.venv/bin/python tools/lint.py` before every launch and commit (enforces `Craft`/`fsw` AST signatures, kRPC/MechJeb schema enums, zero `print()`, and single-vessel rules). Commit after each completed mission or `fsw/` change so diffs stay auditable.
 
 ## Communication & Session Hygiene
-- Keep responses short, factual, and direct.
-- No exclamation marks, no celebratory filler, and no upbeat framing when something goes wrong.
-- Lead with numbers and facts. Never contradict what the user reports seeing on screen without checking `logs/latest.log` or live telemetry first.
-- **Compaction alert:** If `<CONTEXT_SUMMARY>` appears in context, start your first reply with `[COMPACTED]` and offer to update `HANDOFF.md` so the user can start a fresh conversation.
+- Be conversational, grounded, and concise — friendly and fine to enjoy a clean launch or joke about a KSP mishap, without drifting into breathless hype, sycophancy, or forced cheerfulness (especially when something breaks).
+- Lead with numbers and facts on technical/flight questions. Never contradict what the user reports seeing on screen without checking `logs/latest.log` or live telemetry first.
+- **Pre-compaction & session cadence:** `.agents/hooks/compaction_alert.py` (`PreInvocation`) tracks live context tokens silently until `180k` (soft heads-up: finish the active task, then hand off before the next mission) and `220k` (hard watermark: write a lossless `HANDOFF.md` now before `agy`'s `~250k` auto-compaction clamp triggers, commit, and start a fresh session). If compaction still occurs (`CHECKPOINT` or `<CONTEXT_SUMMARY>`), the hook alerts `[COMPACTED]` and re-injects `tools/session_brief.py` so an active atomic step can finish safely before starting fresh (never ride through `>= 2` compactions).
 
 ## Workspace Paths & Tools
 - **Python venv:** `.venv/bin/python`
@@ -30,7 +29,7 @@
   - Save & crafts: `saves/OOPS/`
   - kRPC API schemas: `GameData/kRPC/`
 - **Steam screenshots:** `/mnt/c/Program Files (x86)/Steam/userdata/1097649422/760/remote/220200/screenshots/`
-- **Session state:** Read `HANDOFF.md` at the start of a session. Use the `ksp-reference` skill when designing rockets or working with KSP/kRPC/MechJeb quirks.
+- **Session start (deterministic):** `.agents/hooks/session_start.py` (`SessionStart`) auto-injects `tools/session_brief.py` (AST-derived `fsw/` API codemap, behavioral invariants, canonical Gen-2 reference missions, git state, and `HANDOFF.md`) into every new session. If the user says `session start` mid-session (or to refresh), run `.venv/bin/python tools/session_brief.py`, verify live state as needed, and read full `fsw/*.py` modules only when editing them or debugging flight logs. Load `ksp-reference` when designing rockets or checking LV limits.
 - **Tool-first rule (enforced by `.agents/hooks.json`):** Never write inline `python -c` scripts for kRPC, `persistent.sfs`, `.craft`, or `GameData/kRPC` lookups, never shell out to read `logs/latest.log` (use `read_file`), and never chain commands (`&&` / `;`) when `BypassSandbox=True` (keep elevated commands single and prefix-matchable so `Always Allow` works). If an uncovered check is needed, stop and ask the user whether to promote it into `tools/`.
 
 ### Core CLI Tools (exact flags — always prefer over ad-hoc scripts)
@@ -41,4 +40,5 @@
 | `tools/parts.py` | Offline (sandboxed) | `.venv/bin/python tools/parts.py "<query>"` (exact VAB titles & tech nodes); `--unlocked`; `--next --steps N`; `-c <Category>`; `-s <Size>`; `--node <id>` |
 | `tools/krpc_api.py` | Offline (sandboxed) | `.venv/bin/python tools/krpc_api.py "<ClassOrEnum>"` (exact snake_case kRPC/MechJeb/KER properties, methods, enums from `GameData/kRPC/*.json`) |
 | `tools/lint.py` | Offline (sandboxed) | `.venv/bin/python tools/lint.py` (AST check for `Mission`/`Craft`/`fsw` signatures, kRPC enums, zero `print()`, single-vessel rules) |
+| `tools/session_brief.py` | Offline (sandboxed) | `.venv/bin/python tools/session_brief.py` (AST-derived FSW codemap, invariants, Gen-2 references, git state, `HANDOFF.md` excerpt; `--full-handoff` / `--no-handoff`) |
 | `tools/export_mods.py` | Offline (sandboxed) | `.venv/bin/python tools/export_mods.py` (regenerates Section 3 of `MODS.md` from CKAN registry) |
