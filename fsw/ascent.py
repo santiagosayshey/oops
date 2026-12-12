@@ -22,6 +22,7 @@ class AscentConfig:
     inclination: float = 0.0
     stop_stage: int = 2
     fairing_alt_km: float = 55.0
+    les_alt_km: float | None = 60.0
     max_aoa: float = 5.0
     max_q: float = 20000.0
     turn_start_vel: float | None = None
@@ -190,6 +191,9 @@ def launch_to_orbit(
             log.info("Liftoff from %s surface.", body.name)
 
     fairings_popped = len(fairings) == 0
+    les_jettisoned = cfg.les_alt_km is None or not any(
+        "LaunchEscapeSystem" in p.name for p in vessel.parts.all
+    )
     last_status = ""
     last_debug = 0.0
     t_awaiting: float | None = None
@@ -212,6 +216,21 @@ def launch_to_orbit(
                         f.jettison()
                 play_jingle("staging_fairing")
                 fairings_popped = True
+
+            if not les_jettisoned and cfg.les_alt_km is not None and alt_km >= cfg.les_alt_km:
+                les_parts = [p for p in v.parts.all if "LaunchEscapeSystem" in p.name]
+                if les_parts:
+                    log.info("Jettisoning Launch Escape System at %.1f km (suborbital).", alt_km)
+                    for les in les_parts:
+                        try:
+                            if les.decoupler is not None and not les.decoupler.decoupled:
+                                les.decoupler.decouple()
+                            if les.engine is not None and not les.engine.active:
+                                les.engine.active = True
+                        except Exception as exc:
+                            log.warning("LES jettison failed on %s: %s", les.title, exc)
+                    play_jingle("staging_fairing")
+                les_jettisoned = True
 
             if status != last_status:
                 log.info(

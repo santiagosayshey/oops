@@ -350,7 +350,7 @@ def _fuel_label(resources: dict[str, float]) -> str:
     return "Other"
 
 
-def inspect_craft(path: Path, payload_t: float = 0.0) -> None:
+def inspect_craft(path: Path, payload_t: float = 0.0) -> int:
     text = path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
     catalog = load_part_catalog()
     parts = _parse_craft_parts(text, catalog)
@@ -360,6 +360,7 @@ def inspect_craft(path: Path, payload_t: float = 0.0) -> None:
     stages: dict[int, list[tuple[float, str, str]]] = {}
     tanks: list[tuple[float, str, str]] = []
     payload_parts: list[tuple[float, str]] = []
+    blockers: list[str] = []
     warnings: list[str] = []
 
     has_rnd = False
@@ -454,14 +455,21 @@ def inspect_craft(path: Path, payload_t: float = 0.0) -> None:
                 f"{r['twr_sl']:6.2f} | {r['twr_vac']:7.2f} | {r['twr_mun']:7.2f} | "
                 f"{r['dv_sl']:6.0f} | {r['dv_vac']:6.0f} | {r['burn_s']:4.0f}s | {trq:8.1f} | {eng_summary}"
             )
-            if idx_r == 0 and r["twr_sl"] < 1.25:
+            if idx_r == 0 and r["twr_sl"] < 1.15:
+                blockers.append(f"Stage {r['stage']} pad TWR SL is {r['twr_sl']:.2f} (< 1.15 — insufficient liftoff thrust).")
+            elif idx_r == 0 and r["twr_sl"] < 1.25:
                 warnings.append(f"Stage {r['stage']} pad TWR SL is {r['twr_sl']:.2f} (< 1.25 — sluggish liftoff).")
             if idx_r == 0 and r["twr_sl"] > 2.50:
                 warnings.append(f"Stage {r['stage']} pad TWR SL is {r['twr_sl']:.2f} (> 2.50 — high Max-Q).")
-            if idx_r > 0 and cum_dv < 2400.0 and r["twr_vac"] < 1.25:
+            if idx_r > 0 and cum_dv < 2400.0 and r["twr_vac"] < 0.85:
+                blockers.append(
+                    f"Stage {r['stage']} lower-atmosphere sustainer TWR Vac is {r['twr_vac']:.2f} "
+                    f"(< 0.85 after {cum_dv:.0f} m/s ascent — WILL STALL in gravity turn; use larger booster/engine)."
+                )
+            elif idx_r > 0 and cum_dv < 2400.0 and r["twr_vac"] < 1.15:
                 warnings.append(
                     f"Stage {r['stage']} lower-atmosphere sustainer TWR Vac is {r['twr_vac']:.2f} "
-                    f"(< 1.25 after {cum_dv:.0f} m/s ascent — high risk of gravity-turn stall!)."
+                    f"(< 1.15 after {cum_dv:.0f} m/s ascent — marginal climb margin)."
                 )
             if cum_dv >= 2400.0 or idx_r == len(burn_rows) - 1:
                 trq_ratio = trq / max(0.1, r["m_wet"])
@@ -516,12 +524,17 @@ def inspect_craft(path: Path, payload_t: float = 0.0) -> None:
         f"\nSubsystems: Solar={'YES' if has_solar else 'NO'} | Antenna={'YES' if has_antenna else 'NO'} | "
         f"ReturnUnit={'YES' if has_container else 'NO'} | HeatShield={'YES' if has_heatshield else 'NO'}"
     )
+    if blockers:
+        print("\nCRITICAL BLOCKERS (DO NOT LAUNCH):")
+        for b in blockers:
+            print(f"  X {b}")
     if warnings:
         print("\nWARNINGS:")
         for w in warnings:
             print(f"  ! {w}")
-    else:
+    if not blockers and not warnings:
         print("\nNo obvious pre-flight hazards detected.")
+    return 1 if blockers else 0
 
 
 def main() -> int:
@@ -530,8 +543,7 @@ def main() -> int:
     parser.add_argument("--payload", type=float, default=0.0, help="Optional simulated payload mass in tonnes on top of root")
     args = parser.parse_args()
     try:
-        inspect_craft(pick_craft(args.craft), payload_t=args.payload)
-        return 0
+        return inspect_craft(pick_craft(args.craft), payload_t=args.payload)
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
