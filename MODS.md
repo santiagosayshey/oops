@@ -23,7 +23,7 @@ All local fixes live in `GameData/OOPS_Patches/` so original mod files remain un
 | `MechJebUnlocked` | Unlocks all MechJeb2 modules from Career start | Manual / Local | Required for full FSW automation from Day 1 |
 
 <!-- BEGIN CKAN -->
-## 3. CKAN-Managed Mods (55 User-Selected)
+## 3. CKAN-Managed Mods (58 User-Selected)
 
 Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` (excluding `35` auto-installed dependencies and `13` DLC/texture/config sub-packs).
 
@@ -33,6 +33,7 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 | **Kerbal Engineer Redux** | `KerbalEngineerRedux` | `1.1.9.5` | Reveals important statistics about your ship and its orbit during building and flight |
 | **MechJeb 2** | `MechJeb2` | `2.15.4.0` | Anatid Robotics and Multiversal Mechatronics proudly presents the first flight assistant au… |
 | **RasterPropMonitor** | `RasterPropMonitor` | `1:v1.1.0.1` | Modifies stock and some modded IVAs with functional props |
+| **RealChute for Stock** | `RealChuteForStock` | `v1.4.10.1` | Gives stock/ReStock parachutes RealChute capabilities |
 | **SCANsat** | `SCANsat` | `v21.1` | SCANsat: Real Scanning, Real Science, Warp Speed! |
 | **kRPC: Remote Procedure Call Server** | `kRPC` | `v0.8.0` | kRPC allows you to control the game from external programs. |
 
@@ -104,11 +105,9 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 | **Easy Vessel Switch (EVS)** | `EasyVesselSwitch` | `2.3` | The stock game doesn't offer a consistent model of the camera positioning when the active v… |
 | **KSP Community Fixes** | `KSPCommunityFixes` | `1:1.41.1` | Fixes for stock bugs, also provides various QoL/UI improvements |
 | **Kerbal Joint Reinforcement Continued** | `KerbalJointReinforcementContinued` | `v3.8.7.0` | KJR tightens up the joints between parts and adds some physics-adjusting parameters to make… |
-
-### Other User-Installed Mods
-| Mod | CKAN ID | Version | Summary |
-|---|---|---|---|
-| **RealChute for Stock** | `RealChuteForStock` | `v1.4.10.1` | Gives stock/ReStock parachutes RealChute capabilities |
+| **QuickSearch** | `QuickSearch` | `1:3.3.1.3` | QuickSearch is a small plugin which adds an extension to the part search function on the ed… |
+| **VAB Organizer** | `VABOrganizer` | `1.2.0` | Small UI plugin that shows visual size tags on parts in the VAB as well as dividing the par… |
+| **VAB Organizer - Munk's Configs** | `VABOrganizer-Munk` | `1.6` | Have you ever installed a popular mod, such as KAS, KIS, or TAC Life Support, and were frus… |
 
 <details>
 <summary>Auto-installed dependencies (35) &amp; companion sub-packs (13)</summary>
