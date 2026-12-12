@@ -15,7 +15,7 @@ All local fixes live in `GameData/OOPS_Patches/` so original mod files remain un
 ## 2. Manually Installed / Local Mods
 | Folder / File (`GameData/`) | Purpose | Install Method | Notes |
 |---|---|---|---|
-| `StockVolumetricClouds` | Blackrack True Volumetric Clouds Release 5 (raymarched clouds, shadows, weather) | Manual (Patreon) | Bundles `EVE 3.1.0.0` + `Scatterer 0.0902`; **do not upgrade EVE/Scatterer via CKAN** |
+| `StockVolumetricClouds` (+ `EnvironmentalVisualEnhancements`, `Scatterer`, `StockScattererConfigs`) | Blackrack True Volumetric Clouds Release 5 (`2026-08-23` build: `EVE 3.2.2.0` + bundled `Scatterer` + configs) | Manual (Patreon) | Removed CKAN `EVE`/`Scatterer`/`BoulderCo`; do not reinstall EVE/Scatterer via CKAN |
 | `SPVE` | SpacePotato's Volumetric Enhancements (V5 cirrus, auroras, hurricanes, supercells, fog, rings) | Manual | Paired with Blackrack Release 5; adds 17 extra volumetric layers on Kerbin |
 | `Blackrack_TUFX.cfg` | Blackrack TUFX color-grading / post-processing profile | Manual (Patreon) | Companion profile for `TUFX` |
 | `OOPS` | Custom OOPS agency flags (`OOPS/Flags/`) | Local | Career mission flags |
@@ -24,9 +24,9 @@ All local fixes live in `GameData/OOPS_Patches/` so original mod files remain un
 | `MechJebUnlocked` | Unlocks all MechJeb2 modules from Career start | Manual / Local | Required for full FSW automation from Day 1 |
 
 <!-- BEGIN CKAN -->
-## 3. CKAN-Managed Mods (58 User-Selected)
+## 3. CKAN-Managed Mods (56 User-Selected)
 
-Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` (excluding `35` auto-installed dependencies and `13` DLC/texture/config sub-packs).
+Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` (excluding `35` auto-installed dependencies and `10` DLC/texture/config sub-packs).
 
 ### Automation, Flight & Telemetry
 | Mod | CKAN ID | Version | Summary |
@@ -46,10 +46,8 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 | **Deferred** | `Deferred` | `1.3.5.0` | Add deferred rendering to KSP |
 | **Distant Object Enhancement /L** | `DistantObject` | `v2.2.1.8` | Visual enhancement mod that makes objects realistically visible over large distances |
 | **Docking Port Sound FX** | `DockingPortSoundFX` | `v2.1.12` | Add docking sounds to stock docking ports! |
-| **Environmental Visual Enhancements Redux** | `EnvironmentalVisualEnhancements` | `3:1.11.7.2` | Version of EVE plugins which highly improves performance. |
 | **Firefly** | `Firefly` | `1.0.6` | A mod for Kerbal Space Program that enhances reentry and aerodynamic effects. |
 | **Rocket Sound Enhancement** | `RocketSoundEnhancement` | `0.9.13` | Plugin for modders to add more detailed sound effects to the game, featuring a robust Layer… |
-| **Scatterer** | `Scatterer` | `3:v0.0878` | Atmospheric scattering shaders |
 | **TUFX** | `TUFX` | `1.1.1` | Post-processing FX for KSP |
 | **VaporCones** | `VaporCones` | `1.2.0` | VaporCones adds a vapor cone effect to high-speed flight in Kerbal Space Program. |
 | **Waterfall Core** | `Waterfall` | `0.11.0` | Core Waterfall plugin to drive engine effects, plus default effect templates. |
@@ -111,9 +109,9 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 | **VAB Organizer - Munk's Configs** | `VABOrganizer-Munk` | `1.6` | Have you ever installed a popular mod, such as KAS, KIS, or TAC Life Support, and were frus… |
 
 <details>
-<summary>Auto-installed dependencies (35) &amp; companion sub-packs (13)</summary>
+<summary>Auto-installed dependencies (35) &amp; companion sub-packs (10)</summary>
 
 - **Dependencies:** `AnimatedDecouplers`, `B9PartSwitch`, `ClickThroughBlocker`, `CommunityCategoryKit`, `CommunityResourcePack`, `CommunityTerrainTexturePack`, `ContractConfigurator`, `ContractParser`, `CryoTanks-Core`, `DeployableEngines`, `DistantObject-default`, `DynamicBatteryStorage`, `FireflyAPI`, `Harmony2`, `KSPBurst-Lite`, `KSPTextureLoader`, `KerbalActuators`, `Kopernicus`, `ModularFlightIntegrator`, `ModuleManager`, `NearFutureElectrical-Core`, `NearFutureProps`, `NearFutureSolar-Core`, `OuterParallax`, `ProgressParser`, `RasterPropMonitor-Core`, `RealChute`, `RocketSoundEnhancement-Config-Default`, `SDHI-SharedAssets`, `Shabby`, `SpaceDust`, `SystemHeat`, `ToolbarController`, `VertexHeightOblateAdvanced`, `VertexMitchellNetravaliHeightMap`
-- **Companion / DLC packs:** `BreakingGround-DLC`, `EnvironmentalVisualEnhancements-HR`, `HUDReplacer`, `KSPBurst`, `KSPCommunityPartModules`, `MakingHistory-DLC`, `ParallaxContinued-Planet-Textures`, `ParallaxContinued-Scatter-Textures`, `ParallaxContinued-Terrain-Textures`, `Scatterer-config`, `Scatterer-sunflare`, `StationPartsExpansionRedux-IVAs`, `Toolbar`
+- **Companion / DLC packs:** `BreakingGround-DLC`, `HUDReplacer`, `KSPBurst`, `KSPCommunityPartModules`, `MakingHistory-DLC`, `ParallaxContinued-Planet-Textures`, `ParallaxContinued-Scatter-Textures`, `ParallaxContinued-Terrain-Textures`, `StationPartsExpansionRedux-IVAs`, `Toolbar`
 </details>
 <!-- END CKAN -->
