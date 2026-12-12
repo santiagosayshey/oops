@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import math
 import time
 
 from .connection import FlightContext
 from .log import get_logger
 from .outcomes import BurnedOut, Ok, Outcome
+from . import warp
 
 log = get_logger("maneuver")
 
@@ -199,22 +201,104 @@ def resonant_orbit(
     return execute_next_node(ctx, wait_comms=wait_comms) if execute else Ok()
 
 
+def match_planes(
+    ctx: FlightContext,
+    body_name: str,
+    time_ref: str = "rel_highest_ad",
+    min_rel_inc_deg: float = 0.5,
+    execute: bool = True,
+    wait_comms: bool = True,
+) -> Outcome:
+    """Match orbital plane with a target body via MechJeb OperationPlane."""
+    bodies = ctx.sc.bodies
+    if body_name not in bodies:
+        raise ValueError(f"Unknown body '{body_name}'.")
+    target_body = bodies[body_name]
+    rel_inc = math.degrees(ctx.vessel.orbit.relative_inclination(target_body.orbit))
+    if rel_inc <= min_rel_inc_deg:
+        log.info("Already co-planar with %s (rel inc %.2f deg <= %.2f deg).", body_name, rel_inc, min_rel_inc_deg)
+        return Ok(detail=f"rel_inc={rel_inc:.2f} deg")
+
+    ctx.sc.target_body = target_body
+    time.sleep(0.2)
+    clear_nodes(ctx)
+    op = ctx.mj.maneuver_planner.operation_plane
+    op.time_selector.time_reference = _time_ref(ctx, time_ref)
+    op.make_nodes()
+    _check_op_error(op, f"match_planes({body_name})")
+    log.info("Matching orbital plane with %s (rel inc %.2f deg -> 0 deg).", body_name, rel_inc)
+    return execute_next_node(ctx, wait_comms=wait_comms) if execute else Ok()
+
+
 def transfer_to_body(
     ctx: FlightContext,
     body_name: str,
     plan_capture: bool = False,
     execute: bool = True,
     wait_comms: bool = True,
+    avoid_obstruction: bool = True,
+    max_avoid_attempts: int = 8,
 ) -> Outcome:
     bodies = ctx.sc.bodies
     if body_name not in bodies:
         raise ValueError(f"Unknown body '{body_name}'.")
-    ctx.sc.target_body = bodies[body_name]
-    clear_nodes(ctx)
+    target_body = bodies[body_name]
+    cur_body = ctx.vessel.orbit.body
+    same_parent_moon = target_body.orbit is not None and target_body.orbit.body == cur_body
+
+    ctx.sc.target_body = target_body
+    time.sleep(0.2)
     op = ctx.mj.maneuver_planner.operation_transfer
     op.plan_capture = plan_capture
-    op.make_nodes()
-    _check_op_error(op, f"transfer_to_body({body_name})")
+
+    attempts = max(1, max_avoid_attempts) if (avoid_obstruction and same_parent_moon and execute) else 1
+    for attempt in range(attempts):
+        clear_nodes(ctx)
+        op.make_nodes()
+        _check_op_error(op, f"transfer_to_body({body_name})")
+        if not (avoid_obstruction and same_parent_moon and execute):
+            break
+
+        nodes = ctx.vessel.control.nodes
+        if not nodes:
+            break
+        time.sleep(0.1)
+        n_nxt = nodes[0].orbit.next_orbit
+        obstructed = (
+            n_nxt is not None
+            and n_nxt.body != target_body
+            and n_nxt.body != cur_body
+            and n_nxt.body.orbit is not None
+            and n_nxt.body.orbit.body == cur_body
+        )
+        if not obstructed:
+            break
+
+        if attempt + 1 >= attempts:
+            log.warning(
+                "Transfer to %s still obstructed by %s after %d attempts — executing anyway.",
+                body_name,
+                n_nxt.body.name,
+                attempts,
+            )
+            break
+
+        if not getattr(ctx, "autowarp", True):
+            log.warning("Planned %s transfer clips %s SOI, but autowarp is disabled.", body_name, n_nxt.body.name)
+            break
+
+        step_s = max(7200.0, 0.5 * ctx.vessel.orbit.period)
+        log.warning(
+            "Planned %s transfer #%d clips %s SOI — clearing node and warping %.1f h to clear %s.",
+            body_name,
+            attempt + 1,
+            n_nxt.body.name,
+            step_s / 3600.0,
+            n_nxt.body.name,
+        )
+        clear_nodes(ctx)
+        warp.warp_to(ctx, ctx.sc.ut + step_s, lead_s=0.0, label=f"clear {n_nxt.body.name} phase")
+
     return execute_next_node(ctx, wait_comms=wait_comms) if execute else Ok()
 
 

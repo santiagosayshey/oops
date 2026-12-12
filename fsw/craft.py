@@ -16,6 +16,7 @@ from .maneuver import (
     circularize as _circularize,
     clear_nodes,
     course_correction as _course_correction,
+    match_planes as _match_planes,
     moon_return as _moon_return,
     resonant_orbit as _resonant_orbit,
     transfer_to_body as _transfer_to_body,
@@ -242,9 +243,37 @@ class Craft:
             dry_run=self.mission.dry_run,
         )
 
-    def transfer_to(self, body_name: str, plan_capture: bool = False) -> Outcome:
-        """Plan and execute a MechJeb Hohmann transfer burn (mission calls warp_to_soi next)."""
-        return _transfer_to_body(self.ctx, body_name, plan_capture=plan_capture, execute=True, wait_comms=True)
+    def transfer_to(
+        self,
+        body_name: str,
+        plan_capture: bool = False,
+        avoid_obstruction: bool = True,
+    ) -> Outcome:
+        """Plan and execute a MechJeb Hohmann transfer burn (auto-avoids sibling-moon SOI photobombs)."""
+        return _transfer_to_body(
+            self.ctx,
+            body_name,
+            plan_capture=plan_capture,
+            execute=True,
+            wait_comms=True,
+            avoid_obstruction=avoid_obstruction,
+        )
+
+    def match_planes(
+        self,
+        body_name: str,
+        at: str = "rel_highest_ad",
+        min_rel_inc_deg: float = 0.5,
+    ) -> Outcome:
+        """Match orbital plane with `body_name` via MechJeb OperationPlane."""
+        return _match_planes(
+            self.ctx,
+            body_name,
+            time_ref=at,
+            min_rel_inc_deg=min_rel_inc_deg,
+            execute=True,
+            wait_comms=True,
+        )
 
     def course_correction(self, pe_km: float) -> Outcome:
         return _course_correction(self.ctx, final_pe_km=pe_km, execute=True, wait_comms=True)
@@ -254,8 +283,8 @@ class Craft:
         clear_nodes(self.ctx)
         return res
 
-    def change_apoapsis(self, alt_km: float, at: str = "periapsis") -> Outcome:
-        return _change_apoapsis(self.ctx, alt_km, time_ref=at, execute=True, wait_comms=True)
+    def change_apoapsis(self, alt_km: float, at: str = "periapsis", lead_time: float = 30.0) -> Outcome:
+        return _change_apoapsis(self.ctx, alt_km, time_ref=at, lead_time=lead_time, execute=True, wait_comms=True)
 
     def change_periapsis(self, alt_km: float, at: str = "apoapsis", lead_time: float = 30.0) -> Outcome:
         return _change_periapsis(self.ctx, alt_km, time_ref=at, lead_time=lead_time, execute=True, wait_comms=True)
