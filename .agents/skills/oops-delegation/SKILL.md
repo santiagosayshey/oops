@@ -31,12 +31,14 @@ large part tables, and full-file implementation reads evaporate when the subagen
 > If a main-session turn adds `>= 35k` tokens without invoking a subagent, it flags a
 > `[CONTEXT SPIKE]` banner on the next turn.
 
-## Mandatory Subagent Return Budget (Prevents `System messages` Bloat)
+## Subagent Return Structure (Lean Without Dropping Findings)
 
 Every subagent return message is injected verbatim into the main session's `System messages`.
-Include this exact cap in every subagent prompt:
-- **Hard cap:** Return **`<= 25` lines (`< 400` words)** — file paths, exact metrics/verdict, and numbered blockers/risks only.
-- **Never paste** raw diffs, full test/lint transcripts, directory listings, or restated background into the return message.
+Instead of a rigid word/line cap that could truncate real findings, enforce structure by role:
+- **Ban noise, never findings:** Never paste raw diffs, full lint/build/test stdout, directory listings, or restated prompt background. Never drop a real bug, blocker, or critical metric just to look shorter.
+- **Implementers / Fixers** (`Mission Author`, `FSW Implementer`, `Draft Blueprint Author`): Work lives on disk — return a compact status block only (modified file paths, key metrics, verification pass/fail, and open operator checkpoints).
+- **Auditors / Investigators** (`Pre-Flight Auditor`, `Flight Log Investigator`, `Mod & Part Auditor`, `Codebase Researcher`): Include every real blocker/finding in tight structured bullets (`file:line` -> issue -> fix) without prose padding.
+- **Disk spillover for large deliverables:** If a research timeline, multi-mod part table, or forensic log analysis genuinely needs `> ~60` lines, write the full report to `scratch/<topic>.md` (or `reports/`) and return an executive summary + file path.
 
 ## Brief Templates (Always Pass Ground Truth, Never Vibes)
 
