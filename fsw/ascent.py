@@ -11,6 +11,7 @@ from .log import countdown, get_logger, play_jingle
 from .maneuver import circularize, clear_nodes, execute_next_node, set_smart_ass
 from .outcomes import BurnedOut, Failed, Ok, Outcome
 from .payload import deploy_solar_and_antennas
+from .recorder import record_event, record_sample
 from .rendezvous import find_vessel_in_soi
 
 log = get_logger("ascent")
@@ -108,6 +109,7 @@ def launch_to_orbit(
     mj = ctx.mj
 
     body = vessel.orbit.body
+    srf_frame = body.reference_frame
     atm_alt = body.atmosphere_depth if body.has_atmosphere else 0.0
     is_airless = atm_alt <= 0.0
     fairings = [f for f in vessel.parts.fairings if not f.jettisoned]
@@ -208,11 +210,14 @@ def launch_to_orbit(
         elif vessel.situation.name == "landed":
             vessel.control.gear = False
             log.info("Liftoff from %s surface.", body.name)
+        record_sample(ctx, "ascent", kind="rocket", force=True, srf_frame=srf_frame)
+        record_event(ctx, "ascent", "Liftoff", kind="rocket", srf_frame=srf_frame)
 
     fairings_popped = len(fairings) == 0
     les_jettisoned = cfg.les_alt_km is None or not any(
         "LaunchEscapeSystem" in p.name for p in vessel.parts.all
     )
+    liftoff_recorded = not bool(cfg.rendezvous_target)
     last_status = ""
     last_debug = 0.0
     t_awaiting: float | None = None
@@ -234,6 +239,7 @@ def launch_to_orbit(
                     if not f.jettisoned:
                         f.jettison()
                 play_jingle("staging_fairing")
+                record_event(ctx, "ascent", "Fairing Drop", kind="rocket", srf_frame=srf_frame)
                 fairings_popped = True
 
             if not les_jettisoned and cfg.les_alt_km is not None and alt_km >= cfg.les_alt_km:
@@ -249,6 +255,7 @@ def launch_to_orbit(
                         except Exception as exc:
                             log.warning("LES jettison failed on %s: %s", les.title, exc)
                     play_jingle("staging_fairing")
+                    record_event(ctx, "ascent", "LES Drop", kind="rocket", srf_frame=srf_frame)
                 les_jettisoned = True
 
             if status != last_status:
@@ -291,7 +298,17 @@ def launch_to_orbit(
                 play_jingle("liftoff")
                 last_t_minus = 0
 
+            if not liftoff_recorded:
+                liftoff_recorded = True
+                record_sample(ctx, "ascent", kind="rocket", force=True, srf_frame=srf_frame)
+                record_event(ctx, "ascent", "Liftoff", kind="rocket", srf_frame=srf_frame)
+            else:
+                record_sample(ctx, "ascent", kind="rocket", srf_frame=srf_frame)
+
             time.sleep(0.5)
+
+        record_sample(ctx, "coast", kind="rocket", force=True, srf_frame=srf_frame)
+        record_event(ctx, "coast", "MECO", kind="rocket", srf_frame=srf_frame)
 
         if not is_airless:
             min_clear_m = atm_alt + 500.0
@@ -299,6 +316,7 @@ def launch_to_orbit(
                 if ctx.vessel.orbit.apoapsis_altitude < min_clear_m:
                     log.error("Apoapsis fell below atmosphere (%s).", ctx.status_line())
                     return False
+                record_sample(ctx, "coast", kind="rocket", srf_frame=srf_frame)
                 time.sleep(0.5)
 
         if not fairings_popped:
@@ -338,6 +356,8 @@ def launch_to_orbit(
         ok = ctx.vessel.orbit.periapsis_altitude > safe_pe_m
         if ok:
             play_jingle("orbit_burn")
+            record_sample(ctx, "orbit", kind="rocket", force=True, srf_frame=srf_frame)
+            record_event(ctx, "orbit", "Circularization Complete", kind="rocket", srf_frame=srf_frame)
         return ok
     except KeyboardInterrupt:
         log.warning("KeyboardInterrupt — disarming MechJeb and cutting throttle.")
@@ -393,6 +413,8 @@ def suborbital_hop(
     if v.situation.name == "pre_launch":
         v.control.activate_next_stage()
         log.info("Liftoff from %s.", v.orbit.body.name)
+    record_sample(ctx, "ascent", kind="rocket", force=True, srf_frame=srf_ref)
+    record_event(ctx, "ascent", "Liftoff", kind="rocket", srf_frame=srf_ref)
 
     last_info = 0.0
     try:
@@ -403,6 +425,8 @@ def suborbital_hop(
             ap_km = v.orbit.apoapsis_altitude / 1000.0
             now = time.monotonic()
 
+            record_sample(ctx, "ascent", kind="rocket", srf_frame=srf_ref)
+
             if now - last_info >= 4.0:
                 log.info("Climb: Alt %.2f km | Ap %.1f km | Speed %.0f m/s | G %.2f", alt_km, ap_km, spd, fl.g_force)
                 last_info = now
@@ -412,6 +436,8 @@ def suborbital_hop(
             ap_ok = min_ap_km is None or ap_km >= min_ap_km
             if speed_ok and alt_ok and ap_ok:
                 v.control.throttle = 0.0
+                record_sample(ctx, "coast", kind="rocket", force=True, srf_frame=srf_ref)
+                record_event(ctx, "coast", "MECO", kind="rocket", srf_frame=srf_ref)
                 log.info("Cutoff: Alt %.2f km | Ap %.1f km | Speed %.0f m/s.", alt_km, ap_km, spd)
                 return Ok(detail=f"Alt {alt_km:.1f} km, Ap {ap_km:.1f} km, {spd:.0f} m/s")
 

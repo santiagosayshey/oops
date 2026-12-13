@@ -10,6 +10,7 @@ import sys
 from .connection import FlightContext, connect
 from .log import countdown as _countdown, get_logger, play_jingle, setup_logging, teardown_logging
 from .photo import convert_mission_screenshots, take_screenshot
+from .recorder import FlightRecorder
 from . import warp
 
 
@@ -70,6 +71,7 @@ class Mission:
 
         self._conn = None
         self.ctx: FlightContext | None = None
+        self.recorder: FlightRecorder | None = None
         self.log = get_logger("mission")
         self.log_path: Path | None = None
         self._started = self.start_from is None
@@ -100,6 +102,8 @@ class Mission:
         self.log, self.log_path = setup_logging(self.name, verbose=self.verbose)
         self._conn = connect(name=self.name, host=self.host, port=self.port)
         self.ctx = FlightContext(self._conn, autowarp=self.warp)
+        self.recorder = FlightRecorder(self.name, enabled=not self.dry_run)
+        self.ctx.recorder = self.recorder
         self.ctx.require_flight(require_mechjeb=self.require_mechjeb)
         self.log.info("Connected to %s -> %s", self.ctx.vessel.name, self.ctx.status_line())
         self.log.debug("%s", self.ctx.diagnostic_line("CONNECT"))
@@ -136,6 +140,12 @@ class Mission:
                 play_jingle("abort_warn")
                 self.log.exception("Unhandled error in mission '%s': %s", self.name, exc)
         finally:
+            if self.recorder is not None:
+                try:
+                    self.recorder.close()
+                except Exception:
+                    pass
+                self.recorder = None
             if self._conn is not None:
                 try:
                     self._conn.close()

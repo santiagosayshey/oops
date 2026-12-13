@@ -177,6 +177,7 @@ export interface HealthResponse {
   parts_indexed: number;
   crafts: number;
   drafts: number;
+  flights?: number;
   cached_meshes: number;
 }
 
@@ -512,4 +513,133 @@ export interface AeroResult {
   surfaceOutputs: AeroSurfaceOutput[];
   engineOutputs: AeroEngineOutput[];
   envelopePoints: AeroEnvelopePoint[];
+}
+
+export type FlightKind = 'aircraft' | 'rocket';
+export type FlightColorMode = 'phase' | 'speed' | 'warp';
+export type FlightCameraMode = 'orbit' | 'chase';
+
+export interface FlightSummary {
+  id: string;
+  mission: string;
+  vessel: string;
+  kind: FlightKind;
+  body: string;
+  started_at: string;
+  mtime: number;
+  duration_s: number;
+  sample_count: number;
+  event_count: number;
+  max_alt_m: number;
+  max_spd_ms: number;
+  distance_km: number;
+  phases: string[];
+}
+
+export interface FlightMeta {
+  version: number;
+  mission: string;
+  vessel: string;
+  kind: FlightKind;
+  body: string;
+  body_radius_m: number;
+  started_at: string;
+  origin_lat: number;
+  origin_lon: number;
+  origin_alt: number;
+}
+
+export interface FlightSample {
+  t: number;
+  ut: number;
+  phase: string;
+  sit: string;
+  lat: number;
+  lon: number;
+  alt: number;
+  agl: number;
+  terrain_y: number;
+  x: number;
+  y: number;
+  z: number;
+  dist_km: number;
+  spd: number;
+  hspd: number;
+  vs: number;
+  mach: number;
+  hdg: number;
+  pitch: number;
+  roll: number;
+  aoa: number;
+  q_pa: number;
+  thr: number;
+  fuel: number;
+  warp: number;
+  biome: string;
+  gear: boolean;
+  ap_km: number;
+  pe_km: number;
+  stage: number;
+}
+
+export interface FlightEvent {
+  t: number;
+  ut: number;
+  phase: string;
+  label: string;
+  category: 'behavior' | 'biome' | string;
+  lat: number;
+  lon: number;
+  alt: number;
+  x: number;
+  y: number;
+  z: number;
+  dist_km: number;
+}
+
+export interface FlightBounds {
+  min: Vec3;
+  max: Vec3;
+  center: Vec3;
+  span_m: number;
+  horiz_span_m: number;
+}
+
+export interface RunwayLandmark {
+  id: string;
+  type: 'runway';
+  name: string;
+  start: Vec3;
+  end: Vec3;
+  pos: Vec3;
+  width_m: number;
+  length_m: number;
+  heading_deg: number;
+  ends: [string, string];
+  glideslope_deg: number;
+  approaching: boolean;
+  visited: boolean;
+  default_visible: boolean;
+}
+
+export interface PadLandmark {
+  id: string;
+  type: 'pad';
+  name: string;
+  pos: Vec3;
+  radius_m: number;
+  visited: boolean;
+  default_visible: boolean;
+}
+
+export type FlightLandmark = RunwayLandmark | PadLandmark;
+
+export interface FlightDocument {
+  id: string;
+  meta: FlightMeta;
+  summary: FlightSummary;
+  bounds: FlightBounds;
+  landmarks: FlightLandmark[];
+  samples: FlightSample[];
+  events: FlightEvent[];
 }

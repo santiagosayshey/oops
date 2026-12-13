@@ -1,6 +1,7 @@
 """OOPS Flight Software (FSW) — thin kRPC 0.8.0 + MechJeb automation library."""
 
 from .aircraft import (
+    AeroWarpGovernor,
     RUNWAY_GATES,
     RunwayGate,
     align_approach_gate,
@@ -34,6 +35,7 @@ from .maneuver import (
 from .mission import Mission, MissionAbort
 from .outcomes import BurnedOut, Failed, NoSignal, Ok, Outcome, ScienceResult, Tipped
 from .payload import deploy_solar_and_antennas, start_scansat_scanners, stow_solar_and_antennas
+from .recorder import FLIGHTS_DIR, FlightRecorder, record_event, record_sample
 from .reentry import arm_parachutes, lock_sas_retrograde, reenter_and_land
 from .rendezvous import dock_with_target, find_vessel_in_soi, relative_state, rendezvous_with_target, undock
 from .science import (
@@ -65,14 +67,17 @@ from .warp import (
 __all__ = [
     "ALL",
     "ATMOSPHERE",
+    "AeroWarpGovernor",
     "AscentConfig",
     "BAROMETER",
     "BurnedOut",
     "COLLECT",
     "CREW_REPORT",
     "Craft",
+    "FLIGHTS_DIR",
     "Failed",
     "FlightContext",
+    "FlightRecorder",
     "GOO",
     "GRAVIOLI",
     "KEEP",
@@ -123,6 +128,8 @@ __all__ = [
     "moon_return",
     "pick_flat_site",
     "play_jingle",
+    "record_event",
+    "record_sample",
     "reenter_and_land",
     "relative_state",
     "rendezvous_with_target",

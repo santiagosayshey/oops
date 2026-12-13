@@ -415,6 +415,8 @@ class Craft:
         pitch_up_limit: float = 15.0,
         pitch_down_limit: float = 10.0,
         roll_limit: float = 25.0,
+        ground_roll_smart_ass: bool = False,
+        max_warp: int = 2,
     ) -> Outcome:
         """Take off from a runway and climb via MechJeb Aircraft Autopilot (tap T/SAS for instant manual takeover)."""
         return _takeoff_runway(
@@ -428,6 +430,8 @@ class Craft:
             pitch_up_limit=pitch_up_limit,
             pitch_down_limit=pitch_down_limit,
             roll_limit=roll_limit,
+            ground_roll_smart_ass=ground_roll_smart_ass,
+            max_warp=max_warp,
             dry_run=self.mission.dry_run,
             wait_fn=self.mission.wait_for_player,
         )
@@ -442,7 +446,9 @@ class Craft:
         arrival_km: float = 10.0,
         climb_vs_ms: float = 10.0,
         roll_limit: float = 25.0,
+        max_warp: int = 4,
         on_biome: Callable[[str, str], None] | None = None,
+        biome_needs_stop: Callable[[str, str], bool] | None = None,
     ) -> Outcome:
         """Cruise along great-circle bearing to `(target_lat_deg, target_lon_deg)` via MechJeb Aircraft Autopilot."""
         return _cruise_to_coords(
@@ -454,7 +460,9 @@ class Craft:
             arrival_km=arrival_km,
             climb_vs_ms=climb_vs_ms,
             roll_limit=roll_limit,
+            max_warp=max_warp,
             on_biome=on_biome,
+            biome_needs_stop=biome_needs_stop,
             dry_run=self.mission.dry_run,
             wait_fn=self.mission.wait_for_player,
         )
@@ -467,7 +475,9 @@ class Craft:
         transit_speed_ms: float = 160.0,
         arrival_km: float = 3.0,
         descent_km: float = 12.0,
+        max_warp: int = 4,
         on_biome: Callable[[str, str], None] | None = None,
+        biome_needs_stop: Callable[[str, str], bool] | None = None,
     ) -> Outcome:
         """Transit high to a named `RUNWAY_GATES` IAF box, descend cleanly, and stabilize wings-level on runway heading."""
         return _align_approach_gate(
@@ -477,7 +487,9 @@ class Craft:
             transit_speed_ms=transit_speed_ms,
             arrival_km=arrival_km,
             descent_km=descent_km,
+            max_warp=max_warp,
             on_biome=on_biome,
+            biome_needs_stop=biome_needs_stop,
             dry_run=self.mission.dry_run,
             wait_fn=self.mission.wait_for_player,
         )
@@ -492,6 +504,7 @@ class Craft:
         touchdown_speed_ms: float = 48.0,
         gear_deploy_km: float = 6.0,
         reverse_thrust: bool = True,
+        max_warp: int = 2,
     ) -> Outcome:
         """Autoland on a MechJeb runway matching `runway_query` with automatic gear deploy and rollout braking."""
         return _autoland_runway(
@@ -503,6 +516,7 @@ class Craft:
             touchdown_speed_ms=touchdown_speed_ms,
             gear_deploy_km=gear_deploy_km,
             reverse_thrust=reverse_thrust,
+            max_warp=max_warp,
             dry_run=self.mission.dry_run,
             wait_fn=self.mission.wait_for_player,
         )

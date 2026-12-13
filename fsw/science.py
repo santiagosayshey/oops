@@ -10,6 +10,7 @@ import krpc
 from .connection import FlightContext
 from .log import get_logger
 from .outcomes import ScienceResult
+from .recorder import record_event
 from . import warp
 
 log = get_logger("science")
@@ -199,6 +200,17 @@ def run_science(
                         exp.reset()
             except Exception:
                 pass
+    fresh = [r for r in results if r.status == "recorded"]
+    if fresh:
+        rec = getattr(ctx, "recorder", None)
+        if rec is not None and getattr(rec, "is_open", False):
+            sum_sci = sum(float(r.value) for r in fresh)
+            record_event(
+                ctx,
+                phase="science",
+                label=f"Science: {len(fresh)} exp (+{sum_sci:.1f} sci)",
+                category="behavior",
+            )
     return results
 
 

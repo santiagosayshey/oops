@@ -5,6 +5,8 @@ import type {
   DraftDocument,
   DraftSummary,
   EditorKind,
+  FlightDocument,
+  FlightSummary,
   HealthResponse,
   MeshData,
   RouteTarget,
@@ -71,6 +73,15 @@ export async function fetchCraft(
     signal,
   );
   return { ...raw, kind: 'craft' };
+}
+
+export async function fetchFlights(signal?: AbortSignal): Promise<FlightSummary[]> {
+  const res = await fetchJson<{ flights: FlightSummary[] }>('/api/flights', signal);
+  return res.flights;
+}
+
+export async function fetchFlight(id: string, signal?: AbortSignal): Promise<FlightDocument> {
+  return fetchJson<FlightDocument>(`/api/flight/${encodeURIComponent(id)}`, signal);
 }
 
 // Client-side in-memory mesh cache so repeated parts or craft switches never re-fetch
@@ -161,4 +172,39 @@ export function formatRouteHash(target: RouteTarget): string {
     return `#/draft/${encodeURIComponent(target.id)}`;
   }
   return `#/craft/${target.editor}/${encodeURIComponent(target.name)}`;
+}
+
+export interface FlightLocationIntent {
+  id: string | null;
+}
+
+export function parseFlightLocation(search: string, hash: string): FlightLocationIntent | null {
+  try {
+    const params = new URLSearchParams(search);
+    const flightParam = params.get('flight');
+    if (flightParam && flightParam.trim()) {
+      return { id: flightParam.trim() };
+    }
+    const viewParam = params.get('view');
+    if (viewParam && viewParam.trim().toLowerCase() === 'flights') {
+      return { id: null };
+    }
+  } catch {
+    // ignore malformed query string
+  }
+
+  const cleaned = hash.replace(/^#\/?/, '').trim();
+  if (!cleaned) return null;
+  const parts = cleaned.split('/');
+  if (parts[0] === 'flights') {
+    return { id: null };
+  }
+  if (parts[0] === 'flight' && parts[1]) {
+    try {
+      return { id: decodeURIComponent(parts.slice(1).join('/')) };
+    } catch {
+      return { id: null };
+    }
+  }
+  return null;
 }

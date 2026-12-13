@@ -9,7 +9,10 @@ from typing import Callable
 
 from .connection import FlightContext
 from .log import beep, get_logger, play_jingle
+from .maneuver import set_smart_ass
 from .outcomes import BurnedOut, Failed, Ok, Outcome, Tipped
+from .recorder import record_event, record_sample
+from . import warp
 
 log = get_logger("aircraft")
 
@@ -32,8 +35,8 @@ RUNWAY_GATES: dict[str, RunwayGate] = {
     "island_09": RunwayGate(
         name="island_09",
         lat_deg=-1.5180,
-        lon_deg=-73.3000,
-        alt_m=650.0,
+        lon_deg=-73.6000,
+        alt_m=1150.0,
         speed_ms=110.0,
         heading_deg=90.0,
         runway_query="island",
@@ -64,8 +67,8 @@ RUNWAY_GATES: dict[str, RunwayGate] = {
     "ksc_09": RunwayGate(
         name="ksc_09",
         lat_deg=-0.0486,
-        lon_deg=-75.8700,
-        alt_m=900.0,
+        lon_deg=-76.0000,
+        alt_m=1050.0,
         speed_ms=110.0,
         heading_deg=90.0,
         runway_query="ksc",
@@ -104,11 +107,280 @@ def _great_circle_nav(
     return dist_m, bearing_deg
 
 
+def _format_eta(seconds: float) -> str:
+    """Format an ETA duration in seconds as `Xm YYs` or `Xs`."""
+    sec = max(0, int(round(seconds)))
+    mins, rem = divmod(sec, 60)
+    if mins > 0:
+        return f"{mins}m {rem:02d}s"
+    return f"{rem}s"
+
+
+class AeroWarpGovernor:
+    """Risk-tiered physics-warp governor (1x-4x) with lookahead drops, stability gates, and oscillation ratchet."""
+
+    def __init__(
+        self,
+        max_warp: int = 4,
+        *,
+        step_up_s: float = 3.0,
+        cooldown_s: float = 4.0,
+        lookahead_s: float = 20.0,
+        max_roll_deg: float = 6.0,
+        max_hdg_err_deg: float = 6.0,
+        max_pitch_deg: float = 15.0,
+        max_alt_err_m: float = 120.0,
+        max_vs_ms: float = 15.0,
+        min_agl_m: float = 1000.0,
+        high_agl_m: float = 1500.0,
+        max_turn_roll_deg: float = 26.0,
+        max_climb_pitch_deg: float = 18.0,
+        max_climb_vs_ms: float = 16.0,
+        tiered: bool = True,
+        max_pitch_rate_dps: float = 5.0,
+        max_roll_rate_dps: float = 8.0,
+        label: str = "aero",
+    ) -> None:
+        self.requested_max_warp = max(1, min(4, int(max_warp)))
+        self.effective_max_warp = self.requested_max_warp
+        self.step_up_s = float(step_up_s)
+        self.cooldown_s = float(cooldown_s)
+        self.lookahead_s = float(lookahead_s)
+        self.max_roll_deg = float(max_roll_deg)
+        self.max_hdg_err_deg = float(max_hdg_err_deg)
+        self.max_pitch_deg = float(max_pitch_deg)
+        self.max_alt_err_m = float(max_alt_err_m)
+        self.max_vs_ms = float(max_vs_ms)
+        self.min_agl_m = float(min_agl_m)
+        self.high_agl_m = float(high_agl_m)
+        self.max_turn_roll_deg = float(max_turn_roll_deg)
+        self.max_climb_pitch_deg = float(max_climb_pitch_deg)
+        self.max_climb_vs_ms = float(max_climb_vs_ms)
+        self.tiered = bool(tiered)
+        self.max_pitch_rate_dps = float(max_pitch_rate_dps)
+        self.max_roll_rate_dps = float(max_roll_rate_dps)
+        self.label = label
+
+        self.current_warp: int = 1
+        self._calm_since: float | None = None
+        self._cooldown_until: float = 0.0
+        self._prev_t: float | None = None
+        self._prev_pitch: float | None = None
+        self._prev_roll: float | None = None
+        self._osc_hits: int = 0
+
+    def _reset_rate_tracker(self) -> None:
+        self._prev_t = None
+        self._prev_pitch = None
+        self._prev_roll = None
+        self._osc_hits = 0
+
+    def _apply_warp(self, ctx: FlightContext, factor: int) -> None:
+        factor = max(1, min(4, int(factor)))
+        if factor <= 1:
+            warp.stop(ctx)
+            self.current_warp = 1
+        else:
+            warp.hold(ctx, physics=factor - 1)
+            self.current_warp = factor
+
+    def _snap_down(self, ctx: FlightContext, now: float, reason: str, *, always_cooldown: bool = False) -> None:
+        was_warping = self.current_warp > 1
+        if was_warping:
+            log.info("AeroWarp [%s]: %dx -> 1x (%s).", self.label, self.current_warp, reason)
+            self._apply_warp(ctx, 1)
+        self._calm_since = None
+        self._reset_rate_tracker()
+        if was_warping or always_cooldown:
+            self._cooldown_until = max(self._cooldown_until, now + self.cooldown_s)
+
+    def force_drop(self, ctx: FlightContext, reason: str = "forced", now: float | None = None) -> None:
+        """Unconditionally stop physics warp and apply settle cooldown."""
+        t = time.monotonic() if now is None else float(now)
+        if self.current_warp > 1:
+            log.info("AeroWarp [%s]: %dx -> 1x (%s).", self.label, self.current_warp, reason)
+        self._apply_warp(ctx, 1)
+        self._calm_since = None
+        self._cooldown_until = max(self._cooldown_until, t + self.cooldown_s)
+        self._reset_rate_tracker()
+
+    def update(
+        self,
+        ctx: FlightContext,
+        *,
+        roll_deg: float,
+        pitch_deg: float,
+        vs_ms: float,
+        agl_m: float,
+        hdg_err_deg: float | None = None,
+        alt_err_m: float | None = None,
+        eta_s: float | None = None,
+        allow_warp: bool = True,
+        phase_lock_reason: str | None = None,
+        now: float | None = None,
+    ) -> int:
+        """Evaluate risk-tiered stability/lookahead/rates and return active warp multiplier (1..4)."""
+        t = time.monotonic() if now is None else float(now)
+
+        rate_sampled = False
+        pitch_rate = 0.0
+        roll_rate = 0.0
+        if self._prev_t is None:
+            self._prev_t = t
+            self._prev_pitch = pitch_deg
+            self._prev_roll = roll_deg
+        else:
+            dt = t - self._prev_t
+            if dt >= 0.1:
+                assert self._prev_pitch is not None and self._prev_roll is not None
+                # Measure angular rate in sim-time (deg / sim-sec) so high warp does not inflate normal trim rates.
+                sim_dt = dt * max(1, self.current_warp)
+                pitch_rate = abs(pitch_deg - self._prev_pitch) / sim_dt
+                droll = ((roll_deg - self._prev_roll + 180.0) % 360.0) - 180.0
+                roll_rate = abs(droll) / sim_dt
+                self._prev_t = t
+                self._prev_pitch = pitch_deg
+                self._prev_roll = roll_deg
+                rate_sampled = True
+
+        if not getattr(ctx, "autowarp", True) or self.effective_max_warp <= 1:
+            if self.current_warp > 1:
+                self._apply_warp(ctx, 1)
+            self._calm_since = None
+            self._osc_hits = 0
+            return 1
+
+        # Preemptive / phase-lock drops run first so intentional transitions never falsely ratchet max_warp.
+        if not allow_warp:
+            self._snap_down(ctx, t, phase_lock_reason or "phase lock")
+            return 1
+        if eta_s is not None and eta_s <= self.lookahead_s:
+            self._snap_down(ctx, t, f"lookahead ETA {eta_s:.0f}s <= {self.lookahead_s:.0f}s")
+            return 1
+
+        if self.current_warp > 1 and rate_sampled:
+            if pitch_rate > self.max_pitch_rate_dps or roll_rate > self.max_roll_rate_dps:
+                self._osc_hits += 1
+                if self._osc_hits >= 2:
+                    old_max = self.effective_max_warp
+                    self.effective_max_warp = max(1, self.effective_max_warp - 1)
+                    self._snap_down(
+                        ctx,
+                        t,
+                        f"oscillation |dp/dt|={pitch_rate:.1f} |dr/dt|={roll_rate:.1f} deg/s",
+                        always_cooldown=True,
+                    )
+                    record_event(
+                        ctx,
+                        self.label,
+                        f"Warp Ratchet ({old_max}x->{self.effective_max_warp}x)",
+                        kind="aircraft",
+                        category="behavior",
+                    )
+                    log.info(
+                        "AeroWarp [%s]: oscillation self-ratchet max %dx -> %dx (|dp/dt|=%.1f, |dr/dt|=%.1f deg/s).",
+                        self.label,
+                        old_max,
+                        self.effective_max_warp,
+                        pitch_rate,
+                        roll_rate,
+                    )
+                    return 1
+            else:
+                self._osc_hits = 0
+
+        tier_cap = self.effective_max_warp
+        tier_reason = ""
+        if self.tiered:
+            if agl_m < self.min_agl_m:
+                self._snap_down(ctx, t, f"AGL {agl_m:.0f}m < {self.min_agl_m:.0f}m")
+                return 1
+            if abs(roll_deg) > self.max_turn_roll_deg:
+                self._snap_down(ctx, t, f"|roll| {abs(roll_deg):.1f} > {self.max_turn_roll_deg:.1f} deg")
+                return 1
+            if abs(pitch_deg) > self.max_climb_pitch_deg:
+                self._snap_down(ctx, t, f"|pitch| {abs(pitch_deg):.1f} > {self.max_climb_pitch_deg:.1f} deg")
+                return 1
+            if abs(vs_ms) > self.max_climb_vs_ms:
+                self._snap_down(ctx, t, f"|vs| {abs(vs_ms):.1f} > {self.max_climb_vs_ms:.1f} m/s")
+                return 1
+
+            straight_level = (
+                abs(roll_deg) <= self.max_roll_deg
+                and (hdg_err_deg is None or abs(hdg_err_deg) <= self.max_hdg_err_deg)
+                and abs(pitch_deg) <= self.max_pitch_deg
+                and (alt_err_m is None or abs(alt_err_m) <= self.max_alt_err_m)
+                and abs(vs_ms) <= self.max_vs_ms
+            )
+            if agl_m >= self.high_agl_m:
+                if straight_level:
+                    tier_cap = self.effective_max_warp
+                elif abs(roll_deg) <= 8.0:
+                    tier_cap = min(self.effective_max_warp, 3)
+                    tier_reason = f"high-alt climb/descent (|alt_err|={abs(alt_err_m or 0.0):.0f}m, VS={vs_ms:+.1f}m/s)"
+                else:
+                    tier_cap = min(self.effective_max_warp, 2)
+                    tier_reason = f"high-alt gentle turn (|roll|={abs(roll_deg):.1f} deg)"
+            else:
+                if straight_level:
+                    tier_cap = min(self.effective_max_warp, 2)
+                    tier_reason = f"mid-alt cruise (AGL {agl_m:.0f}m < {self.high_agl_m:.0f}m)"
+                else:
+                    self._snap_down(ctx, t, f"mid-alt maneuver (AGL {agl_m:.0f}m < {self.high_agl_m:.0f}m)")
+                    return 1
+        else:
+            drop_reason: str | None = None
+            if agl_m < self.min_agl_m:
+                drop_reason = f"AGL {agl_m:.0f}m < {self.min_agl_m:.0f}m"
+            elif abs(roll_deg) > self.max_roll_deg:
+                drop_reason = f"|roll| {abs(roll_deg):.1f} > {self.max_roll_deg:.1f} deg"
+            elif hdg_err_deg is not None and abs(hdg_err_deg) > self.max_hdg_err_deg:
+                drop_reason = f"|hdg_err| {abs(hdg_err_deg):.1f} > {self.max_hdg_err_deg:.1f} deg"
+            elif abs(pitch_deg) > self.max_pitch_deg:
+                drop_reason = f"|pitch| {abs(pitch_deg):.1f} > {self.max_pitch_deg:.1f} deg"
+            elif alt_err_m is not None and abs(alt_err_m) > self.max_alt_err_m:
+                drop_reason = f"|alt_err| {abs(alt_err_m):.0f} > {self.max_alt_err_m:.0f} m"
+            elif abs(vs_ms) > self.max_vs_ms:
+                drop_reason = f"|vs| {abs(vs_ms):.1f} > {self.max_vs_ms:.1f} m/s"
+
+            if drop_reason is not None:
+                self._snap_down(ctx, t, drop_reason)
+                return 1
+
+        if self.current_warp > tier_cap:
+            log.info("AeroWarp [%s]: %dx -> %dx (%s).", self.label, self.current_warp, tier_cap, tier_reason or "tier cap")
+            self._apply_warp(ctx, tier_cap)
+            self._calm_since = None
+            self._reset_rate_tracker()
+            return self.current_warp
+
+        if t < self._cooldown_until:
+            self._calm_since = None
+            return self.current_warp
+
+        if self.current_warp < tier_cap:
+            if self._calm_since is None:
+                self._calm_since = t
+            elif (t - self._calm_since) >= self.step_up_s:
+                nxt = min(tier_cap, self.current_warp + 1)
+                log.info("AeroWarp [%s]: %dx -> %dx (calm %.1fs).", self.label, self.current_warp, nxt, t - self._calm_since)
+                self._apply_warp(ctx, nxt)
+                self._calm_since = t
+                # Reset rate tracker on warp step-up so transition jitter never false-triggers oscillation ratchet.
+                self._reset_rate_tracker()
+        elif self.current_warp > 1:
+            warp.hold(ctx, physics=self.current_warp - 1)
+
+        return self.current_warp
+
+
 def disarm_aircraft(ctx: FlightContext, *, cut_throttle: bool = False) -> None:
-    """Release MechJeb Aircraft Approach and Aircraft Autopilot without modifying SAS."""
+    """Stop physics warp and release MechJeb Aircraft Approach, Aircraft Autopilot, and Smart A.S.S."""
+    warp.stop(ctx)
     for action in (
         lambda: ctx.mj.aircraft_approach.abort(),
         lambda: setattr(ctx.mj.aircraft_autopilot, "enabled", False),
+        lambda: set_smart_ass(ctx, "off"),
     ):
         try:
             action()
@@ -130,7 +402,7 @@ def check_pilot_takeover(
 ) -> bool:
     """Detect in-game manual takeover (T/SAS, Backspace/Abort, or MechJeb UI disable) and release autopilots immediately.
 
-    Leaves SAS and throttle untouched so manual flight starts smoothly in the pilot's hands.
+    Stops physics warp immediately and leaves SAS and throttle untouched so manual flight starts cleanly.
     Returns True if a takeover occurred and the operator subsequently pressed ENTER to resume.
     """
     v = ctx.vessel
@@ -153,8 +425,10 @@ def check_pilot_takeover(
     if reason is None:
         return False
 
+    warp.stop(ctx)
     disarm_aircraft(ctx, cut_throttle=False)
-    log.warning("Pilot takeover detected (%s) — autopilots released; controls & throttle remain yours.", reason)
+    record_event(ctx, "takeover", f"Pilot Takeover ({reason})", kind="aircraft", category="behavior")
+    log.warning("Pilot takeover detected (%s) — warp stopped & autopilots released; controls & throttle remain yours.", reason)
     log.debug("%s", ctx.diagnostic_line("TAKEOVER"))
 
     prompt = (
@@ -168,6 +442,21 @@ def check_pilot_takeover(
         log.info("PLAYER ACTION REQUIRED: %s", prompt)
         input("Press ENTER when ready to continue... ")
     return True
+
+
+def _engage_ground_roll(ctx: FlightContext, target_hdg: float, pitch_deg: float = 0.5) -> None:
+    """Hold runway centerline with Smart A.S.S. Surface at full throttle (AircraftAutopilot disabled)."""
+    ctx.mj.aircraft_autopilot.enabled = False
+    sa = ctx.mj.smart_ass
+    sa.surface_heading = target_hdg % 360.0
+    sa.surface_pitch = max(0.5, float(pitch_deg))
+    sa.surface_roll = 0.0
+    sa.force_roll = True
+    sa.autopilot_mode = ctx.mj.SmartASSAutopilotMode.surface
+    sa.update(False)
+    ctx.vessel.control.throttle = 1.0
+    # Allow one physics tick for kRPC/MechJeb state refresh before takeover polling.
+    time.sleep(0.1)
 
 
 def _configure_autopilot(
@@ -228,24 +517,27 @@ def takeoff_runway(
     pitch_up_limit: float = 15.0,
     pitch_down_limit: float = 10.0,
     roll_limit: float = 25.0,
+    ground_roll_smart_ass: bool = False,
+    max_warp: int = 2,
     dry_run: bool = False,
     wait_fn: Callable[[str], None] | None = None,
 ) -> Outcome:
-    """Take off from a runway and climb via MechJeb Aircraft Autopilot with instant T/SAS takeover."""
+    """Take off from a runway and climb via MechJeb Aircraft Autopilot (optional Smart A.S.S. ground roll)."""
     ctx.require_flight(require_mechjeb=True)
     ctx.wait_for_comms()
 
     v = ctx.vessel
     srf_frame = v.orbit.body.reference_frame
     fl = v.flight(srf_frame)
+    att = v.flight()
 
-    if abs(fl.roll) > 45.0 or fl.pitch < -30.0:
+    if abs(att.roll) > 45.0 or att.pitch < -30.0:
         return Tipped(
-            pitch_deg=fl.pitch,
-            detail=f"Aircraft not upright on runway (pitch={fl.pitch:.1f} deg, roll={fl.roll:.1f} deg).",
+            pitch_deg=att.pitch,
+            detail=f"Aircraft not upright on runway (pitch={att.pitch:.1f} deg, roll={att.roll:.1f} deg).",
         )
 
-    target_hdg = (float(fl.heading) if heading_deg is None else float(heading_deg)) % 360.0
+    target_hdg = (float(att.heading) if heading_deg is None else float(heading_deg)) % 360.0
     log.info(
         "Runway takeoff: %s | hdg=%.1f deg | Vrot=%.0f m/s | climb=%.0f m @ %.0f m/s (+%.0f m/s VS)",
         v.name,
@@ -264,12 +556,12 @@ def takeoff_runway(
     # Guard against off-centerline starts when an explicit runway heading is requested.
     if heading_deg is not None:
         while ctx.vessel.situation.name in ("landed", "pre_launch"):
-            fl = ctx.vessel.flight(srf_frame)
-            hdg_err = abs(_heading_error_deg(fl.heading, target_hdg))
+            att = ctx.vessel.flight()
+            hdg_err = abs(_heading_error_deg(att.heading, target_hdg))
             if hdg_err <= 12.0:
                 break
             prompt = (
-                f"Nose heading {fl.heading:.1f} deg differs from runway centerline {target_hdg:.1f} deg "
+                f"Nose heading {att.heading:.1f} deg differs from runway centerline {target_hdg:.1f} deg "
                 f"by {hdg_err:.1f} deg (> 12 deg). Straighten onto centerline and press ENTER to roll..."
             )
             log.warning("%s", prompt)
@@ -281,6 +573,7 @@ def takeoff_runway(
 
     v = ctx.vessel
     fl = v.flight(srf_frame)
+    att = v.flight()
 
     disarm_aircraft(ctx, cut_throttle=False)
     v.control.thrust_reversers = False
@@ -298,55 +591,90 @@ def takeoff_runway(
     rotated = already_flying
     limits_restored = v.situation.name == "flying" and fl.surface_altitude > 15.0
     gear_retracted = already_flying and fl.surface_altitude > gear_retract_alt_m
+    using_smart_ass = False
 
-    _configure_autopilot(
-        ctx,
-        heading_deg=target_hdg,
-        speed_ms=cruise_speed_ms,
-        alt_m=climb_alt_m if rotated else None,
-        vert_speed_ms=climb_vs_ms if rotated else 0.0,
-        pitch_up_limit=pitch_up_limit,
-        pitch_down_limit=pitch_down_limit if limits_restored else 0.0,
-        roll_limit=roll_limit if limits_restored else 2.0,
-        bank_angle=min(roll_limit, 25.0) if limits_restored else 0.0,
+    if ground_roll_smart_ass and not rotated and v.situation.name in ("landed", "pre_launch"):
+        _engage_ground_roll(ctx, target_hdg, pitch_deg=max(0.5, att.pitch))
+        using_smart_ass = True
+        log.info("Rolling on heading %.1f deg via Smart A.S.S. Surface (holding level until %.0f m/s).", target_hdg, rotate_speed_ms)
+    else:
+        set_smart_ass(ctx, "off")
+        _configure_autopilot(
+            ctx,
+            heading_deg=target_hdg,
+            speed_ms=cruise_speed_ms,
+            alt_m=climb_alt_m if rotated else None,
+            vert_speed_ms=climb_vs_ms if rotated else 0.0,
+            pitch_up_limit=pitch_up_limit,
+            pitch_down_limit=pitch_down_limit if limits_restored else 0.0,
+            roll_limit=roll_limit if limits_restored else 2.0,
+            bank_angle=min(roll_limit, 25.0) if limits_restored else 0.0,
+        )
+        log.info("Rolling on heading %.1f deg (holding level until %.0f m/s).", target_hdg, rotate_speed_ms)
+
+    record_sample(ctx, "climb" if rotated else "takeoff", kind="aircraft", force=True, srf_frame=srf_frame)
+    record_event(ctx, "takeoff", "Takeoff Roll", kind="aircraft", srf_frame=srf_frame)
+
+    warp_gov = AeroWarpGovernor(
+        max_warp=min(2, max(1, max_warp)),
+        max_roll_deg=4.0,
+        max_hdg_err_deg=5.0,
+        max_pitch_deg=15.0,
+        max_vs_ms=max(15.0, abs(climb_vs_ms) + 4.0),
+        min_agl_m=500.0,
+        tiered=False,
+        label="takeoff",
     )
-    log.info("Rolling on heading %.1f deg (holding level until %.0f m/s).", target_hdg, rotate_speed_ms)
 
     ap = ctx.mj.aircraft_autopilot
     last_debug = 0.0
 
     try:
         while True:
-            if check_pilot_takeover(ctx, expect_autopilot=True, wait_fn=wait_fn):
+            if check_pilot_takeover(ctx, expect_autopilot=not using_smart_ass, wait_fn=wait_fn):
+                warp_gov.force_drop(ctx, reason="pilot takeover")
                 v = ctx.vessel
                 fl = v.flight(srf_frame)
+                att = v.flight()
                 if v.situation.name == "flying" and fl.mean_altitude >= climb_alt_m - 150.0:
                     log.info(
                         "Climb already complete after pilot takeover (Alt %.0f m, Spd %.0f m/s).",
                         fl.mean_altitude,
                         fl.speed,
                     )
+                    record_sample(ctx, "climb", kind="aircraft", force=True, srf_frame=srf_frame)
+                    record_event(ctx, "climb", "Climb Complete", kind="aircraft", srf_frame=srf_frame)
                     return Ok(detail=f"Alt {fl.mean_altitude:.0f} m (manual takeover)")
+                if v.situation.name in ("landed", "pre_launch"):
+                    v.control.thrust_reversers = False
+                    v.control.brakes = False
                 v.control.sas = False
                 v.control.abort = False
                 rotated = rotated or (v.situation.name == "flying" and fl.horizontal_speed >= rotate_speed_ms)
                 limits_restored = v.situation.name == "flying" and fl.surface_altitude > 15.0
-                _configure_autopilot(
-                    ctx,
-                    heading_deg=target_hdg,
-                    speed_ms=cruise_speed_ms,
-                    alt_m=climb_alt_m if rotated else None,
-                    vert_speed_ms=climb_vs_ms if rotated else 0.0,
-                    pitch_up_limit=pitch_up_limit,
-                    pitch_down_limit=pitch_down_limit if limits_restored else 0.0,
-                    roll_limit=roll_limit if limits_restored else 2.0,
-                    bank_angle=min(roll_limit, 25.0) if limits_restored else 0.0,
-                )
+                if ground_roll_smart_ass and not rotated and v.situation.name in ("landed", "pre_launch"):
+                    _engage_ground_roll(ctx, target_hdg, pitch_deg=max(0.5, att.pitch))
+                    using_smart_ass = True
+                else:
+                    set_smart_ass(ctx, "off")
+                    using_smart_ass = False
+                    _configure_autopilot(
+                        ctx,
+                        heading_deg=target_hdg,
+                        speed_ms=cruise_speed_ms,
+                        alt_m=climb_alt_m if rotated else None,
+                        vert_speed_ms=climb_vs_ms if rotated else 0.0,
+                        pitch_up_limit=pitch_up_limit,
+                        pitch_down_limit=pitch_down_limit if limits_restored else 0.0,
+                        roll_limit=roll_limit if limits_restored else 2.0,
+                        bank_angle=min(roll_limit, 25.0) if limits_restored else 0.0,
+                    )
                 log.info("Resuming automated takeoff/climb -> %.0f m.", climb_alt_m)
                 continue
 
             v = ctx.vessel
             fl = v.flight(srf_frame)
+            att = v.flight()
             sit = v.situation.name
             hspd = fl.horizontal_speed
             alt_m = fl.mean_altitude
@@ -354,14 +682,31 @@ def takeoff_runway(
             now = time.monotonic()
 
             if not rotated and hspd >= rotate_speed_ms:
-                ap.vert_speed_target = climb_vs_ms
-                ap.altitude_target = climb_alt_m
-                ap.altitude_hold_enabled = True
-                ap.vert_speed_hold_enabled = True
+                warp_gov.force_drop(ctx, reason="rotate", now=now)
+                if using_smart_ass:
+                    set_smart_ass(ctx, "off")
+                    using_smart_ass = False
+                    _configure_autopilot(
+                        ctx,
+                        heading_deg=target_hdg,
+                        speed_ms=cruise_speed_ms,
+                        alt_m=climb_alt_m,
+                        vert_speed_ms=climb_vs_ms,
+                        pitch_up_limit=pitch_up_limit,
+                        pitch_down_limit=pitch_down_limit if limits_restored else 0.0,
+                        roll_limit=roll_limit if limits_restored else 2.0,
+                        bank_angle=min(roll_limit, 25.0) if limits_restored else 0.0,
+                    )
+                else:
+                    ap.vert_speed_target = climb_vs_ms
+                    ap.altitude_target = climb_alt_m
+                    ap.altitude_hold_enabled = True
+                    ap.vert_speed_hold_enabled = True
                 rotated = True
+                record_event(ctx, "climb", "Rotate", kind="aircraft", srf_frame=srf_frame)
                 log.info("Rotate at %.1f m/s -> climbing to %.0f m (+%.0f m/s VS).", hspd, climb_alt_m, climb_vs_ms)
 
-            if not limits_restored and sit == "flying" and agl_m > 15.0:
+            if not limits_restored and not using_smart_ass and sit == "flying" and agl_m > 15.0:
                 ap.pitch_down_limit = pitch_down_limit
                 ap.roll_limit = roll_limit
                 ap.bank_angle = min(roll_limit, 25.0)
@@ -371,28 +716,56 @@ def takeoff_runway(
                 v.control.gear = False
                 gear_retracted = True
                 play_jingle("liftoff")
+                record_event(ctx, "climb", "Gear Up", kind="aircraft", srf_frame=srf_frame)
                 log.info("Airborne (AGL %.0f m, %.0f m/s) — landing gear retracted.", agl_m, fl.speed)
 
+            phase = "climb" if rotated else "takeoff"
+            record_sample(ctx, phase, kind="aircraft", srf_frame=srf_frame)
+
             if sit == "flying" and alt_m >= climb_alt_m - 150.0:
+                warp.stop(ctx)
                 if not gear_retracted:
                     v.control.gear = False
-                log.info("Climb complete: Alt %.0f m | Spd %.0f m/s | Hdg %.1f deg.", alt_m, fl.speed, fl.heading)
+                record_sample(ctx, "climb", kind="aircraft", force=True, srf_frame=srf_frame)
+                record_event(ctx, "climb", "Climb Complete", kind="aircraft", srf_frame=srf_frame)
+                log.info("Climb complete: Alt %.0f m | Spd %.0f m/s | Hdg %.1f deg.", alt_m, fl.speed, att.heading)
                 return Ok(detail=f"Alt {alt_m:.0f} m, {fl.speed:.0f} m/s")
 
             if v.resources.amount("LiquidFuel") <= 0.01:
                 disarm_aircraft(ctx, cut_throttle=True)
                 return BurnedOut(detail=f"LiquidFuel depleted during takeoff/climb (Alt {alt_m:.0f} m).")
 
+            climb_warp_ok = (
+                rotated
+                and gear_retracted
+                and sit == "flying"
+                and climb_alt_m >= 2500.0
+                and alt_m < (climb_alt_m - 400.0)
+            )
+            hdg_err = abs(_heading_error_deg(att.heading, target_hdg))
+            warp_gov.update(
+                ctx,
+                roll_deg=att.roll,
+                pitch_deg=att.pitch,
+                vs_ms=fl.vertical_speed,
+                agl_m=agl_m,
+                hdg_err_deg=hdg_err,
+                allow_warp=climb_warp_ok,
+                phase_lock_reason="takeoff/low-climb 1x lock",
+                now=now,
+            )
+
             if (now - last_debug) >= 2.0:
                 log.debug(
-                    "Takeoff: Alt %.0f m (AGL %.0f m) | Hspd %.1f m/s | VS %+.1f m/s | Pitch %+.1f deg | Hdg %.1f deg | Thr %.0f%% | %s",
+                    "Takeoff: Alt %.0f m (AGL %.0f m) | Hspd %.1f m/s | VS %+.1f m/s | Pitch %+.1f deg | Hdg %.1f deg | Thr %.0f%% | %dx | %s",
                     alt_m,
                     agl_m,
                     hspd,
                     fl.vertical_speed,
-                    fl.pitch,
-                    fl.heading,
+                    att.pitch,
+                    att.heading,
                     v.control.throttle * 100.0,
+                    warp_gov.current_warp,
                     sit,
                 )
                 last_debug = now
@@ -402,6 +775,8 @@ def takeoff_runway(
         log.warning("KeyboardInterrupt — releasing aircraft autopilot.")
         disarm_aircraft(ctx, cut_throttle=True)
         raise
+    finally:
+        warp.stop(ctx)
 
 
 def cruise_to_coords(
@@ -414,7 +789,9 @@ def cruise_to_coords(
     arrival_km: float = 10.0,
     climb_vs_ms: float = 10.0,
     roll_limit: float = 25.0,
+    max_warp: int = 4,
     on_biome: Callable[[str, str], None] | None = None,
+    biome_needs_stop: Callable[[str, str], bool] | None = None,
     dry_run: bool = False,
     wait_fn: Callable[[str], None] | None = None,
 ) -> Outcome:
@@ -429,14 +806,16 @@ def cruise_to_coords(
     fl = v.flight(srf_frame)
 
     dist_m, bearing_deg = _great_circle_nav(fl.latitude, fl.longitude, target_lat_deg, target_lon_deg, radius_m)
+    eta_init_s = dist_m / max(speed_ms, 1.0)
     log.info(
-        "Cruise -> (lat=%+.3f, lon=%+.3f): dist %.1f km | hdg %.1f deg | alt %.0f m | spd %.0f m/s (arrive <= %.1f km)",
+        "Cruise -> (lat=%+.3f, lon=%+.3f): dist %.1f km | hdg %.1f deg | alt %.0f m | spd %.0f m/s | ETA ~%s (arrive <= %.1f km)",
         target_lat_deg,
         target_lon_deg,
         dist_m / 1000.0,
         bearing_deg,
         alt_m,
         speed_ms,
+        _format_eta(eta_init_s),
         arrival_km,
     )
 
@@ -450,6 +829,7 @@ def cruise_to_coords(
 
     v.control.sas = False
     v.control.abort = False
+    set_smart_ass(ctx, "off")
     _configure_autopilot(
         ctx,
         heading_deg=bearing_deg,
@@ -459,15 +839,33 @@ def cruise_to_coords(
         roll_limit=roll_limit,
     )
 
+    warp_gov = AeroWarpGovernor(
+        max_warp=max_warp,
+        min_agl_m=1000.0,
+        high_agl_m=1500.0,
+        tiered=True,
+        label="cruise",
+    )
     ap = ctx.mj.aircraft_autopilot
     last_nav = 0.0
     last_debug = 0.0
     last_biome_key: tuple[str, str] | None = None
     arrival_m = arrival_km * 1000.0
 
+    record_sample(ctx, "cruise", kind="aircraft", force=True, srf_frame=srf_frame)
+    record_event(
+        ctx,
+        "cruise",
+        f"Cruise Leg -> ({target_lat_deg:+.2f}, {target_lon_deg:+.2f})",
+        kind="aircraft",
+        category="behavior",
+        srf_frame=srf_frame,
+    )
+
     try:
         while True:
             if check_pilot_takeover(ctx, expect_autopilot=True, wait_fn=wait_fn):
+                warp_gov.force_drop(ctx, reason="pilot takeover")
                 v = ctx.vessel
                 fl = v.flight(srf_frame)
                 sit = v.situation.name
@@ -478,6 +876,7 @@ def cruise_to_coords(
                     fl.latitude, fl.longitude, target_lat_deg, target_lon_deg, radius_m
                 )
                 if dist_m <= arrival_m:
+                    record_event(ctx, "cruise", "Waypoint Reached", kind="aircraft", category="behavior", srf_frame=srf_frame)
                     log.info("Within arrival radius after pilot takeover (dist %.1f km).", dist_m / 1000.0)
                     return Ok(detail=f"Dist {dist_m / 1000.0:.1f} km (manual takeover)")
                 v.control.sas = False
@@ -496,6 +895,7 @@ def cruise_to_coords(
 
             v = ctx.vessel
             fl = v.flight(srf_frame)
+            att = v.flight()
             sit = v.situation.name
             now = time.monotonic()
 
@@ -507,7 +907,8 @@ def cruise_to_coords(
                 disarm_aircraft(ctx, cut_throttle=True)
                 return BurnedOut(detail=f"LiquidFuel depleted during cruise ({dist_m / 1000.0:.1f} km remaining).")
 
-            if (now - last_nav) >= 1.0:
+            nav_period = 1.0 / max(1, warp_gov.current_warp)
+            if (now - last_nav) >= nav_period:
                 dist_m, bearing_deg = _great_circle_nav(
                     fl.latitude, fl.longitude, target_lat_deg, target_lon_deg, radius_m
                 )
@@ -517,19 +918,25 @@ def cruise_to_coords(
                 last_nav = now
 
                 if dist_m <= arrival_m:
+                    warp.stop(ctx)
+                    record_sample(ctx, "cruise", kind="aircraft", force=True, srf_frame=srf_frame)
+                    record_event(ctx, "cruise", "Waypoint Reached", kind="aircraft", category="behavior", srf_frame=srf_frame)
                     log.info(
                         "Arrived at approach gate: dist %.1f km | Alt %.0f m | Spd %.0f m/s | Hdg %.1f deg.",
                         dist_m / 1000.0,
                         fl.mean_altitude,
                         fl.speed,
-                        fl.heading,
+                        att.heading,
                     )
                     return Ok(detail=f"Dist {dist_m / 1000.0:.1f} km, Alt {fl.mean_altitude:.0f} m")
+
+            record_sample(ctx, "cruise", kind="aircraft", srf_frame=srf_frame)
 
             biome = v.biome
             biome_key = (biome, sit)
             if biome_key != last_biome_key:
                 last_biome_key = biome_key
+                record_event(ctx, "cruise", f"Biome: {biome}", kind="aircraft", category="biome", srf_frame=srf_frame)
                 log.info(
                     "Cruise biome -> '%s' (%s) | dist %.1f km | Alt %.0f m | Spd %.0f m/s",
                     biome,
@@ -539,20 +946,49 @@ def cruise_to_coords(
                     fl.speed,
                 )
                 if on_biome is not None:
+                    needs_stop = True
+                    if biome_needs_stop is not None:
+                        try:
+                            needs_stop = bool(biome_needs_stop(biome, sit))
+                        except Exception as exc:
+                            log.warning("Cruise biome_needs_stop callback failed (%s, %s): %s", biome, sit, exc)
+                            needs_stop = True
+                    if needs_stop:
+                        warp_gov.force_drop(ctx, reason=f"on_biome:{biome}", now=now)
                     try:
                         on_biome(biome, sit)
                     except Exception as exc:
                         log.warning("Cruise on_biome callback failed (%s, %s): %s", biome, sit, exc)
+                    finally:
+                        if needs_stop:
+                            now = time.monotonic()
+                            warp_gov.force_drop(ctx, reason=f"post_biome:{biome}", now=now)
+
+            eta_s = max(0.0, dist_m - arrival_m) / max(1.0, fl.horizontal_speed)
+            hdg_err = abs(_heading_error_deg(att.heading, bearing_deg))
+            alt_err = abs(fl.mean_altitude - alt_m)
+            warp_gov.update(
+                ctx,
+                roll_deg=att.roll,
+                pitch_deg=att.pitch,
+                vs_ms=fl.vertical_speed,
+                agl_m=fl.surface_altitude,
+                hdg_err_deg=hdg_err,
+                alt_err_m=alt_err,
+                eta_s=eta_s,
+                now=now,
+            )
 
             if (now - last_debug) >= 2.0:
                 log.debug(
-                    "Cruise: Dist %.2f km | Brg %.1f deg (Hdg %.1f deg) | Alt %.0f m | Spd %.0f m/s | LF %.0f | %s",
+                    "Cruise: Dist %.2f km | Brg %.1f deg (Hdg %.1f deg) | Alt %.0f m | Spd %.0f m/s | LF %.0f | %dx | %s",
                     dist_m / 1000.0,
                     bearing_deg,
-                    fl.heading,
+                    att.heading,
                     fl.mean_altitude,
                     fl.speed,
                     v.resources.amount("LiquidFuel"),
+                    warp_gov.current_warp,
                     biome,
                 )
                 last_debug = now
@@ -562,6 +998,8 @@ def cruise_to_coords(
         log.warning("KeyboardInterrupt — releasing aircraft autopilot.")
         disarm_aircraft(ctx, cut_throttle=True)
         raise
+    finally:
+        warp.stop(ctx)
 
 
 def align_approach_gate(
@@ -573,7 +1011,9 @@ def align_approach_gate(
     arrival_km: float = 3.0,
     descent_km: float = 12.0,
     align_timeout_s: float = 90.0,
+    max_warp: int = 4,
     on_biome: Callable[[str, str], None] | None = None,
+    biome_needs_stop: Callable[[str, str], bool] | None = None,
     dry_run: bool = False,
     wait_fn: Callable[[str], None] | None = None,
 ) -> Outcome:
@@ -618,7 +1058,9 @@ def align_approach_gate(
             alt_m=transit_alt_m,
             speed_ms=transit_speed_ms,
             arrival_km=descent_km,
+            max_warp=max_warp,
             on_biome=on_biome,
+            biome_needs_stop=biome_needs_stop,
             dry_run=False,
             wait_fn=wait_fn,
         )
@@ -634,14 +1076,18 @@ def align_approach_gate(
         speed_ms=gate.speed_ms,
         arrival_km=arrival_km,
         climb_vs_ms=12.0,
+        max_warp=max_warp,
         on_biome=on_biome,
+        biome_needs_stop=biome_needs_stop,
         dry_run=False,
         wait_fn=wait_fn,
     )
     if not isinstance(res, Ok):
         return res
 
-    # Leg 2: align on final approach heading, wings level, at gate altitude and speed.
+    # Leg 2: align on final approach heading, wings level, at gate altitude and speed (locked 1x).
+    warp.stop(ctx)
+
     def _configure_gate_hold() -> None:
         ctrl = ctx.vessel.control
         ctrl.sas = False
@@ -658,7 +1104,7 @@ def align_approach_gate(
     _configure_gate_hold()
     max_alt_m = gate.alt_m + 120.0
     log.info(
-        "Stabilizing in gate '%s': hdg %03.0f deg | alt <= %.0f m | spd %.0f m/s.",
+        "Stabilizing in gate '%s' (1x lock): hdg %03.0f deg | alt <= %.0f m | spd %.0f m/s.",
         gate.name,
         gate.heading_deg,
         max_alt_m,
@@ -673,13 +1119,15 @@ def align_approach_gate(
             if check_pilot_takeover(ctx, expect_autopilot=True, wait_fn=wait_fn):
                 v = ctx.vessel
                 fl = v.flight(srf_frame)
+                att = v.flight()
                 sit = v.situation.name
                 if sit in ("landed", "splashed"):
                     disarm_aircraft(ctx, cut_throttle=True)
                     return Failed(reason=f"Aircraft is on surface ({sit}) after pilot takeover in gate '{gate.name}'.")
-                hdg_err = abs(_heading_error_deg(fl.heading, gate.heading_deg))
-                if hdg_err < 8.0 and abs(fl.roll) < 8.0 and fl.mean_altitude <= max_alt_m:
+                hdg_err = abs(_heading_error_deg(att.heading, gate.heading_deg))
+                if hdg_err < 8.0 and abs(att.roll) < 8.0 and fl.mean_altitude <= max_alt_m:
                     log.info("Gate '%s' already aligned after pilot takeover.", gate.name)
+                    record_event(ctx, "approach_gate", f"Gate Aligned: {gate.name}", kind="aircraft", srf_frame=srf_frame)
                     return Ok(detail=f"Gate {gate.name} aligned (manual takeover)")
                 _configure_gate_hold()
                 t0 = time.monotonic()
@@ -688,6 +1136,7 @@ def align_approach_gate(
 
             v = ctx.vessel
             fl = v.flight(srf_frame)
+            att = v.flight()
             sit = v.situation.name
             now = time.monotonic()
 
@@ -699,30 +1148,35 @@ def align_approach_gate(
                 disarm_aircraft(ctx, cut_throttle=True)
                 return BurnedOut(detail=f"LiquidFuel depleted during gate '{gate.name}' alignment.")
 
-            hdg_err = abs(_heading_error_deg(fl.heading, gate.heading_deg))
-            roll_abs = abs(fl.roll)
+            record_sample(ctx, "approach_gate", kind="aircraft", srf_frame=srf_frame)
+
+            hdg_err = abs(_heading_error_deg(att.heading, gate.heading_deg))
+            roll_abs = abs(att.roll)
             alt_m = fl.mean_altitude
 
             if hdg_err < 8.0 and roll_abs < 8.0 and alt_m <= max_alt_m:
+                record_sample(ctx, "approach_gate", kind="aircraft", force=True, srf_frame=srf_frame)
+                record_event(ctx, "approach_gate", f"Gate Aligned: {gate.name}", kind="aircraft", srf_frame=srf_frame)
                 log.info(
                     "Gate '%s' aligned: Hdg %.1f deg (err %.1f deg) | Roll %.1f deg | Alt %.0f m | Spd %.0f m/s.",
                     gate.name,
-                    fl.heading,
+                    att.heading,
                     hdg_err,
-                    fl.roll,
+                    att.roll,
                     alt_m,
                     fl.speed,
                 )
-                return Ok(detail=f"Gate {gate.name} (Alt {alt_m:.0f} m, Hdg {fl.heading:.0f} deg)")
+                return Ok(detail=f"Gate {gate.name} (Alt {alt_m:.0f} m, Hdg {att.heading:.0f} deg)")
 
             if (now - t0) >= align_timeout_s:
+                record_event(ctx, "approach_gate", f"Gate Aligned: {gate.name}", kind="aircraft", srf_frame=srf_frame)
                 log.warning(
                     "Gate '%s' alignment timeout (%.0fs) — handing off to approach (Hdg %.1f deg, err %.1f deg, Roll %.1f deg, Alt %.0f m).",
                     gate.name,
                     align_timeout_s,
-                    fl.heading,
+                    att.heading,
                     hdg_err,
-                    fl.roll,
+                    att.roll,
                     alt_m,
                 )
                 return Ok(detail=f"Gate {gate.name} timeout handoff (Alt {alt_m:.0f} m)")
@@ -731,10 +1185,10 @@ def align_approach_gate(
                 log.debug(
                     "Gate '%s': Hdg %.1f/%03.0f (err %.1f) | Roll %+.1f | Alt %.0f/%.0f m | Spd %.0f m/s",
                     gate.name,
-                    fl.heading,
+                    att.heading,
                     gate.heading_deg,
                     hdg_err,
-                    fl.roll,
+                    att.roll,
                     alt_m,
                     gate.alt_m,
                     fl.speed,
@@ -746,6 +1200,8 @@ def align_approach_gate(
         log.warning("KeyboardInterrupt — releasing aircraft autopilot.")
         disarm_aircraft(ctx, cut_throttle=True)
         raise
+    finally:
+        warp.stop(ctx)
 
 
 def _match_runway(
@@ -787,6 +1243,7 @@ def autoland_runway(
     gear_max_speed_ms: float = 120.0,
     reverse_thrust: bool = True,
     stop_speed_ms: float = 1.0,
+    max_warp: int = 2,
     dry_run: bool = False,
     wait_fn: Callable[[str], None] | None = None,
 ) -> Outcome:
@@ -796,17 +1253,22 @@ def autoland_runway(
 
     v = ctx.vessel
     srf_frame = v.orbit.body.reference_frame
-    fl = v.flight(srf_frame)
+    att = v.flight()
     approach = ctx.mj.aircraft_approach
 
     available = list(approach.runways)
     log.info("MechJeb runways on %s: %s", v.orbit.body.name, ", ".join(available) or "(none)")
-    matched = _match_runway(available, runway_query, fl.heading, prefer_end=prefer_end)
+    matched = _match_runway(available, runway_query, att.heading, prefer_end=prefer_end)
     if matched is None:
         return Failed(reason=f"No MechJeb runway matching '{runway_query}'. Available: {available}")
 
+    try:
+        init_dist_m = float(getattr(approach, "distance_to_runway", 0.0) or 0.0)
+    except Exception:
+        init_dist_m = 0.0
+    eta_suffix = f" | ETA ~{_format_eta(init_dist_m / max(approach_speed_ms, 1.0))}" if init_dist_m > 1.0 else ""
     log.info(
-        "Autoland -> '%s' (query='%s', prefer_end=%s) | glideslope=%.1f deg | Vapp=%.0f m/s | Vtd=%.0f m/s | reverse=%s",
+        "Autoland -> '%s' (query='%s', prefer_end=%s) | glideslope=%.1f deg | Vapp=%.0f m/s | Vtd=%.0f m/s | reverse=%s%s",
         matched,
         runway_query,
         prefer_end or "auto",
@@ -814,6 +1276,7 @@ def autoland_runway(
         approach_speed_ms,
         touchdown_speed_ms,
         reverse_thrust,
+        eta_suffix,
     )
 
     if dry_run:
@@ -824,6 +1287,7 @@ def autoland_runway(
         ctrl = ctx.vessel.control
         ctrl.sas = False
         ctrl.abort = False
+        set_smart_ass(ctx, "off")
         ctx.mj.aircraft_autopilot.enabled = False
         approach.runway = matched
         approach.glideslope = glideslope_deg
@@ -837,15 +1301,28 @@ def autoland_runway(
 
     _engage_approach()
 
+    warp_gov = AeroWarpGovernor(
+        max_warp=min(2, max(1, max_warp)),
+        max_roll_deg=4.0,
+        max_vs_ms=8.0,
+        min_agl_m=200.0,
+        tiered=False,
+        label="approach",
+    )
+
     gear_deployed = bool(v.control.gear)
     touched_down = False
+    flare_recorded = False
     last_state = ""
     last_debug = 0.0
     gear_deploy_m = gear_deploy_km * 1000.0
 
+    record_sample(ctx, "approach", kind="aircraft", force=True, srf_frame=srf_frame)
+
     try:
         while True:
             if check_pilot_takeover(ctx, expect_approach=not touched_down, wait_fn=wait_fn):
+                warp_gov.force_drop(ctx, reason="pilot takeover")
                 v = ctx.vessel
                 fl = v.flight(srf_frame)
                 sit = v.situation.name
@@ -859,6 +1336,8 @@ def autoland_runway(
                     v.control.brakes = True
                     touched_down = True
                     if fl.horizontal_speed < stop_speed_ms:
+                        record_sample(ctx, "rollout", kind="aircraft", force=True, srf_frame=srf_frame)
+                        record_event(ctx, "rollout", "Full Stop", kind="aircraft", srf_frame=srf_frame)
                         log.info("Landed and stopped at '%s' after pilot takeover.", matched)
                         return Ok(detail=f"Stopped on {matched} (manual takeover)")
                     v.control.sas = False
@@ -875,9 +1354,11 @@ def autoland_runway(
 
             v = ctx.vessel
             fl = v.flight(srf_frame)
+            att = v.flight()
             sit = v.situation.name
             dist_m = float(approach.distance_to_runway)
             state = str(approach.state)
+            agl_m = fl.surface_altitude
             now = time.monotonic()
 
             if state != last_state:
@@ -885,40 +1366,52 @@ def autoland_runway(
                     "Approach [%s]: Dist %.2f km | AGL %.0f m | Spd %.0f m/s | VS %+.1f m/s",
                     state,
                     dist_m / 1000.0,
-                    fl.surface_altitude,
+                    agl_m,
                     fl.speed,
                     fl.vertical_speed,
                 )
+                if not flare_recorded and "flaring" in state.lower():
+                    flare_recorded = True
+                    record_event(ctx, "approach", "Flare", kind="aircraft", category="behavior", srf_frame=srf_frame)
                 last_state = state
                 last_debug = now
             elif (now - last_debug) >= 2.0:
                 log.debug(
-                    "Approach [%s]: Dist %.2f km | AGL %.0f m | Hspd %.1f m/s | VS %+.1f m/s | Gear=%s | %s",
+                    "Approach [%s]: Dist %.2f km | AGL %.0f m | Hspd %.1f m/s | VS %+.1f m/s | Gear=%s | %dx | %s",
                     state,
                     dist_m / 1000.0,
-                    fl.surface_altitude,
+                    agl_m,
                     fl.horizontal_speed,
                     fl.vertical_speed,
                     v.control.gear,
+                    warp_gov.current_warp,
                     sit,
                 )
                 last_debug = now
 
+            record_sample(ctx, "rollout" if touched_down else "approach", kind="aircraft", srf_frame=srf_frame)
+
+            in_gear_window = (not gear_deployed) and ((gear_deploy_m - 600.0) <= dist_m <= (gear_deploy_m + 800.0))
             if not gear_deployed and sit == "flying":
-                if (dist_m < gear_deploy_m and fl.speed < gear_max_speed_ms) or fl.surface_altitude < 150.0:
+                if (dist_m < gear_deploy_m and fl.speed < gear_max_speed_ms) or agl_m < 150.0:
+                    warp_gov.force_drop(ctx, reason="gear deploy", now=now)
                     v.control.gear = True
                     gear_deployed = True
+                    record_event(ctx, "approach", "Gear Down", kind="aircraft", srf_frame=srf_frame)
                     log.info(
                         "Landing gear deployed (dist %.2f km | AGL %.0f m | Spd %.0f m/s).",
                         dist_m / 1000.0,
-                        fl.surface_altitude,
+                        agl_m,
                         fl.speed,
                     )
 
             if sit == "landed":
                 if not touched_down:
+                    warp_gov.force_drop(ctx, reason="touchdown", now=now)
                     touched_down = True
                     play_jingle("touchdown")
+                    record_sample(ctx, "rollout", kind="aircraft", force=True, srf_frame=srf_frame)
+                    record_event(ctx, "rollout", "Touchdown", kind="aircraft", srf_frame=srf_frame)
                     log.info(
                         "Touchdown at '%s' (Hspd %.1f m/s | lat=%+.3f lon=%+.3f) — braking to stop.",
                         matched,
@@ -933,6 +1426,8 @@ def autoland_runway(
                         disarm_aircraft(ctx, cut_throttle=True)
                         ctx.vessel.control.thrust_reversers = False
                         ctx.vessel.control.brakes = True
+                        record_sample(ctx, "rollout", kind="aircraft", force=True, srf_frame=srf_frame)
+                        record_event(ctx, "rollout", "Full Stop", kind="aircraft", srf_frame=srf_frame)
                         log.info(
                             "Full stop on '%s' (lat=%+.3f lon=%+.3f, parts=%d).",
                             matched,
@@ -945,6 +1440,41 @@ def autoland_runway(
                 disarm_aircraft(ctx, cut_throttle=True)
                 v.control.thrust_reversers = False
                 return Failed(reason=f"Aircraft splashed down during approach to '{matched}'.")
+            else:
+                state_l = state.lower()
+                state_ok = (
+                    ("proceeding" in state_l or "glideslope" in state_l)
+                    and ("initial" not in state_l)
+                    and ("flare" not in state_l)
+                    and ("roll" not in state_l)
+                )
+                allow_approach_warp = (
+                    not touched_down
+                    and sit == "flying"
+                    and dist_m > 2500.0
+                    and agl_m > 200.0
+                    and not in_gear_window
+                    and state_ok
+                )
+                lock_reason = (
+                    "gear deploy window"
+                    if in_gear_window
+                    else (
+                        "final < 2.5km"
+                        if dist_m <= 2500.0
+                        else ("low AGL <= 200m" if agl_m <= 200.0 else f"approach state '{state}'")
+                    )
+                )
+                warp_gov.update(
+                    ctx,
+                    roll_deg=att.roll,
+                    pitch_deg=att.pitch,
+                    vs_ms=fl.vertical_speed,
+                    agl_m=agl_m,
+                    allow_warp=allow_approach_warp,
+                    phase_lock_reason=lock_reason,
+                    now=now,
+                )
 
             time.sleep(0.15)
     except KeyboardInterrupt:
@@ -955,3 +1485,5 @@ def autoland_runway(
         except Exception:
             pass
         raise
+    finally:
+        warp.stop(ctx)

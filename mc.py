@@ -40,6 +40,7 @@ from tools.parts import SAVE_DIR as KSP_SAVE_DIR
 ROOT = Path(__file__).resolve().parent
 PYTHON = str(ROOT / ".venv" / "bin" / "python")
 LOGS_DIR = ROOT / "logs"
+FLIGHTS_DIR = LOGS_DIR / "flights"
 BLUEPRINTS_DIR = ROOT / "docs" / "blueprints"
 SHIPS_DIR = KSP_SAVE_DIR / "Ships"
 STUDIO_SERVER_SCRIPT = ROOT / "tools" / "studio_server.py"
@@ -95,8 +96,8 @@ class LogEntry:
 
 @dataclass(frozen=True)
 class StudioEntry:
-    kind: str  # "draft" | "craft"
-    badge: str  # "DRAFT" | "SPH" | "VAB" | "AUTO"
+    kind: str  # "flight" | "draft" | "craft"
+    badge: str  # "FLT" | "DRAFT" | "SPH" | "VAB" | "AUTO"
     name: str
     target_id: str
     editor: str = ""
@@ -108,6 +109,8 @@ class StudioEntry:
 
     def url(self, port: int) -> str:
         base = f"http://127.0.0.1:{port}"
+        if self.kind == "flight":
+            return f"{base}/?flight={urllib.parse.quote(self.target_id, safe='')}"
         if self.kind == "draft":
             return f"{base}/#/draft/{urllib.parse.quote(self.target_id, safe='')}"
         return f"{base}/#/craft/{self.editor}/{urllib.parse.quote(self.target_id, safe='')}"
@@ -184,11 +187,59 @@ def discover_missions() -> list[tuple[str, Path]]:
 
 _DRAFT_META_CACHE_LOCK = threading.Lock()
 _DRAFT_META_CACHE: dict[Path, tuple[float, str]] = {}
+_FLIGHT_META_CACHE: dict[Path, tuple[float, str]] = {}
 
 
 def discover_studio_items() -> list[StudioEntry]:
-    """Scan docs/blueprints/*.json drafts and SPH/VAB *.craft files sorted newest-first."""
+    """Scan recorded flights (latest 5), docs/blueprints/*.json drafts, and SPH/VAB *.craft files."""
     entries: list[StudioEntry] = []
+
+    # 0. Recorded flights (latest 5, newest first), cached by (path, mtime)
+    if FLIGHTS_DIR.is_dir():
+        flight_files: list[tuple[float, Path]] = []
+        for fp in FLIGHTS_DIR.glob("*.jsonl"):
+            try:
+                flight_files.append((fp.stat().st_mtime, fp))
+            except OSError:
+                continue
+        flight_files.sort(key=lambda x: x[0], reverse=True)
+        seen_flights = {fp for _, fp in flight_files}
+        with _DRAFT_META_CACHE_LOCK:
+            for stale in list(_FLIGHT_META_CACHE):
+                if stale not in seen_flights:
+                    _FLIGHT_META_CACHE.pop(stale, None)
+        for mtime, fp in flight_files[:5]:
+            cached_label: str | None = None
+            with _DRAFT_META_CACHE_LOCK:
+                cached = _FLIGHT_META_CACHE.get(fp)
+                if cached is not None and cached[0] == mtime:
+                    cached_label = cached[1]
+            if cached_label is not None:
+                label = cached_label
+            else:
+                label = fp.stem.replace("_", " ")
+                try:
+                    with fp.open("r", encoding="utf-8", errors="replace") as fh:
+                        first_line = fh.readline().strip()
+                    if first_line:
+                        meta = json.loads(first_line)
+                        if isinstance(meta, dict) and meta.get("type") == "meta":
+                            mission = str(meta.get("mission") or fp.stem)
+                            ts = time.strftime("%H:%M", time.localtime(mtime))
+                            label = f"{mission} ({ts})"
+                except (OSError, ValueError):
+                    pass
+                with _DRAFT_META_CACHE_LOCK:
+                    _FLIGHT_META_CACHE[fp] = (mtime, label)
+            entries.append(
+                StudioEntry(
+                    kind="flight",
+                    badge="FLT",
+                    name=label,
+                    target_id=fp.stem,
+                    mtime=mtime,
+                )
+            )
 
     # 1. Draft blueprints (newest first), cached by (path, mtime)
     if BLUEPRINTS_DIR.is_dir():
@@ -614,6 +665,7 @@ class StepItem(ListItem):
 
 class StudioItem(ListItem):
     _BADGE_STYLES = {
+        "FLT": "bold #e0af68",
         "DRAFT": "bold #bb9af7",
         "SPH": "bold #7dcfff",
         "VAB": "bold #9ece6a",
@@ -929,7 +981,7 @@ class MissionControlApp(App):
                 yield Static(id="step-strip")
                 yield RichLog(id="log-view", auto_scroll=True, wrap=True, highlight=False)
             with Vertical(id="studio-pane"):
-                yield Static("STUDIO · CRAFTS & DRAFTS", id="studio-title", classes="section-title")
+                yield Static("STUDIO · FLIGHTS & CRAFTS", id="studio-title", classes="section-title")
                 with Horizontal(id="studio-actions"):
                     yield Button("↗ Open Studio", id="btn-studio-open")
                     yield Button("↻", id="btn-studio-refresh")
@@ -1166,8 +1218,9 @@ class MissionControlApp(App):
         items: list[StudioEntry],
         force: bool = False,
         log_result: bool = False,
-    ) -> tuple[int, int, int]:
+    ) -> tuple[int, int, int, int]:
         sig = tuple(f"{e.key}:{e.badge}:{e.name}:{int(e.mtime)}" for e in items)
+        flights_n = sum(1 for e in items if e.kind == "flight")
         drafts_n = sum(1 for e in items if e.kind == "draft")
         sph_n = sum(1 for e in items if e.editor == "SPH")
         vab_n = sum(1 for e in items if e.editor == "VAB")
@@ -1180,7 +1233,7 @@ class MissionControlApp(App):
             lv.clear()
             if not items:
                 self.selected_studio_item = None
-                lv.append(ListItem(Label("No drafts or crafts found")))
+                lv.append(ListItem(Label("No flights, drafts or crafts")))
             else:
                 highlight_idx = 0
                 matched: StudioEntry | None = None
@@ -1192,8 +1245,11 @@ class MissionControlApp(App):
                 self.selected_studio_item = matched or items[0]
                 lv.index = highlight_idx
         if log_result:
-            self._studio_log("INFO", f"Rescanned: {drafts_n} draft(s), {sph_n} SPH, {vab_n} VAB craft(s).")
-        return drafts_n, sph_n, vab_n
+            self._studio_log(
+                "INFO",
+                f"Rescanned: {flights_n} flight(s), {drafts_n} draft(s), {sph_n} SPH, {vab_n} VAB craft(s).",
+            )
+        return flights_n, drafts_n, sph_n, vab_n
 
     def _open_studio_url(self, url: str) -> None:
         if not self.studio_enabled and _check_studio_health(self.studio_port, timeout=0.3) is None:
@@ -1552,6 +1608,7 @@ class MissionControlApp(App):
 
         self._refresh_missions(force=True)
         self._refresh_step_list(force=True)
+        self._start_studio_discovery(force=False, log_result=False)
         self._render_status()
         self._render_steps_strip()
         self._sync_controls()

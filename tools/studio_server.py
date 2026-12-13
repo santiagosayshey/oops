@@ -8,6 +8,8 @@ Serves:
   - GET /api/draft/<id>/svg2d
   - GET /api/crafts
   - GET /api/craft/<editor>/<name>
+  - GET /api/flights
+  - GET /api/flight/<id>
   - GET /api/mesh/<part_name>
   - GET / (static files from studio/dist/ with SPA fallback)
 """
@@ -26,6 +28,7 @@ import re
 import sys
 import tempfile
 import threading
+import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any
@@ -61,6 +64,7 @@ from tools.parts import (
 
 BLUEPRINTS_DIR = ROOT / "docs/blueprints"
 SHIPS_DIR = SAVE_DIR / "Ships"
+FLIGHTS_DIR = ROOT / "logs/flights"
 DEFAULT_DIST_DIR = ROOT / "studio/dist"
 
 # Standard Three.js RH quaternion mapping VAB local +Y (nose) -> SPH world -Z (forward)
@@ -1289,6 +1293,439 @@ def parse_saved_craft(
 
 
 # ---------------------------------------------------------------------------
+# Recorded Flight-Data JSONL Parser & Local ENU Projection (Craft Studio V4)
+# ---------------------------------------------------------------------------
+
+_FLIGHT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+_KERBIN_LANDMARKS: tuple[dict[str, Any], ...] = (
+    {
+        "id": "ksc_runway",
+        "type": "runway",
+        "name": "KSC Runway 09/27",
+        "start_lat": -0.0486,
+        "start_lon": -74.7244,
+        "end_lat": -0.0486,
+        "end_lon": -74.4900,
+        "alt_m": 69.0,
+        "width_m": 70.0,
+        "heading_deg": 90.0,
+        "ends": ["09", "27"],
+    },
+    {
+        "id": "island_runway",
+        "type": "runway",
+        "name": "Island Airfield 09/27",
+        "start_lat": -1.5180,
+        "start_lon": -72.3000,
+        "end_lat": -1.5180,
+        "end_lon": -72.1800,
+        "alt_m": 133.0,
+        "width_m": 60.0,
+        "heading_deg": 90.0,
+        "ends": ["09", "27"],
+    },
+    {
+        "id": "ksc_pad",
+        "type": "pad",
+        "name": "KSC Launch Pad",
+        "lat": -0.0972,
+        "lon": -74.5577,
+        "alt_m": 75.0,
+        "radius_m": 55.0,
+    },
+    {
+        "id": "desert_runway",
+        "type": "runway",
+        "name": "Dessert Airfield 18/36",
+        "start_lat": -6.5100,
+        "start_lon": -143.9500,
+        "end_lat": -6.6100,
+        "end_lon": -143.9500,
+        "alt_m": 822.0,
+        "width_m": 60.0,
+        "heading_deg": 180.0,
+        "ends": ["18", "36"],
+    },
+)
+
+
+def _sphere_dist_bearing(
+    lat1_deg: float,
+    lon1_deg: float,
+    lat2_deg: float,
+    lon2_deg: float,
+    radius_m: float,
+) -> tuple[float, float]:
+    """Return great-circle (distance_m, initial_bearing_rad) on a sphere of radius_m."""
+    phi1 = math.radians(lat1_deg)
+    phi2 = math.radians(lat2_deg)
+    dphi = phi2 - phi1
+    dlam = math.radians(((lon2_deg - lon1_deg + 180.0) % 360.0) - 180.0)
+    sin_dphi = math.sin(dphi * 0.5)
+    sin_dlam = math.sin(dlam * 0.5)
+    a = sin_dphi * sin_dphi + math.cos(phi1) * math.cos(phi2) * sin_dlam * sin_dlam
+    c = 2.0 * math.atan2(math.sqrt(max(0.0, a)), math.sqrt(max(0.0, 1.0 - a)))
+    dist_m = radius_m * c
+    if dist_m <= 1e-6:
+        return 0.0, 0.0
+    y = math.sin(dlam) * math.cos(phi2)
+    x = math.cos(phi1) * math.sin(phi2) - math.sin(phi1) * math.cos(phi2) * math.cos(dlam)
+    bearing_rad = math.atan2(y, x)
+    return dist_m, bearing_rad
+
+
+def _latlon_alt_to_local_rh(
+    lat_deg: float,
+    lon_deg: float,
+    alt_m: float,
+    origin_lat: float,
+    origin_lon: float,
+    body_radius_m: float,
+) -> tuple[float, float, float]:
+    """Project spherical (lat, lon, alt_msl) to Three.js RH local meters (+X East, +Y Up MSL, -Z North).
+
+    Uses azimuthal equidistant great-circle projection horizontally (singularity-free even on
+    polar launches) and true MSL altitude on +Y so sea level stays at y=0, runways stay level,
+    3-degree aircraft glideslopes stay exact, and rocket gravity turns read cleanly.
+    """
+    dist_m, brg_rad = _sphere_dist_bearing(origin_lat, origin_lon, lat_deg, lon_deg, body_radius_m)
+    x_east = dist_m * math.sin(brg_rad)
+    z_south = -dist_m * math.cos(brg_rad)
+    return (round(x_east, 2), round(alt_m, 2), round(z_south, 2))
+
+
+def _num_field(rec: dict[str, Any], key: str, default: float = 0.0) -> float:
+    val = rec.get(key, default)
+    if val is None:
+        return default
+    try:
+        f = float(val)
+        return f if math.isfinite(f) else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _int_field(rec: dict[str, Any], key: str, default: int = 0) -> int:
+    val = rec.get(key, default)
+    if val is None:
+        return default
+    try:
+        return int(round(float(val)))
+    except (TypeError, ValueError):
+        return default
+
+
+def parse_flight_jsonl(flight_path: Path, *, include_series: bool = True) -> dict[str, Any]:
+    """Parse a recorded flight JSONL into summary metadata, local 3D ENU track, events, and landmarks."""
+    flight_id = flight_path.stem
+    st = flight_path.stat()
+    meta_raw: dict[str, Any] = {}
+    raw_samples: list[dict[str, Any]] = []
+    raw_events: list[dict[str, Any]] = []
+
+    with flight_path.open("r", encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            s = line.strip()
+            if not s:
+                continue
+            try:
+                rec = json.loads(s)
+            except ValueError:
+                continue
+            if not isinstance(rec, dict):
+                continue
+            rtype = rec.get("type")
+            if rtype == "meta" and not meta_raw:
+                meta_raw = rec
+            elif rtype == "sample":
+                raw_samples.append(rec)
+            elif rtype == "event":
+                raw_events.append(rec)
+
+    first_s = raw_samples[0] if raw_samples else {}
+    body = str(meta_raw.get("body") or "Kerbin")
+    body_radius_m = _num_field(meta_raw, "body_radius_m", 600000.0)
+    if body_radius_m <= 1000.0:
+        body_radius_m = 600000.0
+    origin_lat = _num_field(meta_raw, "origin_lat", _num_field(first_s, "lat", -0.0486))
+    origin_lon = _num_field(meta_raw, "origin_lon", _num_field(first_s, "lon", -74.7244))
+    origin_alt = _num_field(meta_raw, "origin_alt", _num_field(first_s, "alt", 0.0))
+    kind_raw = str(meta_raw.get("kind") or "aircraft").lower()
+    kind = "rocket" if kind_raw == "rocket" else "aircraft"
+    mission = str(meta_raw.get("mission") or flight_id)
+    vessel = str(meta_raw.get("vessel") or mission)
+    started_at = str(meta_raw.get("started_at") or "")
+
+    phases: list[str] = []
+    phases_seen: set[str] = set()
+    max_alt_m = 0.0
+    max_spd_ms = 0.0
+    cum_dist_m = 0.0
+    prev_lat: float | None = None
+    prev_lon: float | None = None
+    t_first: float | None = None
+    t_last: float | None = None
+
+    samples_out: list[dict[str, Any]] = []
+    min_x = min_y = min_z = float("inf")
+    max_x = max_y = max_z = float("-inf")
+
+    for rec in raw_samples:
+        t_val = _num_field(rec, "t", 0.0)
+        if t_first is None:
+            t_first = t_val
+        t_last = t_val
+        lat = _num_field(rec, "lat", origin_lat)
+        lon = _num_field(rec, "lon", origin_lon)
+        alt = _num_field(rec, "alt", origin_alt)
+        agl = _num_field(rec, "agl", max(0.0, alt))
+        spd = _num_field(rec, "spd", 0.0)
+        phase = str(rec.get("phase") or "")
+        if phase and phase not in phases_seen:
+            phases_seen.add(phase)
+            phases.append(phase)
+        if alt > max_alt_m:
+            max_alt_m = alt
+        if spd > max_spd_ms:
+            max_spd_ms = spd
+        if prev_lat is not None and prev_lon is not None:
+            step_m, _ = _sphere_dist_bearing(prev_lat, prev_lon, lat, lon, body_radius_m)
+            cum_dist_m += step_m
+        prev_lat, prev_lon = lat, lon
+
+        if include_series:
+            x, y, z = _latlon_alt_to_local_rh(lat, lon, alt, origin_lat, origin_lon, body_radius_m)
+            terrain_y = round(alt - agl, 2)
+            if x < min_x:
+                min_x = x
+            if x > max_x:
+                max_x = x
+            if y < min_y:
+                min_y = y
+            if y > max_y:
+                max_y = y
+            if z < min_z:
+                min_z = z
+            if z > max_z:
+                max_z = z
+            samples_out.append(
+                {
+                    "t": round(t_val, 3),
+                    "ut": round(_num_field(rec, "ut", 0.0), 3),
+                    "phase": phase,
+                    "sit": str(rec.get("sit") or ""),
+                    "lat": round(lat, 6),
+                    "lon": round(lon, 6),
+                    "alt": round(alt, 2),
+                    "agl": round(agl, 2),
+                    "terrain_y": terrain_y,
+                    "x": x,
+                    "y": y,
+                    "z": z,
+                    "dist_km": round(cum_dist_m / 1000.0, 4),
+                    "spd": round(spd, 2),
+                    "hspd": round(_num_field(rec, "hspd", spd), 2),
+                    "vs": round(_num_field(rec, "vs", 0.0), 2),
+                    "mach": round(_num_field(rec, "mach", 0.0), 3),
+                    "hdg": round(_num_field(rec, "hdg", 0.0), 2),
+                    "pitch": round(_num_field(rec, "pitch", 0.0), 2),
+                    "roll": round(_num_field(rec, "roll", 0.0), 2),
+                    "aoa": round(_num_field(rec, "aoa", 0.0), 2),
+                    "q_pa": round(_num_field(rec, "q_pa", 0.0), 1),
+                    "thr": round(_num_field(rec, "thr", 0.0), 3),
+                    "fuel": round(_num_field(rec, "fuel", 0.0), 2),
+                    "warp": max(1, _int_field(rec, "warp", 1)),
+                    "biome": str(rec.get("biome") or ""),
+                    "gear": bool(rec.get("gear", False)),
+                    "ap_km": round(_num_field(rec, "ap_km", 0.0), 3),
+                    "pe_km": round(_num_field(rec, "pe_km", 0.0), 3),
+                    "stage": _int_field(rec, "stage", 0),
+                }
+            )
+
+    duration_s = round(max(0.0, (t_last - t_first)) if (t_first is not None and t_last is not None) else 0.0, 2)
+    summary = {
+        "id": flight_id,
+        "mission": mission,
+        "vessel": vessel,
+        "kind": kind,
+        "body": body,
+        "started_at": started_at,
+        "mtime": st.st_mtime,
+        "duration_s": duration_s,
+        "sample_count": len(raw_samples),
+        "event_count": len(raw_events),
+        "max_alt_m": round(max_alt_m, 1),
+        "max_spd_ms": round(max_spd_ms, 1),
+        "distance_km": round(cum_dist_m / 1000.0, 2),
+        "phases": phases,
+    }
+    if not include_series:
+        return summary
+
+    # Project events into local 3D ENU
+    events_out: list[dict[str, Any]] = []
+    for ev in raw_events:
+        t_ev = _num_field(ev, "t", 0.0)
+        has_geo = ev.get("lat") is not None and ev.get("lon") is not None
+        if has_geo:
+            ev_lat = _num_field(ev, "lat", origin_lat)
+            ev_lon = _num_field(ev, "lon", origin_lon)
+            ev_alt = _num_field(ev, "alt", origin_alt)
+            ex, ey, ez = _latlon_alt_to_local_rh(ev_lat, ev_lon, ev_alt, origin_lat, origin_lon, body_radius_m)
+            ev_dist_km = 0.0
+            if samples_out:
+                nearest = min(samples_out, key=lambda s: abs(s["t"] - t_ev))
+                ev_dist_km = nearest["dist_km"]
+        elif samples_out:
+            nearest = min(samples_out, key=lambda s: abs(s["t"] - t_ev))
+            ev_lat, ev_lon, ev_alt = nearest["lat"], nearest["lon"], nearest["alt"]
+            ex, ey, ez = nearest["x"], nearest["y"], nearest["z"]
+            ev_dist_km = nearest["dist_km"]
+        else:
+            ev_lat, ev_lon, ev_alt = origin_lat, origin_lon, origin_alt
+            ex, ey, ez = 0.0, round(origin_alt, 2), 0.0
+            ev_dist_km = 0.0
+
+        label_str = str(ev.get("label") or "Event")
+        cat_raw = ev.get("category")
+        if isinstance(cat_raw, str) and cat_raw.strip():
+            ev_category = cat_raw.strip().lower()
+        else:
+            ev_category = "biome" if label_str.startswith("Biome:") else "behavior"
+
+        events_out.append(
+            {
+                "t": round(t_ev, 3),
+                "ut": round(_num_field(ev, "ut", 0.0), 3),
+                "phase": str(ev.get("phase") or ""),
+                "label": label_str,
+                "category": ev_category,
+                "lat": round(ev_lat, 6),
+                "lon": round(ev_lon, 6),
+                "alt": round(ev_alt, 2),
+                "x": ex,
+                "y": ey,
+                "z": ez,
+                "dist_km": ev_dist_km,
+            }
+        )
+
+    if not samples_out:
+        min_x = max_x = 0.0
+        min_y = max_y = round(origin_alt, 2)
+        min_z = max_z = 0.0
+
+    span_x = max_x - min_x
+    span_y = max_y - min_y
+    span_z = max_z - min_z
+    horiz_span = math.hypot(span_x, span_z)
+    bounds = {
+        "min": [round(min_x, 2), round(min_y, 2), round(min_z, 2)],
+        "max": [round(max_x, 2), round(max_y, 2), round(max_z, 2)],
+        "center": [
+            round((min_x + max_x) * 0.5, 2),
+            round((min_y + max_y) * 0.5, 2),
+            round((min_z + max_z) * 0.5, 2),
+        ],
+        "span_m": round(max(span_x, span_y, span_z, 100.0), 2),
+        "horiz_span_m": round(max(horiz_span, 100.0), 2),
+    }
+
+    # Include nearby Kerbin runways / launch pad in local ENU coordinates
+    landmarks_out: list[dict[str, Any]] = []
+    if body.lower() == "kerbin":
+        cx = (min_x + max_x) * 0.5
+        cz = (min_z + max_z) * 0.5
+        max_range_m = max(65000.0, horiz_span * 0.85 + 45000.0)
+
+        def _check_visited(lx: float, lz: float, alt_m: float) -> bool:
+            for smp in samples_out:
+                d_h = math.hypot(smp["x"] - lx, smp["z"] - lz)
+                if (d_h <= 6000.0 and smp["y"] <= alt_m + 1200.0) or (
+                    d_h <= 2500.0 and smp["y"] <= alt_m + 2500.0
+                ):
+                    return True
+            return False
+
+        for lm in _KERBIN_LANDMARKS:
+            if lm["type"] == "runway":
+                sx, sy, sz = _latlon_alt_to_local_rh(
+                    lm["start_lat"], lm["start_lon"], lm["alt_m"], origin_lat, origin_lon, body_radius_m
+                )
+                ex, ey, ez = _latlon_alt_to_local_rh(
+                    lm["end_lat"], lm["end_lon"], lm["alt_m"], origin_lat, origin_lon, body_radius_m
+                )
+                mx, my, mz = round((sx + ex) * 0.5, 2), round((sy + ey) * 0.5, 2), round((sz + ez) * 0.5, 2)
+                if math.hypot(mx - cx, mz - cz) > max_range_m:
+                    continue
+                length_m = round(math.hypot(ex - sx, ez - sz), 1)
+                visited = _check_visited(mx, mz, lm["alt_m"])
+                approaching = kind == "aircraft" and visited
+                default_visible = visited and (kind == "aircraft")
+                landmarks_out.append(
+                    {
+                        "id": lm["id"],
+                        "type": "runway",
+                        "name": lm["name"],
+                        "start": [sx, sy, sz],
+                        "end": [ex, ey, ez],
+                        "pos": [mx, my, mz],
+                        "width_m": lm["width_m"],
+                        "length_m": length_m,
+                        "heading_deg": lm["heading_deg"],
+                        "ends": lm["ends"],
+                        "glideslope_deg": 3.0,
+                        "approaching": approaching,
+                        "visited": visited,
+                        "default_visible": default_visible,
+                    }
+                )
+            elif lm["type"] == "pad":
+                px, py, pz = _latlon_alt_to_local_rh(
+                    lm["lat"], lm["lon"], lm["alt_m"], origin_lat, origin_lon, body_radius_m
+                )
+                if math.hypot(px - cx, pz - cz) > max_range_m:
+                    continue
+                visited = _check_visited(px, pz, lm["alt_m"])
+                default_visible = visited and (kind == "rocket")
+                landmarks_out.append(
+                    {
+                        "id": lm["id"],
+                        "type": "pad",
+                        "name": lm["name"],
+                        "pos": [px, py, pz],
+                        "radius_m": lm["radius_m"],
+                        "visited": visited,
+                        "default_visible": default_visible,
+                    }
+                )
+
+    meta_out = {
+        "version": int(meta_raw.get("version") or 1),
+        "mission": mission,
+        "vessel": vessel,
+        "kind": kind,
+        "body": body,
+        "body_radius_m": body_radius_m,
+        "started_at": started_at,
+        "origin_lat": round(origin_lat, 6),
+        "origin_lon": round(origin_lon, 6),
+        "origin_alt": round(origin_alt, 2),
+    }
+    return {
+        "id": flight_id,
+        "meta": meta_out,
+        "summary": summary,
+        "bounds": bounds,
+        "landmarks": landmarks_out,
+        "samples": samples_out,
+        "events": events_out,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Studio Backend State & HTTP Handler
 # ---------------------------------------------------------------------------
 
@@ -1304,6 +1741,8 @@ class StudioState:
         self._mesh_key_locks: dict[str, threading.Lock] = {}
         self._mesh_cache: dict[str, dict[str, Any]] = {}
         self._svg_lock = threading.Lock()
+        self._flight_lock = threading.Lock()
+        self._flight_summary_cache: dict[Path, tuple[float, int, dict[str, Any]]] = {}
 
     def get_mesh(self, part_name_or_title: str) -> dict[str, Any] | None:
         spec = self.index.resolve(part_name_or_title)
@@ -1470,6 +1909,61 @@ class StudioState:
             return None
         return parse_saved_craft(target, ed, self.index, self.catalog)
 
+    def list_flights(self) -> list[dict[str, Any]]:
+        if not FLIGHTS_DIR.is_dir():
+            return []
+        files = list(FLIGHTS_DIR.glob("*.jsonl"))
+        seen = set(files)
+        with self._flight_lock:
+            for stale in list(self._flight_summary_cache):
+                if stale not in seen:
+                    self._flight_summary_cache.pop(stale, None)
+
+        out: list[dict[str, Any]] = []
+        for fp in files:
+            try:
+                st = fp.stat()
+            except OSError:
+                continue
+            cached_summary: dict[str, Any] | None = None
+            with self._flight_lock:
+                cached = self._flight_summary_cache.get(fp)
+                if cached is not None and cached[0] == st.st_mtime and cached[1] == st.st_size:
+                    cached_summary = cached[2]
+            if cached_summary is not None:
+                out.append(cached_summary)
+                continue
+            try:
+                summary = parse_flight_jsonl(fp, include_series=False)
+            except OSError:
+                continue
+            with self._flight_lock:
+                self._flight_summary_cache[fp] = (st.st_mtime, st.st_size, summary)
+            out.append(summary)
+
+        out.sort(key=lambda r: (r.get("started_at") or "", r.get("mtime", 0.0)), reverse=True)
+        return out
+
+    def get_flight(self, flight_id: str) -> dict[str, Any] | None:
+        if "\x00" in flight_id:
+            return None
+        trimmed = flight_id.rstrip("/")
+        clean = trimmed[:-6] if trimmed.lower().endswith(".jsonl") else trimmed
+        if not clean or ".." in clean or "/" in clean or "\\" in clean or not _FLIGHT_ID_RE.match(clean):
+            return None
+        if not FLIGHTS_DIR.is_dir():
+            return None
+        folder_resolved = FLIGHTS_DIR.resolve()
+        target = FLIGHTS_DIR / f"{clean}.jsonl"
+        if not target.is_file():
+            return None
+        try:
+            if not target.resolve().is_relative_to(folder_resolved):
+                return None
+        except OSError:
+            return None
+        return parse_flight_jsonl(target, include_series=True)
+
     def health(self) -> dict[str, Any]:
         with self._mesh_lock:
             n_cached = len(self._mesh_cache)
@@ -1478,6 +1972,7 @@ class StudioState:
             "parts_indexed": len(self.index.parts),
             "crafts": len(self.list_crafts()),
             "drafts": len(self.list_drafts()),
+            "flights": len(self.list_flights()),
             "cached_meshes": n_cached,
         }
 
@@ -1606,6 +2101,22 @@ def _make_handler(state: StudioState) -> type[BaseHTTPRequestHandler]:
 
             if path == "/api/crafts":
                 self._send_json({"crafts": state.list_crafts()})
+                return
+
+            if path == "/api/flights":
+                self._send_json({"flights": state.list_flights()})
+                return
+
+            if path.startswith("/api/flight/"):
+                flight_id = urllib.parse.unquote(path[len("/api/flight/") :].rstrip("/"))
+                if not flight_id:
+                    self._send_json({"error": "Missing flight id"}, HTTPStatus.BAD_REQUEST)
+                    return
+                flight_data = state.get_flight(flight_id)
+                if flight_data is None:
+                    self._send_json({"error": f"Flight '{flight_id}' not found"}, HTTPStatus.NOT_FOUND)
+                    return
+                self._send_json(flight_data)
                 return
 
             if path.startswith("/api/craft/"):
@@ -1936,6 +2447,220 @@ def run_self_test(dist_dir: Path) -> int:
                 f"dV={cm['total_dv_vac']:.0f}m/s, stages={len(cdata['stages'])}, "
                 f"warnings={len(cdata['warnings'])}"
             )
+
+        # Verify V4 Flight Recorder API (/api/flights, /api/flight/<id>, ENU math, landmarks, traversal guard)
+        flights_before = _get_json("/api/flights")
+        if "flights" not in flights_before or not isinstance(flights_before["flights"], list):
+            errors.append("/api/flights missing 'flights' list")
+
+        # Path traversal guard check
+        try:
+            urllib.request.urlopen(f"{base}/api/flight/..%2F..%2Fetc%2Fpasswd", timeout=5)
+            errors.append("Path traversal on /api/flight/ was not rejected")
+        except urllib.error.HTTPError as he:
+            if he.code not in (400, 404):
+                errors.append(f"Path traversal expected 400/404, got {he.code}")
+
+        created_flights_dir = not FLIGHTS_DIR.exists()
+        tmp_flight_id = "selftest_tmp_flight_v4"
+        tmp_flight_path = FLIGHTS_DIR / f"{tmp_flight_id}.jsonl"
+        try:
+            FLIGHTS_DIR.mkdir(parents=True, exist_ok=True)
+            synth_lines = [
+                {
+                    "type": "meta",
+                    "version": 1,
+                    "mission": "Daedalus Test",
+                    "vessel": "Daedalus 2",
+                    "kind": "aircraft",
+                    "body": "Kerbin",
+                    "body_radius_m": 600000.0,
+                    "started_at": "2026-12-13T22:00:00Z",
+                    "origin_lat": -0.0486,
+                    "origin_lon": -74.7244,
+                    "origin_alt": 69.0,
+                },
+                {
+                    "type": "sample",
+                    "t": 0.0,
+                    "ut": 1000.0,
+                    "phase": "takeoff",
+                    "sit": "landed",
+                    "lat": -0.0486,
+                    "lon": -74.7244,
+                    "alt": 69.0,
+                    "agl": 2.0,
+                    "spd": 0.0,
+                    "hspd": 0.0,
+                    "vs": 0.0,
+                    "mach": 0.0,
+                    "hdg": 90.0,
+                    "pitch": 1.0,
+                    "roll": 0.0,
+                    "aoa": 0.0,
+                    "q_pa": 0.0,
+                    "thr": 1.0,
+                    "fuel": 400.0,
+                    "warp": 1,
+                    "biome": "Runway",
+                    "gear": True,
+                    "ap_km": 0.07,
+                    "pe_km": -600.0,
+                    "stage": 0,
+                },
+                {
+                    "type": "event",
+                    "t": 15.0,
+                    "ut": 1015.0,
+                    "phase": "takeoff",
+                    "label": "Rotate",
+                    "lat": -0.0486,
+                    "lon": -74.6400,
+                    "alt": 85.0,
+                },
+                {
+                    "type": "sample",
+                    "t": 15.0,
+                    "ut": 1015.0,
+                    "phase": "takeoff",
+                    "sit": "flying",
+                    "lat": -0.0486,
+                    "lon": -74.6400,
+                    "alt": 85.0,
+                    "agl": 18.0,
+                    "spd": 55.0,
+                    "hspd": 54.0,
+                    "vs": 8.0,
+                    "mach": 0.16,
+                    "hdg": 90.0,
+                    "pitch": 10.0,
+                    "roll": 0.0,
+                    "aoa": 5.0,
+                    "q_pa": 1850.0,
+                    "thr": 1.0,
+                    "fuel": 395.0,
+                    "warp": 1,
+                    "biome": "Runway",
+                    "gear": True,
+                    "ap_km": 0.12,
+                    "pe_km": -599.0,
+                    "stage": 0,
+                },
+                {
+                    "type": "sample",
+                    "t": 180.0,
+                    "ut": 1180.0,
+                    "phase": "cruise",
+                    "sit": "flying",
+                    "lat": -1.5180,
+                    "lon": -72.2400,
+                    "alt": 1200.0,
+                    "agl": 1067.0,
+                    "spd": 165.0,
+                    "hspd": 165.0,
+                    "vs": -2.0,
+                    "mach": 0.49,
+                    "hdg": 120.0,
+                    "pitch": 2.0,
+                    "roll": -5.0,
+                    "aoa": 3.0,
+                    "q_pa": 14200.0,
+                    "thr": 0.72,
+                    "fuel": 340.0,
+                    "warp": 2,
+                    "biome": "Shores",
+                    "gear": False,
+                    "ap_km": 1.25,
+                    "pe_km": -590.0,
+                    "stage": 0,
+                },
+                {
+                    "type": "event",
+                    "t": 180.0,
+                    "ut": 1180.0,
+                    "phase": "cruise",
+                    "label": "Biome: Shores",
+                    "lat": -1.5180,
+                    "lon": -72.2400,
+                    "alt": 1200.0,
+                },
+            ]
+            tmp_flight_path.write_text(
+                "\n".join(json.dumps(r) for r in synth_lines) + "\n",
+                encoding="utf-8",
+            )
+            fl_list = _get_json("/api/flights")["flights"]
+            matched = [f for f in fl_list if f["id"] == tmp_flight_id]
+            if not matched:
+                errors.append(f"/api/flights did not list synthetic flight '{tmp_flight_id}'")
+            else:
+                card = matched[0]
+                if card["sample_count"] != 3 or card["event_count"] != 2 or card["duration_s"] != 180.0:
+                    errors.append(f"Unexpected synthetic flight summary: {card}")
+                if card["distance_km"] < 25.0 or card["distance_km"] > 35.0:
+                    errors.append(f"Synthetic KSC->Island distance_km={card['distance_km']} outside [25, 35]")
+
+            fl_detail = _get_json(f"/api/flight/{tmp_flight_id}")
+            smps = fl_detail.get("samples", [])
+            evs = fl_detail.get("events", [])
+            lms = fl_detail.get("landmarks", [])
+            if len(smps) != 3 or len(evs) != 2:
+                errors.append(f"Synthetic flight detail count mismatch: samples={len(smps)} events={len(evs)}")
+            else:
+                # Moving east (-74.7244 -> -72.24) => +X > 20 km; moving south (-0.0486 -> -1.5180) => +Z > 10 km
+                last_s = smps[-1]
+                if last_s["x"] < 20000.0 or last_s["z"] < 10000.0 or abs(last_s["y"] - 1200.0) > 1.0:
+                    errors.append(f"Synthetic ENU conversion mismatch on last sample: {last_s}")
+                if evs[0]["x"] <= 500.0:
+                    errors.append(f"Synthetic event 3D projection mismatch: {evs[0]}")
+                if evs[0].get("category") != "behavior" or evs[1].get("category") != "biome":
+                    errors.append(f"Synthetic event categories mismatch: {[e.get('category') for e in evs]}")
+            lm_by_id = {lm["id"]: lm for lm in lms}
+            for req_lm in ("ksc_runway", "island_runway", "ksc_pad"):
+                if req_lm not in lm_by_id:
+                    errors.append(f"Synthetic Kerbin flight missing landmark '{req_lm}' (got {sorted(lm_by_id)})")
+            if lm_by_id.get("ksc_runway", {}).get("default_visible") is not True:
+                errors.append("Synthetic aircraft flight ksc_runway should be default_visible=True")
+            if lm_by_id.get("ksc_pad", {}).get("default_visible") is not False:
+                errors.append("Synthetic aircraft flight ksc_pad should be default_visible=False")
+            print(
+                f"[OK] V4 Flights API -> /api/flights & /api/flight/{tmp_flight_id} OK "
+                f"(dist={fl_detail['summary']['distance_km']}km, landmarks={sorted(lm_by_id)}, "
+                f"cats={[e['category'] for e in evs]}, "
+                f"end_xyz=({smps[-1]['x']:.0f},{smps[-1]['y']:.0f},{smps[-1]['z']:.0f}))"
+            )
+
+            # Verify real Daedalus 2 flight if present in logs/flights/
+            d2_real_id = "daedalus_2_20261214_091841"
+            if (FLIGHTS_DIR / f"{d2_real_id}.jsonl").is_file():
+                d2_fl = _get_json(f"/api/flight/{d2_real_id}")
+                d2_evs = d2_fl.get("events", [])
+                d2_beh = [e for e in d2_evs if e.get("category") == "behavior"]
+                d2_bio = [e for e in d2_evs if e.get("category") == "biome"]
+                d2_lms = {lm["id"]: lm for lm in d2_fl.get("landmarks", [])}
+                if len(d2_beh) == 0 or len(d2_bio) == 0:
+                    errors.append(f"{d2_real_id} expected both behavior and biome events, got beh={len(d2_beh)} bio={len(d2_bio)}")
+                if d2_lms.get("ksc_runway", {}).get("default_visible") is not True:
+                    errors.append(f"{d2_real_id} ksc_runway expected default_visible=True, got {d2_lms.get('ksc_runway')}")
+                if d2_lms.get("ksc_pad", {}).get("default_visible") is not False:
+                    errors.append(f"{d2_real_id} ksc_pad expected default_visible=False, got {d2_lms.get('ksc_pad')}")
+                if d2_lms.get("island_runway", {}).get("default_visible") is not False:
+                    errors.append(f"{d2_real_id} island_runway expected default_visible=False, got {d2_lms.get('island_runway')}")
+                print(
+                    f"[OK] Real flight {d2_real_id} -> {len(d2_fl['samples'])} samples, "
+                    f"events={len(d2_beh)} behavior / {len(d2_bio)} biome, "
+                    f"default_visible={[k for k, v in d2_lms.items() if v.get('default_visible')]}"
+                )
+        finally:
+            try:
+                tmp_flight_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            if created_flights_dir:
+                try:
+                    FLIGHTS_DIR.rmdir()
+                except OSError:
+                    pass
     finally:
         server.shutdown()
         server.server_close()

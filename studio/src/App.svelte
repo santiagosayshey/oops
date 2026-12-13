@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import {
+    Activity,
     Box,
     ChevronDown,
     Compass,
@@ -18,6 +19,9 @@
     Wind,
     X,
   } from 'lucide-svelte';
+  import FlightReplayViewport from './components/FlightReplayViewport.svelte';
+  import FlightSidebar from './components/FlightSidebar.svelte';
+  import FlightTelemetryCharts from './components/FlightTelemetryCharts.svelte';
   import InspectorPanel, { type InspectorTab } from './components/InspectorPanel.svelte';
   import SidebarBrowser from './components/SidebarBrowser.svelte';
   import Viewport3D from './components/Viewport3D.svelte';
@@ -28,7 +32,10 @@
     fetchCrafts,
     fetchDraft,
     fetchDrafts,
+    fetchFlight,
+    fetchFlights,
     formatRouteHash,
+    parseFlightLocation,
     parseRouteHash,
   } from './lib/api';
   import { ANIM_CATEGORY_META, ANIM_CATEGORY_ORDER } from './lib/theme';
@@ -42,6 +49,8 @@
     CameraRequest,
     CraftSummary,
     DraftSummary,
+    FlightDocument,
+    FlightSummary,
     LiveStickInput,
     PartAnimOverride,
     PartAnimationsMap,
@@ -52,10 +61,21 @@
     WindTunnelState,
   } from './lib/types';
 
+  let studioMode = $state<'cad' | 'flights'>('cad');
+
   let drafts = $state<DraftSummary[]>([]);
   let crafts = $state<CraftSummary[]>([]);
+  let flights = $state<FlightSummary[]>([]);
   let activeRoute = $state<RouteTarget | null>(null);
   let activeDoc = $state<ActiveDocument | null>(null);
+
+  let activeFlightId = $state<string | null>(null);
+  let activeFlight = $state<FlightDocument | null>(null);
+  let loadingFlight = $state(false);
+  let flightTime = $state(0);
+  let flightPlaying = $state(false);
+  let flightSpeed = $state(5);
+  let showBiomeEvents = $state(false);
 
   let loadingDoc = $state(false);
   let reloading = $state(false);
@@ -116,6 +136,7 @@
   let cameraRequest = $state<CameraRequest | null>(null);
 
   let docAbort: AbortController | null = null;
+  let flightAbort: AbortController | null = null;
 
   const hasSvg2d = $derived(
     activeDoc?.kind === 'draft' && Boolean(activeDoc.svg2d_url),
@@ -131,6 +152,9 @@
 
   function toggleWindTunnel(next?: boolean): void {
     const want = next !== undefined ? next : !windTunnel.enabled;
+    if (want && studioMode === 'flights') {
+      toggleFlightMode(false);
+    }
     if (want && !activeDoc) return;
     if (want) {
       if (document.activeElement instanceof HTMLElement) {
@@ -156,6 +180,119 @@
       };
     }
   }
+
+  function toggleFlightMode(next?: boolean): void {
+    const want = next !== undefined ? next : studioMode !== 'flights';
+    if (want) {
+      toggleWindTunnel(false);
+      showDeployMenu = false;
+      studioMode = 'flights';
+      if (activeFlight) {
+        window.history.replaceState(null, '', `/?flight=${encodeURIComponent(activeFlight.id)}`);
+        document.title = `${activeFlight.meta.mission} · Flight Replay · OOPS Craft Studio`;
+      } else {
+        window.history.replaceState(null, '', '/?view=flights');
+        document.title = 'Flight Replay · OOPS Craft Studio';
+        if (flights.length > 0) {
+          void loadFlight(flights[0].id);
+        }
+      }
+    } else {
+      flightPlaying = false;
+      studioMode = 'cad';
+      if (activeRoute) {
+        window.history.replaceState(null, '', `/${formatRouteHash(activeRoute)}`);
+        if (activeDoc) {
+          document.title = `${activeDoc.name} · OOPS Craft Studio`;
+        }
+      } else if (drafts.length > 0) {
+        navigateTo({ kind: 'draft', id: drafts[0].id }, true);
+      } else if (crafts.length > 0) {
+        navigateTo({ kind: 'craft', editor: crafts[0].editor, name: crafts[0].name }, true);
+      } else {
+        window.history.replaceState(null, '', '/');
+        document.title = 'OOPS Craft Studio';
+      }
+    }
+  }
+
+  async function loadFlight(id: string): Promise<void> {
+    flightAbort?.abort();
+    const controller = new AbortController();
+    flightAbort = controller;
+
+    activeFlightId = id;
+    flightPlaying = false;
+    loadingFlight = true;
+    errorMsg = null;
+
+    try {
+      const loaded = await fetchFlight(id, controller.signal);
+      if (controller.signal.aborted) return;
+      activeFlight = loaded;
+      flightTime = loaded.samples.length > 0 ? loaded.samples[0].t : 0;
+      window.history.replaceState(null, '', `/?flight=${encodeURIComponent(loaded.id)}`);
+      document.title = `${loaded.meta.mission} · Flight Replay · OOPS Craft Studio`;
+    } catch (err: unknown) {
+      if (controller.signal.aborted) return;
+      errorMsg = err instanceof Error ? err.message : 'Failed to load recorded flight.';
+    } finally {
+      if (!controller.signal.aborted) {
+        loadingFlight = false;
+      }
+    }
+  }
+
+  function handleFlightTogglePlay(): void {
+    if (!activeFlight || activeFlight.samples.length < 2) return;
+    const t0 = activeFlight.samples[0].t;
+    const t1 = activeFlight.samples[activeFlight.samples.length - 1].t;
+    if (!flightPlaying && flightTime >= t1 - 0.05) {
+      flightTime = t0;
+    }
+    flightPlaying = !flightPlaying;
+  }
+
+  function handleFlightSeek(t: number): void {
+    if (!activeFlight || activeFlight.samples.length === 0) return;
+    const t0 = activeFlight.samples[0].t;
+    const t1 = activeFlight.samples[activeFlight.samples.length - 1].t;
+    flightTime = Math.max(t0, Math.min(t1, t));
+  }
+
+  function handleChartScrub(t: number, pauseIfPlaying: boolean): void {
+    if (pauseIfPlaying && flightPlaying) {
+      flightPlaying = false;
+    }
+    handleFlightSeek(t);
+  }
+
+  // Smooth real-time playback loop when Flight Replay is playing
+  $effect(() => {
+    if (studioMode !== 'flights' || !flightPlaying || !activeFlight || activeFlight.samples.length < 2) {
+      return;
+    }
+    const tEnd = activeFlight.samples[activeFlight.samples.length - 1].t;
+    let raf = 0;
+    let prevMs = performance.now();
+
+    const tick = (now: number): void => {
+      raf = requestAnimationFrame(tick);
+      const dt = Math.min(0.1, Math.max(0, (now - prevMs) / 1000));
+      prevMs = now;
+      if (dt <= 0) return;
+      const nextT = untrack(() => flightTime) + dt * flightSpeed;
+      if (nextT >= tEnd) {
+        flightTime = tEnd;
+        flightPlaying = false;
+      } else {
+        flightTime = nextT;
+      }
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  });
 
   function updateWindTunnel(patch: Partial<WindTunnelState>): void {
     Object.assign(windTunnel, patch);
@@ -351,9 +488,14 @@
   }
 
   async function loadLists(): Promise<void> {
-    const [dList, cList] = await Promise.all([fetchDrafts(), fetchCrafts()]);
+    const [dList, cList, fList] = await Promise.all([
+      fetchDrafts(),
+      fetchCrafts(),
+      fetchFlights().catch(() => [] as FlightSummary[]),
+    ]);
     drafts = dList;
     crafts = cList;
+    flights = fList;
   }
 
   async function loadTarget(target: RouteTarget): Promise<void> {
@@ -397,13 +539,18 @@
   }
 
   function navigateTo(target: RouteTarget, replace = false): void {
+    studioMode = 'cad';
+    flightPlaying = false;
     const nextHash = formatRouteHash(target);
     if (replace) {
-      window.history.replaceState(null, '', nextHash);
+      window.history.replaceState(null, '', `/${nextHash}`);
       void loadTarget(target);
       return;
     }
-    if (window.location.hash !== nextHash) {
+    if (window.location.search) {
+      window.history.replaceState(null, '', `/${nextHash}`);
+      void loadTarget(target);
+    } else if (window.location.hash !== nextHash) {
       window.location.hash = nextHash;
     } else {
       void loadTarget(target);
@@ -416,7 +563,16 @@
     svg2dReloadSeq += 1;
     try {
       await loadLists();
-      if (activeRoute) {
+      if (studioMode === 'flights') {
+        if (activeFlightId && flights.some((f) => f.id === activeFlightId)) {
+          await loadFlight(activeFlightId);
+        } else if (flights.length > 0) {
+          await loadFlight(flights[0].id);
+        } else {
+          activeFlightId = null;
+          activeFlight = null;
+        }
+      } else if (activeRoute) {
         await loadTarget(activeRoute);
       } else if (drafts.length > 0) {
         navigateTo({ kind: 'draft', id: drafts[0].id }, true);
@@ -495,6 +651,8 @@
       if (showShortcuts || showDeployMenu) {
         showShortcuts = false;
         showDeployMenu = false;
+      } else if (studioMode === 'flights') {
+        toggleFlightMode(false);
       } else if (windTunnel.enabled) {
         toggleWindTunnel(false);
       } else {
@@ -506,9 +664,39 @@
     }
 
     const low = key.toLowerCase();
+    if (low === 'f' && !e.shiftKey) {
+      e.preventDefault();
+      toggleFlightMode();
+      return;
+    }
+
     if (low === 't') {
       e.preventDefault();
       toggleWindTunnel();
+      return;
+    }
+
+    if (low === 'r') {
+      e.preventDefault();
+      void handleReload();
+      return;
+    }
+
+    if (studioMode === 'flights') {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+        handleFlightTogglePlay();
+        return;
+      }
+      if (key === 'ArrowLeft' || key === 'ArrowRight') {
+        e.preventDefault();
+        const step = e.shiftKey ? 1 : 10;
+        handleFlightSeek(flightTime + (key === 'ArrowRight' ? step : -step));
+        return;
+      }
       return;
     }
 
@@ -528,12 +716,6 @@
         }
         return;
       }
-    }
-
-    if (low === 'r') {
-      e.preventDefault();
-      void handleReload();
-      return;
     }
 
     if (show2d) return;
@@ -611,8 +793,20 @@
 
   onMount(() => {
     const onHashChange = (): void => {
+      const flightIntent = parseFlightLocation('', window.location.hash);
+      if (flightIntent) {
+        studioMode = 'flights';
+        if (flightIntent.id) {
+          void loadFlight(flightIntent.id);
+        } else if (flights.length > 0 && !activeFlight) {
+          void loadFlight(flights[0].id);
+        }
+        return;
+      }
       const parsed = parseRouteHash(window.location.hash);
       if (parsed) {
+        studioMode = 'cad';
+        flightPlaying = false;
         void loadTarget(parsed);
       }
     };
@@ -633,6 +827,17 @@
     void (async () => {
       try {
         await loadLists();
+        const flightIntent = parseFlightLocation(window.location.search, window.location.hash);
+        if (flightIntent) {
+          studioMode = 'flights';
+          document.title = 'Flight Replay · OOPS Craft Studio';
+          if (flightIntent.id) {
+            await loadFlight(flightIntent.id);
+          } else if (flights.length > 0) {
+            await loadFlight(flights[0].id);
+          }
+          return;
+        }
         const initial = parseRouteHash(window.location.hash);
         if (initial) {
           await loadTarget(initial);
@@ -651,6 +856,7 @@
 
     return () => {
       docAbort?.abort();
+      flightAbort?.abort();
       heldFlightKeys.clear();
       window.removeEventListener('hashchange', onHashChange);
       window.removeEventListener('keydown', handleKeydown);
@@ -670,14 +876,16 @@
   ];
 
   const SHORTCUTS: Array<{ key: string; desc: string }> = [
+    { key: 'F', desc: 'Enter / Exit 3D Flight Replay mode' },
     { key: 'T', desc: 'Enter / Exit 3D Wind Tunnel & Aero Lab' },
+    { key: 'Space', desc: 'Flight Replay: Play/Pause | Wind Tunnel: Afterburner' },
+    { key: '← / →', desc: 'Flight Replay: Step -10s / +10s (Shift: ±1s)' },
     { key: 'W / S', desc: 'Wind Tunnel: Pitch Down / Pitch Up' },
     { key: 'A / D', desc: 'Wind Tunnel: Yaw Left / Yaw Right (CAD: A = Axes)' },
     { key: 'Q / E', desc: 'Wind Tunnel: Roll Left / Roll Right (CAD: E = Edges)' },
-    { key: 'Space', desc: 'Wind Tunnel: Toggle Dry / Wet Afterburner' },
     { key: '1 – 6', desc: 'Iso / Top / Side / Front / Rear / Bottom view' },
     { key: '0', desc: 'Focus camera on Wet CoM' },
-    { key: 'F', desc: 'Focus camera on selected part (or double-click)' },
+    { key: 'Shift+F', desc: 'Focus camera on selected part (or double-click)' },
     { key: 'O', desc: 'Toggle Perspective / Orthographic camera' },
     { key: 'E', desc: 'Toggle CAD technical edges (normal mode)' },
     { key: 'X', desc: 'Toggle X-Ray fairing, bay & outer hull translucency' },
@@ -688,8 +896,8 @@
     { key: 'P', desc: 'Deploy / retract Solar Panels' },
     { key: 'L', desc: 'Extend / retract Landing Gear & Legs' },
     { key: 'J', desc: 'Jettison / restore Procedural Fairings' },
-    { key: 'R', desc: 'Reload crafts, drafts & active vehicle from disk' },
-    { key: 'Esc', desc: 'Exit Wind Tunnel / clear selection / close dialogs' },
+    { key: 'R', desc: 'Reload flights, crafts, drafts & active view from disk' },
+    { key: 'Esc', desc: 'Exit Flight Replay / Wind Tunnel / clear selection' },
   ];
 </script>
 
@@ -716,7 +924,26 @@
         </span>
       </div>
 
-      {#if activeDoc}
+      {#if studioMode === 'flights'}
+        {#if activeFlight}
+          <div class="h-4 w-px bg-base-content/15 hidden sm:block"></div>
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span
+              class="badge badge-xs font-mono uppercase shrink-0 {activeFlight.meta.kind === 'rocket'
+                ? 'badge-accent'
+                : 'badge-secondary'}"
+            >
+              {activeFlight.meta.kind}
+            </span>
+            <span class="text-xs font-medium truncate max-w-[180px] lg:max-w-[260px]">
+              {activeFlight.meta.mission}
+            </span>
+            <span class="text-[11px] font-mono text-base-content/50 hidden xl:inline">
+              {activeFlight.meta.vessel} · {activeFlight.meta.body}
+            </span>
+          </div>
+        {/if}
+      {:else if activeDoc}
         <div class="h-4 w-px bg-base-content/15 hidden sm:block"></div>
         <div class="flex items-center gap-1.5 min-w-0">
           <span
@@ -737,7 +964,7 @@
         </div>
       {/if}
 
-      {#if hasSvg2d}
+      {#if studioMode === 'cad' && hasSvg2d}
         <div class="join ml-1 shrink-0">
           <button
             type="button"
@@ -766,8 +993,8 @@
       {/if}
     </div>
 
-    <!-- Center: Camera Presets & Visual Toggles (3D View only) -->
-    {#if !show2d}
+    <!-- Center: Camera Presets & Visual Toggles (CAD 3D View only) -->
+    {#if studioMode === 'cad' && !show2d}
       <div class="hidden lg:flex items-center gap-2 overflow-x-auto">
         <!-- Camera Presets -->
         <div class="join bg-base-300/70 p-0.5 rounded-md border border-base-content/10">
@@ -917,12 +1144,29 @@
       </div>
     {/if}
 
-    <!-- Right: Wind Tunnel, Reload, Shortcuts, Inspector Toggle -->
+    <!-- Right: Flight Replay, Wind Tunnel, Reload, Shortcuts, Inspector Toggle -->
     <div class="flex items-center gap-1.5 shrink-0">
-      {#if activeDoc}
+      <button
+        type="button"
+        class="btn btn-xs gap-1.5 px-2.5 font-medium transition-all {studioMode === 'flights'
+          ? 'btn-secondary shadow-[0_0_12px_rgba(125,207,255,0.4)]'
+          : 'btn-secondary btn-outline'}"
+        title="Enter / Exit 3D Flight Replay (F)"
+        onclick={() => toggleFlightMode()}
+      >
+        <Activity class="w-3.5 h-3.5" />
+        <span class="hidden sm:inline">Flights</span>
+        {#if flights.length > 0}
+          <span class="font-mono text-[10px] opacity-80">{flights.length}</span>
+        {/if}
+        <kbd class="kbd kbd-xs font-mono opacity-75 hidden md:inline">F</kbd>
+      </button>
+
+      {#if activeDoc || studioMode === 'flights'}
         <button
           type="button"
-          class="btn btn-xs gap-1.5 px-2.5 font-medium transition-all {windTunnel.enabled
+          class="btn btn-xs gap-1.5 px-2.5 font-medium transition-all {studioMode === 'cad' &&
+          windTunnel.enabled
             ? 'btn-info shadow-[0_0_12px_rgba(125,207,255,0.45)]'
             : 'btn-primary btn-outline'}"
           title="Enter / Exit 3D Wind Tunnel & Aero Lab (T)"
@@ -937,11 +1181,13 @@
       <button
         type="button"
         class="btn btn-ghost btn-xs gap-1 text-base-content/75 hover:text-primary"
-        title="Reload drafts, crafts & active vehicle (R)"
+        title="Reload flights, drafts, crafts & active view (R)"
         onclick={() => void handleReload()}
-        disabled={reloading || loadingDoc}
+        disabled={reloading || loadingDoc || loadingFlight}
       >
-        <RefreshCw class="w-3.5 h-3.5 {reloading || loadingDoc ? 'animate-spin' : ''}" />
+        <RefreshCw
+          class="w-3.5 h-3.5 {reloading || loadingDoc || loadingFlight ? 'animate-spin' : ''}"
+        />
         <span class="hidden sm:inline">Reload</span>
       </button>
 
@@ -959,21 +1205,23 @@
         <HelpCircle class="w-4 h-4" />
       </button>
 
-      <button
-        type="button"
-        class="btn btn-ghost btn-xs btn-square {showInspector
-          ? 'text-primary'
-          : 'text-base-content/55'}"
-        title="Toggle inspector"
-        onclick={() => (showInspector = !showInspector)}
-      >
-        <PanelRight class="w-4 h-4" />
-      </button>
+      {#if studioMode === 'cad'}
+        <button
+          type="button"
+          class="btn btn-ghost btn-xs btn-square {showInspector
+            ? 'text-primary'
+            : 'text-base-content/55'}"
+          title="Toggle inspector"
+          onclick={() => (showInspector = !showInspector)}
+        >
+          <PanelRight class="w-4 h-4" />
+        </button>
+      {/if}
     </div>
   </header>
 
-  <!-- Compact Secondary Toolbar on narrower screens (3D view) -->
-  {#if !show2d}
+  <!-- Compact Secondary Toolbar on narrower screens (CAD 3D view) -->
+  {#if studioMode === 'cad' && !show2d}
     <div
       class="flex lg:hidden items-center justify-between gap-2 px-2 py-1 bg-base-200/90 border-b border-base-content/10 overflow-x-auto shrink-0"
     >
@@ -1056,107 +1304,165 @@
 
   <!-- Main Workspace -->
   <div class="flex-1 flex min-h-0 overflow-hidden relative">
-    {#if showSidebar}
-      <SidebarBrowser
-        {drafts}
-        {crafts}
-        {activeDoc}
-        {activeRoute}
-        {selectedUid}
-        {hoveredUid}
-        {reloading}
-        onNavigate={(t) => navigateTo(t)}
-        onReload={() => void handleReload()}
-        onSelectPart={handleSelectPart}
-        onFocusPart={handleFocusPart}
-        onHoverPart={(uid) => (hoveredUid = uid)}
-      />
-    {/if}
-
-    <!-- Center Viewport / 2D Blueprint Frame -->
-    <main class="flex-1 relative min-w-0 min-h-0 bg-base-300">
-      {#if errorMsg}
-        <div
-          class="absolute top-3 left-1/2 -translate-x-1/2 z-30 alert alert-error py-2 px-3 text-xs shadow-lg max-w-md flex items-center gap-2"
-        >
-          <span class="flex-1">{errorMsg}</span>
-          <button
-            type="button"
-            class="btn btn-ghost btn-xs btn-square"
-            onclick={() => (errorMsg = null)}
-            aria-label="Dismiss error"
-          >
-            <X class="w-3.5 h-3.5" />
-          </button>
-        </div>
+    {#if studioMode === 'flights'}
+      {#if showSidebar}
+        <FlightSidebar
+          {flights}
+          {activeFlightId}
+          {activeFlight}
+          currentTime={flightTime}
+          {showBiomeEvents}
+          {reloading}
+          onSelectFlight={(id) => void loadFlight(id)}
+          onReload={() => void handleReload()}
+          onSeek={handleFlightSeek}
+          onToggleBiomeEvents={() => (showBiomeEvents = !showBiomeEvents)}
+        />
       {/if}
 
-      <div class="w-full h-full" class:hidden={show2d}>
-        <Viewport3D
-          doc={activeDoc}
-          visible={!show2d}
+      <main class="flex-1 flex flex-col relative min-w-0 min-h-0 bg-base-300 overflow-hidden">
+        {#if errorMsg}
+          <div
+            class="absolute top-3 left-1/2 -translate-x-1/2 z-30 alert alert-error py-2 px-3 text-xs shadow-lg max-w-md flex items-center gap-2"
+          >
+            <span class="flex-1">{errorMsg}</span>
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs btn-square"
+              onclick={() => (errorMsg = null)}
+              aria-label="Dismiss error"
+            >
+              <X class="w-3.5 h-3.5" />
+            </button>
+          </div>
+        {/if}
+
+        <div class="flex-1 min-h-0">
+          <FlightReplayViewport
+            flight={activeFlight}
+            currentTime={flightTime}
+            playing={flightPlaying}
+            playbackSpeed={flightSpeed}
+            {showBiomeEvents}
+            loading={loadingFlight}
+            onSeek={handleFlightSeek}
+            onTogglePlay={handleFlightTogglePlay}
+            onSpeedChange={(s) => (flightSpeed = s)}
+            onToggleBiomeEvents={() => (showBiomeEvents = !showBiomeEvents)}
+          />
+        </div>
+
+        <FlightTelemetryCharts
+          flight={activeFlight}
+          currentTime={flightTime}
+          playing={flightPlaying}
+          {showBiomeEvents}
+          onScrub={handleChartScrub}
+        />
+      </main>
+    {:else}
+      {#if showSidebar}
+        <SidebarBrowser
+          {drafts}
+          {crafts}
+          {activeDoc}
+          {activeRoute}
           {selectedUid}
           {hoveredUid}
-          {highlightedUids}
-          {options}
+          {reloading}
+          onNavigate={(t) => navigateTo(t)}
+          onReload={() => void handleReload()}
+          onSelectPart={handleSelectPart}
+          onFocusPart={handleFocusPart}
+          onHoverPart={(uid) => (hoveredUid = uid)}
+        />
+      {/if}
+
+      <!-- Center Viewport / 2D Blueprint Frame -->
+      <main class="flex-1 relative min-w-0 min-h-0 bg-base-300">
+        {#if errorMsg}
+          <div
+            class="absolute top-3 left-1/2 -translate-x-1/2 z-30 alert alert-error py-2 px-3 text-xs shadow-lg max-w-md flex items-center gap-2"
+          >
+            <span class="flex-1">{errorMsg}</span>
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs btn-square"
+              onclick={() => (errorMsg = null)}
+              aria-label="Dismiss error"
+            >
+              <X class="w-3.5 h-3.5" />
+            </button>
+          </div>
+        {/if}
+
+        <div class="w-full h-full" class:hidden={show2d}>
+          <Viewport3D
+            doc={activeDoc}
+            visible={!show2d}
+            {selectedUid}
+            {hoveredUid}
+            {highlightedUids}
+            {options}
+            {animState}
+            {cameraRequest}
+            {windTunnel}
+            {aeroResult}
+            {liveStick}
+            onSelect={handleSelectPart}
+            onHover={(uid) => (hoveredUid = uid)}
+            onStatsChange={(s) => (viewportStats = s)}
+            onAnimationsReady={(anims) => (partAnimations = anims)}
+          />
+        </div>
+
+        {#if show2d && activeDoc?.kind === 'draft' && activeDoc.svg2d_url}
+          <iframe
+            src={`${activeDoc.svg2d_url}${activeDoc.svg2d_url.includes('?') ? '&' : '?'}t=${svg2dReloadSeq}`}
+            title="{activeDoc.name} 2D Blueprint"
+            class="w-full h-full border-0 bg-base-300"
+          ></iframe>
+        {/if}
+
+        {#if loadingDoc}
+          <div
+            class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-base-300/40 backdrop-blur-[1px]"
+          >
+            <div class="flex items-center gap-2.5 px-4 py-2 rounded-lg bg-base-100/95 border border-base-content/15 text-xs font-mono shadow-xl">
+              <span class="loading loading-spinner loading-sm text-primary"></span>
+              <span>Loading vehicle...</span>
+            </div>
+          </div>
+        {/if}
+      </main>
+
+      {#if showInspector}
+        <InspectorPanel
+          doc={activeDoc}
+          activeTab={inspectorTab}
+          {selectedUid}
+          {hoveredUid}
+          {activeWarningKey}
+          {viewportStats}
+          {partAnimations}
           {animState}
-          {cameraRequest}
+          {aeroBodies}
           {windTunnel}
           {aeroResult}
           {liveStick}
-          onSelect={handleSelectPart}
-          onHover={(uid) => (hoveredUid = uid)}
-          onStatsChange={(s) => (viewportStats = s)}
-          onAnimationsReady={(anims) => (partAnimations = anims)}
+          onTabChange={(t) => (inspectorTab = t)}
+          onFocusPart={handleFocusPart}
+          onWarningClick={handleWarningClick}
+          onTogglePartAnim={handleTogglePartAnim}
+          onScrubPartAnim={handleScrubPartAnim}
+          onToggleWindTunnel={() => toggleWindTunnel()}
+          onUpdateWindTunnel={updateWindTunnel}
         />
-      </div>
-
-      {#if show2d && activeDoc?.kind === 'draft' && activeDoc.svg2d_url}
-        <iframe
-          src={`${activeDoc.svg2d_url}${activeDoc.svg2d_url.includes('?') ? '&' : '?'}t=${svg2dReloadSeq}`}
-          title="{activeDoc.name} 2D Blueprint"
-          class="w-full h-full border-0 bg-base-300"
-        ></iframe>
       {/if}
-
-      {#if loadingDoc}
-        <div
-          class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-base-300/40 backdrop-blur-[1px]"
-        >
-          <div class="flex items-center gap-2.5 px-4 py-2 rounded-lg bg-base-100/95 border border-base-content/15 text-xs font-mono shadow-xl">
-            <span class="loading loading-spinner loading-sm text-primary"></span>
-            <span>Loading vehicle...</span>
-          </div>
-        </div>
-      {/if}
-    </main>
-
-    {#if showInspector}
-      <InspectorPanel
-        doc={activeDoc}
-        activeTab={inspectorTab}
-        {selectedUid}
-        {hoveredUid}
-        {activeWarningKey}
-        {viewportStats}
-        {partAnimations}
-        {animState}
-        {aeroBodies}
-        {windTunnel}
-        {aeroResult}
-        {liveStick}
-        onTabChange={(t) => (inspectorTab = t)}
-        onFocusPart={handleFocusPart}
-        onWarningClick={handleWarningClick}
-        onTogglePartAnim={handleTogglePartAnim}
-        onScrubPartAnim={handleScrubPartAnim}
-        onToggleWindTunnel={() => toggleWindTunnel()}
-        onUpdateWindTunnel={updateWindTunnel}
-      />
     {/if}
 
     <!-- Deploy / Actuation Popover -->
-    {#if showDeployMenu && !show2d && availableCategories.length > 0}
+    {#if showDeployMenu && studioMode === 'cad' && !show2d && availableCategories.length > 0}
       <div
         class="absolute top-3 left-1/2 -translate-x-1/2 z-40 w-72 rounded-lg bg-base-100/95 border border-base-content/15 shadow-2xl backdrop-blur-md p-3 space-y-2.5"
       >
