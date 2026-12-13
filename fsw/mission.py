@@ -160,6 +160,8 @@ class Mission:
             lambda: setattr(ctx.mj.ascent_guidance, "enabled", False),
             lambda: ctx.mj.maneuver_planner.abort_node_execution(),
             lambda: ctx.mj.landing_guidance.abort_autoland(),
+            lambda: ctx.mj.aircraft_approach.abort(),
+            lambda: setattr(ctx.mj.aircraft_autopilot, "enabled", False),
             lambda: setattr(ctx.mj.rendezvous_autopilot, "enabled", False),
             lambda: setattr(ctx.mj.docking_autopilot, "enabled", False),
             lambda: (

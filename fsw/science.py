@@ -15,6 +15,7 @@ from . import warp
 log = get_logger("science")
 
 ALL = None
+ATMOSPHERE = "atmosphereAnalysis"
 THERMOMETER = "temperatureScan"
 BAROMETER = "barometerScan"
 SEISMOMETER = "seismicScan"
@@ -160,6 +161,11 @@ def run_science(
                     break
                 time.sleep(0.05)
 
+            if not exp.has_data:
+                log.warning("Skipping %s (%s): produced no data (stowed/shielded?).", exp.title, subj.title)
+                results.append(ScienceResult(exp.name, exp.title, subj.title, 0.0, "no_data"))
+                continue
+
             data = exp.data
             if is_transmit:
                 val = sum(d.transmit_value for d in data) if data else remaining
@@ -182,6 +188,17 @@ def run_science(
 
     if batch_collect and any(r.status == "recorded" for r in results):
         collect_all_science(vessel)
+        for exp in vessel.parts.experiments:
+            if not _matches_experiments(exp, targets):
+                continue
+            try:
+                if exp.has_data and not exp.inoperable:
+                    if hasattr(exp, "dump"):
+                        exp.dump()
+                    elif hasattr(exp, "reset"):
+                        exp.reset()
+            except Exception:
+                pass
     return results
 
 

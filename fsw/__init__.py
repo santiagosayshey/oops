@@ -1,5 +1,15 @@
 """OOPS Flight Software (FSW) — thin kRPC 0.8.0 + MechJeb automation library."""
 
+from .aircraft import (
+    RUNWAY_GATES,
+    RunwayGate,
+    align_approach_gate,
+    autoland_runway,
+    check_pilot_takeover,
+    cruise_to_coords,
+    disarm_aircraft,
+    takeoff_runway,
+)
 from .ascent import AscentConfig, launch_to_orbit, suborbital_hop
 from .connection import FlightContext, connect
 from .craft import Craft, stage_dv_ms
@@ -28,6 +38,7 @@ from .reentry import arm_parachutes, lock_sas_retrograde, reenter_and_land
 from .rendezvous import dock_with_target, find_vessel_in_soi, relative_state, rendezvous_with_target, undock
 from .science import (
     ALL,
+    ATMOSPHERE,
     BAROMETER,
     COLLECT,
     CREW_REPORT,
@@ -53,6 +64,7 @@ from .warp import (
 
 __all__ = [
     "ALL",
+    "ATMOSPHERE",
     "AscentConfig",
     "BAROMETER",
     "BurnedOut",
@@ -70,6 +82,8 @@ __all__ = [
     "NoSignal",
     "Ok",
     "Outcome",
+    "RUNWAY_GATES",
+    "RunwayGate",
     "SEISMOMETER",
     "ScienceResult",
     "TELEMETRY",
@@ -77,18 +91,23 @@ __all__ = [
     "TRANSMIT",
     "Tipped",
     "airless_liftoff_to_orbit",
+    "align_approach_gate",
     "arm_parachutes",
+    "autoland_runway",
     "beep",
     "change_apoapsis",
     "change_inclination",
     "change_periapsis",
+    "check_pilot_takeover",
     "circularize",
     "clear_nodes",
     "collect_all_science",
     "connect",
     "countdown",
     "course_correction",
+    "cruise_to_coords",
     "deploy_solar_and_antennas",
+    "disarm_aircraft",
     "dock_with_target",
     "execute_next_node",
     "find_vessel_in_soi",
@@ -117,6 +136,7 @@ __all__ = [
     "stow_solar_and_antennas",
     "suborbital_hop",
     "sweep_orbital_science",
+    "takeoff_runway",
     "teardown_logging",
     "transfer_to_body",
     "undock",

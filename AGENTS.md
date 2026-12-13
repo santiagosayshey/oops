@@ -34,15 +34,19 @@
   - Save & crafts: `saves/OOPS/`
   - kRPC API schemas: `GameData/kRPC/`
 - **Steam screenshots:** `/mnt/c/Program Files (x86)/Steam/userdata/1097649422/760/remote/220200/screenshots/`
+- **Operator TUI & Craft Studio:** The operator launches all missions and opens Craft Studio via **`mc.py`** (never raw mission CLI commands). `mc.py` auto-starts/reuses `tools/studio_server.py` (`127.0.0.1:8765`, Svelte 5 + Three.js real `.mu` viewer + 5-body Wind Tunnel & Aero Lab `T` / `WASD+QE`) and exposes a right-hand `STUDIO · CRAFTS & DRAFTS` pane (`s` focus, `Enter`/`o` open in browser, `u` Studio home, `g` rescan, `v` toggle).
 - **Session start (deterministic):** `.agents/hooks/session_start.py` (`SessionStart`) auto-injects `tools/session_brief.py` (AST-derived `fsw/` API codemap, behavioral invariants, canonical Gen-2 reference missions, git state, and `HANDOFF.md`) into every new session. If the user says `session start` mid-session (or to refresh), run `.venv/bin/python tools/session_brief.py`, verify live state as needed, and read full `fsw/*.py` modules only when editing them or debugging flight logs. Load `ksp-reference` when designing rockets or checking LV limits.
 - **Tool-first rule (enforced by `.agents/hooks.json`):** Never write inline `python -c` scripts for kRPC, `persistent.sfs`, `.craft`, or `GameData/kRPC` lookups, never shell out to read `logs/latest.log` (use `read_file`), and never chain commands (`&&` / `;`) when `BypassSandbox=True` (keep elevated commands single and prefix-matchable so `Always Allow` works). If an uncovered check is needed, stop and ask the user whether to promote it into `tools/`.
 
 ### Core CLI Tools (exact flags — always prefer over ad-hoc scripts)
 | Tool | Mode | Common Commands |
 |---|---|---|
+| `mc.py` | Live TUI (kRPC + Studio) | `.venv/bin/python mc.py` (primary operator interface: mission runner, step selector, telemetry, manual override, managed Craft Studio `:8765` + Crafts/Drafts pane); `--no-studio`; `--studio-port <port>` |
+| `tools/studio_server.py` | Offline & Local Web | `.venv/bin/python tools/studio_server.py --inspect-craft "<SPH\|VAB>/<name>"` (offline 3D/gear/tail-strike/aero audit); `--inspect-draft <id>`; `--self-test`; default serves Craft Studio (`studio/dist/` + `.mu`/`.craft`/aero API on `:8765`) |
+| `tools/blueprint.py` | Offline (sandboxed) | `.venv/bin/python tools/blueprint.py docs/blueprints/<id>.json --verify` (builds/verifies 2D interactive multi-polygon SVG blueprint from craft draft JSON) |
 | `tools/status.py` | Live (kRPC) & Offline (`.sfs`) | `.venv/bin/python tools/status.py` (active vessel, KER Δv, engines, resources, contracts); `--offered`; `--dv-to <km>`; `--deorbit <pe_km>`; **offline (sandboxed):** `--save`, `--vessel "<name>"`, `--science` |
-| `tools/inspect_craft.py` | Offline (sandboxed) | `.venv/bin/python tools/inspect_craft.py "<name>"` (staging, TWR, Vac Δv, hard blockers); `--payload <t>` (subassembly rating); `--parts` (per-part mass/staging/resources); `--list` |
-| `tools/parts.py` | Offline (sandboxed) | `.venv/bin/python tools/parts.py "<query>"` (exact VAB titles & tech nodes); `--unlocked`; `--next --steps N`; `-c <Category>`; `-s <Size>`; `--node <id>` |
+| `tools/inspect_craft.py` | Offline (sandboxed) | `.venv/bin/python tools/inspect_craft.py "<name>"` (VAB staging, TWR, Vac Δv, hard blockers); `--payload <t>` (subassembly rating); `--parts` (per-part mass/staging/resources); `--list` |
+| `tools/parts.py` | Offline (sandboxed) | `.venv/bin/python tools/parts.py "<query>"` (exact VAB/SPH titles & tech nodes); `--unlocked`; `--next --steps N`; `-c <Category>`; `-s <Size>`; `--node <id>` |
 | `tools/krpc_api.py` | Offline (sandboxed) | `.venv/bin/python tools/krpc_api.py "<ClassOrEnum>"` (exact snake_case kRPC/MechJeb/KER properties, methods, enums from `GameData/kRPC/*.json`) |
 | `tools/lint.py` | Offline (sandboxed) | `.venv/bin/python tools/lint.py` (AST check for `Mission`/`Craft`/`fsw` signatures, kRPC enums, zero `print()`, single-vessel rules) |
 | `tools/session_brief.py` | Offline (sandboxed) | `.venv/bin/python tools/session_brief.py` (AST-derived FSW codemap, invariants, Gen-2 references, git state, `HANDOFF.md` excerpt; `--full-handoff` / `--no-handoff`) |

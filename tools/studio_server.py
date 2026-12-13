@@ -876,6 +876,10 @@ def parse_saved_craft(
                     "gear_tilt_deg": 0.0,
                     "gear_yaw_deg": 0.0,
                 }
+                maf = re.search(r"^\s*autoFriction\s*=\s*(\S+)", mblk, re.M)
+                mfm = re.search(r"^\s*frictionMultiplier\s*=\s*([0-9.eE+-]+)", mblk, re.M)
+                if mfm and (not maf or maf.group(1).strip().lower() != "true"):
+                    gear_info["friction"] = round(_safe_float(mfm.group(1), 1.0), 2)
             elif mname == "ModuleWheelSteering":
                 gear_info = gear_info or {
                     "steering_enabled": False,
@@ -1952,10 +1956,152 @@ def main() -> int:
     parser.add_argument("--dist", type=Path, default=DEFAULT_DIST_DIR, help="Static UI dist directory")
     parser.add_argument("--self-test", action="store_true", help="Run full API & mesh self-test and exit")
     parser.add_argument("--inspect-draft", default=None, help="Dump assembled 3D part poses for a draft ID")
+    parser.add_argument(
+        "--inspect-craft",
+        default=None,
+        help="Inspect a saved KSP craft (e.g. 'SPH/Daedalus 1' or 'VAB/Ares 1') with aero & tail-strike audit",
+    )
     args = parser.parse_args()
 
     if args.self_test:
         return run_self_test(args.dist)
+
+    if args.inspect_craft:
+        if "/" in args.inspect_craft:
+            editor, cname = args.inspect_craft.split("/", 1)
+        else:
+            editor, cname = "SPH", args.inspect_craft
+        state = StudioState(dist_dir=args.dist)
+        cdata = state.get_craft(editor, cname)
+        if cdata is None:
+            print(f"Craft '{editor}/{cname}' not found", file=sys.stderr)
+            return 1
+        print(f"=== SAVED CRAFT: {cdata['editor']}/{cdata['name']} ({len(cdata['parts'])} parts) ===")
+        gears: list[dict[str, Any]] = []
+        aft_tail_y = None
+        aft_tail_z = None
+        for p in cdata["parts"]:
+            res_str = ", ".join(
+                f"{k}:{v['amount']:.0f}/{v['max']:.0f}"
+                for k, v in p.get("resources", {}).items()
+                if k in ("LiquidFuel", "Oxidizer", "MonoPropellant")
+            )
+            extra: list[str] = []
+            if res_str:
+                extra.append(res_str)
+            ca = p.get("control_axes")
+            if ca:
+                axes = "".join(
+                    lbl
+                    for lbl, flag in (("P", ca["pitch"]), ("R", ca["roll"]), ("Y", ca["yaw"]), ("B", ca["brakes"]))
+                    if flag
+                )
+                extra.append(f"ctrl=[{axes or 'NONE'} auth={ca.get('authority_limiter', 100):.0f}%]")
+            gi = p.get("gear_info")
+            if gi:
+                gears.append(p)
+                extra.append(
+                    f"gear=[steer={gi['steering_enabled']} brk={gi['brakes_pct']:.0f}% "
+                    f"fric={gi.get('friction')} tilt={gi['gear_tilt_deg']:.1f}deg yaw={gi.get('gear_yaw_deg', 0.0):.1f}deg]"
+                )
+            print(
+                f"  {p['part_name']:<26s} {p['title']:<36s} pos=({p['pos'][0]:+6.2f},{p['pos'][1]:+6.2f},{p['pos'][2]:+6.2f}) "
+                f"role={p['role']:<15s} {' '.join(extra)}"
+            )
+            mesh = state.get_mesh(p["part_name"])
+            if mesh and p["role"] in ("engine", "fuselage"):
+                # Estimate lowest aft point in SPH (+Z aft, +Y up)
+                bmin = mesh["bounds"]["min"]
+                bmax = mesh["bounds"]["max"]
+                # Transform all 8 bbox corners using part rot+pos
+                qx, qy, qz, qw = p["rot"]
+                px, py, pz = p["pos"]
+                for bx in (bmin[0], bmax[0]):
+                    for by in (bmin[1], bmax[1]):
+                        for bz in (bmin[2], bmax[2]):
+                            rx, ry, rz = quat_rotate_vec((qx, qy, qz, qw), (bx, by, bz))
+                            wx, wy, wz = px + rx, py + ry, pz + rz
+                            if aft_tail_z is None or wz > aft_tail_z:
+                                aft_tail_z = wz
+                                aft_tail_y = wy
+                            elif abs(wz - aft_tail_z) < 0.05 and (aft_tail_y is None or wy < aft_tail_y):
+                                aft_tail_y = wy
+
+        print("\nMETRICS:", json.dumps(cdata["metrics"], indent=2))
+        if cdata["warnings"]:
+            print("\nWARNINGS:")
+            for w in cdata["warnings"]:
+                print(f"  [{w['severity'].upper()}] {w['code']}: {w['message']}")
+        else:
+            print("\nWARNINGS: none")
+
+        # Ground clearance & tail-strike check for SPH crafts with landing gear
+        if cdata["mode"] == "sph" and gears:
+            gear_tires: list[tuple[str, float, float, float]] = []
+            for gp in gears:
+                gm = state.get_mesh(gp["part_name"])
+                bmin = gm["bounds"]["min"] if gm else [0.0, -1.0, 0.0]
+                bmax = gm["bounds"]["max"] if gm else [0.0, 0.0, 0.0]
+                qx, qy, qz, qw = gp["rot"]
+                px, py, pz = gp["pos"]
+                min_y = 1e9
+                axle_z = pz
+                for bx in (bmin[0], bmax[0]):
+                    for by in (bmin[1], bmax[1]):
+                        for bz in (bmin[2], bmax[2]):
+                            rx, ry, rz = quat_rotate_vec((qx, qy, qz, qw), (bx, by, bz))
+                            if py + ry < min_y:
+                                min_y = py + ry
+                # Approximate wheel axle Z
+                ax_off = _wheel_axle_z_offset(gm) if gm else 0.0
+                rx, ry, rz = quat_rotate_vec((qx, qy, qz, qw), (0.0, 0.0, ax_off))
+                axle_z = pz + rz
+                gear_tires.append((gp["uid"], px, min_y, axle_z))
+            gear_tires.sort(key=lambda t: t[3])
+            print("\nLANDING GEAR GEOMETRY (nose -> aft, SPH +Z aft):")
+            for uid, gx, gy, gz in gear_tires:
+                print(f"  {uid:<24s} X={gx:+6.2f} m | TireMinY={gy:+6.3f} m | AxleZ={gz:+6.2f} m")
+            if len(gear_tires) >= 2 and aft_tail_z is not None and aft_tail_y is not None:
+                nose_y = gear_tires[0][2]
+                nose_z = gear_tires[0][3]
+                main_ys = [t[2] for t in gear_tires[1:]]
+                main_zs = [t[3] for t in gear_tires[1:]]
+                main_y = sum(main_ys) / len(main_ys)
+                main_z = sum(main_zs) / len(main_zs)
+                wb = main_z - nose_z
+                stance_deg = math.degrees(math.atan2(main_y - nose_y, wb)) if wb > 0.1 else 0.0
+                dz_tail = aft_tail_z - main_z
+                dy_tail = aft_tail_y - main_y
+                ts_deg = math.degrees(math.atan2(dy_tail, dz_tail)) if dz_tail > 0.05 else 90.0
+                com_z = cdata["metrics"]["com_wet"][2]
+                print(
+                    f"  Wheelbase={wb:.2f} m | Static stance={stance_deg:+.2f} deg (+ = nose-up) | "
+                    f"Main gear behind Wet CoM={main_z - com_z:+.2f} m | "
+                    f"Tail-strike angle={ts_deg:.1f} deg (aft bottom Z={aft_tail_z:+.2f}, Y={aft_tail_y:+.2f}, dz={dz_tail:.2f}, dy={dy_tail:.2f})"
+                )
+
+        am = cdata.get("aero_model")
+        if am:
+            ev_sl_wet = evaluate_aero(am, "kerbin", 0.0, 120.0, 4.0, fuel_frac=1.0)
+            ev_sl_dry = evaluate_aero(am, "kerbin", 0.0, 120.0, 4.0, fuel_frac=0.0)
+            ev_cr = evaluate_aero(am, "kerbin", 5000.0, 180.0, 3.0, fuel_frac=0.6)
+            print("\nAERO AUDIT (Kerbin):")
+            print(
+                f"  SL Wet (100%): Vstall={ev_sl_wet['envelope']['stall_speed_ms']} m/s | "
+                f"Vmax={ev_sl_wet['envelope']['max_level_speed_ms']} m/s (M{ev_sl_wet['envelope']['max_level_mach']}) | "
+                f"L/D={ev_sl_wet['envelope']['glide_ratio']} | "
+                f"SM={ev_sl_wet['stability']['static_margin_m']} m ({ev_sl_wet['stability']['rating']})"
+            )
+            print(
+                f"  SL Dry (  0%): Vstall={ev_sl_dry['envelope']['stall_speed_ms']} m/s | "
+                f"SM={ev_sl_dry['stability']['static_margin_m']} m ({ev_sl_dry['stability']['rating']})"
+            )
+            print(
+                f"  5km 60% Fuel : Vstall={ev_cr['envelope']['stall_speed_ms']} m/s | "
+                f"Vmax={ev_cr['envelope']['max_level_speed_ms']} m/s (M{ev_cr['envelope']['max_level_mach']}) | "
+                f"TrimAoA={ev_cr['envelope']['trim_aoa_deg']} deg | L/D={ev_cr['envelope']['glide_ratio']}"
+            )
+        return 0
 
     if args.inspect_draft:
         state = StudioState(dist_dir=args.dist)

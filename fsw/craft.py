@@ -5,6 +5,12 @@ from __future__ import annotations
 import time
 from typing import Callable, Iterable
 
+from .aircraft import (
+    align_approach_gate as _align_approach_gate,
+    autoland_runway as _autoland_runway,
+    cruise_to_coords as _cruise_to_coords,
+    takeoff_runway as _takeoff_runway,
+)
 from .ascent import AscentConfig, launch_to_orbit as _launch_to_orbit, suborbital_hop as _suborbital_hop
 from .connection import FlightContext
 from .landing import airless_liftoff_to_orbit, land_on_body, pick_flat_site
@@ -394,6 +400,112 @@ class Craft:
     def undock(self, settle_s: float = 8.0) -> Outcome:
         """Undock active vessel, fire 1.5 s aft RCS backaway (non-stations), and settle for `settle_s`."""
         return _undock(self.ctx, settle_s=settle_s)
+
+    # --- MechJeb aircraft flight operations ---
+
+    def takeoff_runway(
+        self,
+        *,
+        heading_deg: float | None = None,
+        rotate_speed_ms: float = 48.0,
+        climb_alt_m: float = 1800.0,
+        cruise_speed_ms: float = 150.0,
+        climb_vs_ms: float = 12.0,
+        gear_retract_alt_m: float = 45.0,
+        pitch_up_limit: float = 15.0,
+        pitch_down_limit: float = 10.0,
+        roll_limit: float = 25.0,
+    ) -> Outcome:
+        """Take off from a runway and climb via MechJeb Aircraft Autopilot (tap T/SAS for instant manual takeover)."""
+        return _takeoff_runway(
+            self.ctx,
+            heading_deg=heading_deg,
+            rotate_speed_ms=rotate_speed_ms,
+            climb_alt_m=climb_alt_m,
+            cruise_speed_ms=cruise_speed_ms,
+            climb_vs_ms=climb_vs_ms,
+            gear_retract_alt_m=gear_retract_alt_m,
+            pitch_up_limit=pitch_up_limit,
+            pitch_down_limit=pitch_down_limit,
+            roll_limit=roll_limit,
+            dry_run=self.mission.dry_run,
+            wait_fn=self.mission.wait_for_player,
+        )
+
+    def cruise_to_coords(
+        self,
+        target_lat_deg: float,
+        target_lon_deg: float,
+        *,
+        alt_m: float = 1800.0,
+        speed_ms: float = 155.0,
+        arrival_km: float = 10.0,
+        climb_vs_ms: float = 10.0,
+        roll_limit: float = 25.0,
+        on_biome: Callable[[str, str], None] | None = None,
+    ) -> Outcome:
+        """Cruise along great-circle bearing to `(target_lat_deg, target_lon_deg)` via MechJeb Aircraft Autopilot."""
+        return _cruise_to_coords(
+            self.ctx,
+            target_lat_deg,
+            target_lon_deg,
+            alt_m=alt_m,
+            speed_ms=speed_ms,
+            arrival_km=arrival_km,
+            climb_vs_ms=climb_vs_ms,
+            roll_limit=roll_limit,
+            on_biome=on_biome,
+            dry_run=self.mission.dry_run,
+            wait_fn=self.mission.wait_for_player,
+        )
+
+    def align_approach_gate(
+        self,
+        gate_key: str,
+        *,
+        transit_alt_m: float = 1800.0,
+        transit_speed_ms: float = 160.0,
+        arrival_km: float = 3.0,
+        descent_km: float = 12.0,
+        on_biome: Callable[[str, str], None] | None = None,
+    ) -> Outcome:
+        """Transit high to a named `RUNWAY_GATES` IAF box, descend cleanly, and stabilize wings-level on runway heading."""
+        return _align_approach_gate(
+            self.ctx,
+            gate_key,
+            transit_alt_m=transit_alt_m,
+            transit_speed_ms=transit_speed_ms,
+            arrival_km=arrival_km,
+            descent_km=descent_km,
+            on_biome=on_biome,
+            dry_run=self.mission.dry_run,
+            wait_fn=self.mission.wait_for_player,
+        )
+
+    def autoland_runway(
+        self,
+        runway_query: str,
+        *,
+        prefer_end: str | None = None,
+        glideslope_deg: float = 3.0,
+        approach_speed_ms: float = 65.0,
+        touchdown_speed_ms: float = 48.0,
+        gear_deploy_km: float = 6.0,
+        reverse_thrust: bool = True,
+    ) -> Outcome:
+        """Autoland on a MechJeb runway matching `runway_query` with automatic gear deploy and rollout braking."""
+        return _autoland_runway(
+            self.ctx,
+            runway_query,
+            prefer_end=prefer_end,
+            glideslope_deg=glideslope_deg,
+            approach_speed_ms=approach_speed_ms,
+            touchdown_speed_ms=touchdown_speed_ms,
+            gear_deploy_km=gear_deploy_km,
+            reverse_thrust=reverse_thrust,
+            dry_run=self.mission.dry_run,
+            wait_fn=self.mission.wait_for_player,
+        )
 
     # --- Reentry, payload, science & operator controls ---
 

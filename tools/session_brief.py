@@ -44,6 +44,7 @@ _CANONICAL_MISSIONS = (
     ("missions/archive/cadmus_minmus.py", "Multi-payload Atlas 1 carrier + manual PAW separation + child scripts (iris_minmus_sat.py, argus_minmus.py)"),
     ("missions/archive/vigilance_1.py", "Atlas 1 Minmus transfer, zero-debris tug impact sep, pinpoint landing, skycrane release, surface science"),
     ("missions/archive/ares_1.py", "Interplanetary Duna probe on Atlas 2, OperationInterplanetaryTransfer, Sun-SOI tug disposal, RealChute arming, off-Kerbin ascent"),
+    ("missions/archive/daedalus_1.py", "Autonomous Mk2 jet round-trip (KSC -> Island Airfield -> KSC), deterministic Approach Gates, T/SAS instant takeover, cargo-bay science"),
     ("missions/archive/athena_ft_2.py", "Suborbital hop + hands-off RealChute qualification test"),
 )
 
@@ -143,7 +144,7 @@ def _parse_fsw_codemap() -> str:
         "- **Modules:**",
         *modules,
         f"- **Outcomes:** {', '.join(outcomes)}",
-        "- **Science constants:** ALL, KEEP, TRANSMIT, COLLECT, THERMOMETER, BAROMETER, SEISMOMETER, GRAVIOLI, GOO, MATERIALS, TELEMETRY, CREW_REPORT",
+        "- **Science constants:** ALL, KEEP, TRANSMIT, COLLECT, ATMOSPHERE, THERMOMETER, BAROMETER, SEISMOMETER, GRAVIOLI, GOO, MATERIALS, TELEMETRY, CREW_REPORT",
         f"- **AscentConfig defaults:** {', '.join(ascent_fields)}",
         "- **Mission:**",
         *mission_methods,
