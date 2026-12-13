@@ -43,6 +43,7 @@ _CANONICAL_MISSIONS = (
     ("missions/archive/hermes_3.py", "Autonomous uncrewed tanker on Hyperion 1, rendezvous/dock, refuel handover, self-deorbit"),
     ("missions/archive/cadmus_minmus.py", "Multi-payload Atlas 1 carrier + manual PAW separation + child scripts (iris_minmus_sat.py, argus_minmus.py)"),
     ("missions/archive/vigilance_1.py", "Atlas 1 Minmus transfer, zero-debris tug impact sep, pinpoint landing, skycrane release, surface science"),
+    ("missions/archive/ares_1.py", "Interplanetary Duna probe on Atlas 2, OperationInterplanetaryTransfer, Sun-SOI tug disposal, RealChute arming, off-Kerbin ascent"),
     ("missions/archive/athena_ft_2.py", "Suborbital hop + hands-off RealChute qualification test"),
 )
 
