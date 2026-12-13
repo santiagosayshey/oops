@@ -7,3 +7,5 @@ logs/
 .DS_Store
 screenshots/
 assets/sounds/jingle_showcase.html
+studio/node_modules/
+studio/dist/

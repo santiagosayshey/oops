@@ -1,0 +1,872 @@
+{
+  "schema_version": 1,
+  "mode": "sph",
+  "id": "daedalus_1",
+  "name": "Daedalus 1",
+  "designation": "OOPS-DAED-01",
+  "subtitle": "Uncrewed Mk2 Atmospheric Science & Biome-Hopping Jet",
+  "program": "Daedalus",
+  "facility": "SPH",
+  "gravity_ms2": 9.80665,
+  "dimensions": {
+    "length_m": 11.425,
+    "span_m": 10.10,
+    "height_m": 3.57,
+    "wheelbase_m": 4.80,
+    "track_m": 3.50,
+    "ground_clearance_m": 0.65,
+    "fuselage_x_ref_m": 7.35,
+    "fuselage_z_ref_m": 1.40,
+    "stance_deg": 1.0,
+    "tail_strike_deg": 12.8
+  },
+  "aerodynamics": {
+    "col_x_m": 7.45,
+    "col_z_m": 1.40,
+    "stall_speed_ms": 48,
+    "cruise_speed_ms": 265,
+    "cruise_alt_km": 9.5,
+    "range_km": 2500
+  },
+  "views": {
+    "top": {
+      "title": "TOP PLANFORM",
+      "subtitle": "Scale 1:1 (m) • Mk2 Chine, Swept Wing Spars/Ribs & Wet/Dry CoM",
+      "x_min": -0.8,
+      "x_max": 12.3,
+      "y_min": -5.8,
+      "y_max": 5.8
+    },
+    "side": {
+      "title": "SIDE PROFILE",
+      "subtitle": "+1.0° Runway Stance • Ground Datum, Tail-Strike Cone & Airbrake Arc",
+      "x_min": -0.8,
+      "x_max": 12.3,
+      "z_min": -0.75,
+      "z_max": 4.35
+    },
+    "front": {
+      "title": "FRONT ELEVATION",
+      "subtitle": "Mk2 Lifting-Body Section • 3.50 m Gear Track & Roll-Tip Stability Cone",
+      "y_min": -5.8,
+      "y_max": 5.8,
+      "z_min": -0.75,
+      "z_max": 4.35
+    },
+    "cutaway": {
+      "title": "CARGO BAY CUTAWAY (DETAIL A)",
+      "subtitle": "Mk2 Cargo Bay CRG-04 • 3.2× Zoomed Internal Science & Comms Layout",
+      "x_min": 3.72,
+      "x_max": 6.06,
+      "y_min": -1.58,
+      "y_max": 1.58
+    }
+  },
+  "parts": [
+    {
+      "id": "shock_cone",
+      "callout": 1,
+      "title": "Shock Cone Intake",
+      "category": "Aero",
+      "tech_node": "Hypersonic Flight",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 0.120,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 3050,
+      "x_com_m": 1.15,
+      "z_com_m": 1.51,
+      "resources": { "IntakeAir": 2.0 },
+      "fuel_config": "IntakeAir 2.0 (auto)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "shock_cone",
+      "geom": { "x0": 0.0, "x1": 1.70, "r_base": 0.625 },
+      "paw_tweaks": [
+        "Keep Intake Open (default)",
+        "Attach directly to front 1.25m node of Forward Mk2 Adapter"
+      ],
+      "why": "Lowest-drag 1.25m pointed nose cone available; provides generous IntakeAir from 0 m/s runway spool-up through high-altitude cruise.",
+      "callout_anchors": {
+        "top": { "ax": 0.85, "ay": -0.42, "lx": 0.55, "ly": -3.10 },
+        "side": { "ax": 0.80, "az": 1.85, "lx": 0.50, "lz": 3.45 },
+        "front": { "ax": 0.45, "az": 1.95, "lx": 1.95, "lz": 3.45 }
+      }
+    },
+    {
+      "id": "fwd_adapter",
+      "callout": 2,
+      "title": "Mk2 to 1.25m Adapter",
+      "category": "Propulsion",
+      "tech_node": "Supersonic Flight",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 0.290,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 550,
+      "x_com_m": 2.80,
+      "z_com_m": 1.48,
+      "resources": { "LiquidFuel": 0.0, "Oxidizer": 0.0 },
+      "fuel_config": "0 LF / 0 Ox (DRAIN BOTH!)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "mk2_adapter",
+      "geom": { "x0": 1.70, "x1": 3.575, "r_front": 0.625, "r_rear": 1.25, "h_front": 0.625, "h_rear": 0.75 },
+      "paw_tweaks": [
+        "CRITICAL: Drain Oxidizer 220 -> 0 (jet-only craft)",
+        "CRITICAL: Drain Liquid Fuel 180 -> 0 (keeps Wet->Dry CoM shift under 10 cm!)",
+        "Rotate 180 deg in SPH so 1.25m end faces forward"
+      ],
+      "why": "Transitions 1.25m Shock Cone into the Mk2 lifting body. Leaving 180 LF up at x=2.80 m would shift CoM +56 cm aft as fuel burns; flying it dry locks CoM rock-steady from takeoff to empty.",
+      "callout_anchors": {
+        "top": { "ax": 2.65, "ay": -0.95, "lx": 2.15, "ly": -3.70 },
+        "side": { "ax": 2.65, "az": 2.12, "lx": 2.15, "lz": 3.55 }
+      }
+    },
+    {
+      "id": "drone_core",
+      "callout": 3,
+      "title": "MK2 Drone Core",
+      "category": "Pods",
+      "tech_node": "Automation",
+      "symmetry": "1× (ROOT)",
+      "count": 1,
+      "dry_mass_t": 0.200,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2700,
+      "x_com_m": 3.7625,
+      "z_com_m": 1.47,
+      "resources": { "ElectricCharge": 800.0 },
+      "fuel_config": "EC 800 | RW 3.0 kNm",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "mk2_drone_core",
+      "geom": { "x0": 3.575, "x1": 3.950, "half_w": 1.25, "half_h": 0.75 },
+      "paw_tweaks": [
+        "Set as ROOT part (Start SPH build here)",
+        "Control Point: Forward (verify navball shows blue sky / brown ground, 090 deg runway heading)",
+        "Hibernation in Warp: Auto (saves EC on surface parking)"
+      ],
+      "why": "Full-featured SAS (prograde/target/hold) plus 800 EC and 3 kNm reaction wheel inside a flush Mk2 profile — zero drag penalty and immune to Kerbal loss under Hardcore No-Reverts.",
+      "callout_anchors": {
+        "top": { "ax": 3.76, "ay": -1.25, "lx": 3.55, "ly": -4.25 },
+        "side": { "ax": 3.76, "az": 2.22, "lx": 3.65, "lz": 3.65 }
+      }
+    },
+    {
+      "id": "cargo_bay",
+      "callout": 4,
+      "title": "Mk2 Cargo Bay CRG-04",
+      "category": "Payload",
+      "tech_node": "Supersonic Flight",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 0.250,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 320,
+      "x_com_m": 4.8875,
+      "z_com_m": 1.45,
+      "resources": {},
+      "fuel_config": "Dry pressurized bay (8 instruments)",
+      "control_axis": null,
+      "is_cargo_door": true,
+      "is_internal": false,
+      "shape": "mk2_cargo_bay",
+      "geom": { "x0": 3.950, "x1": 5.825, "half_w": 1.25, "half_h": 0.75 },
+      "paw_tweaks": [
+        "Keep Bay Doors CLOSED in flight (shields all 8 instruments from aero drag & heating)",
+        "Bind 'Toggle Bay Doors' to Action Group 2 for ground inspection/rearm",
+        "Attach directly aft of MK2 Drone Core"
+      ],
+      "why": "Occludes all 7 science instruments and the Communotron 16-S from stock drag calculations, doubling cruise speed and range while keeping instruments safe during rough grass landings.",
+      "callout_anchors": {
+        "top": { "ax": 4.88, "ay": -1.25, "lx": 4.85, "ly": -4.60 },
+        "side": { "ax": 4.88, "az": 2.20, "lx": 4.95, "lz": 3.65 }
+      }
+    },
+    {
+      "id": "lf_fuselage",
+      "callout": 5,
+      "title": "Mk2 Liquid Fuel Fuselage Short",
+      "category": "Propulsion",
+      "tech_node": "Supersonic Flight",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 0.290,
+      "fuel_mass_t": 2.000,
+      "thrust_kn": 0.0,
+      "cost": 750,
+      "x_com_m": 6.7625,
+      "z_com_m": 1.42,
+      "resources": { "LiquidFuel": 400.0 },
+      "fuel_config": "400 LF (Full — 2.000 t)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "mk2_fuselage",
+      "geom": { "x0": 5.825, "x1": 7.700, "half_w": 1.25, "half_h": 0.75 },
+      "paw_tweaks": [
+        "Keep 400/400 Liquid Fuel (primary fuel tank)",
+        "Main wings mount along this fuselage section",
+        "Verify Fuel Flow Priority: 10 (burns evenly with Aft Adapter)"
+      ],
+      "why": "Primary 400 LF tank positioned immediately ahead of the aircraft's dry CoM so fuel burn barely perturbs longitudinal balance.",
+      "callout_anchors": {
+        "top": { "ax": 6.76, "ay": -0.70, "lx": 6.60, "ly": -4.85 },
+        "side": { "ax": 6.76, "az": 2.15, "lx": 6.65, "lz": 3.65 }
+      }
+    },
+    {
+      "id": "aft_adapter",
+      "callout": 6,
+      "title": "Mk2 to 1.25m Adapter",
+      "category": "Propulsion",
+      "tech_node": "Supersonic Flight",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 0.290,
+      "fuel_mass_t": 0.900,
+      "thrust_kn": 0.0,
+      "cost": 550,
+      "x_com_m": 8.45,
+      "z_com_m": 1.39,
+      "resources": { "LiquidFuel": 180.0, "Oxidizer": 0.0 },
+      "fuel_config": "180 LF / 0 Ox (DRAIN OX!)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "mk2_adapter",
+      "geom": { "x0": 7.700, "x1": 9.575, "r_front": 1.25, "r_rear": 0.625, "h_front": 0.75, "h_rear": 0.625 },
+      "paw_tweaks": [
+        "CRITICAL: Drain Oxidizer 220 -> 0",
+        "Keep 180/180 Liquid Fuel (counterbalances Mk2 LF Short across CoM!)",
+        "Mount Horizontal & Vertical Tail Fins here"
+      ],
+      "why": "Cleanly tapers Mk2 body to the 1.25m Wheesley while holding 180 LF aft of CoM — paired with 400 LF forward of CoM, fuel CoM lands at x=7.28 m (within 10 cm of dry CoM).",
+      "callout_anchors": {
+        "top": { "ax": 8.55, "ay": 0.92, "lx": 8.40, "ly": 4.25 },
+        "side": { "ax": 8.45, "az": 0.72, "lx": 8.55, "lz": 0.32 }
+      }
+    },
+    {
+      "id": "wheesley",
+      "callout": 7,
+      "title": "J-33 \"Wheesley\" Turbofan Engine",
+      "category": "Engine",
+      "tech_node": "Aerodynamics",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 1.500,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 120.0,
+      "cost": 1400,
+      "x_com_m": 8.25,
+      "z_com_m": 1.36,
+      "resources": {},
+      "fuel_config": "120 kN SL • 10,500 s Isp • Reverse Thrust",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "wheesley_engine",
+      "geom": { "x0": 9.575, "x1": 11.425, "r_cowl": 0.625, "r_nozzle": 0.48 },
+      "paw_tweaks": [
+        "Bind 'Toggle Thrust Reverser' to Action Group 3 (or Brakes) for ultra-short rough-field landings",
+        "Stage 0: Engine Ignition",
+        "Note: No thrust vectoring gimbal — control authority comes from Tail Fins + Elevons"
+      ],
+      "why": "High-bypass 10,500 s Isp turbofan delivers 1.66 SL TWR (~2.75 h / 2,500+ km range on 580 LF) plus built-in thrust reverser for short biome landings away from KSC.",
+      "callout_anchors": {
+        "top": { "ax": 10.50, "ay": -0.58, "lx": 10.85, "ly": -3.10 },
+        "side": { "ax": 10.55, "az": 1.92, "lx": 10.95, "lz": 3.45 }
+      }
+    },
+    {
+      "id": "main_wings",
+      "callout": 8,
+      "title": "Swept Wing Type B",
+      "category": "Aero",
+      "tech_node": "Aerodynamics",
+      "symmetry": "2× Mirror",
+      "count": 2,
+      "dry_mass_t": 0.226,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 500,
+      "x_com_m": 7.15,
+      "z_com_m": 1.42,
+      "resources": {},
+      "fuel_config": "Dry structural wing (2.26 lift ea)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "swept_wing",
+      "geom": {
+        "mirror": true,
+        "y_root": 1.22,
+        "y_tip": 5.05,
+        "x_le_root": 5.25,
+        "x_te_root": 8.05,
+        "x_le_tip": 7.35,
+        "x_te_tip": 8.65,
+        "dihedral_m": 0.12
+      },
+      "paw_tweaks": [
+        "Attach in 2× Mirror Symmetry onto Mk2 Liquid Fuel Fuselage Short",
+        "Optional: +2 deg incidence (Shift+Rotate 1 snap nose-up) or slight +2 deg dihedral for natural roll stability",
+        "Slide fore/aft until SPH blue CoL sphere sits ~0.35 m behind yellow CoM sphere"
+      ],
+      "why": "Double the lift area of Swept Wing Type A (4.52 combined lift rating + Mk2 lifting body), yielding a forgiving ~48 m/s stall speed for unimproved biome landings.",
+      "callout_anchors": {
+        "top": { "ax": 6.85, "ay": 3.40, "lx": 5.30, "ly": 4.85 },
+        "front": { "ax": -3.40, "az": 1.45, "lx": -4.35, "lz": 3.10 }
+      }
+    },
+    {
+      "id": "elevons",
+      "callout": 9,
+      "title": "Elevon 3",
+      "category": "Aero",
+      "tech_node": "Advanced Aerodynamics",
+      "symmetry": "2× Mirror",
+      "count": 2,
+      "dry_mass_t": 0.080,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 650,
+      "x_com_m": 8.58,
+      "z_com_m": 1.40,
+      "resources": {},
+      "fuel_config": "Roll Ailerons ONLY",
+      "control_axis": "roll",
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "elevon",
+      "geom": {
+        "mirror": true,
+        "y_root": 2.15,
+        "y_tip": 4.65,
+        "x_le_root": 8.20,
+        "x_te_root": 8.68,
+        "x_le_tip": 8.59,
+        "x_te_tip": 8.99
+      },
+      "paw_tweaks": [
+        "Pitch: INACTIVE",
+        "Yaw: INACTIVE",
+        "Roll: ACTIVE (Authority Limiter: 60% for crisp non-oscillating SAS roll)",
+        "Mount flush along outer trailing edge of Swept Wing Type B"
+      ],
+      "why": "Dedicated outboard ailerons isolated strictly to Roll prevent SAS pitch/roll cross-coupling and keep crisp roll control down to 50 m/s approach speed.",
+      "callout_anchors": {
+        "top": { "ax": 8.65, "ay": -3.60, "lx": 9.85, "ly": -4.85 }
+      }
+    },
+    {
+      "id": "h_stabs",
+      "callout": 10,
+      "title": "Tail Fin",
+      "category": "Aero",
+      "tech_node": "Aviation",
+      "symmetry": "2× Mirror",
+      "count": 2,
+      "dry_mass_t": 0.125,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "x_com_m": 9.18,
+      "z_com_m": 1.38,
+      "resources": {},
+      "fuel_config": "Pitch Elevators ONLY",
+      "control_axis": "pitch",
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "tail_fin",
+      "geom": {
+        "orientation": "horizontal",
+        "y_root": 0.85,
+        "y_tip": 2.55,
+        "x_le_root": 8.38,
+        "x_te_root": 9.50,
+        "x_le_tip": 9.25,
+        "x_te_tip": 9.88
+      },
+      "paw_tweaks": [
+        "Pitch: ACTIVE (Authority Limiter: 100%)",
+        "Roll: INACTIVE",
+        "Yaw: INACTIVE",
+        "Mount horizontally (2× Mirror) on flanks of Aft Mk2 Adapter"
+      ],
+      "why": "All-moving horizontal Tail Fins give strong pitch authority at long moment arm (~1.8 m aft of CoM) for clean 55 m/s rotation and flare.",
+      "callout_anchors": {
+        "top": { "ax": 9.25, "ay": 2.05, "lx": 10.65, "ly": 3.55 }
+      }
+    },
+    {
+      "id": "v_fin",
+      "callout": 11,
+      "title": "Tail Fin",
+      "category": "Aero",
+      "tech_node": "Aviation",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 0.125,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "x_com_m": 9.15,
+      "z_com_m": 2.65,
+      "resources": {},
+      "fuel_config": "Yaw Rudder ONLY",
+      "control_axis": "yaw",
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "tail_fin",
+      "geom": {
+        "orientation": "vertical",
+        "x_le_root": 8.20,
+        "x_te_root": 9.60,
+        "x_le_tip": 9.35,
+        "x_te_tip": 10.05,
+        "dz_root": 0.64,
+        "dz_tip": 2.22
+      },
+      "paw_tweaks": [
+        "Pitch: INACTIVE",
+        "Roll: INACTIVE",
+        "Yaw: ACTIVE (Authority Limiter: 80%)",
+        "Mount vertically (1×) on dorsal centerline of Aft Mk2 Adapter"
+      ],
+      "why": "Provides directional weathercock stability and yaw authority during crosswind runway rollouts without inducing adverse roll.",
+      "callout_anchors": {
+        "side": { "ax": 9.35, "az": 2.85, "lx": 8.40, "lz": 3.80 },
+        "front": { "ax": 0.05, "az": 3.20, "lx": -2.10, "lz": 3.85 }
+      }
+    },
+    {
+      "id": "airbrakes",
+      "callout": 12,
+      "title": "A.I.R.B.R.A.K.E.S",
+      "category": "Aero",
+      "tech_node": "Advanced Aerodynamics",
+      "symmetry": "2× Mirror",
+      "count": 2,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "x_com_m": 7.90,
+      "z_com_m": 2.08,
+      "resources": {},
+      "fuel_config": "Brakes Action Group ONLY",
+      "control_axis": "brakes",
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "airbrake",
+      "geom": { "x0": 7.45, "x1": 8.35, "y_offset": 0.64, "half_w": 0.22, "dz": 0.68 },
+      "paw_tweaks": [
+        "Pitch: INACTIVE, Yaw: INACTIVE (disable aero pitch assist)",
+        "Brakes Action Group: INCLUDED (deploys automatically with wheel brakes)",
+        "Mount symmetrically (2× Mirror) on dorsal aft shoulders behind CoM"
+      ],
+      "why": "Mounted aft of CoM so deployment adds drag without pitching nose-up; bleeds approach airspeed from 220 m/s to 65 m/s cleanly without diving.",
+      "callout_anchors": {
+        "top": { "ax": 7.90, "ay": -0.75, "lx": 8.30, "ly": -3.90 },
+        "side": { "ax": 7.75, "az": 2.45, "lx": 7.50, "lz": 3.70 }
+      }
+    },
+    {
+      "id": "nose_gear",
+      "callout": 13,
+      "title": "LY-10 Small Landing Gear",
+      "category": "Ground",
+      "tech_node": "Landing",
+      "symmetry": "1× (Nose)",
+      "count": 1,
+      "dry_mass_t": 0.045,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "x_com_m": 2.55,
+      "z_com_m": 0.48,
+      "resources": {},
+      "fuel_config": "Steering ON • Brakes 25% • Friction 0.6",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "landing_gear",
+      "geom": { "gear_role": "nose", "x_wheel": 2.55, "tire_r": 0.22, "attach_dz": 0.64 },
+      "paw_tweaks": [
+        "Rotate Tool -> press F (ABSOLUTE mode) -> snap perfectly vertical/straight!",
+        "Steering: ENABLED (low speed runway taxi)",
+        "Brakes: 25% (prevents nose-wheel skidding/fishtailing)",
+        "Friction Control: Override -> 0.6 (lower than main gear for directional stability)",
+        "Offset slightly lower (~9 cm) than main gear for +1 deg nose-up stance"
+      ],
+      "why": "Reduced nose brake force and friction below the main gear eliminates the classic KSP runway veer-and-flip while +1 deg stance helps the wing lift off naturally.",
+      "callout_anchors": {
+        "side": { "ax": 2.55, "az": 0.25, "lx": 1.10, "lz": 0.35 }
+      }
+    },
+    {
+      "id": "main_gear",
+      "callout": 14,
+      "title": "LY-10 Small Landing Gear",
+      "category": "Ground",
+      "tech_node": "Landing",
+      "symmetry": "2× Mirror (Main)",
+      "count": 2,
+      "dry_mass_t": 0.045,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "x_com_m": 7.35,
+      "z_com_m": 0.55,
+      "resources": {},
+      "fuel_config": "Steering OFF • Brakes 150% • Friction 1.2",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "landing_gear",
+      "geom": { "gear_role": "main", "x_wheel": 7.35, "y_track": 1.75, "tire_r": 0.22, "attach_dz": 0.14 },
+      "paw_tweaks": [
+        "Mount under wing roots (3.50 m wide track) just ~0.30 m behind Wet CoM",
+        "Rotate Tool -> press F (ABSOLUTE mode) -> snap dead straight vertical!",
+        "Steering: DISABLED",
+        "Brakes: 150% | Friction Control: Override -> 1.2",
+        "Spring / Damper: Override -> Spring 1.2, Damper 1.5 (zero runway bounce)"
+      ],
+      "why": "Wide 3.50 m stance creates a ±51 deg roll-tip stability cone for sloped biome terrain; placing axles 30 cm aft of Wet CoM allows effortless 55 m/s rotation with 12.8 deg tail-strike clearance.",
+      "callout_anchors": {
+        "side": { "ax": 7.35, "az": 0.30, "lx": 6.20, "lz": 0.35 },
+        "front": { "ax": 1.75, "az": 0.30, "lx": 3.65, "lz": 0.60 }
+      }
+    },
+    {
+      "id": "solar_panels",
+      "callout": 15,
+      "title": "OX-STAT Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Electrics",
+      "symmetry": "2× Mirror",
+      "count": 2,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "x_com_m": 4.88,
+      "z_com_m": 1.62,
+      "resources": {},
+      "fuel_config": "0.35 EC/s each (static flush)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "solar_panel",
+      "geom": { "x0": 4.45, "x1": 5.32, "y_offset": 1.15, "half_w": 0.14 },
+      "paw_tweaks": [
+        "Mount flush in 2× Mirror Symmetry on fixed outer Mk2 chine shoulders of CRG-04 Cargo Bay",
+        "Keep clear of moving clamshell bay door edges"
+      ],
+      "why": "Unbreakable flush solar trickles keep the MK2 Drone Core topped up during surface science transmissions even with the Wheesley shut down.",
+      "callout_anchors": {
+        "cutaway": { "ax": 4.88, "ay": -1.15, "lx": 4.10, "ly": -1.36 }
+      }
+    },
+    {
+      "id": "comm_16s",
+      "callout": 16,
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "Start",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "x_com_m": 4.28,
+      "z_com_m": 1.38,
+      "resources": {},
+      "fuel_config": "DIRECT 250k (unbreakable fixed)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "short_label": "Comm 16-S",
+      "shape": "comm_16s",
+      "geom": { "x": 4.28, "y": -0.56, "dz_side": -0.10 },
+      "paw_tweaks": [
+        "Mount inside CRG-04 Cargo Bay forward port rail",
+        "Always active — never snaps in dynamic pressure"
+      ],
+      "why": "Fixed armored antenna links cleanly to the KSC L2 50G dish and orbital Iris relays across Kerbin without risking aero-snap during high-speed flight.",
+      "callout_anchors": {
+        "cutaway": { "ax": 4.28, "ay": -0.66, "lx": 3.88, "ly": -1.05 }
+      }
+    },
+    {
+      "id": "spectro_vario",
+      "callout": 17,
+      "title": "Atmospheric Fluid Spectro-Variometer",
+      "category": "Science",
+      "tech_node": "Aerodynamics",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6500,
+      "x_com_m": 5.22,
+      "z_com_m": 1.38,
+      "resources": {},
+      "fuel_config": "Biome-specific in-flight & surface",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "short_label": "Spectro-Vario",
+      "shape": "spectro_vario",
+      "geom": { "x": 5.22, "y": -0.56, "dz_side": -0.08 },
+      "paw_tweaks": [
+        "Mount on aft port rail inside CRG-04 Cargo Bay",
+        "Bind 'Run Atmosphere Analysis' to Action Group 1 (Science Sweep)"
+      ],
+      "why": "Highest-value atmospheric science instrument on Kerbin; yields unique biome data both flying low and landed.",
+      "callout_anchors": {
+        "cutaway": { "ax": 5.22, "ay": -0.68, "lx": 5.65, "ly": -1.36 }
+      }
+    },
+    {
+      "id": "science_jr",
+      "callout": 18,
+      "title": "SC-9001R Radial Science Jr.",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 0.200,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1800,
+      "x_com_m": 4.66,
+      "z_com_m": 1.38,
+      "resources": {},
+      "fuel_config": "Single-use per flight (keep in ESU)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "short_label": "SC-9001R Sci Jr",
+      "shape": "science_jr",
+      "geom": { "x": 4.66, "y": -0.06, "dz_side": -0.02 },
+      "paw_tweaks": [
+        "Mount on CENTERLINE floor of CRG-04 Cargo Bay (0.200 t — keeps lateral CoM dead zero!)",
+        "Bind 'Observe Materials Bay' to Action Group 1"
+      ],
+      "why": "Radial Restock+ variant fits cleanly inside the Mk2 Cargo Bay instead of breaking the 1.25m fuselage stack; centered laterally to prevent roll trim bias.",
+      "callout_anchors": {
+        "cutaway": { "ax": 4.66, "ay": -0.28, "lx": 4.88, "ly": -1.36 }
+      }
+    },
+    {
+      "id": "exp_storage",
+      "callout": 19,
+      "title": "Experiment Storage Unit",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "x_com_m": 5.38,
+      "z_com_m": 1.38,
+      "resources": {},
+      "fuel_config": "Stores unlimited multi-biome results",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "short_label": "Exp Storage",
+      "shape": "exp_storage",
+      "geom": { "x": 5.38, "y": 0.02, "dz_side": -0.04 },
+      "paw_tweaks": [
+        "Mount on aft centerline inside CRG-04 Cargo Bay",
+        "Bind 'Collect All' to Action Group 4 (harvests reusable instruments between biomes)"
+      ],
+      "why": "Allows Daedalus 1 to hop across 3–5 Kerbin biomes on a single flight, pulling fresh Thermometer, Barometer, Seismic, GRAVMAX, and Spectro-Vario runs into 100%-recovery storage.",
+      "callout_anchors": {
+        "cutaway": { "ax": 5.58, "ay": 0.02, "lx": 5.92, "ly": -0.35 }
+      }
+    },
+    {
+      "id": "thermometer",
+      "callout": 20,
+      "title": "2HOT Thermometer",
+      "category": "Science",
+      "tech_node": "Start",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 900,
+      "x_com_m": 4.26,
+      "z_com_m": 1.38,
+      "resources": {},
+      "fuel_config": "Reusable • Flying Low & Landed",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "short_label": "2HOT Temp",
+      "shape": "thermometer",
+      "geom": { "x": 4.26, "y": 0.58, "dz_side": -0.14 },
+      "paw_tweaks": [
+        "Mount on forward starboard rail inside CRG-04 Cargo Bay",
+        "Bind 'Log Temperature' to Action Group 1"
+      ],
+      "why": "Lightweight reusable temperature sensor for every flown and landed Kerbin biome.",
+      "callout_anchors": {
+        "cutaway": { "ax": 4.26, "ay": 0.68, "lx": 3.92, "ly": 1.25 }
+      }
+    },
+    {
+      "id": "barometer",
+      "callout": 21,
+      "title": "PresMat Barometer",
+      "category": "Science",
+      "tech_node": "Stability",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 880,
+      "x_com_m": 4.70,
+      "z_com_m": 1.38,
+      "resources": {},
+      "fuel_config": "Reusable • Flying Low/High & Landed",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "short_label": "PresMat Baro",
+      "shape": "barometer",
+      "geom": { "x": 4.70, "y": 0.58, "dz_side": -0.14 },
+      "paw_tweaks": [
+        "Mount on mid-forward starboard rail inside CRG-04 Cargo Bay",
+        "Bind 'Log Pressure Data' to Action Group 1"
+      ],
+      "why": "Captures biome-specific atmospheric pressure science across all altitude bands and surface touch-and-goes.",
+      "callout_anchors": {
+        "cutaway": { "ax": 4.70, "ay": 0.72, "lx": 4.55, "ly": 1.25 }
+      }
+    },
+    {
+      "id": "seismic",
+      "callout": 22,
+      "title": "Double-C Seismic Accelerometer",
+      "category": "Science",
+      "tech_node": "Landing",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6000,
+      "x_com_m": 5.14,
+      "z_com_m": 1.38,
+      "resources": {},
+      "fuel_config": "Reusable • Landed only (high value)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "short_label": "Seismic Accel",
+      "shape": "seismic",
+      "geom": { "x": 5.14, "y": 0.58, "dz_side": -0.14 },
+      "paw_tweaks": [
+        "Mount on mid-aft starboard rail inside CRG-04 Cargo Bay",
+        "Bind 'Log Seismic Data' to Action Group 1"
+      ],
+      "why": "High-yield surface experiment collected at every biome touchdown stop.",
+      "callout_anchors": {
+        "cutaway": { "ax": 5.14, "ay": 0.72, "lx": 5.20, "ly": 1.25 }
+      }
+    },
+    {
+      "id": "gravmax",
+      "callout": 23,
+      "title": "GRAVMAX Negative Gravioli Detector",
+      "category": "Science",
+      "tech_node": "Electronics",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 8800,
+      "x_com_m": 5.56,
+      "z_com_m": 1.38,
+      "resources": {},
+      "fuel_config": "Reusable • Landed (highest Kerbin sci)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "short_label": "GRAVMAX",
+      "shape": "gravmax",
+      "geom": { "x": 5.56, "y": 0.58, "dz_side": -0.14 },
+      "paw_tweaks": [
+        "Mount on aft starboard rail inside CRG-04 Cargo Bay",
+        "Bind 'Log Gravity Data' to Action Group 1"
+      ],
+      "why": "Highest science multiplier of all reusable instruments; pays back its 8,800 fund cost on the very first multi-biome sortie.",
+      "callout_anchors": {
+        "cutaway": { "ax": 5.56, "ay": 0.72, "lx": 5.88, "ly": 1.25 }
+      }
+    }
+  ],
+  "checklist": [
+    {
+      "id": "runway_l2",
+      "title": "Verify Runway Level 2 (Paved Strip)",
+      "detail": "Confirm KSC Runway is upgraded to Level 2 before rollout. Level 1 dirt strip bumps cause LY-10 gear bounces and veer-offs."
+    },
+    {
+      "id": "stack_order",
+      "title": "Assemble Fuselage Stack from MK2 Drone Core Root",
+      "detail": "Root = MK2 Drone Core. Forward: Mk2 to 1.25m Adapter (180 deg) + Shock Cone Intake. Aft: Mk2 Cargo Bay CRG-04 -> Mk2 Liquid Fuel Fuselage Short -> Mk2 to 1.25m Adapter -> J-33 \"Wheesley\" Turbofan Engine."
+    },
+    {
+      "id": "drain_ox_lf",
+      "title": "Drain Oxidizer & Balance Forward Adapter Fuel",
+      "detail": "Forward Mk2 Adapter: set Oxidizer = 0 AND Liquid Fuel = 0 (dry nose locks CoM). Mk2 LF Short: 400 LF. Aft Mk2 Adapter: Oxidizer = 0, Liquid Fuel = 180. Total = 580 LF / 0 Ox."
+    },
+    {
+      "id": "cargo_payload",
+      "title": "Install 8 Internal Cargo Bay Parts & Dorsal OX-STATs",
+      "detail": "Center SC-9001R (0.20 t) & Experiment Storage Unit on bay centerline; line remaining 5 sensors + Communotron 16-S along rails. Close bay doors. Mount 2× OX-STAT on outer dorsal shoulders."
+    },
+    {
+      "id": "axis_isolation",
+      "title": "Isolate Control Surface Axes (Zero Cross-Coupling)",
+      "detail": "Elevon 3 (2×): Roll ONLY (60% auth). Horizontal Tail Fins (2×): Pitch ONLY (100%). Vertical Tail Fin (1×): Yaw ONLY (80%). A.I.R.B.R.A.K.E.S (2×): Pitch/Yaw OFF, Brakes Group ON."
+    },
+    {
+      "id": "gear_alignment",
+      "title": "Align LY-10 Gear in Absolute Mode (F Key)",
+      "detail": "Press F (Absolute) with Rotate Tool on all 3 LY-10 struts until dead vertical. Nose: Steering ON, Brakes 25%, Friction 0.6. Mains (3.50 m wide, ~25 cm aft of CoM): Steering OFF, Brakes 150%, Friction 1.2, Damper 1.5."
+    },
+    {
+      "id": "com_col_check",
+      "title": "Verify Wet & Dry CoM vs CoL in SPH",
+      "detail": "Enable Yellow CoM + Blue CoL overlays. Confirm Blue CoL sits ~0.40 m behind Yellow CoM (with Wheesley's real 2.3 m forward CoMOffset). Temporarily empty all LF to verify CoM shifts forward (~-16 cm) and stays stably ahead of CoL."
+    },
+    {
+      "id": "action_groups",
+      "title": "Configure Action Groups & Pre-Rollout Check",
+      "detail": "AG1 = Run all 7 Science Instruments; AG2 = Toggle CRG-04 Bay Doors; AG3 = Wheesley Thrust Reverser; AG4 = Experiment Storage Collect All. Confirm 29 parts total and save as 'Daedalus 1'."
+    }
+  ]
+}

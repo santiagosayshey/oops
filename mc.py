@@ -3,23 +3,31 @@
 
 from __future__ import annotations
 
+import argparse
 import ast
+import atexit
 from collections import deque
 from dataclasses import dataclass
+import json
 import math
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 import subprocess
 import threading
 import time
+import urllib.parse
+import urllib.request
+import webbrowser
 
 # WSL doesn't export COLORTERM=truecolor by default; force 24-bit RGB so Textual
 # doesn't quantize Tokyo Night colors to 256-color xterm (which turns darks pitch-black).
 os.environ.setdefault("COLORTERM", "truecolor")
 
 from rich.text import Text
+from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
@@ -27,10 +35,16 @@ from textual.widgets import Button, Footer, Label, ListItem, ListView, RichLog, 
 
 from fsw import FlightContext, beep, connect
 from fsw.connection import format_alt
+from tools.parts import SAVE_DIR as KSP_SAVE_DIR
 
 ROOT = Path(__file__).resolve().parent
 PYTHON = str(ROOT / ".venv" / "bin" / "python")
 LOGS_DIR = ROOT / "logs"
+BLUEPRINTS_DIR = ROOT / "docs" / "blueprints"
+SHIPS_DIR = KSP_SAVE_DIR / "Ships"
+STUDIO_SERVER_SCRIPT = ROOT / "tools" / "studio_server.py"
+STUDIO_LOG_PATH = LOGS_DIR / "studio_server.log"
+DEFAULT_STUDIO_PORT = 8765
 
 LOG_LINE_RE = re.compile(
     r"^(?:\d{4}-\d{2}-\d{2}\s+)?(\d{2}:\d{2}:\d{2})\s+(DEBUG|INFO|WARNING|WARN|ERROR|CRITICAL)\s+\[([^\]]+)\]\s*(.*)$"
@@ -77,6 +91,26 @@ class LogEntry:
     ts: str = ""
     tag: str = ""
     msg: str = ""
+
+
+@dataclass(frozen=True)
+class StudioEntry:
+    kind: str  # "draft" | "craft"
+    badge: str  # "DRAFT" | "SPH" | "VAB" | "AUTO"
+    name: str
+    target_id: str
+    editor: str = ""
+    mtime: float = 0.0
+
+    @property
+    def key(self) -> str:
+        return f"{self.kind}:{self.editor}:{self.target_id}"
+
+    def url(self, port: int) -> str:
+        base = f"http://127.0.0.1:{port}"
+        if self.kind == "draft":
+            return f"{base}/#/draft/{urllib.parse.quote(self.target_id, safe='')}"
+        return f"{base}/#/craft/{self.editor}/{urllib.parse.quote(self.target_id, safe='')}"
 
 
 def parse_log_line(raw: str) -> LogEntry:
@@ -146,6 +180,168 @@ def discover_missions() -> list[tuple[str, Path]]:
             found.append((path.stat().st_mtime, label, path))
     found.sort(key=lambda x: x[0], reverse=True)
     return [(label, path) for _, label, path in found]
+
+
+_DRAFT_META_CACHE_LOCK = threading.Lock()
+_DRAFT_META_CACHE: dict[Path, tuple[float, str]] = {}
+
+
+def discover_studio_items() -> list[StudioEntry]:
+    """Scan docs/blueprints/*.json drafts and SPH/VAB *.craft files sorted newest-first."""
+    entries: list[StudioEntry] = []
+
+    # 1. Draft blueprints (newest first), cached by (path, mtime)
+    if BLUEPRINTS_DIR.is_dir():
+        draft_files: list[tuple[float, Path]] = []
+        for jf in BLUEPRINTS_DIR.glob("*.json"):
+            try:
+                draft_files.append((jf.stat().st_mtime, jf))
+            except OSError:
+                continue
+        draft_files.sort(key=lambda x: x[0], reverse=True)
+        seen_paths = {jf for _, jf in draft_files}
+        with _DRAFT_META_CACHE_LOCK:
+            for stale in list(_DRAFT_META_CACHE):
+                if stale not in seen_paths:
+                    _DRAFT_META_CACHE.pop(stale, None)
+        for mtime, jf in draft_files:
+            cached_name: str | None = None
+            with _DRAFT_META_CACHE_LOCK:
+                cached = _DRAFT_META_CACHE.get(jf)
+                if cached is not None and cached[0] == mtime:
+                    cached_name = cached[1]
+            if cached_name is not None:
+                name = cached_name
+            else:
+                name = jf.stem.replace("_", " ").title()
+                try:
+                    spec = json.loads(jf.read_text(encoding="utf-8"))
+                    if isinstance(spec, dict) and spec.get("name"):
+                        name = str(spec["name"])
+                except (OSError, ValueError):
+                    pass
+                with _DRAFT_META_CACHE_LOCK:
+                    _DRAFT_META_CACHE[jf] = (mtime, name)
+            entries.append(
+                StudioEntry(
+                    kind="draft",
+                    badge="DRAFT",
+                    name=name,
+                    target_id=jf.stem,
+                    mtime=mtime,
+                )
+            )
+
+    # 2. SPH then VAB crafts (each sorted by mtime desc; skip Auto-Saved Ship unless sole file)
+    for editor in ("SPH", "VAB"):
+        folder = SHIPS_DIR / editor
+        if not folder.is_dir():
+            continue
+        regular: list[tuple[float, Path]] = []
+        autosave: list[tuple[float, Path]] = []
+        for cf in folder.glob("*.craft"):
+            try:
+                mtime = cf.stat().st_mtime
+            except OSError:
+                continue
+            if cf.name == "Auto-Saved Ship.craft":
+                autosave.append((mtime, cf))
+            else:
+                regular.append((mtime, cf))
+        regular.sort(key=lambda x: x[0], reverse=True)
+        if regular:
+            for mtime, cf in regular:
+                entries.append(
+                    StudioEntry(
+                        kind="craft",
+                        badge=editor,
+                        name=cf.stem,
+                        target_id=cf.stem,
+                        editor=editor,
+                        mtime=mtime,
+                    )
+                )
+        elif autosave:
+            for mtime, cf in autosave:
+                entries.append(
+                    StudioEntry(
+                        kind="craft",
+                        badge="AUTO",
+                        name=cf.stem,
+                        target_id=cf.stem,
+                        editor=editor,
+                        mtime=mtime,
+                    )
+                )
+
+    return entries
+
+
+def _check_studio_health(port: int, timeout: float = 0.6) -> dict | None:
+    """Return parsed /api/health payload if Craft Studio is listening on 127.0.0.1:<port>."""
+    url = f"http://127.0.0.1:{port}/api/health"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            if resp.status != 200:
+                return None
+            data = json.loads(resp.read().decode("utf-8"))
+            if isinstance(data, dict) and data.get("status") == "ok":
+                return data
+    except Exception:
+        pass
+    return None
+
+
+def _open_in_browser(url: str) -> tuple[bool, str]:
+    """Open URL in the user's Windows browser from WSL2 (non-blocking, zero shell=True)."""
+    win_cwd = "/mnt/c" if Path("/mnt/c").is_dir() else None
+    candidates: list[tuple[str, list[str], str | None]] = []
+
+    wslview = shutil.which("wslview")
+    if wslview:
+        candidates.append(("wslview", [wslview, url], None))
+
+    pwsh = shutil.which("powershell.exe") or (
+        "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+        if Path("/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe").exists()
+        else None
+    )
+    if pwsh:
+        ps_url = url.replace("'", "''")
+        candidates.append(
+            (
+                "powershell.exe",
+                [pwsh, "-NoProfile", "-NonInteractive", "-Command", f"Start-Process '{ps_url}'"],
+                win_cwd,
+            )
+        )
+
+    explorer = shutil.which("explorer.exe") or (
+        "/mnt/c/Windows/explorer.exe" if Path("/mnt/c/Windows/explorer.exe").exists() else None
+    )
+    if explorer:
+        candidates.append(("explorer.exe", [explorer, url], win_cwd))
+
+    for label, argv, cwd in candidates:
+        try:
+            proc = subprocess.Popen(
+                argv,
+                cwd=cwd,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            threading.Thread(target=proc.wait, daemon=True, name=f"reap-{label}").start()
+            return True, label
+        except OSError:
+            continue
+
+    try:
+        if webbrowser.open(url):
+            return True, "webbrowser"
+    except Exception:
+        pass
+    return False, "none"
 
 
 def extract_mission_steps(path: Path) -> list[str]:
@@ -416,6 +612,22 @@ class StepItem(ListItem):
         self.step_name = step_name
 
 
+class StudioItem(ListItem):
+    _BADGE_STYLES = {
+        "DRAFT": "bold #bb9af7",
+        "SPH": "bold #7dcfff",
+        "VAB": "bold #9ece6a",
+        "AUTO": "#565f89",
+    }
+
+    def __init__(self, entry: StudioEntry) -> None:
+        txt = Text(no_wrap=True, overflow="ellipsis")
+        txt.append(f"[{entry.badge}] ", style=self._BADGE_STYLES.get(entry.badge, "#7aa2f7"))
+        txt.append(entry.name, style="#c0caf5")
+        super().__init__(Label(txt))
+        self.entry = entry
+
+
 class MissionControlApp(App):
     TITLE = "OOPS Mission Control"
     CSS = """
@@ -443,10 +655,13 @@ class MissionControlApp(App):
         background: #1e1e1e;
     }
     #sidebar {
-        width: 38;
+        width: 36;
         background: #1e1e1e;
         border-right: solid #33353d;
         padding: 0 1;
+    }
+    #sidebar.compact {
+        width: 34;
     }
     #vessel-card {
         height: auto;
@@ -496,16 +711,16 @@ class MissionControlApp(App):
     }
     #control-bar {
         height: 3;
-        padding: 0 2;
+        padding: 0 1;
         align: left middle;
         background: #1e1e1e;
         border-bottom: solid #33353d;
     }
     #control-bar Button {
-        min-width: 14;
+        min-width: 10;
         height: 1;
         margin: 0 1 0 0;
-        padding: 0 2;
+        padding: 0 1;
         border: none;
         background: #292e42;
         color: #c0caf5;
@@ -563,6 +778,55 @@ class MissionControlApp(App):
         background: #1e1e1e;
         padding: 0 2;
     }
+    #studio-pane {
+        width: 30;
+        background: #1e1e1e;
+        border-left: solid #33353d;
+        padding: 0 1;
+    }
+    #studio-pane.compact {
+        width: 26;
+    }
+    #studio-pane.hidden {
+        display: none;
+    }
+    #studio-actions {
+        height: 2;
+        padding: 0 1;
+        align: left middle;
+        background: #1e1e1e;
+        border-bottom: solid #33353d;
+    }
+    #studio-actions Button {
+        min-width: 4;
+        height: 1;
+        margin: 0 1 0 0;
+        padding: 0 1;
+        border: none;
+        background: #292e42;
+        color: #c0caf5;
+        text-style: bold;
+    }
+    #studio-actions Button:hover {
+        background: #363c54;
+    }
+    #btn-studio-open {
+        background: #223447;
+        color: #7dcfff;
+    }
+    #btn-studio-open:hover {
+        background: #2c455e;
+    }
+    #btn-studio-refresh {
+        background: #292e42;
+        color: #a9b1d6;
+    }
+    #studio-list {
+        height: 1fr;
+        background: #1e1e1e;
+        border: none;
+        padding: 0;
+    }
     Footer {
         height: 2;
         background: #1e1e1e;
@@ -591,10 +855,15 @@ class MissionControlApp(App):
         Binding("d", "toggle_debug", "Debug"),
         Binding("f", "toggle_follow", "Follow"),
         Binding("b", "toggle_sound", "Sound"),
+        Binding("s", "focus_studio", "Studio"),
+        Binding("o", "open_studio_item", "Open"),
+        Binding("u", "open_studio_home", "Web"),
+        Binding("g", "refresh_studio", "Rescan"),
+        Binding("v", "toggle_studio_pane", "Pane", show=False),
         Binding("q", "quit", "Quit"),
     ]
 
-    def __init__(self) -> None:
+    def __init__(self, *, studio_enabled: bool = True, studio_port: int = DEFAULT_STUDIO_PORT) -> None:
         super().__init__()
         self.theme = "tokyo-night"
         self.snapshot = TelemetrySnapshot()
@@ -619,6 +888,23 @@ class MissionControlApp(App):
         self.manual_resume_step: str | None = None
         self._manual_stop_requested = False
 
+        # Craft Studio server & launcher state
+        self.studio_enabled = studio_enabled
+        self.studio_port = studio_port
+        self.studio_status = "starting" if studio_enabled else "off"
+        self.studio_items: list[StudioEntry] = []
+        self.selected_studio_item: StudioEntry | None = None
+        self._studio_sig: tuple[str, ...] = ()
+        self._studio_lock = threading.RLock()
+        self._studio_proc: subprocess.Popen | None = None
+        self._studio_owned = False
+        self._studio_atexit_registered = False
+        self._studio_booting = False
+        self._studio_reprobing = False
+        self._studio_discovering = False
+        self._shutting_down = threading.Event()
+        self._shutdown_requested = False
+
         self._tail_path: Path | None = None
         self._tail_offset = 0
         self._missions_sig: tuple[str, ...] = ()
@@ -642,29 +928,285 @@ class MissionControlApp(App):
                     yield Button("✕ Abort & Safe", id="btn-abort")
                 yield Static(id="step-strip")
                 yield RichLog(id="log-view", auto_scroll=True, wrap=True, highlight=False)
+            with Vertical(id="studio-pane"):
+                yield Static("STUDIO · CRAFTS & DRAFTS", id="studio-title", classes="section-title")
+                with Horizontal(id="studio-actions"):
+                    yield Button("↗ Open Studio", id="btn-studio-open")
+                    yield Button("↻", id="btn-studio-refresh")
+                yield ListView(id="studio-list")
         yield Footer(show_command_palette=False, compact=True)
 
     def on_mount(self) -> None:
+        self._apply_responsive_layout(self.size.width)
         self._refresh_missions(force=True)
+        self._start_studio_discovery(force=True)
         self._render_status()
         self._render_vessel()
         self._render_steps_strip()
         self._sync_controls()
+        if self.studio_enabled:
+            with self._studio_lock:
+                self._studio_booting = True
+            threading.Thread(target=self._start_studio_server, daemon=True, name="studio-boot").start()
         self._telemetry = TelemetryWorker(lambda snap: self.call_from_thread(self._on_snapshot, snap))
         self._telemetry.start()
         self.set_interval(0.35, self._poll_latest_log)
         self.set_interval(1.5, self._refresh_missions)
+        self.set_interval(5.0, self._poll_studio)
+
+    def on_resize(self, event: events.Resize) -> None:
+        self._apply_responsive_layout(event.size.width)
+
+    def _apply_responsive_layout(self, width: int) -> None:
+        compact = width < 124
+        self.query_one("#sidebar", Vertical).set_class(compact, "compact")
+        self.query_one("#studio-pane", Vertical).set_class(compact, "compact")
+
+    def _is_shutting_down(self) -> bool:
+        return self._shutdown_requested or self._shutting_down.is_set()
 
     def on_unmount(self) -> None:
+        self._shutdown_requested = True
+        self._shutting_down.set()
         if self._telemetry:
             self._telemetry.stop_event.set()
         self._stop_proc()
+        self.shutdown_studio()
 
     def _is_running(self) -> bool:
         return self.active_proc is not None and self.active_proc.poll() is None
 
     def _mc_log(self, level: str, msg: str) -> None:
         self._append_entry(LogEntry(raw="", level=level, ts=time.strftime("%H:%M:%S"), tag="mc", msg=msg))
+
+    def _studio_log(self, level: str, msg: str) -> None:
+        self._append_entry(LogEntry(raw="", level=level, ts=time.strftime("%H:%M:%S"), tag="studio", msg=msg))
+
+    def _start_studio_server(self) -> None:
+        try:
+            if self._is_shutting_down():
+                return
+            port = self.studio_port
+            existing = _check_studio_health(port, timeout=0.6)
+            if existing is not None:
+                self._safe_ui_call(
+                    self._on_studio_state,
+                    "reused",
+                    f"Connected to existing Craft Studio at http://127.0.0.1:{port}",
+                )
+                return
+
+            if not STUDIO_SERVER_SCRIPT.is_file():
+                self._safe_ui_call(
+                    self._on_studio_state,
+                    "error",
+                    f"Studio server script not found: {STUDIO_SERVER_SCRIPT}",
+                )
+                return
+
+            with self._studio_lock:
+                if self._is_shutting_down():
+                    return
+                LOGS_DIR.mkdir(parents=True, exist_ok=True)
+                log_fh = STUDIO_LOG_PATH.open("w", encoding="utf-8", buffering=1)
+                try:
+                    proc = subprocess.Popen(
+                        [PYTHON, str(STUDIO_SERVER_SCRIPT), "--host", "127.0.0.1", "--port", str(port)],
+                        cwd=str(ROOT),
+                        stdout=subprocess.DEVNULL,
+                        stderr=log_fh,
+                        start_new_session=True,
+                    )
+                except OSError as exc:
+                    self._safe_ui_call(
+                        self._on_studio_state,
+                        "error",
+                        f"Failed to spawn Craft Studio: {exc}",
+                    )
+                    return
+                finally:
+                    try:
+                        log_fh.close()
+                    except Exception:
+                        pass
+                self._studio_proc = proc
+                self._studio_owned = True
+                if not self._studio_atexit_registered:
+                    atexit.register(self.shutdown_studio)
+                    self._studio_atexit_registered = True
+
+            # Wait for /api/health to come online (up to ~15s for cold PartConfigIndex load)
+            deadline = time.monotonic() + 15.0
+            while not self._is_shutting_down() and time.monotonic() < deadline:
+                rc = proc.poll()
+                if rc is not None:
+                    self._safe_ui_call(
+                        self._on_studio_state,
+                        "error",
+                        f"Craft Studio exited early (code {rc}); see logs/studio_server.log",
+                    )
+                    return
+                if _check_studio_health(port, timeout=0.4) is not None:
+                    self._safe_ui_call(
+                        self._on_studio_state,
+                        "live",
+                        f"Craft Studio live at http://127.0.0.1:{port}",
+                    )
+                    return
+                self._shutting_down.wait(0.25)
+
+            if not self._is_shutting_down():
+                if _check_studio_health(port, timeout=0.5) is not None:
+                    self._safe_ui_call(
+                        self._on_studio_state,
+                        "live",
+                        f"Craft Studio live at http://127.0.0.1:{port}",
+                    )
+                elif proc.poll() is None:
+                    self._safe_ui_call(
+                        self._on_studio_state,
+                        "starting",
+                        f"Craft Studio still initializing on :{port} (see logs/studio_server.log)",
+                    )
+        finally:
+            with self._studio_lock:
+                self._studio_booting = False
+
+    def _safe_ui_call(self, fn, *args) -> None:
+        if self._is_shutting_down():
+            return
+        try:
+            self.call_from_thread(fn, *args)
+        except Exception:
+            pass
+
+    def _on_studio_state(self, status: str, msg: str = "") -> None:
+        if status in ("live", "reused") and self.studio_status == status:
+            return
+        self.studio_status = status
+        self._render_status()
+        if msg:
+            lvl = "WARN" if status == "error" else "INFO"
+            self._studio_log(lvl, msg)
+
+    def shutdown_studio(self) -> None:
+        """Terminate our managed Studio server subprocess if we spawned it (never kills reused servers)."""
+        self._shutdown_requested = True
+        self._shutting_down.set()
+        with self._studio_lock:
+            proc = self._studio_proc
+            owned = self._studio_owned
+            self._studio_proc = None
+            self._studio_owned = False
+
+        if owned and proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=2.0)
+            except Exception:
+                try:
+                    proc.kill()
+                    proc.wait(timeout=1.0)
+                except Exception:
+                    pass
+
+    def _poll_studio(self) -> None:
+        self._start_studio_discovery(force=False, log_result=False)
+        if self.studio_enabled and self._studio_owned and self._studio_proc is not None:
+            rc = self._studio_proc.poll()
+            if rc is not None and self.studio_status != "error":
+                self._on_studio_state("error", f"Craft Studio server stopped unexpectedly (exit {rc}).")
+            elif rc is None and self.studio_status == "starting" and not self._studio_booting:
+                self._start_studio_health_reprobe()
+
+    def _start_studio_health_reprobe(self) -> None:
+        with self._studio_lock:
+            if self._studio_reprobing or self._is_shutting_down():
+                return
+            self._studio_reprobing = True
+
+        def _worker() -> None:
+            try:
+                if self._is_shutting_down():
+                    return
+                if _check_studio_health(self.studio_port, timeout=0.6) is not None:
+                    with self._studio_lock:
+                        status = "live" if self._studio_owned else "reused"
+                    self._safe_ui_call(
+                        self._on_studio_state,
+                        status,
+                        f"Craft Studio live at http://127.0.0.1:{self.studio_port}",
+                    )
+            finally:
+                with self._studio_lock:
+                    self._studio_reprobing = False
+
+        threading.Thread(target=_worker, daemon=True, name="studio-reprobe").start()
+
+    def _start_studio_discovery(self, *, force: bool = False, log_result: bool = False) -> None:
+        with self._studio_lock:
+            if self._studio_discovering or self._is_shutting_down():
+                return
+            self._studio_discovering = True
+
+        def _worker() -> None:
+            try:
+                if self._is_shutting_down():
+                    return
+                items = discover_studio_items()
+                self._safe_ui_call(self._apply_studio_items, items, force, log_result)
+            finally:
+                with self._studio_lock:
+                    self._studio_discovering = False
+
+        threading.Thread(target=_worker, daemon=True, name="studio-discover").start()
+
+    def _apply_studio_items(
+        self,
+        items: list[StudioEntry],
+        force: bool = False,
+        log_result: bool = False,
+    ) -> tuple[int, int, int]:
+        sig = tuple(f"{e.key}:{e.badge}:{e.name}:{int(e.mtime)}" for e in items)
+        drafts_n = sum(1 for e in items if e.kind == "draft")
+        sph_n = sum(1 for e in items if e.editor == "SPH")
+        vab_n = sum(1 for e in items if e.editor == "VAB")
+        if force or sig != self._studio_sig:
+            self._studio_sig = sig
+            self.studio_items = items
+
+            lv = self.query_one("#studio-list", ListView)
+            prev_key = self.selected_studio_item.key if self.selected_studio_item else None
+            lv.clear()
+            if not items:
+                self.selected_studio_item = None
+                lv.append(ListItem(Label("No drafts or crafts found")))
+            else:
+                highlight_idx = 0
+                matched: StudioEntry | None = None
+                for idx, entry in enumerate(items):
+                    lv.append(StudioItem(entry))
+                    if prev_key is not None and entry.key == prev_key:
+                        highlight_idx = idx
+                        matched = entry
+                self.selected_studio_item = matched or items[0]
+                lv.index = highlight_idx
+        if log_result:
+            self._studio_log("INFO", f"Rescanned: {drafts_n} draft(s), {sph_n} SPH, {vab_n} VAB craft(s).")
+        return drafts_n, sph_n, vab_n
+
+    def _open_studio_url(self, url: str) -> None:
+        if not self.studio_enabled and _check_studio_health(self.studio_port, timeout=0.3) is None:
+            self._studio_log(
+                "WARN",
+                f"Studio server is off (--no-studio). Start tools/studio_server.py to view {url}",
+            )
+            return
+        ok, method = _open_in_browser(url)
+        if ok:
+            self._studio_log("INFO", f"Opened {url}")
+        else:
+            self._studio_log("INFO", f"URL ready (Ctrl+Click): {url} (no browser launcher: {method})")
 
     def _refresh_missions(self, force: bool = False) -> None:
         missions = discover_missions()
@@ -822,6 +1364,16 @@ class MissionControlApp(App):
         if self.manual_override:
             t.append("   │ ", style="#292e42")
             t.append("MANUAL OVERRIDE", style="bold #e0af68")
+        t.append("   │ ", style="#292e42")
+        if self.studio_status in ("live", "reused"):
+            t.append("● ", style="bold #9ece6a")
+            t.append(f"STUDIO :{self.studio_port}", style="bold #7dcfff")
+        elif self.studio_status == "starting":
+            t.append(f"◐ STUDIO :{self.studio_port}", style="#e0af68")
+        elif self.studio_status == "error":
+            t.append("✕ STUDIO ERR", style="bold #f7768e")
+        else:
+            t.append("○ STUDIO OFF", style="#565f89")
         self.query_one("#status-bar", Static).update(t)
 
     def _render_vessel(self) -> None:
@@ -1030,6 +1582,8 @@ class MissionControlApp(App):
         elif isinstance(item, StepItem):
             self.selected_step = item.step_name
             self._sync_controls()
+        elif isinstance(item, StudioItem):
+            self.selected_studio_item = item.entry
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
         item = event.item
@@ -1044,6 +1598,9 @@ class MissionControlApp(App):
             self._sync_controls()
             if not self._is_running():
                 self.action_run_selected()
+        elif isinstance(item, StudioItem):
+            self.selected_studio_item = item.entry
+            self._open_studio_url(item.entry.url(self.studio_port))
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         bid = event.button.id
@@ -1055,6 +1612,10 @@ class MissionControlApp(App):
             self.action_toggle_manual()
         elif bid == "btn-abort":
             self.action_abort_run()
+        elif bid == "btn-studio-open":
+            self.action_open_studio_home()
+        elif bid == "btn-studio-refresh":
+            self.action_refresh_studio()
 
     # --- Actions ---
 
@@ -1134,9 +1695,72 @@ class MissionControlApp(App):
             beep(1, tone="tick")
         self._render_steps_strip()
 
+    def action_focus_studio(self) -> None:
+        pane = self.query_one("#studio-pane", Vertical)
+        if pane.has_class("hidden"):
+            pane.remove_class("hidden")
+        self.query_one("#studio-list", ListView).focus()
 
-def main() -> int:
-    MissionControlApp().run()
+    def action_toggle_studio_pane(self) -> None:
+        pane = self.query_one("#studio-pane", Vertical)
+        pane.toggle_class("hidden")
+
+    def action_open_studio_item(self) -> None:
+        if self.selected_studio_item is not None:
+            self._open_studio_url(self.selected_studio_item.url(self.studio_port))
+        else:
+            self.action_open_studio_home()
+
+    def action_open_studio_home(self) -> None:
+        self._open_studio_url(f"http://127.0.0.1:{self.studio_port}/")
+
+    def action_refresh_studio(self) -> None:
+        self._start_studio_discovery(force=True, log_result=True)
+        if self.studio_enabled and self.studio_status not in ("live", "reused"):
+            self._start_studio_health_reprobe()
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="OOPS Mission Control TUI with integrated Craft Studio.")
+    parser.add_argument(
+        "--no-studio",
+        action="store_true",
+        help="Do not auto-start the local OOPS Craft Studio server.",
+    )
+    parser.add_argument(
+        "--studio-port",
+        type=int,
+        default=DEFAULT_STUDIO_PORT,
+        help=f"Port for the OOPS Craft Studio HTTP server (default: {DEFAULT_STUDIO_PORT}).",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    app = MissionControlApp(
+        studio_enabled=not args.no_studio,
+        studio_port=args.studio_port,
+    )
+
+    def _handle_term(signum, _frame) -> None:
+        app._shutdown_requested = True
+        raise SystemExit(128 + signum)
+
+    prev_term = signal.signal(signal.SIGTERM, _handle_term)
+    prev_hup = signal.signal(signal.SIGHUP, _handle_term) if hasattr(signal, "SIGHUP") else None
+    try:
+        app.run()
+    finally:
+        app._shutdown_requested = True
+        app._shutting_down.set()
+        if app._telemetry is not None:
+            app._telemetry.stop_event.set()
+        app._stop_proc()
+        app.shutdown_studio()
+        signal.signal(signal.SIGTERM, prev_term)
+        if prev_hup is not None and hasattr(signal, "SIGHUP"):
+            signal.signal(signal.SIGHUP, prev_hup)
     return 0
 
 
