@@ -14,16 +14,16 @@ During atmospheric entry into Duna's Lowlands (`Pe 15.0 km`), all four `RealChut
 
 On attempted liftoff from Duna (`1,747 m/s` on `Spark` targeting a minimal `55 km` LDO for a razor-thin return shot), a flight-software configuration bug (`launch_to_orbit(..., deploy_antennas=True)`) triggered MechJeb's `auto_deploy_antennas` to retract both `HG-55` dishes on liftoff. With `requireSignalForControl = True`, signal dropped to `0%`, freezing `Spark`'s throttle open at `100%` right past `Ap 55.3 km` and burning all `1,747 m/s` straight into a **Duna escape trajectory (`Ap -5,976 km`)**.
 
-Yet `Ares 1` refused to go quietly. As the spent probe cleared Duna's atmosphere into deep space with `1,500/1,500 EC`, its final goodbye transmission beamed **all `25` stored Duna experiments** (`High Space`, `Low Space`, `High Flying`, `Low Flying`, and `Surface`) straight back to KSC — delivering **`+140.7` net science** and leaving `Ares 1` drifting intact in solar orbit with its `Landed on Duna` contract stamp preserved.
+Yet `Ares 1` refused to go quietly. As the spent probe cleared Duna's atmosphere into deep space with `1,500/1,500 EC`, its final goodbye transmission beamed **all `25` stored Duna experiments** (`High Space`, `Low Space`, `High Flying`, `Low Flying`, and `Surface`) straight back to KSC — delivering **`+587.3` net science** (`115.1 -> 702.4` sci in bank!) and leaving `Ares 1` drifting intact in solar orbit with its `Landed on Duna` contract stamp preserved.
 
 ### Mission Outcomes
 
 | Metric | Result |
 | --- | --- |
 | **Mission Classification** | **Partial Success — Interplanetary Milestone Achieved** (Flyby, Orbit, Landing & Science Transmission Complete; Return Deferred) |
-| **Funds** | `$2,978,432` post-mission (**`+$1,445,933` net gain** from `$1,532,499`) |
-| **Science** | `255.8` banked (**`+140.7` net sci** transmitted + contract rewards; `Hestia 1` lab holds `~244` more) |
-| **Reputation** | `736.6` (**`+42.3`** from `694.3`) |
+| **Funds** | `$2,988,992` post-mission (**`+$1,456,493` net gain** from `$1,532,499`) |
+| **Science** | `702.4` banked (**`+587.3` net sci** transmitted + contract rewards from `115.1`; `Hestia 1` lab holds `~244` more) |
+| **Reputation** | `736.8` (**`+42.5`** from `694.3`) |
 | **Contracts Completed** | `FlybyDuna` (`+$300k`, `+25` sci); KARA `Explore Duna (Probe)` milestones `Fly By Duna` (`+$562.5k`, `+25` sci) & `Land on Duna` (`+$718.75k`, `+31` sci) |
 | **Contract Remaining** | KARA `Explore Duna (Probe)` → `Return Home` (`+$1,218,750`, `+38` sci — open for future Claw rescue of `Ares 1` or `Ares 2`) |
 | **Duna Science Transmitted** | **`25` experiments** across 5 zones (High Space, Low Space, High Flying, Low Flying, Lowlands Surface) |
@@ -97,7 +97,7 @@ With `1,747 m/s` left on `Spark` at `2.8 km` elevation, orbital analysis showed 
 At `12:48:33`, `Ares 1` lifted off cleanly from Duna's Lowlands on a textbook gravity turn (`Inc 0.3°`). However, `missions/ares_1.py` had passed `deploy_antennas=True` to `craft.launch_to_orbit(...)`, which enabled MechJeb's `settings.auto_deploy_antennas = True`. On liftoff, MechJeb **automatically retracted both `HG-55` dishes** to protect them in atmosphere. Under Hardcore `requireSignalForControl = True` at `~20 Gm` from Kerbin, signal immediately dropped to **`0%`**, locking `Spark`'s throttle **stuck at `100%`**. When MechJeb reached `Ap 55.3 km` (`12:50:07`, `Coasting to edge of atmosphere`), it could not cut throttle — burning all `1,747 m/s` through `Ap 6,192 km` straight onto a **Duna escape trajectory (`Ap -5,976 km`)** before running dry at `50.2 km`.
 
 **The Final Present from `Ares 1`:**
-As the dry probe coasted cleanly out of Duna's atmosphere into interplanetary space (`1,500/1,500 EC` intact), `Ares 1` regained antenna deployment and beamed **all `25` stored Duna experiments** — High Space, Low Space, High Flying, Low Flying (`Materials Study` + `Mystery Goo` + `Atmosphere Analysis`), and Lowlands Surface — straight home to KSC as its farewell transmission, boosting the program's science bank to **`255.8`** (`+140.7` net science) alongside **`+$1.45M`** in contract earnings.
+As the dry probe coasted cleanly out of Duna's atmosphere into interplanetary space (`1,500/1,500 EC` intact), `Ares 1` regained antenna deployment and beamed **all `25` stored Duna experiments** — High Space, Low Space, High Flying, Low Flying (`Materials Study` + `Mystery Goo` + `Atmosphere Analysis`), and Lowlands Surface — straight home to KSC as its farewell transmission, boosting the program's science bank to **`702.4`** (**`+587.3` net science!**) alongside **`+$1.46M`** in contract earnings.
 
 ---
 

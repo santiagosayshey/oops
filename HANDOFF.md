@@ -2,7 +2,7 @@
 
 ## Career State
 - **Save rules:** Hardcore — `No Reverts`, `enableGroundStations = False` (KSC L2 50G + Iris relays), `requireSignalForControl = True`, `plasmaBlackout = True`. (`Snacks` `loseFundsWhenHuntry = False` verified; `canStarveToDeath = False`.)
-- **Resources (`persistent.sfs`):** **`$2,978,432` funds** | **`255.8` science** (`57/151` tech nodes unlocked; `Hestia 1` `PMA-4 'Nature'` holds `48.7` Data = `~244` sci still cooking → `~500` sci total) | **`736.6` rep** | `40` vessels (`7` Debris; all `59` old debris cleared!).
+- **Resources (`persistent.sfs`):** **`$2,988,992` funds** | **`702.4` science** (`57/151` tech nodes unlocked; `Hestia 1` `PMA-4 'Nature'` holds `48.7` Data = `~244` sci still cooking → `~946` sci total) | **`736.8` rep** | `40` vessels (`7` Debris; all `59` old debris cleared!).
 - **Roster (`12` Kerbals):**
   - **At KSC (`8` Available):** `Jeb` (Pilot), `Val` (Pilot), `Bill` (Engineer), `Bob` (Scientist), `Munbro` (Pilot), `Lagergee` (Engineer), `Leested` (Scientist), `Jouki` (Scientist). *(OG 4 free for Apollo-style `Orion` Minmus!)*
   - **On `Hestia 1` (`4` Assigned — `SSOneYear` 1-year timer DONE!):** `Podrod` (Pilot), `Rodbree` (Engineer), `Sivey` + `Doodry` (`2/2` Scientists in `PMA-4 'Nature'` lab).
@@ -11,7 +11,7 @@
   - **KARA `Explore Duna (Probe)`:** `[OK]` `Fly By Duna` (`+$562.5k`), `[OK]` `Land on Duna` (`+$718.75k`), remaining: **`Return Home`** (`+$1,218,750`, `+38` sci — open for future Claw rescue of `Ares 1` in solar orbit OR `Ares 2`).
 - **Notable Offered Contracts:** `MinmusOrbit`, KARA `Explore Minmus (Crew)`, `MoonLandingStay`, `SSCrewRotation`, `FlybyEve`, `Explore Eve (Probe)`, `Explore Duna (Crew)`.
 - **In Orbit / Deep Space:**
-  - **`Hestia 1`** (`151.1 × 145.5 km`, `0.1°`): `3,534/4,320` LF | `4,283/5,280` Ox | `2,217/2,605` MP | `10,300/10,300` EC | `2,167/6,400` Snacks | `479/2,100` Soil (`100%` closed-loop `1:1` SSPXr `SoilRecycler` biosphere — verified conserved `2,646` total over `500+` days!) | `48.7` Lab Data | `4` crew + parked `3`-seat `Mk1-3` lifeboat (`Poodle` safed) + `Pollux 1` tug (`Terrier` safed).
+  - **`Hestia 1`** (`151.1 × 145.5 km`, `0.1°`): `3,534/4,320` LF | `4,283/5,280` Ox | `2,217/2,605` MP | `10,300/10,300` EC | `2,123/6,400` Snacks | `523/2,100` Soil (`100%` closed-loop `1:1` SSPXr `SoilRecycler` biosphere — verified conserved `2,646` total over `500+` days!) | `48.7` Lab Data | `4` crew + parked `3`-seat `Mk1-3` lifeboat (`Poodle` safed) + `Pollux 1` tug (`Terrier` safed).
   - **`Ares 1`** (`ESCAPING` Duna → solar orbit): `0 m/s` (`0/90` LF), `1,500/1,500` EC, `200/200` Ablator, `RC.stack` packed, all `25` Duna experiments transmitted home, `Landed on Duna` stamp intact. (`Ares 1 Probe` = spent `Atlas 2` S2 drifting in solar orbit.)
   - **`Argus 4`** (`230.9 × 230.2 km`, `84.0°` polar, `744 m/s` rem): Kerbin SCANsat mapper.
   - **Minmus:** `Iris-Minmus 1/2/3` (`400 km` equilateral `RA-2`), `Argus-Minmus` (`46.5 km` polar SCANsat), `Vigilance 1` (operational rover on Lesser Flats).
@@ -34,7 +34,7 @@
    - Fixed `KeyError: 'decoupler_enabled'` in `tools/inspect_craft.py --parts`.
    - Recorded `Experiment Storage Unit` (`0.625 m` top → `1.25 m` bottom), Duna `< 400 m/s` chute arming rule, and upfront optional-science automation policy in `.agents/skills/ksp-reference/SKILL.md`.
 4. **`Ares 1` Duna Mission Completed & Reported ([reports/ares_1.md](reports/ares_1.md)):**
-   - First OOPS interplanetary arrival, `75 km` LDO capture, blind volumetric dust-storm propulsive landing on bare `Spark` nozzle (`89.7°` vertical, `0.00 m/s`), and farewell transmission of all `25` Duna experiments (`+$1.45M` net funds, `+140.7` sci, `+42.3` rep).
+   - First OOPS interplanetary arrival, `75 km` LDO capture, blind volumetric dust-storm propulsive landing on bare `Spark` nozzle (`89.7°` vertical, `0.00 m/s`), and farewell transmission of all `25` Duna experiments (`+$1.46M` net funds, **`+587.3` net sci → `702.4` banked**, `+42.5` rep).
 
 ## Next Session Plan
 1. **`Hestia 1` `SSOneYear` Crew Return (`+$90k`, `+3` sci):** Bring `Podrod`, `Rodbree`, `Sivey`, and `Doodry` home from `Hestia 1` — either via `Athena 2` (using our new **Daylight KSC-Targeted Landing** logic with `KRPC.Trajectories`!) or our first **`Daedalus` Mk2 Spaceplane/SSTO**!
