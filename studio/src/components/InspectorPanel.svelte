@@ -10,15 +10,25 @@
     Gauge,
     Info,
     Layers,
+    Play,
     RotateCcw,
     SlidersHorizontal,
     Square,
     Wrench,
   } from 'lucide-svelte';
-  import { formatFunds, formatMass, roleColor, roleLabel } from '../lib/theme';
+  import {
+    ANIM_CATEGORY_META,
+    formatFunds,
+    formatMass,
+    roleColor,
+    roleLabel,
+  } from '../lib/theme';
   import type {
     ActiveDocument,
+    AnimControlState,
     CraftResourceEntry,
+    PartAnimationInfo,
+    PartAnimationsMap,
     StudioPart,
     StudioWarning,
     ViewportStats,
@@ -30,8 +40,12 @@
     hoveredUid: string | null;
     activeWarningKey: string | null;
     viewportStats: ViewportStats | null;
+    partAnimations: PartAnimationsMap;
+    animState: AnimControlState;
     onFocusPart: (uid: string) => void;
     onWarningClick: (warning: StudioWarning, key: string) => void;
+    onTogglePartAnim: (partUid: string, animId: string, nextVal: number) => void;
+    onScrubPartAnim: (partUid: string, animId: string, val: number) => void;
   }
 
   let {
@@ -40,8 +54,12 @@
     hoveredUid,
     activeWarningKey,
     viewportStats,
+    partAnimations,
+    animState,
     onFocusPart,
     onWarningClick,
+    onTogglePartAnim,
+    onScrubPartAnim,
   }: Props = $props();
 
   type InspectorTab = 'part' | 'metrics' | 'checklist';
@@ -167,6 +185,15 @@
     if (key.endsWith('_ms')) return `${val} m/s`;
     if (key.endsWith('_m')) return `${val.toFixed(2)} m`;
     return String(val);
+  }
+
+  function getAnimTarget(partUid: string, anim: PartAnimationInfo): number {
+    const key = `${partUid}::${anim.id}`;
+    const override = animState.partOverrides[key];
+    if (override !== undefined) return override.target;
+    const catVal = animState.categoryTargets[anim.category];
+    if (catVal !== undefined) return catVal;
+    return anim.default_t;
   }
 </script>
 
@@ -387,6 +414,7 @@
         {:else}
           {@const part = inspectedPart.part}
           {@const resources = normalizeResources(part)}
+          {@const partAnims = partAnimations[part.uid] ?? []}
 
           <div class="space-y-3">
             <!-- Header Card -->
@@ -444,6 +472,26 @@
                 {/if}
               </div>
 
+              {#if part.variant_name || part.show_shroud || part.show_truss}
+                <div class="flex flex-wrap items-center gap-1.5">
+                  {#if part.variant_name}
+                    <span class="badge badge-xs badge-info badge-outline font-mono">
+                      Variant: {part.variant_name}
+                    </span>
+                  {/if}
+                  {#if part.show_shroud}
+                    <span class="badge badge-xs badge-neutral font-mono">
+                      Shroud
+                    </span>
+                  {/if}
+                  {#if part.show_truss}
+                    <span class="badge badge-xs badge-warning badge-outline font-mono">
+                      Interstage Truss
+                    </span>
+                  {/if}
+                </div>
+              {/if}
+
               {#if part.tech_node}
                 <div class="text-[11px] text-base-content/55">
                   Tech Node: <span class="font-mono text-base-content/80">{part.tech_node}</span>
@@ -462,6 +510,60 @@
                 </button>
               </div>
             </div>
+
+            <!-- Per-Part Actuation / Deploy Controls -->
+            {#if partAnims.length > 0}
+              <div class="p-3 rounded-lg bg-base-100/80 border border-primary/25 space-y-2.5">
+                <div class="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-primary/85">
+                  <Play class="w-3 h-3" />
+                  <span>Actuation & Deploy</span>
+                </div>
+                <div class="space-y-2.5">
+                  {#each partAnims as anim (`${part.uid}::${anim.id}`)}
+                    {@const val = getAnimTarget(part.uid, anim)}
+                    {@const pct = Math.round(val * 100)}
+                    {@const isDeployed = val >= 0.5}
+                    {@const meta = ANIM_CATEGORY_META[anim.category]}
+                    <div class="space-y-1.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="min-w-0 flex items-center gap-1.5">
+                          <span class="text-xs font-medium truncate">{anim.label}</span>
+                          <span class="text-[10px] font-mono text-base-content/55 shrink-0">
+                            {pct}%
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          class="btn btn-xs shrink-0 font-mono {isDeployed
+                            ? anim.category === 'fairing'
+                              ? 'btn-warning'
+                              : 'btn-primary'
+                            : 'btn-outline border-base-content/20 text-base-content/80'}"
+                          onclick={() => onTogglePartAnim(part.uid, anim.id, isDeployed ? 0 : 1)}
+                        >
+                          {isDeployed ? meta.closeAction : meta.openAction}
+                        </button>
+                      </div>
+                      <input
+                        type="range"
+                        min="0"
+                        max="100"
+                        step="1"
+                        value={pct}
+                        aria-label="{anim.label} position"
+                        class="range range-xs range-primary w-full"
+                        oninput={(e) =>
+                          onScrubPartAnim(
+                            part.uid,
+                            anim.id,
+                            Number(e.currentTarget.value) / 100,
+                          )}
+                      />
+                    </div>
+                  {/each}
+                </div>
+              </div>
+            {/if}
 
             <!-- Mass & Resources -->
             <div class="p-3 rounded-lg bg-base-100/70 border border-base-content/8 space-y-2">

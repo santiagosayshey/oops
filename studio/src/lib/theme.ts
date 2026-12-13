@@ -1,4 +1,82 @@
-import type { ControlAxes, PartRole } from './types';
+import type { AnimCategory, ControlAxes, PartRole } from './types';
+
+export interface AnimCategoryMeta {
+  category: AnimCategory;
+  shortLabel: string;
+  openAction: string;
+  closeAction: string;
+  hotkey: string | null;
+}
+
+export const ANIM_CATEGORY_ORDER: readonly AnimCategory[] = [
+  'fairing',
+  'bay',
+  'solar',
+  'comms',
+  'science',
+  'gear',
+  'brake',
+  'other',
+] as const;
+
+export const ANIM_CATEGORY_META: Record<AnimCategory, AnimCategoryMeta> = {
+  fairing: {
+    category: 'fairing',
+    shortLabel: 'Fairing',
+    openAction: 'Jettison',
+    closeAction: 'Restore',
+    hotkey: 'J',
+  },
+  bay: {
+    category: 'bay',
+    shortLabel: 'Bays',
+    openAction: 'Open',
+    closeAction: 'Close',
+    hotkey: 'B',
+  },
+  solar: {
+    category: 'solar',
+    shortLabel: 'Solar',
+    openAction: 'Deploy',
+    closeAction: 'Retract',
+    hotkey: 'P',
+  },
+  comms: {
+    category: 'comms',
+    shortLabel: 'Comms',
+    openAction: 'Deploy',
+    closeAction: 'Retract',
+    hotkey: null,
+  },
+  science: {
+    category: 'science',
+    shortLabel: 'Science',
+    openAction: 'Deploy',
+    closeAction: 'Retract',
+    hotkey: null,
+  },
+  gear: {
+    category: 'gear',
+    shortLabel: 'Gear',
+    openAction: 'Extend',
+    closeAction: 'Retract',
+    hotkey: 'L',
+  },
+  brake: {
+    category: 'brake',
+    shortLabel: 'Brakes',
+    openAction: 'Deploy',
+    closeAction: 'Stow',
+    hotkey: null,
+  },
+  other: {
+    category: 'other',
+    shortLabel: 'Mech',
+    openAction: 'Deploy',
+    closeAction: 'Retract',
+    hotkey: null,
+  },
+};
 
 export const ROLE_COLORS: Record<string, string> = {
   fuselage: '#dce2f0',

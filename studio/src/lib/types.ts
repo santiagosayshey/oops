@@ -46,6 +46,43 @@ export interface CraftResourceEntry {
 export type PartResourceValue = number | CraftResourceEntry;
 export type PartResourceMap = Record<string, PartResourceValue>;
 
+export type AnimCategory =
+  | 'bay'
+  | 'solar'
+  | 'comms'
+  | 'science'
+  | 'gear'
+  | 'brake'
+  | 'fairing'
+  | 'other';
+
+export interface MeshAnimation {
+  id: string;
+  category: AnimCategory;
+  label: string;
+  default_t: number;
+  submesh_indices: number[];
+}
+
+export interface PartAnimationInfo {
+  id: string;
+  category: AnimCategory;
+  label: string;
+  default_t: number;
+}
+
+export type PartAnimationsMap = Record<string, PartAnimationInfo[]>;
+
+export interface PartAnimOverride {
+  target: number;
+  instant: boolean;
+}
+
+export interface AnimControlState {
+  categoryTargets: Partial<Record<AnimCategory, number>>;
+  partOverrides: Record<string, PartAnimOverride>;
+}
+
 export interface StudioPart {
   uid: string;
   id: string;
@@ -71,6 +108,14 @@ export interface StudioPart {
   gear_info?: GearInfo | null;
   is_internal: boolean;
   is_cargo_door: boolean;
+  variant_name?: string | null;
+  hidden_submeshes?: string[];
+  visible_submeshes?: string[];
+  show_shroud?: boolean;
+  show_truss?: boolean;
+  anim_defaults?: Record<string, number>;
+  procedural_meshes?: MeshSubmesh[];
+  procedural_animations?: MeshAnimation[];
 }
 
 export interface StageRow {
@@ -193,11 +238,18 @@ export type ActiveDocument = DraftDocument | CraftDocument;
 
 export interface MeshSubmesh {
   name: string;
+  path?: string;
   positions: number[];
   normals: number[];
   indices: number[];
   is_cover: boolean;
   is_shroud: boolean;
+  is_truss?: boolean;
+  is_procedural_fairing?: boolean;
+  default_visible?: boolean;
+  anim_id?: string;
+  base_transform?: number[];
+  anim_samples?: number[][];
 }
 
 export interface MeshBounds {
@@ -210,6 +262,7 @@ export interface MeshData {
   title: string;
   bounds: MeshBounds;
   submeshes: MeshSubmesh[];
+  animations?: MeshAnimation[];
   vertex_count: number;
   triangle_count: number;
   fallback: boolean;
@@ -238,7 +291,6 @@ export interface ViewportOptions {
   axes: boolean;
   grid: boolean;
   ortho: boolean;
-  shrouds: boolean;
 }
 
 export interface ViewportStats {

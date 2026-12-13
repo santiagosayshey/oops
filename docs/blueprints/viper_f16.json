@@ -1,0 +1,1077 @@
+{
+  "schema_version": 1,
+  "mode": "sph",
+  "id": "viper_f16",
+  "name": "Daedalus X-16 \"Viper\"",
+  "designation": "OOPS-DAED-X16",
+  "subtitle": "1.25m Mk1 Supersonic Afterburning Fighter & High-Speed Trainer (F-16 Viper)",
+  "program": "Daedalus",
+  "facility": "SPH",
+  "gravity_ms2": 9.80665,
+  "dimensions": {
+    "length_m": 8.525,
+    "span_m": 8.62,
+    "height_m": 3.77,
+    "wheelbase_m": 2.92,
+    "track_m": 2.50,
+    "ground_clearance_m": 0.40,
+    "fuselage_x_ref_m": 4.82,
+    "fuselage_z_ref_m": 1.34,
+    "stance_deg": 1.0,
+    "tail_strike_deg": 13.4
+  },
+  "aerodynamics": {
+    "col_x_m": 5.08,
+    "col_z_m": 1.34,
+    "stall_speed_ms": 54,
+    "cruise_speed_ms": 340,
+    "cruise_alt_km": 11.5,
+    "range_km": 1850
+  },
+  "views": {
+    "top": {
+      "title": "TOP PLANFORM",
+      "subtitle": "Scale 1:1 (m) • Blended LERX Strakes, Cropped Delta Wings & Wet/Dry CoM",
+      "x_min": -0.9,
+      "x_max": 9.9,
+      "y_min": -5.4,
+      "y_max": 5.4
+    },
+    "side": {
+      "title": "SIDE PROFILE",
+      "subtitle": "+1.0° Runway Stance • Bubble Canopy, Belly Chin Intake & 13.4° Tail-Strike Cone",
+      "x_min": -0.9,
+      "x_max": 9.9,
+      "z_min": -0.75,
+      "z_max": 4.75
+    },
+    "front": {
+      "title": "FRONT ELEVATION",
+      "subtitle": "8.62 m Fighter Span • 2.50 m Gear Track & ±40° Roll-Tip Stability Cone",
+      "y_min": -5.4,
+      "y_max": 5.4,
+      "z_min": -0.75,
+      "z_max": 4.75
+    },
+    "cutaway": {
+      "title": "CLEAN FIGHTER AIRFRAME (NO CARGO BAY)",
+      "subtitle": "Single-Seat Mk1 + Optional RC-001S Drone Core • All Avionics Inline & Flush",
+      "x_min": 1.5,
+      "x_max": 5.5,
+      "y_min": -1.6,
+      "y_max": 1.6
+    }
+  },
+  "parts": [
+    {
+      "id": "cockpit",
+      "callout": 1,
+      "part_name": "Mark1Cockpit",
+      "title": "Mk1 Cockpit",
+      "category": "Pods",
+      "tech_node": "Aviation",
+      "symmetry": "1× (ROOT)",
+      "count": 1,
+      "dry_mass_t": 1.250,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1250,
+      "x_com_m": 2.200,
+      "z_com_m": 1.385,
+      "resources": { "ElectricCharge": 50.0, "MonoPropellant": 0.0 },
+      "fuel_config": "DRAIN MP 7.5 -> 0 | EC 50 | RW 10 kNm",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "pod",
+      "geom": {
+        "x0": 2.9998,
+        "x1": 2.9998,
+        "top_shapes": [
+          {
+            "type": "polygon",
+            "points": [[0.0, 0.0], [0.55, -0.20], [1.25, -0.44], [2.10, -0.59], [3.175, -0.625], [3.175, 0.625], [2.10, 0.59], [1.25, 0.44], [0.55, 0.20]],
+            "fill": "url(#top-mk2-top)",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.3
+          },
+          {
+            "type": "polygon",
+            "points": [[0.0, 0.0], [0.72, -0.26], [0.72, 0.26]],
+            "fill": "url(#top-titanium)",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "polygon",
+            "points": [[1.12, 0.0], [1.42, -0.27], [2.28, -0.29], [2.72, -0.18], [2.72, 0.18], [2.28, 0.29], [1.42, 0.27]],
+            "fill": "#0c243d",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "polygon",
+            "points": [[1.38, -0.14], [2.22, -0.16], [2.52, -0.07], [2.52, -0.02], [1.45, -0.04]],
+            "fill": "#7dd3fc",
+            "opacity": 0.35
+          },
+          {
+            "type": "rect",
+            "x": 2.02,
+            "y": -0.13,
+            "w": 0.34,
+            "h": 0.26,
+            "rx": 2,
+            "fill": "#1e293b",
+            "stroke": "#64748b",
+            "stroke_width": 0.8
+          }
+        ],
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[0.0, 1.34], [0.65, 1.58], [1.22, 1.74], [2.10, 1.96], [3.175, 1.994], [3.175, 0.744], [1.95, 0.77], [0.90, 0.98], [0.30, 1.19]],
+            "fill": "url(#side-mk2-side)",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.3
+          },
+          {
+            "type": "polygon",
+            "points": [[0.0, 1.34], [0.72, 1.60], [0.72, 1.04], [0.22, 1.23]],
+            "fill": "url(#side-titanium)",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "polygon",
+            "points": [[1.15, 1.73], [1.48, 2.04], [2.05, 2.16], [2.58, 2.08], [2.85, 1.98], [2.62, 1.75], [1.35, 1.71]],
+            "fill": "#0c243d",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.3
+          },
+          {
+            "type": "polygon",
+            "points": [[1.35, 1.90], [1.85, 2.09], [2.35, 2.05], [2.25, 1.98], [1.52, 1.90]],
+            "fill": "#bae6fd",
+            "opacity": 0.38
+          },
+          {
+            "type": "polygon",
+            "points": [[2.06, 1.73], [2.16, 2.02], [2.30, 2.01], [2.26, 1.74]],
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set as ROOT part (or RC-001S for uncrewed test flight)",
+        "CRITICAL: Drain MonoPropellant 7.5 -> 0 (saves 0.030 t dead nose weight)",
+        "For Hardcore maiden flight: clear crew seat and fly uncrewed via RC-001S RGU first",
+        "Verify Control Point: Forward (blue sky / brown ground, 090 deg runway heading)"
+      ],
+      "why": "Pointed Mach-2 1.25m bubble-canopy cockpit with 10 kNm reaction torque and forward CoMOffset (+0.80 m) that naturally balances the aft-mounted Panther turbofan.",
+      "callout_anchors": {
+        "top": { "ax": 1.65, "ay": -0.46, "lx": 0.85, "ly": -3.15 },
+        "side": { "ax": 1.85, "az": 2.22, "lx": 0.85, "lz": 3.75 }
+      }
+    },
+    {
+      "id": "rgu",
+      "callout": 2,
+      "part_name": "probeStackSmall",
+      "title": "RC-001S Remote Guidance Unit",
+      "category": "Pods",
+      "tech_node": "Unmanned Tech",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 0.100,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2250,
+      "x_com_m": 3.275,
+      "z_com_m": 1.367,
+      "resources": { "ElectricCharge": 1000.0 },
+      "fuel_config": "EC 1000 | RW 0.5 kNm | Uncrewed Flight",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "adapter",
+      "geom": {
+        "x0": 3.1748,
+        "x1": 3.3748,
+        "top_shapes": [
+          {
+            "type": "rect",
+            "x": 3.175,
+            "y": -0.625,
+            "w": 0.200,
+            "h": 1.250,
+            "fill": "url(#top-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "rect",
+            "x": 3.225,
+            "y": -0.34,
+            "w": 0.100,
+            "h": 0.68,
+            "rx": 1.5,
+            "fill": "url(#top-gold)",
+            "stroke": "#fef3c7",
+            "stroke_width": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 3.275,
+            "cy": 0.0,
+            "r": 0.055,
+            "fill": "#22d3ee"
+          }
+        ],
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[3.175, 1.994], [3.375, 1.990], [3.375, 0.740], [3.175, 0.744]],
+            "fill": "url(#side-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "rect",
+            "x": 3.225,
+            "y": 1.16,
+            "w": 0.100,
+            "h": 0.42,
+            "rx": 1.5,
+            "fill": "url(#side-gold)",
+            "stroke": "#fef3c7",
+            "stroke_width": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount inline directly behind Mk1 Cockpit (0.20 m flush 1.25m ring)",
+        "Enables zero-risk uncrewed Hardcore maiden flight & MechJeb/kRPC testing",
+        "Provides 1,000 EC avionics buffer + full SAS hold modes when flying uncrewed"
+      ],
+      "why": "Flush 0.10 t 1.25m drone core lets OOPS qualify takeoff, afterburner envelope, and landing gear tracking completely uncrewed under Hardcore No-Reverts before strapping in Jeb or Val.",
+      "callout_anchors": {
+        "top": { "ax": 3.275, "ay": -0.625, "lx": 2.60, "ly": -3.90 },
+        "side": { "ax": 3.275, "az": 2.13, "lx": 2.75, "lz": 3.95 }
+      }
+    },
+    {
+      "id": "mk1_fuselage",
+      "callout": 3,
+      "part_name": "MK1Fuselage",
+      "title": "Mk1 Liquid Fuel Fuselage",
+      "category": "FuelTank",
+      "tech_node": "Aviation",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 0.250,
+      "fuel_mass_t": 2.000,
+      "thrust_kn": 0.0,
+      "cost": 550,
+      "x_com_m": 4.312,
+      "z_com_m": 1.349,
+      "resources": { "LiquidFuel": 400.0 },
+      "fuel_config": "400 LF (Full — 2.000 t, CoM-centered)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "fuselage",
+      "geom": {
+        "x0": 3.3748,
+        "x1": 5.2498,
+        "top_shapes": [
+          {
+            "type": "rect",
+            "x": 3.375,
+            "y": -0.625,
+            "w": 1.875,
+            "h": 1.250,
+            "fill": "url(#top-tank-top)",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "rect",
+            "x": 3.375,
+            "y": -0.24,
+            "w": 1.875,
+            "h": 0.48,
+            "fill": "url(#top-mk2-top)",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.75,
+            "opacity": 0.85
+          },
+          {
+            "type": "rect",
+            "x": 3.55,
+            "y": -0.60,
+            "w": 0.09,
+            "h": 1.20,
+            "fill": "#f59e0b",
+            "opacity": 0.82
+          },
+          {
+            "type": "rect",
+            "x": 4.98,
+            "y": -0.60,
+            "w": 0.09,
+            "h": 1.20,
+            "fill": "#f59e0b",
+            "opacity": 0.82
+          }
+        ],
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[3.375, 1.990], [5.250, 1.957], [5.250, 0.707], [3.375, 0.740]],
+            "fill": "url(#side-mk2-side)",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "polygon",
+            "points": [[3.55, 1.97], [3.64, 1.97], [3.64, 1.34], [3.55, 1.34]],
+            "fill": "#f59e0b",
+            "opacity": 0.82
+          },
+          {
+            "type": "polygon",
+            "points": [[4.98, 1.95], [5.07, 1.95], [5.07, 1.32], [4.98, 1.32]],
+            "fill": "#f59e0b",
+            "opacity": 0.82
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Keep 400/400 Liquid Fuel (primary center-of-gravity tank)",
+        "Fuel CoM (4.31 m) pairs with Pre-cooler 40 LF (6.19 m) to lock Wet->Dry shift to -1.0 cm!",
+        "Mount Delta Wings and Main Landing Gear cleanly along this fuselage section"
+      ],
+      "why": "Pure jet-fuel 400 LF fuselage centered 14 cm ahead of dry CoM; paired with the Engine Pre-cooler's 40 LF aft of CoM, fuel burn produces virtually zero longitudinal trim shift.",
+      "callout_anchors": {
+        "top": { "ax": 4.65, "ay": -0.52, "lx": 4.30, "ly": -4.65 },
+        "side": { "ax": 4.31, "az": 2.11, "lx": 4.35, "lz": 3.95 }
+      }
+    },
+    {
+      "id": "precooler",
+      "callout": 4,
+      "part_name": "radialEngineBody",
+      "title": "Engine Pre-cooler",
+      "category": "Aero",
+      "tech_node": "Hypersonic Flight",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 0.150,
+      "fuel_mass_t": 0.200,
+      "thrust_kn": 0.0,
+      "cost": 1650,
+      "x_com_m": 6.187,
+      "z_com_m": 1.316,
+      "resources": { "LiquidFuel": 40.0, "IntakeAir": 5.0 },
+      "fuel_config": "40 LF (0.200 t) | 5.0 IntakeAir | Cooler",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "tank",
+      "geom": {
+        "x0": 5.2498,
+        "x1": 7.1248,
+        "top_shapes": [
+          {
+            "type": "rect",
+            "x": 5.250,
+            "y": -0.625,
+            "w": 1.875,
+            "h": 1.250,
+            "fill": "url(#top-mk2-top)",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "rect",
+            "x": 5.36,
+            "y": -0.58,
+            "w": 0.28,
+            "h": 1.16,
+            "fill": "url(#top-titanium)",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 5.42,
+            "y": -0.52,
+            "w": 0.14,
+            "h": 1.04,
+            "fill": "#090f1d",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.7
+          },
+          {
+            "type": "rect",
+            "x": 6.84,
+            "y": -0.60,
+            "w": 0.28,
+            "h": 1.20,
+            "fill": "url(#top-titanium)",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.9
+          }
+        ],
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[5.250, 1.957], [7.125, 1.925], [7.125, 0.675], [5.250, 0.707]],
+            "fill": "url(#side-mk2-side)",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "polygon",
+            "points": [[5.36, 1.95], [5.64, 1.95], [5.64, 0.70], [5.36, 0.70]],
+            "fill": "url(#side-titanium)",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "polygon",
+            "points": [[5.43, 1.88], [5.56, 1.88], [5.56, 0.77], [5.43, 0.77]],
+            "fill": "#090f1d",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.7
+          },
+          {
+            "type": "polygon",
+            "points": [[6.84, 1.93], [7.125, 1.925], [7.125, 0.675], [6.84, 0.68]],
+            "fill": "url(#side-titanium)",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Keep 40/40 Liquid Fuel (counterbalances Mk1 LF Fuselage across CoM!)",
+        "Keep Intake Open (inline supersonic air feed + thermal heatsink for Panther)",
+        "Mount Vertical Tail Fin, Horizontal AV-R8 Stabilators & A.I.R.B.R.A.K.E.S here"
+      ],
+      "why": "Supersonic annular intake and thermal pre-cooler feeds the Panther seamlessly through Mach 2.5 while its 40 LF cancels out the forward LF tank's CoM shift to within 1.0 cm.",
+      "callout_anchors": {
+        "top": { "ax": 5.95, "ay": 0.55, "lx": 5.55, "ly": 4.30 },
+        "side": { "ax": 5.85, "az": 0.84, "lx": 6.15, "lz": 0.35 }
+      }
+    },
+    {
+      "id": "panther",
+      "callout": 5,
+      "part_name": "turboJet",
+      "title": "J-404 \"Panther\" Afterburning Turbofan",
+      "category": "Engine",
+      "tech_node": "Supersonic Flight",
+      "symmetry": "1×",
+      "count": 1,
+      "dry_mass_t": 1.200,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 130.0,
+      "cost": 2000,
+      "x_com_m": 5.625,
+      "z_com_m": 1.290,
+      "resources": {},
+      "fuel_config": "85 kN Dry (1.36 TWR, 9000s) | 130 kN Wet (2.09 TWR, 4000s)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "engine",
+      "geom": {
+        "x0": 7.1248,
+        "x1": 7.1248,
+        "top_shapes": [
+          {
+            "type": "rect",
+            "x": 7.125,
+            "y": -0.625,
+            "w": 0.58,
+            "h": 1.250,
+            "fill": "url(#top-titanium)",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "polygon",
+            "points": [[7.705, -0.60], [8.525, -0.46], [8.525, 0.46], [7.705, 0.60]],
+            "fill": "#1e293b",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "polygon",
+            "points": [[7.78, -0.52], [8.48, -0.40], [8.48, -0.18], [7.78, -0.22]],
+            "fill": "#334155",
+            "stroke": "#64748b",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "polygon",
+            "points": [[7.78, 0.22], [8.48, 0.18], [8.48, 0.40], [7.78, 0.52]],
+            "fill": "#334155",
+            "stroke": "#64748b",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "polygon",
+            "points": [[8.46, -0.36], [8.525, -0.32], [8.525, 0.32], [8.46, 0.36]],
+            "fill": "#f97316",
+            "opacity": 0.75
+          }
+        ],
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[7.125, 1.925], [7.705, 1.915], [7.705, 0.665], [7.125, 0.675]],
+            "fill": "url(#side-titanium)",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "polygon",
+            "points": [[7.705, 1.89], [8.525, 1.735], [8.525, 0.815], [7.705, 0.69]],
+            "fill": "#1e293b",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "polygon",
+            "points": [[7.78, 1.79], [8.48, 1.67], [8.48, 1.45], [7.78, 1.51]],
+            "fill": "#334155",
+            "stroke": "#64748b",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "polygon",
+            "points": [[7.78, 1.07], [8.48, 1.10], [8.48, 0.88], [7.78, 0.78]],
+            "fill": "#334155",
+            "stroke": "#64748b",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "polygon",
+            "points": [[8.46, 1.63], [8.525, 1.60], [8.525, 0.95], [8.46, 0.92]],
+            "fill": "#f97316",
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Bind 'Toggle Mode' (Dry / Wet Afterburner) to Action Group 1",
+        "Trim Gimbal Limit -> 50% (5 deg) for smooth maiden flight (100% = 10 deg hyper-maneuver)",
+        "Dry Cruise: 85 kN (1.36 SL TWR, 9,000 s Isp) | Wet Afterburner: 130 kN (2.09 SL TWR, 4,000 s Isp)",
+        "Note: Real +1.50 m forward CoMOffset places engine mass at x=5.625 m inside the Pre-cooler!"
+      ],
+      "why": "Iconic single-nozzle vectoring afterburner delivers 1.36 Dry TWR for efficient Mach 1.1 cruise and 2.09 Wet TWR for vertical supersonic climbs — with its real +1.50 m forward CoMOffset keeping the Viper's CoM dead center.",
+      "callout_anchors": {
+        "top": { "ax": 8.05, "ay": -0.50, "lx": 8.65, "ly": -3.15 },
+        "side": { "ax": 8.10, "az": 1.92, "lx": 8.65, "lz": 3.55 }
+      }
+    },
+    {
+      "id": "chin_intake",
+      "callout": 6,
+      "part_name": "IntakeRadialLong",
+      "title": "Adjustable Ramp Intake (Radial)",
+      "category": "Aero",
+      "tech_node": "High Altitude Flight",
+      "symmetry": "1× (Belly Chin)",
+      "count": 1,
+      "dry_mass_t": 0.010,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 900,
+      "x_com_m": 4.150,
+      "z_com_m": 0.600,
+      "resources": { "IntakeAir": 0.5 },
+      "fuel_config": "0.5 IntakeAir | F-16 Belly Chin Scoop",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "intake",
+      "pos3d": [0.0, 0.74, -0.1124],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "mirror_x": false,
+      "geom": {
+        "top_shapes": [
+          {
+            "type": "rect",
+            "x": 2.585,
+            "y": -0.16,
+            "w": 3.130,
+            "h": 0.32,
+            "rx": 2,
+            "fill": "rgba(15, 23, 42, 0.35)",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.9,
+            "stroke_dasharray": "4,3"
+          }
+        ],
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[2.585, 0.75], [2.72, 0.41], [4.95, 0.46], [5.715, 0.70], [5.715, 0.77], [2.585, 0.77]],
+            "fill": "url(#side-titanium)",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.15
+          },
+          {
+            "type": "polygon",
+            "points": [[2.585, 0.74], [2.74, 0.43], [2.86, 0.45], [2.74, 0.74]],
+            "fill": "#020617",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 1× centered under the ventral belly right behind Nose Gear (x = 2.58 m lip)",
+        "Keep Intake Open (default) — feeds high-AoA & supersonic ram air with Pre-cooler",
+        "Verify ground clearance (~0.40 m) above runway datum"
+      ],
+      "why": "Signature F-16 underslung chin diverter scoop tucked cleanly behind the nose wheel; adds supersonic ram air recovery at just 0.010 t.",
+      "callout_anchors": {
+        "side": { "ax": 3.45, "az": 0.62, "lx": 3.55, "lz": 0.25 }
+      }
+    },
+    {
+      "id": "comm_16s",
+      "callout": 7,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "Start",
+      "symmetry": "1× (Dorsal Spine)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "x_com_m": 4.300,
+      "z_com_m": 1.980,
+      "resources": {},
+      "fuel_config": "DIRECT 250k (Unbreakable Fixed)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "comm_16s",
+      "pos3d": [0.0, 1.98, 0.0376],
+      "rot3d_deg": [0.0, 90.0, 0.0],
+      "mirror_x": false,
+      "geom": {
+        "x": 4.30,
+        "y": 0.0,
+        "dz_side": 0.66
+      },
+      "paw_tweaks": [
+        "Mount flush fore-aft on dorsal spine of Mk1 Liquid Fuel Fuselage",
+        "Always active — armored whip never snaps at Mach 2+ dynamic pressure",
+        "Maintains continuous CommNet link to KSC 50G & Iris relays during uncrewed RC-001S flights"
+      ],
+      "why": "Zero-snap armored dipole antenna keeps the optional RC-001S drone core in continuous Hardcore CommNet contact across Kerbin.",
+      "callout_anchors": {
+        "top": { "ax": 4.30, "ay": 0.14, "lx": 3.60, "ly": 4.40 },
+        "side": { "ax": 4.30, "az": 2.20, "lx": 5.35, "lz": 4.05 }
+      }
+    },
+    {
+      "id": "lerx_strakes",
+      "callout": 8,
+      "part_name": "wingStrake",
+      "title": "Wing Strake",
+      "category": "Aero",
+      "tech_node": "Supersonic Flight",
+      "symmetry": "2× Mirror (LERX)",
+      "count": 2,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 400,
+      "x_com_m": 4.860,
+      "z_com_m": 1.310,
+      "resources": {},
+      "fuel_config": "Blended LERX Chine (0.50 lift ea)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "swept_wing",
+      "pos3d": [-0.50, 1.31, 0.30],
+      "rot3d_deg": [90.0, 0.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "mirror": true,
+        "y_root": 0.50,
+        "y_tip": 1.44,
+        "x_le_root": 1.87,
+        "x_te_root": 6.00,
+        "x_le_tip": 5.46,
+        "x_te_tip": 6.00,
+        "dihedral_m": 0.0
+      },
+      "paw_tweaks": [
+        "Attach in 2× Mirror Symmetry blending cockpit sides smoothly into Delta Wing roots",
+        "Tuck root ~6 cm into 1.25m fuselage skin with Offset tool for authentic F-16 LERX flare",
+        "Zero dihedral (flat chine line)"
+      ],
+      "why": "Signature F-16 Leading-Edge Root Extensions (LERX) blend the forward fuselage into the wing roots, adding 1.00 combined lift ahead of CoM for responsive high-AoA fighter handling.",
+      "callout_anchors": {
+        "top": { "ax": 2.95, "ay": 0.92, "lx": 1.65, "ly": 3.55 }
+      }
+    },
+    {
+      "id": "main_wings",
+      "callout": 9,
+      "part_name": "deltaWing",
+      "title": "Delta Wing",
+      "category": "Aero",
+      "tech_node": "Advanced Aerodynamics",
+      "symmetry": "2× Mirror",
+      "count": 2,
+      "dry_mass_t": 0.200,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "x_com_m": 4.450,
+      "z_com_m": 1.310,
+      "resources": {},
+      "fuel_config": "Cropped Supersonic Delta (2.00 lift ea)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "swept_wing",
+      "pos3d": [-0.56, 1.31, 0.5876],
+      "rot3d_deg": [90.0, 0.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "mirror": true,
+        "y_root": 0.56,
+        "y_tip": 4.31,
+        "x_le_root": 1.96,
+        "x_te_root": 6.085,
+        "x_le_tip": 5.65,
+        "x_te_tip": 6.085,
+        "dihedral_m": 0.0
+      },
+      "paw_tweaks": [
+        "Attach in 2× Mirror Symmetry centered on Mk1 Liquid Fuel Fuselage (4.00 combined lift)",
+        "Straight 0 deg trailing edge aligns cleanly with outboard Elevon 2 roll ailerons",
+        "Slide fore/aft in SPH until Blue CoL sits ~0.60 m behind Yellow CoM (Wet & Dry)"
+      ],
+      "why": "45-deg swept leading edge and straight trailing edge match the F-16 Viper's cropped-delta fighter planform while keeping wing mass centered right on the 4.46 m aircraft CoM.",
+      "callout_anchors": {
+        "top": { "ax": 4.85, "ay": 2.85, "lx": 3.60, "ly": 4.85 },
+        "front": { "ax": -2.75, "az": 1.50, "lx": -3.85, "lz": 3.25 }
+      }
+    },
+    {
+      "id": "elevons",
+      "callout": 10,
+      "part_name": "elevon2",
+      "title": "Elevon 2",
+      "category": "Aero",
+      "tech_node": "Advanced Aerodynamics",
+      "symmetry": "2× Mirror",
+      "count": 2,
+      "dry_mass_t": 0.060,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 550,
+      "x_com_m": 6.415,
+      "z_com_m": 1.310,
+      "resources": {},
+      "fuel_config": "Roll Flaperons ONLY (60% auth)",
+      "control_axis": "roll",
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "elevon",
+      "pos3d": [-3.16, 1.31, 1.8226],
+      "rot3d_deg": [90.0, 0.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "mirror": true,
+        "y_root": 2.25,
+        "y_tip": 4.075,
+        "x_le_root": 6.085,
+        "x_te_root": 6.788,
+        "x_le_tip": 6.085,
+        "x_te_tip": 6.660
+      },
+      "paw_tweaks": [
+        "Pitch: INACTIVE",
+        "Yaw: INACTIVE",
+        "Roll: ACTIVE (Authority Limiter: 60% for crisp fighter roll without SAS wobble)",
+        "Mount flush along outer trailing edge of Delta Wing (clear of aft AV-R8 stabilators)"
+      ],
+      "why": "Outboard flaperons isolated strictly to Roll prevent pitch/roll coupling and deliver snap fighter roll rates while staying outboard of the horizontal tail wake.",
+      "callout_anchors": {
+        "top": { "ax": 6.45, "ay": -3.25, "lx": 7.75, "ly": -4.65 }
+      }
+    },
+    {
+      "id": "h_stabs",
+      "callout": 11,
+      "part_name": "R8winglet",
+      "title": "AV-R8 Winglet",
+      "category": "Aero",
+      "tech_node": "Flight Control",
+      "symmetry": "2× Mirror (Stabilators)",
+      "count": 2,
+      "dry_mass_t": 0.100,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 640,
+      "x_com_m": 7.200,
+      "z_com_m": 1.300,
+      "resources": {},
+      "fuel_config": "All-Moving Pitch Stabilators ONLY",
+      "control_axis": "pitch",
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "tail_fin",
+      "pos3d": [-1.12, 1.30, 2.74],
+      "rot3d_deg": [90.0, 0.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "orientation": "horizontal",
+        "y_root": 0.58,
+        "y_tip": 1.96,
+        "x_le_root": 6.04,
+        "x_te_root": 7.96,
+        "x_le_tip": 6.80,
+        "x_te_tip": 7.96
+      },
+      "paw_tweaks": [
+        "Pitch: ACTIVE (Authority Limiter: 100%)",
+        "Roll: INACTIVE",
+        "Yaw: INACTIVE",
+        "Mount horizontally (2× Mirror) on aft flanks of Engine Pre-cooler (flush with tail)"
+      ],
+      "why": "All-moving horizontal stabilators placed at a long +2.74 m moment arm aft of CoM mirror the F-16's flying tailplane for effortless supersonic pitch control and clean 60 m/s rotation.",
+      "callout_anchors": {
+        "top": { "ax": 7.20, "ay": 1.48, "lx": 8.70, "ly": 3.35 }
+      }
+    },
+    {
+      "id": "v_fin",
+      "callout": 12,
+      "part_name": "tailfin",
+      "title": "Tail Fin",
+      "category": "Aero",
+      "tech_node": "Aviation",
+      "symmetry": "1× (Vertical)",
+      "count": 1,
+      "dry_mass_t": 0.125,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "x_com_m": 7.300,
+      "z_com_m": 2.650,
+      "resources": {},
+      "fuel_config": "Yaw Rudder ONLY (80% auth)",
+      "control_axis": "yaw",
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "tail_fin",
+      "pos3d": [0.0, 1.90, 2.5376],
+      "rot3d_deg": [0.0, 90.0, 90.0],
+      "mirror_x": false,
+      "geom": {
+        "orientation": "vertical",
+        "x_le_root": 5.46,
+        "x_te_root": 8.03,
+        "x_le_tip": 6.95,
+        "x_te_tip": 8.03,
+        "dz_root": 0.58,
+        "dz_tip": 2.45
+      },
+      "paw_tweaks": [
+        "Pitch: INACTIVE",
+        "Roll: INACTIVE",
+        "Yaw: ACTIVE (Authority Limiter: 80%)",
+        "Mount vertically (1×) on dorsal centerline of Engine Pre-cooler"
+      ],
+      "why": "Tall swept single vertical stabilizer defines the F-16 profile and gives authoritative weathercock stability from runway rollout through Mach 2.5.",
+      "callout_anchors": {
+        "side": { "ax": 7.15, "az": 3.15, "lx": 6.65, "lz": 4.25 },
+        "front": { "ax": 0.05, "az": 3.45, "lx": -2.10, "lz": 4.20 }
+      }
+    },
+    {
+      "id": "airbrakes",
+      "callout": 13,
+      "part_name": "airbrake1",
+      "title": "A.I.R.B.R.A.K.E.S",
+      "category": "Aero",
+      "tech_node": "Advanced Aerodynamics",
+      "symmetry": "2× Mirror",
+      "count": 2,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "x_com_m": 5.950,
+      "z_com_m": 1.720,
+      "resources": {},
+      "fuel_config": "Brakes Action Group ONLY (Pitch/Yaw OFF)",
+      "control_axis": "brakes",
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "airbrake",
+      "pos3d": [-0.4846, 1.7186, 0.9924],
+      "rot3d_deg": [38.0, 90.0, 90.0],
+      "rot3d_deg_r": [38.0, -90.0, -90.0],
+      "mirror_x": true,
+      "geom": {
+        "x0": 4.78,
+        "x1": 7.12,
+        "y_offset": 0.48,
+        "half_w": 0.22,
+        "dz": 0.38
+      },
+      "paw_tweaks": [
+        "Pitch: INACTIVE, Yaw: INACTIVE (Brakes ONLY — no aero pitch/yaw assist)",
+        "Brakes Action Group: INCLUDED (deploys with B key / wheel brakes)",
+        "Mount symmetrically (2× Mirror) flanking the tail sides on aft Engine Pre-cooler shoulders"
+      ],
+      "why": "Aft-mounted split speedbrakes bleed Mach-1+ speed rapidly down to 70 m/s final approach without pitching the nose up or destabilizing roll.",
+      "callout_anchors": {
+        "top": { "ax": 6.45, "ay": -0.46, "lx": 6.60, "ly": -3.85 },
+        "side": { "ax": 6.15, "az": 2.42, "lx": 5.70, "lz": 3.30 }
+      }
+    },
+    {
+      "id": "nose_gear",
+      "callout": 14,
+      "part_name": "SmallGearBay",
+      "title": "LY-10 Small Landing Gear",
+      "category": "Ground",
+      "tech_node": "Landing",
+      "symmetry": "1× (Nose)",
+      "count": 1,
+      "dry_mass_t": 0.045,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "x_com_m": 1.900,
+      "z_com_m": 0.550,
+      "resources": {},
+      "fuel_config": "Steering ON • Brakes 0% • Friction 0.5",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "landing_gear",
+      "geom": {
+        "gear_role": "nose",
+        "x_wheel": 1.90,
+        "tire_r": 0.22,
+        "attach_dz": 0.62
+      },
+      "paw_tweaks": [
+        "Rotate Tool -> press F (ABSOLUTE mode) -> snap dead vertical/straight!",
+        "Mount under Mk1 Cockpit ahead of the belly chin intake",
+        "Steering: ENABLED (ground taxi)",
+        "Brakes: 0% (eliminates nose-wheel skidding and runway fishtail)",
+        "Friction Control: Override -> 0.5 (half of main gear friction for directional stability)"
+      ],
+      "why": "Zero nose-wheel braking and 0.5 friction keeps high-speed KSC runway rollouts arrow-straight while positioning the nose strut cleanly ahead of the F-16 chin intake.",
+      "callout_anchors": {
+        "side": { "ax": 1.90, "az": 0.28, "lx": 0.65, "lz": 0.35 }
+      }
+    },
+    {
+      "id": "main_gear",
+      "callout": 15,
+      "part_name": "SmallGearBay",
+      "title": "LY-10 Small Landing Gear",
+      "category": "Ground",
+      "tech_node": "Landing",
+      "symmetry": "2× Mirror (Main)",
+      "count": 2,
+      "dry_mass_t": 0.045,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "x_com_m": 4.820,
+      "z_com_m": 0.550,
+      "resources": {},
+      "fuel_config": "Steering OFF • Brakes 100% • Friction 1.0",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "landing_gear",
+      "geom": {
+        "gear_role": "main",
+        "x_wheel": 4.82,
+        "y_track": 1.25,
+        "tire_r": 0.22,
+        "attach_dz": 0.10
+      },
+      "paw_tweaks": [
+        "Mount in 2× Mirror under Mk1 LF Fuselage / inner wing roots (2.50 m track), ~0.36 m behind Wet CoM",
+        "Rotate Tool -> press F (ABSOLUTE mode) -> snap dead vertical (0 deg camber, 0 deg toe)!",
+        "Steering: DISABLED",
+        "Brakes: 100% | Friction Control: Override -> 1.0",
+        "Spring / Damper: Override -> Spring 1.2, Damper 1.5 (zero runway bounce)"
+      ],
+      "why": "Slightly widened 2.50 m main track creates a ±40 deg roll-tip stability cone; axles 36 cm aft of Wet CoM allow crisp 60 m/s rotation with 13.4 deg Panther nozzle clearance.",
+      "callout_anchors": {
+        "side": { "ax": 4.82, "az": 0.28, "lx": 5.50, "lz": 0.35 },
+        "front": { "ax": 1.25, "az": 0.28, "lx": 3.10, "lz": 0.65 }
+      }
+    }
+  ],
+  "checklist": [
+    {
+      "id": "runway_l2",
+      "title": "Verify Runway Level 2+ (Paved Strip)",
+      "detail": "Confirm KSC Runway is upgraded to Level 2 or higher before rollout. Level 1 dirt bumps cause LY-10 gear bounces and veer-offs at fighter takeoff speeds."
+    },
+    {
+      "id": "stack_order",
+      "title": "Assemble 1.25m Mk1 Inline Fuselage Stack",
+      "detail": "Nose -> Tail: Mk1 Cockpit -> RC-001S Remote Guidance Unit -> Mk1 Liquid Fuel Fuselage (400 LF) -> Engine Pre-cooler (40 LF) -> J-404 \"Panther\" Afterburning Turbofan. Add 1× Adjustable Ramp Intake (Radial) centered under the belly behind the nose gear, and 1× Communotron 16-S flush on the dorsal spine."
+    },
+    {
+      "id": "drain_cockpit_mp",
+      "title": "Drain Cockpit MonoPropellant & Check Fuel Fill",
+      "detail": "In Mk1 Cockpit PAW, drain MonoPropellant 7.5 -> 0 (saves 0.030 t dead nose weight). Keep Mk1 LF Fuselage at 400/400 LF and Engine Pre-cooler at 40/40 LF (440 LF total, -1.0 cm Wet->Dry CoM shift). For Hardcore maiden test, clear crew seat to fly uncrewed via RC-001S first."
+    },
+    {
+      "id": "action_groups_gimbal",
+      "title": "Action Group 1 (Panther Wet/Dry) & 50% Maiden Gimbal",
+      "detail": "Bind J-404 \"Panther\" -> Toggle Mode (Dry 85 kN / Wet Afterburner 130 kN) to Action Group 1. Trim Panther Gimbal Limit to 50% (5 deg) for maiden flight stability; unlock to 100% (10 deg) after envelope qualification."
+    },
+    {
+      "id": "axis_isolation",
+      "title": "Isolate Control Surface Axes (Zero Cross-Coupling)",
+      "detail": "Elevon 2 (2×, outer Delta Wing TE): Roll ONLY (60% auth). AV-R8 Winglet (2× horizontal stabilators): Pitch ONLY (100% auth). Tail Fin (1× vertical): Yaw ONLY (80% auth). A.I.R.B.R.A.K.E.S (2× tail flanks): Pitch/Yaw OFF, Brakes Action Group ON."
+    },
+    {
+      "id": "gear_alignment",
+      "title": "Align LY-10 Tricycle Gear in Absolute Mode (F Key)",
+      "detail": "Select Rotate Tool -> press F (Absolute) on all 3 LY-10 struts until dead vertical (0 deg tilt/toe). Nose (under Cockpit): Steering ON, Brakes 0%, Friction 0.5. Mains (2.50 m wide, ~36 cm behind Wet CoM): Steering OFF, Brakes 100%, Friction 1.0, Spring 1.2, Damper 1.5."
+    },
+    {
+      "id": "com_col_verify",
+      "title": "Verify Wet & Dry CoM vs CoL in SPH",
+      "detail": "Toggle Yellow CoM + Blue CoL overlays. Confirm Blue CoL sits cleanly behind Yellow CoM (~+0.62 m static margin with Panther's real +1.50 m forward CoMOffset). Temporarily empty all 440 LF to confirm CoM shifts only -1.0 cm forward and stays solidly ahead of CoL."
+    },
+    {
+      "id": "save_and_rollout",
+      "title": "Final Count & Save as 'Daedalus X-16 Viper'",
+      "detail": "Confirm 21 parts total, 6.355 t Wet / 4.155 t Dry, $17,680 cost, and Stage 0 = Panther ignition. Save in SPH and inspect live .craft in OOPS Craft Studio before runway rollout."
+    }
+  ]
+}

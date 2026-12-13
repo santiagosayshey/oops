@@ -39,6 +39,9 @@ from tools.inspect_craft import _parse_craft_parts, _simulate_stages
 from tools.mu_parser import (
     PartConfigIndex,
     build_part_mesh,
+    build_procedural_fairing,
+    compute_instance_visibility,
+    mat4_from_trs,
     quat_from_axis_angle,
     quat_mul,
     quat_normalize,
@@ -80,22 +83,23 @@ def _infer_role(part_name: str, category: str, spec: dict[str, Any] | None, shap
     low = f"{part_name} {shape}".lower()
     cat = (category or "").lower()
     hints = (spec or {}).get("module_hints", {})
+    resources = (spec or {}).get("resources", {})
     if hints.get("is_wheel") or "gear" in low or "wheel" in low:
         return "gear"
     if hints.get("is_cargo_bay") or "cargobay" in low or "cargo_bay" in low:
         return "cargo_bay"
-    if (spec or {}).get("engine") or cat == "engine" or "engine" in low:
+    if (spec or {}).get("engine") or cat == "engine" or shape in ("engine", "wheesley_engine"):
         return "engine"
-    if "intake" in low or "shock_cone" in low:
+    if "IntakeAir" in resources or "intake" in low or "shock_cone" in low:
         return "intake"
     if hints.get("is_control_surface") or any(k in low for k in ("elevon", "tailfin", "tail_fin", "airbrake", "winglet")):
         return "control_surface"
+    if hints.get("has_command") or cat == "pods" or "drone" in low or "command" in low or "probe" in low:
+        return "command"
     if cat in ("fueltank", "propulsion") or any(k in low for k in ("fuselage", "fueltank", "tank", "adapter")):
         return "fuselage"
     if hints.get("is_lifting_surface") or "wing" in low:
         return "wing"
-    if hints.get("has_command") or cat == "pods" or "drone" in low or "command" in low or "probe" in low:
-        return "command"
     if cat == "science" or any(k in low for k in ("science", "sensor", "goo", "magnetometer", "scansat")):
         return "science"
     if hints.get("has_antenna") or cat == "communication" or "antenna" in low or "comm" in low:
@@ -158,20 +162,31 @@ def _compute_3d_balance(
         dy += md * com_pos[1]
         dz += md * com_pos[2]
 
-        lr = float((spec or {}).get("module_hints", {}).get("lift_rating", 0.0))
-        if lr > 0.0:
+        hints = (spec or {}).get("module_hints", {})
+        lr = float(hints.get("lift_rating", 0.0))
+        is_aero_surface = (
+            any(a.get("module") == "ModuleAeroSurface" for a in hints.get("anim_specs", []))
+            or "airbrake" in str(p.get("part_name", "")).lower()
+        )
+        if lr > 0.0 and not is_aero_surface:
             col_off = (spec or {}).get("col_offset_rh") or (0.0, 0.0, 0.0)
             if col_off[0] or col_off[1] or col_off[2]:
                 col_d = quat_rotate_vec(rot, (col_off[0] * scl[0], col_off[1] * scl[1], col_off[2] * scl[2]))
                 col_pos = (pos[0] + col_d[0], pos[1] + col_d[1], pos[2] + col_d[2])
             else:
                 col_pos = (pos[0], pos[1], pos[2])
-            # Weight aerodynamic surfaces stronger than fuselage body lift for realistic CoL center
-            weight = lr * (2.5 if p.get("role") in ("wing", "control_surface") else 0.5)
-            lift_sum += weight
-            lx += weight * col_pos[0]
-            ly += weight * col_pos[1]
-            lz += weight * col_pos[2]
+            # Weight aerodynamic surfaces stronger than fuselage body lift for realistic CoL center.
+            # In SPH mode, project local lift normal (+Z) onto vertical (+Y) so vertical tail fins don't drag pitch CoL aft.
+            pitch_factor = 1.0
+            if mode == "sph":
+                lift_n_world = quat_rotate_vec(rot, (0.0, 0.0, 1.0))
+                pitch_factor = abs(lift_n_world[1])
+            weight = lr * (2.5 if p.get("role") in ("wing", "control_surface") else 0.5) * pitch_factor
+            if weight > 1e-6:
+                lift_sum += weight
+                lx += weight * col_pos[0]
+                ly += weight * col_pos[1]
+                lz += weight * col_pos[2]
 
     com_wet = [wx / wet_m, wy / wet_m, wz / wet_m] if wet_m > 1e-6 else [0.0, 0.0, 0.0]
     com_dry = [dx / dry_m, dy / dry_m, dz / dry_m] if dry_m > 1e-6 else list(com_wet)
@@ -213,6 +228,35 @@ def _part_stack_extents(spec: dict[str, Any] | None, mesh: dict[str, Any] | None
     top_y = float(top_n["pos"][1]) if top_n else bmax_y
     bot_y = float(bot_n["pos"][1]) if bot_n else bmin_y
     return (top_y, bot_y)
+
+
+def _wheel_axle_z_offset(mesh: dict[str, Any] | None) -> float:
+    """Return the local RH Z center of the wheel submesh at its deployed base_transform (e.g. +0.3255 m for SmallGearBay)."""
+    if not mesh:
+        return 0.0
+    for sm in mesh.get("submeshes", []):
+        if str(sm.get("name", "")).lower() == "wheel":
+            pts = sm.get("positions") or []
+            if len(pts) < 3:
+                continue
+            bt = sm.get("base_transform")
+            bmat = (
+                mat4_from_trs((bt[0], bt[1], bt[2]), (bt[3], bt[4], bt[5], bt[6]), (bt[7], bt[8], bt[9]))
+                if bt is not None
+                else None
+            )
+            min_z = float("inf")
+            max_z = float("-inf")
+            for i in range(0, len(pts), 3):
+                vx, vy, vz = pts[i], pts[i + 1], pts[i + 2]
+                z = (bmat[2][0] * vx + bmat[2][1] * vy + bmat[2][2] * vz + bmat[2][3]) if bmat is not None else vz
+                if z < min_z:
+                    min_z = z
+                if z > max_z:
+                    max_z = z
+            if math.isfinite(min_z) and math.isfinite(max_z):
+                return (min_z + max_z) * 0.5
+    return 0.0
 
 
 def _assemble_draft_3d(
@@ -346,6 +390,16 @@ def _assemble_draft_3d(
         ctrl_axes = _control_axes_from_draft(item.get("control_axis"))
         is_internal = bool(item.get("is_internal", False))
         is_cargo_door = bool(item.get("is_cargo_door", False))
+        draft_hints = (spec or {}).get("module_hints", {})
+        draft_anim_defaults: dict[str, float] = {}
+        for aspec in draft_hints.get("anim_specs", []):
+            cat = aspec.get("category")
+            if cat and cat not in draft_anim_defaults:
+                draft_anim_defaults[cat] = float(aspec.get("default_t", 0.0))
+        draft_var_name, draft_hidden, draft_visible = compute_instance_visibility(
+            spec,
+            selected_variant=item.get("variant_name"),
+        )
 
         def _emit(
             uid: str,
@@ -376,6 +430,12 @@ def _assemble_draft_3d(
                 "is_internal": is_internal,
                 "is_cargo_door": is_cargo_door,
                 "tech_node": item.get("tech_node") or (spec.get("tech_required", "") if spec else ""),
+                "variant_name": draft_var_name,
+                "hidden_submeshes": draft_hidden,
+                "visible_submeshes": draft_visible,
+                "show_shroud": False,
+                "show_truss": False,
+                "anim_defaults": draft_anim_defaults,
             }
             assembled.append(rec)
             placed_by_id.setdefault(pid, rec)
@@ -392,7 +452,11 @@ def _assemble_draft_3d(
             scl = tuple(float(v) for v in item.get("scale3d", [1.0, 1.0, 1.0]))
             if count == 2 and item.get("mirror_x", True):
                 _emit(f"{pid}_L", (-abs(base_pos[0]), base_pos[1], base_pos[2]), rq, scl)  # type: ignore[arg-type]
-                rq_r = quat_mul(quat_from_axis_angle((0.0, 0.0, 1.0), 180.0), rq)  # type: ignore[arg-type]
+                if "rot3d_deg_r" in item:
+                    rdeg_r = item["rot3d_deg_r"]
+                    rq_r = tuple(unity_euler_to_three_quat(float(rdeg_r[0]), float(rdeg_r[1]), float(rdeg_r[2])))
+                else:
+                    rq_r = quat_mul(quat_from_axis_angle((0.0, 0.0, 1.0), 180.0), rq)  # type: ignore[arg-type]
                 _emit(f"{pid}_R", (abs(base_pos[0]), base_pos[1], base_pos[2]), rq_r, scl)  # type: ignore[arg-type]
             else:
                 _emit(pid, base_pos, rq, scl)  # type: ignore[arg-type]
@@ -478,17 +542,30 @@ def _assemble_draft_3d(
             continue
 
         # Case 6: LY-10 Small Landing Gear (native SPH orientation: identity quat = wheels straight down!)
-        if shape == "landing_gear":
-            gear_role = str(geom.get("gear_role", "main")).lower()
+        if shape in ("landing_gear", "nose_gear", "main_gear"):
+            gear_role = (
+                "nose" if shape == "nose_gear"
+                else "main" if shape == "main_gear"
+                else str(geom.get("gear_role", "main")).lower()
+            )
             tire_drop = abs(float(mesh["bounds"]["min"][1])) if mesh else 1.11
+            wheel_z_off = _wheel_axle_z_offset(mesh)
             y_gear = tire_drop
             if gear_role == "nose":
-                z_nose = fwd_bounds[0] - 0.08 if fwd_bounds else bp_x_to_z(float(geom.get("x_wheel", 2.55)))
+                z_nose = (
+                    (fwd_bounds[0] - 0.08)
+                    if fwd_bounds
+                    else (bp_x_to_z(float(geom.get("x_wheel", 2.55))) - wheel_z_off)
+                )
                 _emit(pid, (0.0, y_gear, z_nose), Q_IDENTITY)
             else:
-                # Seat main gear forward directly under the wing chord so wheel axle (+0.40 m aft of gear origin)
-                # sits ~0.30 m aft of real Wet CoM (including Wheesley's -2.30 m CoMOffset).
-                z_main = (lf_bounds[0] + 0.22) if lf_bounds else bp_x_to_z(float(geom.get("x_wheel", 7.35)))
+                # Seat main gear forward directly under the wing chord so wheel axle (+0.326 m aft of gear origin)
+                # aligns with geom.x_wheel (or sits ~0.30 m aft of real Wet CoM on Daedalus-style Mk2 frames).
+                z_main = (
+                    (lf_bounds[0] + 0.22)
+                    if lf_bounds
+                    else (bp_x_to_z(float(geom.get("x_wheel", 7.35))) - wheel_z_off)
+                )
                 x_track = float(geom.get("y_track", 1.75))
                 _emit(f"{pid}_L", (-x_track, y_gear, z_main), Q_IDENTITY)
                 _emit(f"{pid}_R", (x_track, y_gear, z_main), Q_IDENTITY)
@@ -722,9 +799,42 @@ def parse_saved_craft(
         if hints.get("antenna_is_external"):
             has_external_antenna = True
 
-        # Extract control surface & landing gear module settings directly from .craft
+        # Parse occupied attachment nodes (`attN = <nodeId>,<targetPartUid_...>`)
+        attached_nodes: set[str] = set()
+        for ln in lines:
+            ls = ln.strip()
+            if ls.startswith("attN"):
+                m_an = re.match(r"^attN\s*=\s*([^,\s]+)\s*,\s*(.+)$", ls)
+                if m_an:
+                    n_id = m_an.group(1).strip().lower()
+                    tgt = m_an.group(2).strip()
+                    if tgt and not tgt.startswith(("Null", "-1")):
+                        attached_nodes.add(n_id)
+
+        # Extract control surface, landing gear, variant, shroud, truss, fairing & anim settings from .craft
         control_axes: dict[str, Any] | None = None
         gear_info: dict[str, Any] | None = None
+        selected_variant: str | None = None
+        b9_subtypes: dict[str, str] = {}
+        dynamic_node_idx: int | None = None
+        craft_jettison_mods: list[dict[str, Any]] = []
+        truss_show_mesh = True
+        truss_any_spawned = False
+        procedural_meshes: list[dict[str, Any]] = []
+        procedural_animations: list[dict[str, Any]] = []
+        anim_defaults: dict[str, float] = {}
+        anim_specs: list[dict[str, Any]] = list(hints.get("anim_specs") or [])
+        for aspec in anim_specs:
+            cat = aspec.get("category")
+            if cat and cat not in anim_defaults:
+                anim_defaults[cat] = float(aspec.get("default_t", 0.0))
+
+        def _spec_for_mod(mod_names: tuple[str, ...]) -> dict[str, Any] | None:
+            for aspec in anim_specs:
+                if aspec.get("module") in mod_names:
+                    return aspec
+            return None
+
         for mblk in _extract_subblocks(block, "MODULE"):
             mm = re.search(r"^\s*name\s*=\s*(\S+)", mblk, re.M)
             if not mm:
@@ -743,6 +853,7 @@ def parse_saved_craft(
                     pitch_on = not _mbool("ignorePitch", True)
                     roll_on = False
                     yaw_on = not _mbool("ignoreYaw", True)
+                    anim_defaults["brake"] = 1.0 if _mbool("deploy", False) else 0.0
                 else:
                     pitch_on = not _mbool("ignorePitch", False)
                     roll_on = not _mbool("ignoreRoll", False)
@@ -785,6 +896,177 @@ def parse_saved_craft(
                 mb = re.search(r"^\s*brakeTweakable\s*=\s*([0-9.eE+-]+)", mblk, re.M)
                 if mb:
                     gear_info["brakes_pct"] = round(_safe_float(mb.group(1), 100.0), 1)
+            elif mname == "ModuleWheelDeployment":
+                aspec = _spec_for_mod((mname,))
+                ms = re.search(r"^\s*stateString\s*=\s*(\S+)", mblk, re.M)
+                mp = re.search(r"^\s*position\s*=\s*([0-9.eE+-]+)", mblk, re.M)
+                if ms:
+                    st_low = ms.group(1).strip().lower()
+                    if st_low == "deployed":
+                        anim_defaults["gear"] = 1.0
+                    elif st_low == "retracted":
+                        anim_defaults["gear"] = 0.0
+                    elif mp:
+                        raw_t = max(0.0, min(1.0, _safe_float(mp.group(1), 0.0)))
+                        anim_defaults["gear"] = round(1.0 - raw_t, 4) if (aspec and aspec.get("reverse")) else round(raw_t, 4)
+                elif mp:
+                    raw_t = max(0.0, min(1.0, _safe_float(mp.group(1), 0.0)))
+                    anim_defaults["gear"] = round(1.0 - raw_t, 4) if (aspec and aspec.get("reverse")) else round(raw_t, 4)
+            elif mname == "ModulePartVariants":
+                mv = re.search(r"^\s*selectedVariant\s*=\s*(.+)", mblk, re.M)
+                if mv:
+                    selected_variant = mv.group(1).strip()
+            elif mname == "ModuleB9PartSwitch":
+                mid = re.search(r"^\s*moduleID\s*=\s*(\S+)", mblk, re.M)
+                mst = re.search(r"^\s*currentSubtype\s*=\s*(.+)", mblk, re.M)
+                if mid and mst:
+                    b9_subtypes[mid.group(1).strip()] = mst.group(1).strip()
+            elif mname == "ModuleDynamicNodes":
+                mi = re.search(r"^\s*(?:setIndex|NodeSetIdx)\s*=\s*(\d+)", mblk, re.M)
+                if mi:
+                    dynamic_node_idx = _safe_int(mi.group(1), 0)
+            elif mname == "ModuleJettison":
+                mh = re.search(r"^\s*shroudHideOverride\s*=\s*(\S+)", mblk, re.M)
+                mj = re.search(r"^\s*isJettisoned\s*=\s*(\S+)", mblk, re.M)
+                maj = re.search(r"^\s*activejettisonName\s*=\s*(.+)", mblk, re.M)
+                mjn = re.search(r"^\s*jettisonName\s*=\s*(.+)", mblk, re.M)
+                craft_jettison_mods.append(
+                    {
+                        "hide_override": bool(mh and mh.group(1).strip().lower() == "true"),
+                        "is_jettisoned": bool(mj and mj.group(1).strip().lower() == "true"),
+                        "active_name": maj.group(1).strip() if maj else "",
+                        "jettison_name": mjn.group(1).strip() if mjn else "",
+                    }
+                )
+            elif mname == "ModuleStructuralNode":
+                msp = re.search(r"^\s*spawnState\s*=\s*(\S+)", mblk, re.M)
+                if msp and msp.group(1).strip().lower() == "true":
+                    truss_any_spawned = True
+            elif mname == "ModuleStructuralNodeToggle":
+                msm = re.search(r"^\s*showMesh\s*=\s*(\S+)", mblk, re.M)
+                if msm:
+                    truss_show_mesh = msm.group(1).strip().lower() == "true"
+            elif mname == "ModuleProceduralFairing":
+                xsecs: list[tuple[float, float]] = []
+                for xblk in _extract_subblocks(mblk, "XSECTION"):
+                    mh = re.search(r"^\s*h\s*=\s*([0-9.eE+-]+)", xblk, re.M)
+                    mr = re.search(r"^\s*r\s*=\s*([0-9.eE+-]+)", xblk, re.M)
+                    if mh and mr:
+                        xsecs.append((_safe_float(mh.group(1), 0.0), _safe_float(mr.group(1), 0.0)))
+                if len(xsecs) >= 2:
+                    mna = re.search(r"^\s*nArcs\s*=\s*(\d+)", mblk, re.M)
+                    mic = re.search(r"^\s*isCapped\s*=\s*(\S+)", mblk, re.M)
+                    n_arcs_val = _safe_int(mna.group(1), 2) if mna else None
+                    is_capped_val = (mic.group(1).strip().lower() == "true") if mic else True
+                    pm, pa = build_procedural_fairing(
+                        xsecs,
+                        hints.get("fairing_cfg"),
+                        n_arcs=n_arcs_val,
+                        is_capped=is_capped_val,
+                    )
+                    if pm:
+                        procedural_meshes = pm
+                        procedural_animations = pa
+                        anim_defaults["fairing"] = 0.0
+            elif mname in ("ModuleDeployableSolarPanel", "ModuleDeployableAntenna", "ModuleDeployablePart"):
+                mds = re.search(r"^\s*deployState\s*=\s*(\S+)", mblk, re.M)
+                mat = re.search(r"^\s*storedAnimationTime\s*=\s*([0-9.eE+-]+)", mblk, re.M)
+                aspec = _spec_for_mod((mname,))
+                cat = aspec["category"] if aspec else (
+                    "solar" if mname == "ModuleDeployableSolarPanel"
+                    else "comms" if mname == "ModuleDeployableAntenna"
+                    else "science"
+                )
+                if mds:
+                    ds_up = mds.group(1).strip().upper()
+                    if ds_up == "EXTENDED":
+                        anim_defaults[cat] = 1.0
+                    elif ds_up == "RETRACTED":
+                        anim_defaults[cat] = 0.0
+                    elif mat:
+                        raw_t = max(0.0, min(1.0, _safe_float(mat.group(1), 0.0)))
+                        anim_defaults[cat] = round(1.0 - raw_t, 4) if (aspec and aspec.get("reverse")) else round(raw_t, 4)
+                elif mat:
+                    raw_t = max(0.0, min(1.0, _safe_float(mat.group(1), 0.0)))
+                    anim_defaults[cat] = round(1.0 - raw_t, 4) if (aspec and aspec.get("reverse")) else round(raw_t, 4)
+            elif mname in ("ModuleAnimateGeneric", "ModuleAnimationGroup"):
+                aspec = _spec_for_mod((mname,))
+                if aspec:
+                    cat = aspec["category"]
+                    mat = re.search(r"^\s*animTime\s*=\s*([0-9.eE+-]+)", mblk, re.M)
+                    if mat:
+                        raw_t = max(0.0, min(1.0, _safe_float(mat.group(1), 0.0)))
+                        anim_defaults[cat] = round(1.0 - raw_t, 4) if aspec.get("reverse") else round(raw_t, 4)
+            elif mname in ("SCANsat", "ModuleSCANresourceScanner"):
+                msc = re.search(r"^\s*scanning\s*=\s*(\S+)", mblk, re.M)
+                if msc:
+                    anim_defaults["science"] = 1.0 if msc.group(1).strip().lower() == "true" else 0.0
+
+        # Resolve per-module engine shroud visibility & activejettisonName filtering
+        j_mods = hints.get("jettison_modules") or []
+        any_shroud_shown = False
+        active_jettison_transforms: set[str] = set()
+        inactive_jettison_transforms: set[str] = set()
+        n_jmods = max(len(craft_jettison_mods), len(j_mods))
+        for j_idx in range(n_jmods):
+            spec_jm = j_mods[j_idx] if j_idx < len(j_mods) else None
+            craft_jm = craft_jettison_mods[j_idx] if j_idx < len(craft_jettison_mods) else None
+            bn = (spec_jm.get("bottom_node", "bottom") if spec_jm else "bottom").lower()
+            transforms: list[str] = list(spec_jm.get("transforms", [])) if spec_jm else []
+            if craft_jm and craft_jm["jettison_name"]:
+                for tok in craft_jm["jettison_name"].split(","):
+                    t = tok.strip()
+                    if t and t not in transforms:
+                        transforms.append(t)
+            is_mod_hidden = bool(craft_jm and (craft_jm["hide_override"] or craft_jm["is_jettisoned"]))
+            is_mod_active = (bn in attached_nodes) and (not is_mod_hidden)
+            if is_mod_active:
+                any_shroud_shown = True
+                active_str = craft_jm["active_name"] if craft_jm else ""
+                if active_str:
+                    active_toks = [t.strip() for t in active_str.split(",") if t.strip()]
+                    active_low_set = {t.lower() for t in active_toks}
+                    active_jettison_transforms.update(active_toks)
+                    for t in transforms:
+                        if t.lower() not in active_low_set:
+                            inactive_jettison_transforms.add(t)
+                else:
+                    active_jettison_transforms.update(transforms)
+            else:
+                inactive_jettison_transforms.update(transforms)
+        show_shroud = any_shroud_shown
+
+        # Resolve per-instance fairing interstage truss visibility (hidden unless interstage nodes are actually used)
+        truss_defs = hints.get("truss_nodes") or []
+        active_truss_roots: set[str] | None = None
+        show_truss = False
+        if truss_defs and truss_show_mesh:
+            matched_roots: set[str] = set()
+            for td in truss_defs:
+                anodes = {a.lower() for a in td.get("attach_nodes", [])}
+                if anodes & attached_nodes:
+                    matched_roots.add(td["root_object"])
+            if matched_roots:
+                show_truss = True
+                active_truss_roots = matched_roots
+            elif truss_any_spawned:
+                show_truss = True
+
+        variant_name, hidden_submeshes, visible_submeshes = compute_instance_visibility(
+            spec,
+            selected_variant=selected_variant,
+            b9_subtypes=b9_subtypes,
+            dynamic_node_idx=dynamic_node_idx,
+            show_truss=show_truss,
+            active_truss_roots=active_truss_roots,
+        )
+        if inactive_jettison_transforms:
+            active_jet_low = {t.lower() for t in active_jettison_transforms}
+            extra_hidden = {t for t in inactive_jettison_transforms if t.lower() not in active_jet_low}
+            if extra_hidden:
+                hidden_submeshes = sorted(set(hidden_submeshes) | extra_hidden)
+                hidden_low = {h.lower() for h in hidden_submeshes}
+                visible_submeshes = sorted(v for v in visible_submeshes if v.lower() not in hidden_low)
 
         if gear_info is not None:
             # Compute signed vertical alignment of wheel/gear local +Y axis against world +Y in Three.js RH
@@ -804,28 +1086,36 @@ def parse_saved_craft(
 
         sym_label = "1×" if sym_count == 0 else f"{sym_count + 1}× {sym_method}"
 
-        parts_3d.append(
-            {
-                "uid": uid,
-                "id": uid,
-                "part_name": part_name,
-                "title": title,
-                "category": category,
-                "role": role,
-                "pos": pos_rh,
-                "rot": rot_rh,
-                "scale": [1.0, 1.0, 1.0],
-                "symmetry": sym_label,
-                "stage": istg,
-                "resources": resources,
-                "mass_wet": round(wet_mass, 5),
-                "mass_dry": round(dry_mass, 5),
-                "control_axes": control_axes,
-                "gear_info": gear_info,
-                "is_internal": False,
-                "is_cargo_door": bool(hints.get("is_cargo_bay", False)),
-            }
-        )
+        part_rec: dict[str, Any] = {
+            "uid": uid,
+            "id": uid,
+            "part_name": part_name,
+            "title": title,
+            "category": category,
+            "role": role,
+            "pos": pos_rh,
+            "rot": rot_rh,
+            "scale": [1.0, 1.0, 1.0],
+            "symmetry": sym_label,
+            "stage": istg,
+            "resources": resources,
+            "mass_wet": round(wet_mass, 5),
+            "mass_dry": round(dry_mass, 5),
+            "control_axes": control_axes,
+            "gear_info": gear_info,
+            "is_internal": False,
+            "is_cargo_door": bool(hints.get("is_cargo_bay", False)),
+            "variant_name": variant_name,
+            "hidden_submeshes": hidden_submeshes,
+            "visible_submeshes": visible_submeshes,
+            "show_shroud": show_shroud,
+            "show_truss": show_truss,
+            "anim_defaults": anim_defaults,
+        }
+        if procedural_meshes:
+            part_rec["procedural_meshes"] = procedural_meshes
+            part_rec["procedural_animations"] = procedural_animations
+        parts_3d.append(part_rec)
 
     # Recenter craft horizontally to X=0, Z=0 and shift Y so lowest part origin sits near ground datum
     raw_offset = [0.0, 0.0, 0.0]
@@ -1375,19 +1665,25 @@ def run_self_test(dist_dir: Path) -> int:
         drafts = drafts_res["drafts"]
         print(f"[OK] /api/drafts -> {len(drafts)} draft(s)")
 
-        # Verify Daedalus 1 full 3D draft + every mesh
+        # Verify Daedalus 1 full 3D draft + every mesh + V2 animations
         d1 = _get_json("/api/draft/daedalus_1")
         d1_parts = d1["parts"]
         d1_unique = sorted({p["part_name"] for p in d1_parts})
         d1_fallbacks = 0
+        d1_anims: dict[str, list[str]] = {}
         for pn in d1_unique:
             m = _get_json(f"/api/mesh/{urllib.parse.quote(pn)}")
             if m["fallback"]:
                 d1_fallbacks += 1
                 errors.append(f"Daedalus 1 mesh fallback: {pn}")
+            if m.get("animations"):
+                d1_anims[pn] = [a["category"] for a in m["animations"]]
+        for req_pn, req_cat in (("mk2CargoBayS", "bay"), ("airbrake1", "brake"), ("SmallGearBay", "gear")):
+            if req_cat not in d1_anims.get(req_pn, []):
+                errors.append(f"Daedalus 1 missing expected '{req_cat}' animation on {req_pn}")
         print(
             f"[OK] /api/draft/daedalus_1 -> {len(d1_parts)} instances ({len(d1_unique)} unique parts), "
-            f"fallbacks={d1_fallbacks}, wet={d1['metrics']['wet_mass_t']:.3f}t, "
+            f"fallbacks={d1_fallbacks}, anim_parts={len(d1_anims)}, wet={d1['metrics']['wet_mass_t']:.3f}t, "
             f"CoM_wet={d1['metrics']['com_wet']}, CoL={d1['metrics']['col_est']}, "
             f"margin={d1['metrics']['static_margin_m']}m"
         )
@@ -1406,6 +1702,7 @@ def run_self_test(dist_dir: Path) -> int:
         test_targets = [
             ("VAB", "Ares 1"),
             ("VAB", "Hestia Expedition 4"),
+            ("VAB", "Cadmus Minmus"),
             ("SPH", "Vigilance 1"),
         ]
         for ed, cname in test_targets:
@@ -1420,6 +1717,18 @@ def run_self_test(dist_dir: Path) -> int:
                     ok_u += 1
                 else:
                     errors.append(f"{ed}/{cname} mesh fallback: {pn}")
+            if cname == "Ares 1":
+                f2 = [p for p in cparts if p["part_name"] == "fairingSize2"]
+                if not f2 or not f2[0].get("procedural_meshes") or f2[0]["show_truss"]:
+                    errors.append("Ares 1 fairingSize2 missing procedural_meshes or truss not hidden")
+            elif cname == "Hestia Expedition 4":
+                poodles = [p for p in cparts if p["part_name"] == "liquidEngine2-2_v2"]
+                if not poodles or poodles[0].get("variant_name") != "SingleBell" or not poodles[0]["show_shroud"]:
+                    errors.append("Hestia Expedition 4 Poodle variant/shroud check failed")
+            elif cname == "Cadmus Minmus":
+                f2 = [p for p in cparts if p["part_name"] == "fairingSize2"]
+                if not f2 or not f2[0].get("procedural_meshes") or not f2[0]["show_truss"]:
+                    errors.append("Cadmus Minmus fairingSize2 procedural_meshes or active truss check failed")
             cm = cdata["metrics"]
             print(
                 f"[OK] {ep} -> {len(cparts)} parts ({ok_u}/{len(unique_pn)} unique meshes real), "

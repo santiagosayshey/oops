@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import {
     Box,
+    ChevronDown,
     Compass,
     Crosshair,
     Eye,
@@ -11,6 +12,7 @@
     Layers,
     PanelLeft,
     PanelRight,
+    Play,
     RefreshCw,
     Sliders,
     X,
@@ -26,12 +28,17 @@
     formatRouteHash,
     parseRouteHash,
   } from './lib/api';
+  import { ANIM_CATEGORY_META, ANIM_CATEGORY_ORDER } from './lib/theme';
   import type {
     ActiveDocument,
+    AnimCategory,
+    AnimControlState,
     CameraPreset,
     CameraRequest,
     CraftSummary,
     DraftSummary,
+    PartAnimOverride,
+    PartAnimationsMap,
     RouteTarget,
     StudioWarning,
     ViewportOptions,
@@ -51,6 +58,7 @@
   let showSidebar = $state(true);
   let showInspector = $state(true);
   let showShortcuts = $state(false);
+  let showDeployMenu = $state(false);
 
   let selectedUid = $state<string | null>(null);
   let hoveredUid = $state<string | null>(null);
@@ -59,6 +67,12 @@
   let viewportStats = $state<ViewportStats | null>(null);
   let svg2dReloadSeq = $state(0);
 
+  let partAnimations = $state<PartAnimationsMap>({});
+  let animState = $state<AnimControlState>({
+    categoryTargets: {},
+    partOverrides: {},
+  });
+
   let options = $state<ViewportOptions>({
     edges: true,
     xray: false,
@@ -66,7 +80,6 @@
     axes: false,
     grid: true,
     ortho: false,
-    shrouds: false,
   });
 
   let camSeq = 0;
@@ -78,6 +91,117 @@
     activeDoc?.kind === 'draft' && Boolean(activeDoc.svg2d_url),
   );
   const show2d = $derived(viewMode === '2d' && hasSvg2d);
+
+  interface CategorySummary {
+    category: AnimCategory;
+    shortLabel: string;
+    openAction: string;
+    closeAction: string;
+    hotkey: string | null;
+    count: number;
+    active: boolean;
+  }
+
+  const availableCategories = $derived.by((): CategorySummary[] => {
+    const tracksByCat = new Map<
+      AnimCategory,
+      Array<{ uid: string; animId: string; defaultT: number }>
+    >();
+    for (const [uid, anims] of Object.entries(partAnimations)) {
+      for (const a of anims) {
+        let list = tracksByCat.get(a.category);
+        if (!list) {
+          list = [];
+          tracksByCat.set(a.category, list);
+        }
+        list.push({ uid, animId: a.id, defaultT: a.default_t });
+      }
+    }
+
+    const out: CategorySummary[] = [];
+    for (const cat of ANIM_CATEGORY_ORDER) {
+      const list = tracksByCat.get(cat);
+      if (!list || list.length === 0) continue;
+      const meta = ANIM_CATEGORY_META[cat];
+      let activeCount = 0;
+      for (const item of list) {
+        const key = `${item.uid}::${item.animId}`;
+        const ov = animState.partOverrides[key];
+        const eff =
+          ov !== undefined
+            ? ov.target
+            : animState.categoryTargets[cat] !== undefined
+              ? animState.categoryTargets[cat]!
+              : item.defaultT;
+        if (eff >= 0.5) activeCount++;
+      }
+      out.push({
+        category: cat,
+        shortLabel: meta.shortLabel,
+        openAction: meta.openAction,
+        closeAction: meta.closeAction,
+        hotkey: meta.hotkey,
+        count: list.length,
+        active: activeCount > 0,
+      });
+    }
+    return out;
+  });
+
+  const activeCategoryCount = $derived(
+    availableCategories.filter((c) => c.active).length,
+  );
+
+  function toggleAnimCategory(category: AnimCategory): void {
+    const summary = availableCategories.find((c) => c.category === category);
+    if (!summary) return;
+    const nextVal = summary.active ? 0 : 1;
+    const nextOverrides: Record<string, PartAnimOverride> = {
+      ...animState.partOverrides,
+    };
+    for (const [uid, anims] of Object.entries(partAnimations)) {
+      for (const a of anims) {
+        if (a.category === category) {
+          delete nextOverrides[`${uid}::${a.id}`];
+        }
+      }
+    }
+    animState = {
+      categoryTargets: { ...animState.categoryTargets, [category]: nextVal },
+      partOverrides: nextOverrides,
+    };
+  }
+
+  function setAllAnimations(val: number): void {
+    const nextTargets: Partial<Record<AnimCategory, number>> = {};
+    for (const c of availableCategories) {
+      nextTargets[c.category] = val;
+    }
+    animState = {
+      categoryTargets: nextTargets,
+      partOverrides: {},
+    };
+  }
+
+  function handleTogglePartAnim(partUid: string, animId: string, nextVal: number): void {
+    animState = {
+      categoryTargets: { ...animState.categoryTargets },
+      partOverrides: {
+        ...animState.partOverrides,
+        [`${partUid}::${animId}`]: { target: nextVal, instant: false },
+      },
+    };
+  }
+
+  function handleScrubPartAnim(partUid: string, animId: string, val: number): void {
+    animState = {
+      categoryTargets: { ...animState.categoryTargets },
+      partOverrides: {
+        ...animState.partOverrides,
+        [`${partUid}::${animId}`]: { target: val, instant: true },
+      },
+    };
+  }
 
   function requestCamera(preset: CameraPreset, uid?: string | null): void {
     cameraRequest = { id: ++camSeq, preset, uid: uid ?? null };
@@ -97,15 +221,6 @@
     activeRoute = target;
     loadingDoc = true;
     errorMsg = null;
-    selectedUid = null;
-    hoveredUid = null;
-    activeWarningKey = null;
-    highlightedUids = [];
-    viewportStats = null;
-
-    if (target.kind === 'craft') {
-      viewMode = '3d';
-    }
 
     try {
       const loaded: ActiveDocument =
@@ -114,6 +229,17 @@
           : await fetchCraft(target.editor, target.name, controller.signal);
 
       if (controller.signal.aborted) return;
+      selectedUid = null;
+      hoveredUid = null;
+      highlightedUids = [];
+      activeWarningKey = null;
+      viewportStats = null;
+      partAnimations = {};
+      animState = { categoryTargets: {}, partOverrides: {} };
+      showDeployMenu = false;
+      if (loaded.kind === 'craft' || !loaded.svg2d_url) {
+        viewMode = '3d';
+      }
       activeDoc = loaded;
       document.title = `${loaded.name} · OOPS Craft Studio`;
     } catch (err: unknown) {
@@ -193,14 +319,25 @@
 
   function handleKeydown(e: KeyboardEvent): void {
     const target = e.target as HTMLElement | null;
-    if (
-      target &&
-      (target.tagName === 'INPUT' ||
+    if (target) {
+      if (
         target.tagName === 'TEXTAREA' ||
         target.tagName === 'SELECT' ||
-        target.isContentEditable)
-    ) {
-      return;
+        target.isContentEditable
+      ) {
+        return;
+      }
+      if (target.tagName === 'INPUT') {
+        const inputType = ((target as HTMLInputElement).type || 'text').toLowerCase();
+        if (
+          inputType !== 'range' &&
+          inputType !== 'checkbox' &&
+          inputType !== 'radio' &&
+          inputType !== 'button'
+        ) {
+          return;
+        }
+      }
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
 
@@ -211,8 +348,9 @@
       return;
     }
     if (key === 'Escape') {
-      if (showShortcuts) {
+      if (showShortcuts || showDeployMenu) {
         showShortcuts = false;
+        showDeployMenu = false;
       } else {
         selectedUid = null;
         activeWarningKey = null;
@@ -228,7 +366,7 @@
       return;
     }
 
-    if (viewMode !== '3d') return;
+    if (show2d) return;
 
     switch (low) {
       case '1':
@@ -272,6 +410,18 @@
         break;
       case 'g':
         options.grid = !options.grid;
+        break;
+      case 'b':
+        toggleAnimCategory('bay');
+        break;
+      case 'p':
+        toggleAnimCategory('solar');
+        break;
+      case 'l':
+        toggleAnimCategory('gear');
+        break;
+      case 'j':
+        toggleAnimCategory('fairing');
         break;
     }
   }
@@ -329,10 +479,14 @@
     { key: 'F', desc: 'Focus camera on selected part (or double-click)' },
     { key: 'O', desc: 'Toggle Perspective / Orthographic camera' },
     { key: 'E', desc: 'Toggle CAD technical edges' },
-    { key: 'X', desc: 'Toggle X-Ray cargo bay & outer hull translucency' },
+    { key: 'X', desc: 'Toggle X-Ray fairing, bay & outer hull translucency' },
     { key: 'C', desc: 'Toggle 3D Wet/Dry CoM & CoL markers' },
     { key: 'A', desc: 'Toggle Control Surface Axes color overlay' },
     { key: 'G', desc: 'Toggle runway / pad datum grid' },
+    { key: 'B', desc: 'Open / close Cargo & Service Bays' },
+    { key: 'P', desc: 'Deploy / retract Solar Panels' },
+    { key: 'L', desc: 'Extend / retract Landing Gear & Legs' },
+    { key: 'J', desc: 'Jettison / restore Procedural Fairings' },
     { key: 'R', desc: 'Reload crafts, drafts & active vehicle from disk' },
     { key: 'Esc', desc: 'Clear part selection / close dialogs' },
   ];
@@ -409,7 +563,7 @@
     </div>
 
     <!-- Center: Camera Presets & Visual Toggles (3D View only) -->
-    {#if viewMode === '3d'}
+    {#if !show2d}
       <div class="hidden lg:flex items-center gap-2 overflow-x-auto">
         <!-- Camera Presets -->
         <div class="join bg-base-300/70 p-0.5 rounded-md border border-base-content/10">
@@ -453,7 +607,7 @@
             class="btn btn-xs join-item gap-1 px-2 {options.xray
               ? 'btn-warning'
               : 'btn-ghost text-base-content/65'}"
-            title="Toggle X-Ray cargo bay & outer hull (X)"
+            title="Toggle X-Ray fairing, bay & outer hull (X)"
             onclick={() => (options.xray = !options.xray)}
           >
             <Eye class="w-3 h-3" />
@@ -493,6 +647,69 @@
             <span class="hidden xl:inline">Grid</span>
           </button>
         </div>
+
+        <!-- Deploy / Open Animation Controls (only categories present on active craft) -->
+        {#if availableCategories.length > 0}
+          {#if availableCategories.length <= 4}
+            <div class="join bg-base-300/70 p-0.5 rounded-md border border-base-content/10">
+              {#each availableCategories as cat (cat.category)}
+                <button
+                  type="button"
+                  class="btn btn-xs join-item gap-1 px-2 font-mono text-[11px] {cat.active
+                    ? cat.category === 'fairing'
+                      ? 'btn-warning'
+                      : 'btn-success'
+                    : 'btn-ghost text-base-content/70'}"
+                  title="{cat.active ? cat.closeAction : cat.openAction} {cat.shortLabel}{cat.hotkey
+                    ? ` (${cat.hotkey})`
+                    : ''}"
+                  onclick={() => toggleAnimCategory(cat.category)}
+                >
+                  <span>{cat.shortLabel}</span>
+                  {#if cat.count > 1}
+                    <span class="text-[9px] opacity-75">{cat.count}</span>
+                  {/if}
+                </button>
+              {/each}
+              {#if availableCategories.length >= 2}
+                <button
+                  type="button"
+                  class="btn btn-xs join-item px-1.5 {showDeployMenu
+                    ? 'btn-primary'
+                    : 'btn-ghost text-base-content/60'}"
+                  title="Deploy / Stow all mechanisms"
+                  aria-label="Open deploy menu"
+                  onclick={() => {
+                    showDeployMenu = !showDeployMenu;
+                    if (showDeployMenu) showShortcuts = false;
+                  }}
+                >
+                  <ChevronDown class="w-3 h-3" />
+                </button>
+              {/if}
+            </div>
+          {:else}
+            <button
+              type="button"
+              class="btn btn-xs gap-1.5 px-2.5 border border-base-content/10 {showDeployMenu ||
+              activeCategoryCount > 0
+                ? 'btn-primary'
+                : 'bg-base-300/70 btn-ghost text-base-content/80'}"
+              title="Open Deploy & Actuation menu"
+              onclick={() => {
+                showDeployMenu = !showDeployMenu;
+                if (showDeployMenu) showShortcuts = false;
+              }}
+            >
+              <Play class="w-3 h-3" />
+              <span>Deploy</span>
+              <span class="font-mono text-[10px] opacity-80">
+                {activeCategoryCount}/{availableCategories.length}
+              </span>
+              <ChevronDown class="w-3 h-3 opacity-75" />
+            </button>
+          {/if}
+        {/if}
       </div>
     {/if}
 
@@ -515,7 +732,10 @@
           ? 'text-primary'
           : 'text-base-content/65'}"
         title="Keyboard shortcuts (?)"
-        onclick={() => (showShortcuts = !showShortcuts)}
+        onclick={() => {
+          showShortcuts = !showShortcuts;
+          if (showShortcuts) showDeployMenu = false;
+        }}
       >
         <HelpCircle class="w-4 h-4" />
       </button>
@@ -534,7 +754,7 @@
   </header>
 
   <!-- Compact Secondary Toolbar on narrower screens (3D view) -->
-  {#if viewMode === '3d'}
+  {#if !show2d}
     <div
       class="flex lg:hidden items-center justify-between gap-2 px-2 py-1 bg-base-200/90 border-b border-base-content/10 overflow-x-auto shrink-0"
     >
@@ -594,6 +814,23 @@
         >
           Grid
         </button>
+        {#if availableCategories.length > 0}
+          <button
+            type="button"
+            class="btn btn-xs join-item text-[10px] gap-1 {showDeployMenu || activeCategoryCount > 0
+              ? 'btn-success'
+              : 'btn-ghost'}"
+            onclick={() => {
+              showDeployMenu = !showDeployMenu;
+              if (showDeployMenu) showShortcuts = false;
+            }}
+          >
+            <span>Deploy</span>
+            <span class="font-mono opacity-80">
+              {activeCategoryCount}/{availableCategories.length}
+            </span>
+          </button>
+        {/if}
       </div>
     </div>
   {/if}
@@ -643,10 +880,12 @@
           {hoveredUid}
           {highlightedUids}
           {options}
+          {animState}
           {cameraRequest}
           onSelect={handleSelectPart}
           onHover={(uid) => (hoveredUid = uid)}
           onStatsChange={(s) => (viewportStats = s)}
+          onAnimationsReady={(anims) => (partAnimations = anims)}
         />
       </div>
 
@@ -677,9 +916,79 @@
         {hoveredUid}
         {activeWarningKey}
         {viewportStats}
+        {partAnimations}
+        {animState}
         onFocusPart={handleFocusPart}
         onWarningClick={handleWarningClick}
+        onTogglePartAnim={handleTogglePartAnim}
+        onScrubPartAnim={handleScrubPartAnim}
       />
+    {/if}
+
+    <!-- Deploy / Actuation Popover -->
+    {#if showDeployMenu && !show2d && availableCategories.length > 0}
+      <div
+        class="absolute top-3 left-1/2 -translate-x-1/2 z-40 w-72 rounded-lg bg-base-100/95 border border-base-content/15 shadow-2xl backdrop-blur-md p-3 space-y-2.5"
+      >
+        <div class="flex items-center justify-between border-b border-base-content/10 pb-1.5">
+          <div class="flex items-center gap-1.5">
+            <Play class="w-3.5 h-3.5 text-primary" />
+            <span class="text-xs font-semibold">Deploy & Actuation</span>
+          </div>
+          <button
+            type="button"
+            class="btn btn-ghost btn-xs btn-square"
+            onclick={() => (showDeployMenu = false)}
+            aria-label="Close deploy menu"
+          >
+            <X class="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div class="space-y-1.5">
+          {#each availableCategories as cat (cat.category)}
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="font-medium truncate">{cat.shortLabel}</span>
+                <span class="badge badge-xs badge-ghost font-mono text-[10px] opacity-75">
+                  {cat.count}
+                </span>
+                {#if cat.hotkey}
+                  <kbd class="kbd kbd-xs font-mono opacity-65">{cat.hotkey}</kbd>
+                {/if}
+              </div>
+              <button
+                type="button"
+                class="btn btn-xs font-mono min-w-[74px] {cat.active
+                  ? cat.category === 'fairing'
+                    ? 'btn-warning'
+                    : 'btn-success'
+                  : 'btn-outline border-base-content/20 text-base-content/80'}"
+                onclick={() => toggleAnimCategory(cat.category)}
+              >
+                {cat.active ? cat.closeAction : cat.openAction}
+              </button>
+            </div>
+          {/each}
+        </div>
+
+        <div class="pt-1.5 border-t border-base-content/10 flex items-center gap-2">
+          <button
+            type="button"
+            class="btn btn-xs btn-primary flex-1"
+            onclick={() => setAllAnimations(1)}
+          >
+            Deploy All
+          </button>
+          <button
+            type="button"
+            class="btn btn-xs btn-ghost border border-base-content/15 flex-1"
+            onclick={() => setAllAnimations(0)}
+          >
+            Stow All
+          </button>
+        </div>
+      </div>
     {/if}
 
     <!-- Keyboard Shortcuts Popover -->

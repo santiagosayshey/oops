@@ -35,7 +35,7 @@ from tools.parts import KSP_ROOT, MM_CACHE, RESOURCE_DENSITY, _extract_subblocks
 
 GAMEDATA_DIR = KSP_ROOT / "GameData"
 STUDIO_INDEX_CACHE = ROOT / "logs/studio_part_index.json"
-STUDIO_INDEX_SCHEMA = 3
+STUDIO_INDEX_SCHEMA = 5
 
 MU_MAGIC = 76543
 
@@ -98,15 +98,20 @@ _MAT_V3_LAYOUTS: dict[int, tuple[str, ...]] = {
 _SKIP_NAME_RE = re.compile(
     r"(?:^|_)(?:col|coll|collider|collision|trigger|depthmask|mask|flag|flagtransform|"
     r"flagquad|flagdecal|flagmesh|decal|fx|exhaust|smoke|flame|thrusttransform|"
-    r"wheelcollider|bounds|dragcube|busted|wheelbusted)(?:$|_|\d)|collider|depthmask|flagtransform|flagquad|wheelbusted",
+    r"wheelcollider|bounds|dragcube|busted|wheelbusted|icondummy|fairingicondummy)(?:$|_|\d)|"
+    r"collider|depthmask|flagtransform|flagquad|wheelbusted|icondummy",
     re.I,
 )
 _SHROUD_NAME_RE = re.compile(
-    r"(?:fairing|shroud|interstage|boattail|trussmount|enginefairing)",
+    r"(?:enginefairing|heatshield\w*fairing|^shroud(?:\d|white|orange|metal|spark|compact|tall|short)?)",
+    re.I,
+)
+_TRUSS_NAME_RE = re.compile(
+    r"(?:^(?:truss|cap)\d+$|^autotruss$|^hider$)",
     re.I,
 )
 _COVER_NAME_RE = re.compile(
-    r"(?:door|hatch|lid|baydoor|shell|fairing|petal)",
+    r"(?:door|hatch|lid|baydoor|shell|petal)",
     re.I,
 )
 
@@ -279,9 +284,127 @@ def mat4_normal_mat3(m: Mat4) -> tuple[Vec3, Vec3, Vec3]:
     )
 
 
+def mat4_to_rh(m: Mat4) -> Mat4:
+    """Convert a Unity LH 4x4 matrix M_lh into Three.js RH: M_rh = S * M_lh * S, S = diag(1, 1, -1)."""
+    return (
+        (m[0][0], m[0][1], -m[0][2], m[0][3]),
+        (m[1][0], m[1][1], -m[1][2], m[1][3]),
+        (-m[2][0], -m[2][1], m[2][2], -m[2][3]),
+        (0.0, 0.0, 0.0, 1.0),
+    )
+
+
+def quat_from_rot_mat3(
+    r00: float, r01: float, r02: float,
+    r10: float, r11: float, r12: float,
+    r20: float, r21: float, r22: float,
+) -> Quat:
+    """Convert a proper 3x3 rotation matrix to a unit quaternion (x, y, z, w)."""
+    tr = r00 + r11 + r22
+    if tr > 0.0:
+        s = math.sqrt(tr + 1.0) * 2.0
+        w = 0.25 * s
+        x = (r21 - r12) / s
+        y = (r02 - r20) / s
+        z = (r10 - r01) / s
+    elif r00 > r11 and r00 > r22:
+        s = math.sqrt(max(1e-12, 1.0 + r00 - r11 - r22)) * 2.0
+        w = (r21 - r12) / s
+        x = 0.25 * s
+        y = (r01 + r10) / s
+        z = (r02 + r20) / s
+    elif r11 > r22:
+        s = math.sqrt(max(1e-12, 1.0 + r11 - r00 - r22)) * 2.0
+        w = (r02 - r20) / s
+        x = (r01 + r10) / s
+        y = 0.25 * s
+        z = (r12 + r21) / s
+    else:
+        s = math.sqrt(max(1e-12, 1.0 + r22 - r00 - r11)) * 2.0
+        w = (r10 - r01) / s
+        x = (r02 + r20) / s
+        y = (r12 + r21) / s
+        z = 0.25 * s
+    return quat_normalize((x, y, z, w))
+
+
+def mat4_decompose_trs(m: Mat4) -> tuple[Vec3, Quat, Vec3]:
+    """Decompose a 4x4 TRS matrix matching Three.js Matrix4.decompose()."""
+    px, py, pz = m[0][3], m[1][3], m[2][3]
+    sx = math.sqrt(m[0][0] * m[0][0] + m[1][0] * m[1][0] + m[2][0] * m[2][0])
+    sy = math.sqrt(m[0][1] * m[0][1] + m[1][1] * m[1][1] + m[2][1] * m[2][1])
+    sz = math.sqrt(m[0][2] * m[0][2] + m[1][2] * m[1][2] + m[2][2] * m[2][2])
+    if mat4_det3(m) < 0.0:
+        sx = -sx
+    inv_sx = (1.0 / sx) if abs(sx) > 1e-10 else 0.0
+    inv_sy = (1.0 / sy) if abs(sy) > 1e-10 else 0.0
+    inv_sz = (1.0 / sz) if abs(sz) > 1e-10 else 0.0
+    q = quat_from_rot_mat3(
+        m[0][0] * inv_sx, m[0][1] * inv_sy, m[0][2] * inv_sz,
+        m[1][0] * inv_sx, m[1][1] * inv_sy, m[1][2] * inv_sz,
+        m[2][0] * inv_sx, m[2][1] * inv_sy, m[2][2] * inv_sz,
+    )
+    return ((px, py, pz), q, (sx, sy, sz))
+
+
+def quat_to_unity_euler(q: Quat) -> Vec3:
+    """Convert Unity LH quaternion to Euler degrees (rx, ry, rz) matching q = qy * qx * qz."""
+    m = mat4_from_trs((0.0, 0.0, 0.0), q, (1.0, 1.0, 1.0))
+    sin_x = max(-1.0, min(1.0, -m[1][2]))
+    rx = math.asin(sin_x)
+    if abs(math.cos(rx)) > 1e-6:
+        ry = math.atan2(m[0][2], m[2][2])
+        rz = math.atan2(m[1][0], m[1][1])
+    else:
+        ry = math.atan2(-m[2][0], m[0][0])
+        rz = 0.0
+    return (math.degrees(rx), math.degrees(ry), math.degrees(rz))
+
+
+def mat4_to_trs_list(m_rh: Mat4) -> list[float]:
+    """Decompose a Three.js RH Mat4 into compact 10-float [px,py,pz, qx,qy,qz,qw, sx,sy,sz]."""
+    pos, rot, scl = mat4_decompose_trs(m_rh)
+    return [
+        round(pos[0], 5), round(pos[1], 5), round(pos[2], 5),
+        round(rot[0], 6), round(rot[1], 6), round(rot[2], 6), round(rot[3], 6),
+        round(scl[0], 5), round(scl[1], 5), round(scl[2], 5),
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Binary .mu Parser
 # ---------------------------------------------------------------------------
+
+
+@dataclass
+class MuKeyframe:
+    time: float
+    value: float
+    in_tangent: float
+    out_tangent: float
+    tangent_mode: int
+
+
+@dataclass
+class MuAnimCurve:
+    path: str
+    prop: str
+    curve_type: int
+    keys: list[MuKeyframe] = field(default_factory=list)
+
+
+@dataclass
+class MuAnimClip:
+    name: str
+    wrap_mode: int
+    curves: list[MuAnimCurve] = field(default_factory=list)
+
+
+@dataclass
+class MuAnimation:
+    default_clip: str
+    auto_play: bool
+    clips: list[MuAnimClip] = field(default_factory=list)
 
 
 @dataclass
@@ -289,6 +412,8 @@ class MuMesh:
     verts: list[float] = field(default_factory=list)       # flat [x,y,z, ...]
     normals: list[float] = field(default_factory=list)     # flat [nx,ny,nz, ...]
     submeshes: list[list[int]] = field(default_factory=list)
+    bone_weights: list[tuple[int, float]] = field(default_factory=list)  # dominant (bone_idx, weight) per vert
+    bindposes: list[Mat4] = field(default_factory=list)
 
 
 @dataclass
@@ -307,7 +432,10 @@ class MuNode:
     layer: int = 0
     mesh: MuMesh | None = None
     has_renderer: bool = False
+    is_skinned: bool = False
+    bones: list[str] = field(default_factory=list)
     material_indices: list[int] = field(default_factory=list)
+    animations: list[MuAnimation] = field(default_factory=list)
     children: list[MuNode] = field(default_factory=list)
 
 
@@ -432,11 +560,34 @@ def _read_mesh(s: _BinStream) -> MuMesh:
             n_idx = s.read_int()
             mesh.submeshes.append(list(s.read_ints(n_idx)))
         elif met == ET_MESH_BONEWEIGHTS:
-            # Each bone weight: 4 int32 indices + 4 float weights = 32 bytes
-            s.skip(num_verts * 32)
+            # Unity/.mu stores 4 interleaved (int32 index, float32 weight) pairs per vertex = 32 bytes
+            raw_bw = s.read_bytes(num_verts * 32)
+            bws: list[tuple[int, float]] = []
+            for vi in range(num_verts):
+                i0, w0, i1, w1, i2, w2, i3, w3 = struct.unpack_from("<ifififif", raw_bw, vi * 32)
+                best_i, best_w = i0, w0
+                if w1 > best_w:
+                    best_i, best_w = i1, w1
+                if w2 > best_w:
+                    best_i, best_w = i2, w2
+                if w3 > best_w:
+                    best_i, best_w = i3, w3
+                bws.append((best_i, best_w))
+            mesh.bone_weights = bws
         elif met == ET_MESH_BINDPOSES:
             n_poses = s.read_int()
-            s.skip(n_poses * 64)
+            poses: list[Mat4] = []
+            for _ in range(n_poses):
+                f = s.read_floats(16)
+                poses.append(
+                    (
+                        (f[0], f[1], f[2], f[3]),
+                        (f[4], f[5], f[6], f[7]),
+                        (f[8], f[9], f[10], f[11]),
+                        (f[12], f[13], f[14], f[15]),
+                    )
+                )
+            mesh.bindposes = poses
         elif met == ET_MESH_VERTEX_COLORS:
             # Unity Color32 RGBA (4 bytes per vertex)
             s.skip(num_verts * 4)
@@ -445,23 +596,31 @@ def _read_mesh(s: _BinStream) -> MuMesh:
     return mesh
 
 
-def _skip_animation(s: _BinStream) -> None:
+def _read_animation(s: _BinStream) -> MuAnimation:
     num_clips = s.read_int()
+    clips: list[MuAnimClip] = []
     for _ in range(num_clips):
-        _name = s.read_string()
+        cname = s.read_string()
         s.skip(24)  # bounds: center (3f) + size (3f)
-        _wrap = s.read_int()
+        wrap = s.read_int()
         num_curves = s.read_int()
+        curves: list[MuAnimCurve] = []
         for _ in range(num_curves):
-            _path = s.read_string()
-            _prop = s.read_string()
-            _ctype = s.read_int()
-            s.skip(8)  # wrapMode: preWrapMode(i), postWrapMode(i)
+            cpath = s.read_string()
+            cprop = s.read_string()
+            ctype = s.read_int()
+            s.skip(8)  # preWrapMode(i), postWrapMode(i)
             num_keys = s.read_int()
-            # Each key: time(f), value(f), tangent(2f), tangentMode(i) = 20 bytes
-            s.skip(num_keys * 20)
-    _clip = s.read_string()
-    _auto_play = s.read_byte()
+            raw_k = s.read_bytes(num_keys * 20)
+            keys: list[MuKeyframe] = []
+            for ki in range(num_keys):
+                kt, kv, tin, tout, tmode = struct.unpack_from("<ffffi", raw_k, ki * 20)
+                keys.append(MuKeyframe(kt, kv, tin, tout, tmode))
+            curves.append(MuAnimCurve(path=cpath, prop=cprop, curve_type=ctype, keys=keys))
+        clips.append(MuAnimClip(name=cname, wrap_mode=wrap, curves=curves))
+    def_clip = s.read_string()
+    auto_play = bool(s.read_byte())
+    return MuAnimation(default_clip=def_clip, auto_play=auto_play, clips=clips)
 
 
 def _read_materials(s: _BinStream, version: int) -> list[MuMaterial]:
@@ -563,7 +722,7 @@ def _read_node(s: _BinStream, version: int, materials: list[MuMaterial], texture
         elif et == ET_CHILD_TRANSFORM_END:
             break
         elif et == ET_ANIMATION:
-            _skip_animation(s)
+            node.animations.append(_read_animation(s))
         elif et == ET_MESH_COLLIDER:
             _convex = s.read_byte()
             _read_mesh(s)
@@ -597,14 +756,14 @@ def _read_node(s: _BinStream, version: int, materials: list[MuMaterial], texture
             node.material_indices = list(s.read_ints(n_mats))
         elif et == ET_SKINNED_MESH_RENDERER:
             node.has_renderer = True
+            node.is_skinned = True
             n_mats = s.read_int()
             node.material_indices = list(s.read_ints(n_mats))
             s.skip(24)  # center(3f) + size(3f)
             _quality = s.read_int()
             _update_offscreen = s.read_byte()
             n_bones = s.read_int()
-            for _ in range(n_bones):
-                s.read_string()
+            node.bones = [s.read_string() for _ in range(n_bones)]
             node.mesh = _read_mesh(s)
         elif et == ET_MATERIALS:
             materials.extend(_read_materials(s, version))
@@ -691,9 +850,15 @@ def _strip_subblocks(text: str) -> str:
     return "".join(out)
 
 
-def _parse_part_variants_hidden(part_block: str) -> set[str]:
-    """Identify transform names that are hidden in the default ModulePartVariants / ModuleB9PartSwitch."""
-    hidden: set[str] = set()
+def _parse_variant_and_switch_defs(part_block: str) -> tuple[dict[str, Any] | None, list[dict[str, Any]], list[str], set[str]]:
+    """Parse ModulePartVariants, ModuleB9PartSwitch, and ModuleDynamicNodes definitions.
+
+    Returns (part_variants_dict, b9_switches_list, dynamic_node_transforms, default_hidden_set).
+    """
+    part_variants: dict[str, Any] | None = None
+    b9_switches: list[dict[str, Any]] = []
+    dynamic_nodes: list[str] = []
+    default_hidden: set[str] = set()
 
     for mod in _extract_subblocks(part_block, "MODULE"):
         m_name = re.search(r"^\s*name\s*=\s*(\S+)", mod, re.M)
@@ -704,22 +869,22 @@ def _parse_part_variants_hidden(part_block: str) -> set[str]:
         if mname == "ModulePartVariants":
             m_base = re.search(r"^\s*baseVariant\s*=\s*(.+)", mod, re.M)
             base_var = m_base.group(1).strip() if m_base else ""
-            variants = _extract_subblocks(mod, "VARIANT")
-            if not variants:
+            raw_variants = _extract_subblocks(mod, "VARIANT")
+            if not raw_variants:
                 continue
-            chosen_idx = 0
-            if base_var:
-                for idx, vb in enumerate(variants):
-                    mv = re.search(r"^\s*name\s*=\s*(.+)", vb, re.M)
-                    if mv and mv.group(1).strip().lower() == base_var.lower():
-                        chosen_idx = idx
-                        break
 
-            # Track all transforms controlled by variants; default variant's GAMEOBJECTS wins
             all_go: set[str] = set()
-            chosen_true: set[str] = set()
-            chosen_false: set[str] = set()
-            for idx, vb in enumerate(variants):
+            var_map: dict[str, dict[str, Any]] = {}
+            ordered_names: list[str] = []
+            for vb in raw_variants:
+                mv = re.search(r"^\s*name\s*=\s*(.+)", vb, re.M)
+                if not mv:
+                    continue
+                vname = mv.group(1).strip()
+                md = re.search(r"^\s*displayName\s*=\s*(.+)", vb, re.M)
+                dname = md.group(1).strip() if md else vname
+                show_list: list[str] = []
+                hide_list: list[str] = []
                 for gob in _extract_subblocks(vb, "GAMEOBJECTS"):
                     for line in gob.splitlines():
                         if "=" not in line:
@@ -730,39 +895,187 @@ def _parse_part_variants_hidden(part_block: str) -> set[str]:
                         if not k:
                             continue
                         all_go.add(k)
-                        if idx == chosen_idx:
-                            if v_low == "true":
-                                chosen_true.add(k)
-                            elif v_low == "false":
-                                chosen_false.add(k)
-            hidden.update(chosen_false)
-            # If chosen variant explicitly enabled some transforms, hide others only mentioned in other variants
-            if chosen_true:
+                        if v_low == "true":
+                            show_list.append(k)
+                        elif v_low == "false":
+                            hide_list.append(k)
+                var_map[vname] = {
+                    "display_name": dname,
+                    "show": show_list,
+                    "hide": hide_list,
+                }
+                ordered_names.append(vname)
+
+            if not ordered_names:
+                continue
+
+            resolved_base = ordered_names[0]
+            if base_var:
+                for vn in ordered_names:
+                    if vn.lower() == base_var.lower():
+                        resolved_base = vn
+                        break
+
+            part_variants = {
+                "base_variant": resolved_base,
+                "variants": var_map,
+                "all_controlled": sorted(all_go),
+            }
+            base_info = var_map[resolved_base]
+            default_hidden.update(base_info["hide"])
+            if base_info["show"]:
+                show_set = set(base_info["show"])
                 for k in all_go:
-                    if k not in chosen_true:
-                        hidden.add(k)
+                    if k not in show_set:
+                        default_hidden.add(k)
 
         elif mname == "ModuleB9PartSwitch":
+            m_id = re.search(r"^\s*moduleID\s*=\s*(\S+)", mod, re.M)
+            mod_id = m_id.group(1).strip() if m_id else "meshSwitch"
             subtypes = _extract_subblocks(mod, "SUBTYPE")
-            if len(subtypes) <= 1:
+            if not subtypes:
                 continue
-            # Default subtype is index 0
-            def _extract_transforms(sb: str) -> set[str]:
-                ts: set[str] = set()
+            all_ts: set[str] = set()
+            st_map: dict[str, dict[str, list[str]]] = {}
+            ordered_st: list[tuple[float, int, str]] = []
+            for st_idx, sb in enumerate(subtypes):
+                ms = re.search(r"^\s*name\s*=\s*(.+)", sb, re.M)
+                if not ms:
+                    continue
+                sname = ms.group(1).strip()
+                mprio = re.search(r"^\s*defaultSubtypePriority\s*=\s*([0-9.eE+-]+)", sb, re.M)
+                prio = float(mprio.group(1)) if mprio else 0.0
+                show_ts: list[str] = []
+                hide_ts: list[str] = []
                 for mt in re.finditer(r"^\s*transform\s*=\s*(.+)", sb, re.M):
                     val = mt.group(1).strip()
                     if val:
-                        ts.add(val)
-                return ts
+                        show_ts.append(val)
+                        all_ts.add(val)
+                for mt in re.finditer(r"^\s*transformDisabled\s*=\s*(.+)", sb, re.M):
+                    val = mt.group(1).strip()
+                    if val:
+                        hide_ts.append(val)
+                        all_ts.add(val)
+                st_map[sname] = {"show": show_ts, "hide": hide_ts}
+                ordered_st.append((prio, st_idx, sname))
 
-            default_ts = _extract_transforms(subtypes[0])
-            other_ts: set[str] = set()
-            for sb in subtypes[1:]:
-                other_ts.update(_extract_transforms(sb))
-            # Hide transforms that belong ONLY to non-default subtypes
-            hidden.update(other_ts - default_ts)
+            if all_ts and ordered_st:
+                # Honor B9PartSwitch defaultSubtypePriority (highest wins; first declared on ties)
+                def_st = max(ordered_st, key=lambda x: (x[0], -x[1]))[2]
+                b9_switches.append(
+                    {
+                        "module_id": mod_id,
+                        "default_subtype": def_st,
+                        "all_transforms": sorted(all_ts),
+                        "subtypes": st_map,
+                    }
+                )
+                def_show = set(st_map[def_st]["show"])
+                default_hidden.update(all_ts - def_show)
+                default_hidden.update(st_map[def_st]["hide"])
 
-    return hidden
+        elif mname == "ModuleDynamicNodes":
+            for nsb in _extract_subblocks(mod, "NODE_SET"):
+                mt = re.search(r"^\s*MeshTransform\s*=\s*(.+)", nsb, re.M)
+                val = mt.group(1).strip() if mt else ""
+                dynamic_nodes.append(val)
+            if len(dynamic_nodes) > 1:
+                default_hidden.update(dn for dn in dynamic_nodes[1:] if dn)
+
+    return part_variants, b9_switches, dynamic_nodes, default_hidden
+
+
+def _classify_anim_specs(
+    raw_anims: list[dict[str, Any]],
+    *,
+    raw_name: str,
+    title: str,
+    is_cargo_bay: bool,
+    has_science: bool,
+    has_scansat: bool,
+) -> list[dict[str, Any]]:
+    """Classify extracted ConfigCache animation module specs into normalized UI categories."""
+    low_meta = f"{raw_name} {title}".lower()
+    out: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, str]] = set()
+
+    for entry in raw_anims:
+        mod = entry["module"]
+        clip = entry.get("clip_name", "")
+        transform_name = entry.get("transform_name", "")
+        dedup_key = (clip.lower(), transform_name.lower())
+        if dedup_key in seen_keys and (clip or transform_name):
+            continue
+        seen_keys.add(dedup_key)
+
+        category = "other"
+        label = "Deploy"
+        default_t = 0.0
+        reverse = bool(entry.get("reverse", False))
+
+        if mod == "ModuleDeployableSolarPanel":
+            category = "solar"
+            label = "Extend Solar Array"
+        elif mod == "ModuleDeployableAntenna":
+            category = "comms"
+            label = "Deploy Antenna"
+        elif mod == "ModuleWheelDeployment":
+            category = "gear"
+            is_leg = "leg" in low_meta and "gear" not in low_meta and "wheel" not in low_meta
+            label = "Deploy Landing Legs" if is_leg else "Extend Landing Gear"
+            default_t = 0.0 if is_leg else 1.0
+        elif mod == "ModuleAeroSurface":
+            category = "brake"
+            label = "Deploy Airbrakes"
+        elif mod in ("SCANsat", "ModuleSCANresourceScanner"):
+            category = "science"
+            label = "Deploy Scanner"
+        elif mod == "ModuleDeployablePart":
+            category = "science" if (has_science or "magnet" in low_meta or "science" in low_meta) else "other"
+            label = "Deploy Boom" if "magnet" in low_meta else "Deploy"
+        elif mod in ("ModuleAnimateGeneric", "ModuleAnimationGroup"):
+            start_gui = entry.get("start_gui", "")
+            end_gui = entry.get("end_gui", "")
+            gui_low = f"{start_gui} {end_gui}".lower()
+            if start_gui.lower().startswith(("close", "retract")) and end_gui.lower().startswith(("open", "extend", "deploy")):
+                reverse = True
+            if is_cargo_bay or any(k in low_meta for k in ("cargobay", "cargo_bay", "servicebay", "service_bay", "service-tank")) or "bay" in gui_low:
+                category = "bay"
+                label = "Open Bay Doors"
+            elif has_scansat:
+                category = "science"
+                label = "Deploy Scanner"
+            elif has_science or any(k in low_meta for k in ("science", "goo", "material", "magnet")):
+                category = "science"
+                label = "Open Science Bay" if "door" in gui_low else "Deploy Experiment"
+            elif "antenna" in low_meta or "dish" in low_meta:
+                category = "comms"
+                label = "Deploy Antenna"
+            elif "solar" in low_meta:
+                category = "solar"
+                label = "Extend Solar Array"
+            elif "brake" in low_meta or "brake" in gui_low:
+                category = "brake"
+                label = "Deploy Airbrakes"
+            else:
+                category = "other"
+                label = start_gui or "Toggle Mechanism"
+
+        spec_entry: dict[str, Any] = {
+            "clip_name": clip,
+            "module": mod,
+            "category": category,
+            "label": label,
+            "default_t": default_t,
+            "reverse": reverse,
+        }
+        if transform_name:
+            spec_entry["transform_name"] = transform_name
+        if "ctrl_range" in entry:
+            spec_entry["ctrl_range"] = entry["ctrl_range"]
+        out.append(spec_entry)
+    return out
 
 
 def _parse_config_cache_parts(raw: str) -> dict[str, dict[str, Any]]:
@@ -845,8 +1158,6 @@ def _parse_config_cache_parts(raw: str) -> dict[str, dict[str, Any]]:
             )
 
         # Attachment nodes (node_stack_*, node_attach)
-        # In KSP, node coordinates are multiplied by (part_scale * rescale_factor)
-        # Wait: when `scale` is omitted it is 1.0; when `scale = 0.1` it scales node coords.
         node_mult = part_scale * rescale_factor
         nodes: dict[str, dict[str, Any]] = {}
         for nm in re.finditer(r"^\s*(node_(?:stack_\w+|attach))\s*=\s*(.+)", top_pb, re.M):
@@ -887,6 +1198,10 @@ def _parse_config_cache_parts(raw: str) -> dict[str, dict[str, Any]]:
         # Module hints
         depth_masks: set[str] = set()
         shrouds: set[str] = set()
+        jettison_modules: list[dict[str, Any]] = []
+        truss_nodes: list[dict[str, Any]] = []
+        fairing_cfg: dict[str, Any] | None = None
+        raw_anims: list[dict[str, Any]] = []
         is_cargo_bay = False
         is_fairing = False
         is_wheel = False
@@ -897,6 +1212,8 @@ def _parse_config_cache_parts(raw: str) -> dict[str, dict[str, Any]]:
         antenna_power = 0.0
         antenna_is_external = False
         has_command = False
+        has_science = False
+        has_scansat = False
         engine_modes: list[dict[str, Any]] = []
 
         for mod in _extract_subblocks(pb, "MODULE"):
@@ -911,21 +1228,77 @@ def _parse_config_cache_parts(raw: str) -> dict[str, dict[str, Any]]:
                 for mt in re.finditer(r"^\s*damagedTransformName\s*=\s*(.+)", mod, re.M):
                     depth_masks.add(mt.group(1).strip())
             elif mname == "ModuleJettison":
+                j_names: list[str] = []
                 for mj in re.finditer(r"^\s*jettisonName\s*=\s*(.+)", mod, re.M):
                     for tok in mj.group(1).split(","):
-                        if tok.strip():
-                            shrouds.add(tok.strip())
+                        t = tok.strip()
+                        if t:
+                            shrouds.add(t)
+                            j_names.append(t)
+                mbn = re.search(r"^\s*bottomNodeName\s*=\s*(\S+)", mod, re.M)
+                mif = re.search(r"^\s*isFairing\s*=\s*(\S+)", mod, re.M)
+                if j_names:
+                    jettison_modules.append(
+                        {
+                            "transforms": j_names,
+                            "bottom_node": mbn.group(1).strip() if mbn else "bottom",
+                            "is_fairing": (mif.group(1).strip().lower() == "true") if mif else True,
+                        }
+                    )
+            elif mname == "ModuleStructuralNode":
+                mr = re.search(r"^\s*rootObject\s*=\s*(.+)", mod, re.M)
+                ma = re.search(r"^\s*attachNodeNames\s*=\s*(.+)", mod, re.M)
+                if mr:
+                    anodes = [t.strip() for t in ma.group(1).split(",") if t.strip()] if ma else []
+                    truss_nodes.append({"root_object": mr.group(1).strip(), "attach_nodes": anodes})
             elif mname == "ModuleCargoBay":
                 is_cargo_bay = True
             elif mname == "ModuleProceduralFairing":
                 is_fairing = True
+                mpiv = re.search(r"^\s*pivot\s*=\s*(.+)", mod, re.M)
+                maxis = re.search(r"^\s*axis\s*=\s*(.+)", mod, re.M)
+                mbr = re.search(r"^\s*baseRadius\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                mcr = re.search(r"^\s*capRadius\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                mnt = re.search(r"^\s*noseTip\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                mna = re.search(r"^\s*nArcs\s*=\s*(\d+)", mod, re.M)
+                fairing_cfg = {
+                    "pivot": list(_parse_float_tuple(mpiv.group(1), 3, (0.0, 0.15, 0.0))) if mpiv else [0.0, 0.15, 0.0],
+                    "axis": list(_parse_float_tuple(maxis.group(1), 3, (0.0, 1.0, 0.0))) if maxis else [0.0, 1.0, 0.0],
+                    "base_radius": float(mbr.group(1)) if mbr else 0.625,
+                    "cap_radius": float(mcr.group(1)) if mcr else 0.2,
+                    "nose_tip": float(mnt.group(1)) if mnt else 0.5,
+                    "n_arcs": int(mna.group(1)) if mna else 2,
+                }
             elif mname == "ModuleWheelBase":
                 is_wheel = True
+            elif mname == "ModuleWheelDeployment":
+                man = re.search(r"^\s*animationStateName\s*=\s*(.+)", mod, re.M)
+                mdp = re.search(r"^\s*deployedPosition\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                dep_pos = float(mdp.group(1)) if mdp else 1.0
+                if man:
+                    raw_anims.append(
+                        {
+                            "module": mname,
+                            "clip_name": man.group(1).strip(),
+                            "reverse": dep_pos < 0.5,
+                        }
+                    )
             elif mname in ("ModuleControlSurface", "ModuleAeroSurface"):
                 is_control_surface = True
                 ml = re.search(r"^\s*deflectionLiftCoeff\s*=\s*([0-9.eE+-]+)", mod, re.M)
                 if ml:
                     lift_rating = max(lift_rating, float(ml.group(1)))
+                if mname == "ModuleAeroSurface":
+                    mt = re.search(r"^\s*transformName\s*=\s*(.+)", mod, re.M)
+                    mr = re.search(r"^\s*ctrlSurfaceRange\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                    raw_anims.append(
+                        {
+                            "module": mname,
+                            "clip_name": "",
+                            "transform_name": mt.group(1).strip() if mt else "Flap",
+                            "ctrl_range": float(mr.group(1)) if mr else 70.0,
+                        }
+                    )
             elif mname == "ModuleLiftingSurface":
                 is_lifting_surface = True
                 ml = re.search(r"^\s*deflectionLiftCoeff\s*=\s*([0-9.eE+-]+)", mod, re.M)
@@ -942,6 +1315,33 @@ def _parse_config_cache_parts(raw: str) -> dict[str, dict[str, Any]]:
                     antenna_is_external = True
             elif mname == "ModuleCommand":
                 has_command = True
+            elif mname == "ModuleScienceExperiment":
+                has_science = True
+                man = re.search(r"^\s*animationName\s*=\s*(.+)", mod, re.M)
+                if man:
+                    raw_anims.append({"module": "ModuleAnimateGeneric", "clip_name": man.group(1).strip()})
+            elif mname in ("ModuleDeployableSolarPanel", "ModuleDeployableAntenna", "ModuleDeployablePart"):
+                man = re.search(r"^\s*animationName\s*=\s*(.+)", mod, re.M)
+                if man:
+                    raw_anims.append({"module": mname, "clip_name": man.group(1).strip()})
+            elif mname in ("ModuleAnimateGeneric", "ModuleAnimationGroup"):
+                man = re.search(r"^\s*(?:animationName|deployAnimationName)\s*=\s*(.+)", mod, re.M)
+                ms = re.search(r"^\s*startEventGUIName\s*=\s*(.+)", mod, re.M)
+                me = re.search(r"^\s*endEventGUIName\s*=\s*(.+)", mod, re.M)
+                if man:
+                    raw_anims.append(
+                        {
+                            "module": mname,
+                            "clip_name": man.group(1).strip(),
+                            "start_gui": ms.group(1).strip() if ms else "",
+                            "end_gui": me.group(1).strip() if me else "",
+                        }
+                    )
+            elif mname in ("SCANsat", "ModuleSCANresourceScanner"):
+                has_scansat = True
+                man = re.search(r"^\s*animationName\s*=\s*(.+)", mod, re.M)
+                if man:
+                    raw_anims.append({"module": mname, "clip_name": man.group(1).strip()})
             elif mname in ("ModuleEngines", "ModuleEnginesFX"):
                 m_th = re.search(r"^\s*maxThrust\s*=\s*([0-9.eE+-]+)", mod, re.M)
                 m_eid = re.search(r"^\s*engineID\s*=\s*(\S+)", mod, re.M)
@@ -993,7 +1393,15 @@ def _parse_config_cache_parts(raw: str) -> dict[str, dict[str, Any]]:
                 "modes": engine_modes,
             }
 
-        variant_hidden = _parse_part_variants_hidden(pb)
+        part_variants, b9_switches, dynamic_nodes, variant_hidden = _parse_variant_and_switch_defs(pb)
+        anim_specs = _classify_anim_specs(
+            raw_anims,
+            raw_name=raw_name,
+            title=title,
+            is_cargo_bay=is_cargo_bay,
+            has_science=has_science,
+            has_scansat=has_scansat,
+        )
 
         parts[key] = {
             "name": raw_name,
@@ -1020,6 +1428,13 @@ def _parse_config_cache_parts(raw: str) -> dict[str, dict[str, Any]]:
                 "depth_masks": sorted(depth_masks),
                 "shrouds": sorted(shrouds),
                 "variant_hidden": sorted(variant_hidden),
+                "part_variants": part_variants,
+                "b9_switches": b9_switches,
+                "dynamic_nodes": dynamic_nodes,
+                "jettison_modules": jettison_modules,
+                "truss_nodes": truss_nodes,
+                "fairing_cfg": fairing_cfg,
+                "anim_specs": anim_specs,
                 "is_cargo_bay": is_cargo_bay,
                 "is_fairing": is_fairing,
                 "is_wheel": is_wheel,
@@ -1271,29 +1686,34 @@ def _make_fallback_box_mesh(spec: dict[str, Any] | None, part_name: str) -> dict
         "submeshes": [
             {
                 "name": "fallback_box",
+                "path": "fallback_box",
                 "positions": positions,
                 "normals": normals,
                 "indices": indices,
                 "is_cover": False,
                 "is_shroud": False,
+                "is_truss": False,
+                "default_visible": True,
             }
         ],
+        "animations": [],
         "vertex_count": 24,
         "triangle_count": 12,
         "fallback": True,
     }
 
 
-def _should_skip_node(node: MuNode, hidden_names: set[str], materials: list[MuMaterial]) -> bool:
+def _should_skip_node(node: MuNode, hard_skip_names: set[str], materials: list[MuMaterial]) -> bool:
     name_low = node.name.lower()
-    if node.name in hidden_names or name_low in hidden_names:
+    if node.name in hard_skip_names or name_low in hard_skip_names:
         return True
     if _SKIP_NAME_RE.search(node.name):
         return True
     # Unity layer 21 = Part Triggers (airlocks/ladders), layer 26 = WheelCollidersIgnore
     if node.layer in (21, 26):
         return True
-    if node.tag and node.tag.lower() in ("airlock", "ladder", "icon_hidden"):
+    # Icon_Only = VAB part-picker dummy (e.g. FairingIconDummy); note Icon_Hidden IS shown in flight!
+    if node.tag and node.tag.lower() in ("airlock", "ladder", "icon_only"):
         return True
     # Check material shaders if available
     if node.material_indices and materials:
@@ -1307,8 +1727,362 @@ def _should_skip_node(node: MuNode, hidden_names: set[str], materials: list[MuMa
     return False
 
 
+# ---------------------------------------------------------------------------
+# .mu Animation Keyframe Evaluation & Hierarchy Pose Sampling
+# ---------------------------------------------------------------------------
+
+ANIM_SAMPLE_COUNT = 9
+
+_TRANSFORM_PROP_PREFIXES = (
+    "m_LocalPosition.",
+    "m_LocalRotation.",
+    "localEulerAnglesRaw.",
+    "m_LocalEulerAnglesHint.",
+    "localEulerAngles.",
+    "m_LocalScale.",
+)
+
+
+def _eval_curve(curve: MuAnimCurve, t: float) -> float:
+    """Evaluate a Unity AnimationCurve at time t via cubic Hermite spline interpolation."""
+    keys = curve.keys
+    if not keys:
+        return 0.0
+    if len(keys) == 1 or t <= keys[0].time:
+        return keys[0].value
+    if t >= keys[-1].time:
+        return keys[-1].value
+
+    # Binary search for segment [k0, k1] with k0.time <= t <= k1.time
+    lo, hi = 0, len(keys) - 1
+    while lo + 1 < hi:
+        mid = (lo + hi) // 2
+        if keys[mid].time <= t:
+            lo = mid
+        else:
+            hi = mid
+
+    k0, k1 = keys[lo], keys[hi]
+    dt = k1.time - k0.time
+    if dt <= 1e-9:
+        return k0.value
+    u = (t - k0.time) / dt
+    if not (math.isfinite(k0.out_tangent) and math.isfinite(k1.in_tangent)):
+        return k0.value
+    u2 = u * u
+    u3 = u2 * u
+    h00 = 2.0 * u3 - 3.0 * u2 + 1.0
+    h10 = u3 - 2.0 * u2 + u
+    h01 = -2.0 * u3 + 3.0 * u2
+    h11 = u3 - u2
+    val = h00 * k0.value + h10 * dt * k0.out_tangent + h01 * k1.value + h11 * dt * k1.in_tangent
+    if not math.isfinite(val):
+        return k0.value + u * (k1.value - k0.value)
+    return val
+
+
+def _collect_mu_clips(root: MuNode) -> list[tuple[MuNode, MuAnimClip]]:
+    """Collect all (host_node, clip) pairs in a MuModel hierarchy."""
+    found: list[tuple[MuNode, MuAnimClip]] = []
+
+    def _walk(n: MuNode) -> None:
+        for anim in n.animations:
+            for clip in anim.clips:
+                found.append((n, clip))
+        for ch in n.children:
+            _walk(ch)
+
+    _walk(root)
+    return found
+
+
+def _evaluate_clip_poses(
+    mu_root: MuNode,
+    model_mat: Mat4,
+    host_node: MuNode,
+    clip: MuAnimClip,
+    *,
+    reverse: bool = False,
+    n_samples: int = ANIM_SAMPLE_COUNT,
+) -> tuple[list[dict[int, Mat4]], list[dict[str, Mat4]]] | None:
+    """Evaluate world-space Unity LH transforms across n_samples for one MuAnimClip."""
+    curves_by_path: dict[str, list[MuAnimCurve]] = {}
+    t_min = float("inf")
+    t_max = float("-inf")
+    for cv in clip.curves:
+        if not cv.prop.startswith(_TRANSFORM_PROP_PREFIXES) or not cv.keys:
+            continue
+        curves_by_path.setdefault(cv.path, []).append(cv)
+        if cv.keys[0].time < t_min:
+            t_min = cv.keys[0].time
+        if cv.keys[-1].time > t_max:
+            t_max = cv.keys[-1].time
+
+    if not curves_by_path or not math.isfinite(t_min) or t_max <= t_min + 1e-6:
+        return None
+
+    curves_by_path_low: dict[str, list[MuAnimCurve]] = {}
+    for cp, cvs in curves_by_path.items():
+        curves_by_path_low.setdefault(cp.lower(), []).extend(cvs)
+
+    # Map node id -> relative path from host_node
+    rel_paths: dict[int, str] = {}
+
+    def _index_rel(n: MuNode, cur: str) -> None:
+        rel_paths[id(n)] = cur
+        for ch in n.children:
+            ch_p = f"{cur}/{ch.name}" if cur else ch.name
+            _index_rel(ch, ch_p)
+
+    _index_rel(host_node, "")
+
+    poses_by_id: list[dict[int, Mat4]] = []
+    poses_by_name: list[dict[str, Mat4]] = []
+
+    for si in range(n_samples):
+        u = si / float(max(1, n_samples - 1))
+        t_clip = (t_max - u * (t_max - t_min)) if reverse else (t_min + u * (t_max - t_min))
+
+        id_map: dict[int, Mat4] = {}
+        name_map: dict[str, Mat4] = {}
+
+        def _eval_tree(n: MuNode, parent_mat: Mat4, is_root: bool = False) -> None:
+            rp = rel_paths.get(id(n))
+            cvs = None
+            if rp is not None:
+                cvs = curves_by_path.get(rp)
+                if cvs is None:
+                    cvs = curves_by_path_low.get(rp.lower())
+
+            if is_root and not cvs:
+                local_mat = MAT4_IDENTITY
+            else:
+                px, py, pz = (0.0, 0.0, 0.0) if is_root else n.local_pos
+                rx, ry, rz, rw = (0.0, 0.0, 0.0, 1.0) if is_root else n.local_rot
+                sx, sy, sz = (1.0, 1.0, 1.0) if is_root else n.local_scale
+
+                if cvs:
+                    has_q = False
+                    has_e = False
+                    ex, ey, ez = 0.0, 0.0, 0.0
+                    e_set: set[str] = set()
+                    for cv in cvs:
+                        v = _eval_curve(cv, t_clip)
+                        prop = cv.prop
+                        if prop == "m_LocalPosition.x":
+                            px = v
+                        elif prop == "m_LocalPosition.y":
+                            py = v
+                        elif prop == "m_LocalPosition.z":
+                            pz = v
+                        elif prop == "m_LocalRotation.x":
+                            rx = v
+                            has_q = True
+                        elif prop == "m_LocalRotation.y":
+                            ry = v
+                            has_q = True
+                        elif prop == "m_LocalRotation.z":
+                            rz = v
+                            has_q = True
+                        elif prop == "m_LocalRotation.w":
+                            rw = v
+                            has_q = True
+                        elif prop.startswith(("localEulerAnglesRaw.", "m_LocalEulerAnglesHint.", "localEulerAngles.")):
+                            axis = prop[-1]
+                            if not has_e:
+                                has_e = True
+                                ex, ey, ez = quat_to_unity_euler((rx, ry, rz, rw))
+                            if axis == "x":
+                                ex = v
+                                e_set.add("x")
+                            elif axis == "y":
+                                ey = v
+                                e_set.add("y")
+                            elif axis == "z":
+                                ez = v
+                                e_set.add("z")
+                        elif prop == "m_LocalScale.x":
+                            sx = v
+                        elif prop == "m_LocalScale.y":
+                            sy = v
+                        elif prop == "m_LocalScale.z":
+                            sz = v
+
+                    if has_q:
+                        rx, ry, rz, rw = quat_normalize((rx, ry, rz, rw))
+                    elif has_e:
+                        rx, ry, rz, rw = unity_euler_to_quat(ex, ey, ez)
+
+                local_mat = mat4_from_trs((px, py, pz), (rx, ry, rz, rw), (sx, sy, sz))
+
+            wmat = mat4_mul(parent_mat, local_mat)
+            id_map[id(n)] = wmat
+            if n.name and n.name not in name_map:
+                name_map[n.name] = wmat
+            for ch in n.children:
+                _eval_tree(ch, wmat, False)
+
+        _eval_tree(mu_root, model_mat, True)
+        poses_by_id.append(id_map)
+        poses_by_name.append(name_map)
+
+    return poses_by_id, poses_by_name
+
+
+def _evaluate_aerosurface_poses(
+    mu_root: MuNode,
+    model_mat: Mat4,
+    transform_name: str,
+    ctrl_range_deg: float,
+    *,
+    n_samples: int = ANIM_SAMPLE_COUNT,
+) -> tuple[list[dict[int, Mat4]], list[dict[str, Mat4]]] | None:
+    """Synthesize clean deployment pose samples for ModuleAeroSurface (e.g. A.I.R.B.R.A.K.E.S Flap)."""
+    target_low = transform_name.lower()
+    found_target = False
+
+    def _has_target(n: MuNode) -> bool:
+        if n.name.lower() == target_low:
+            return True
+        return any(_has_target(ch) for ch in n.children)
+
+    found_target = _has_target(mu_root)
+    if not found_target:
+        return None
+
+    poses_by_id: list[dict[int, Mat4]] = []
+    poses_by_name: list[dict[str, Mat4]] = []
+    for si in range(n_samples):
+        u = si / float(max(1, n_samples - 1))
+        # Negative rotation around Flap's local +X lifts the aft blade outward (+Y dorsal in SPH)
+        q_delta = quat_from_axis_angle((1.0, 0.0, 0.0), -ctrl_range_deg * u)
+        id_map: dict[int, Mat4] = {}
+        name_map: dict[str, Mat4] = {}
+
+        def _walk(n: MuNode, parent_mat: Mat4, is_root: bool = False) -> None:
+            if is_root:
+                local_mat = MAT4_IDENTITY
+            else:
+                rot = quat_mul(n.local_rot, q_delta) if n.name.lower() == target_low else n.local_rot
+                local_mat = mat4_from_trs(n.local_pos, rot, n.local_scale)
+            wmat = mat4_mul(parent_mat, local_mat)
+            id_map[id(n)] = wmat
+            if n.name and n.name not in name_map:
+                name_map[n.name] = wmat
+            for ch in n.children:
+                _walk(ch, wmat, False)
+
+        _walk(mu_root, model_mat, True)
+        poses_by_id.append(id_map)
+        poses_by_name.append(name_map)
+
+    return poses_by_id, poses_by_name
+
+
+def _align_anim_samples(samples: list[list[float]]) -> tuple[list[list[float]], bool]:
+    """Enforce quaternion hemisphere continuity across samples and detect actual motion."""
+    if not samples:
+        return samples, False
+    aligned: list[list[float]] = [list(samples[0])]
+    s0 = aligned[0]
+    moved = False
+    for i in range(1, len(samples)):
+        cur = list(samples[i])
+        prev = aligned[i - 1]
+        dot_prev = prev[3] * cur[3] + prev[4] * cur[4] + prev[5] * cur[5] + prev[6] * cur[6]
+        if dot_prev < 0.0:
+            cur[3] = -cur[3]
+            cur[4] = -cur[4]
+            cur[5] = -cur[5]
+            cur[6] = -cur[6]
+        aligned.append(cur)
+        if not moved:
+            dp = abs(cur[0] - s0[0]) + abs(cur[1] - s0[1]) + abs(cur[2] - s0[2])
+            ds = abs(cur[7] - s0[7]) + abs(cur[8] - s0[8]) + abs(cur[9] - s0[9])
+            dot0 = abs(s0[3] * cur[3] + s0[4] * cur[4] + s0[5] * cur[5] + s0[6] * cur[6])
+            if dp > 5e-4 or ds > 5e-4 or (1.0 - min(1.0, dot0)) > 1e-6:
+                moved = True
+    return aligned, moved
+
+
+def _has_negative_scale(samples: list[list[float]]) -> bool:
+    """Return True if the first non-degenerate animation sample has a negative scale determinant."""
+    for s in samples:
+        det_s = s[7] * s[8] * s[9]
+        if abs(det_s) > 1e-9:
+            return det_s < 0.0
+    return False
+
+
+def _bake_mesh_geometry_rh(
+    verts_lh: list[float],
+    normals_lh: list[float],
+    all_indices: list[int],
+    xform_lh: Mat4,
+    *,
+    invert_winding: bool = False,
+) -> tuple[list[float], list[float], list[int]]:
+    """Transform LH mesh vertices/normals by xform_lh and convert to Three.js RH (x, y, -z).
+
+    When ``invert_winding=True`` (used for animated submeshes whose runtime Three.js scale has
+    negative determinant), triangle winding is reversed so the runtime reflection restores CCW
+    front-facing normals.
+    """
+    n_verts = len(verts_lh) // 3
+    det = mat4_det3(xform_lh)
+    nmat = mat4_normal_mat3(xform_lh)
+    m00, m01, m02, m03 = xform_lh[0]
+    m10, m11, m12, m13 = xform_lh[1]
+    m20, m21, m22, m23 = xform_lh[2]
+
+    positions: list[float] = [0.0] * (n_verts * 3)
+    for i in range(n_verts):
+        vx, vy, vz = verts_lh[3 * i], verts_lh[3 * i + 1], verts_lh[3 * i + 2]
+        wx = m00 * vx + m01 * vy + m02 * vz + m03
+        wy = m10 * vx + m11 * vy + m12 * vz + m13
+        wz = m20 * vx + m21 * vy + m22 * vz + m23
+        positions[3 * i] = round(wx, 4)
+        positions[3 * i + 1] = round(wy, 4)
+        positions[3 * i + 2] = round(-wz, 4)
+
+    flip_winding = (det >= 0.0) ^ invert_winding
+    indices: list[int] = []
+    for k in range(0, len(all_indices) - 2, 3):
+        i0, i1, i2 = all_indices[k], all_indices[k + 1], all_indices[k + 2]
+        if 0 <= i0 < n_verts and 0 <= i1 < n_verts and 0 <= i2 < n_verts:
+            if flip_winding:
+                indices.extend((i0, i2, i1))
+            else:
+                indices.extend((i0, i1, i2))
+
+    if len(normals_lh) == n_verts * 3:
+        n00, n01, n02 = nmat[0]
+        n10, n11, n12 = nmat[1]
+        n20, n21, n22 = nmat[2]
+        normals: list[float] = [0.0] * (n_verts * 3)
+        for i in range(n_verts):
+            nx, ny, nz = normals_lh[3 * i], normals_lh[3 * i + 1], normals_lh[3 * i + 2]
+            wx = n00 * nx + n01 * ny + n02 * nz
+            wy = n10 * nx + n11 * ny + n12 * nz
+            wz = n20 * nx + n21 * ny + n22 * nz
+            ln = math.sqrt(wx * wx + wy * wy + wz * wz)
+            if ln > 1e-10:
+                inv = 1.0 / ln
+                normals[3 * i] = round(wx * inv, 4)
+                normals[3 * i + 1] = round(wy * inv, 4)
+                normals[3 * i + 2] = round(-wz * inv, 4)
+            else:
+                normals[3 * i + 1] = 1.0
+    else:
+        normals = _compute_smooth_normals(positions, indices)
+        if invert_winding:
+            normals = [round(-v, 4) for v in normals]
+
+    return positions, normals, indices
+
+
 def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str, Any]:
-    """Resolve a part, parse its .mu model(s), and return Three.js RH mesh JSON."""
+    """Resolve a part, parse its .mu model(s), evaluate animations, and return Three.js RH JSON."""
     spec = index.resolve(part_name_or_title)
     if spec is None:
         return _make_fallback_box_mesh(None, part_name_or_title)
@@ -1318,15 +2092,20 @@ def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str
         return _make_fallback_box_mesh(spec, part_name_or_title)
 
     hints = spec.get("module_hints", {})
-    hidden_names = {n for n in hints.get("depth_masks", [])} | {n.lower() for n in hints.get("depth_masks", [])}
-    hidden_names |= {n for n in hints.get("variant_hidden", [])} | {n.lower() for n in hints.get("variant_hidden", [])}
+    hard_skip_names = {n for n in hints.get("depth_masks", [])} | {n.lower() for n in hints.get("depth_masks", [])}
+    default_hidden_names = {n.lower() for n in hints.get("variant_hidden", [])}
     shroud_names = {n.lower() for n in hints.get("shrouds", [])}
+    has_jettison = bool(hints.get("jettison_modules") or shroud_names)
+    truss_names = {t["root_object"].lower() for t in hints.get("truss_nodes", []) if t.get("root_object")}
     is_cargo_bay = bool(hints.get("is_cargo_bay", False))
     is_fairing = bool(hints.get("is_fairing", False))
+    anim_specs: list[dict[str, Any]] = list(hints.get("anim_specs") or [])
 
     submeshes: list[dict[str, Any]] = []
+    animations_out: list[dict[str, Any]] = []
     total_verts = 0
     total_tris = 0
+    anim_counter = 0
 
     for mu_path, m_pos, m_rot_euler, m_scale in model_entries:
         try:
@@ -1335,29 +2114,100 @@ def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str
             continue
 
         model_mat = mat4_from_trs(m_pos, unity_euler_to_quat(*m_rot_euler), m_scale)
+        mu_clips = _collect_mu_clips(mu.root)
+
+        # Evaluate active animation tracks for this .mu model
+        evaluated_tracks: list[dict[str, Any]] = []
+        used_clip_ids: set[int] = set()
+
+        for aspec in anim_specs:
+            mod = aspec.get("module", "")
+            clip_target = aspec.get("clip_name", "")
+            poses_res = None
+            if mod == "ModuleAeroSurface":
+                poses_res = _evaluate_aerosurface_poses(
+                    mu.root,
+                    model_mat,
+                    aspec.get("transform_name", "Flap"),
+                    float(aspec.get("ctrl_range", 70.0)),
+                )
+            elif mu_clips:
+                matched: tuple[MuNode, MuAnimClip] | None = None
+                if clip_target:
+                    for host, cl in mu_clips:
+                        if cl.name.lower() == clip_target.lower():
+                            matched = (host, cl)
+                            break
+                if matched is None and len(mu_clips) == 1 and id(mu_clips[0][1]) not in used_clip_ids:
+                    matched = mu_clips[0]
+                if matched is not None and id(matched[1]) not in used_clip_ids:
+                    used_clip_ids.add(id(matched[1]))
+                    poses_res = _evaluate_clip_poses(
+                        mu.root,
+                        model_mat,
+                        matched[0],
+                        matched[1],
+                        reverse=bool(aspec.get("reverse", False)),
+                    )
+
+            if poses_res is not None:
+                anim_id = f"{aspec['category']}_{anim_counter}"
+                anim_counter += 1
+                evaluated_tracks.append(
+                    {
+                        "id": anim_id,
+                        "category": aspec["category"],
+                        "label": aspec["label"],
+                        "default_t": float(aspec.get("default_t", 0.0)),
+                        "poses_by_id": poses_res[0],
+                        "poses_by_name": poses_res[1],
+                        "submesh_indices": [],
+                    }
+                )
+
+        # Build rest-pose bone lookup for static skinned meshes if needed
+        rest_by_name: dict[str, Mat4] = {}
+
+        def _index_rest(n: MuNode, pmat: Mat4, is_root: bool = False) -> None:
+            lmat = MAT4_IDENTITY if is_root else mat4_from_trs(n.local_pos, n.local_rot, n.local_scale)
+            wmat = mat4_mul(pmat, lmat)
+            if n.name and n.name not in rest_by_name:
+                rest_by_name[n.name] = wmat
+            for ch in n.children:
+                _index_rest(ch, wmat, False)
+
+        _index_rest(mu.root, model_mat, True)
 
         def _walk(
             node: MuNode,
             parent_mat: Mat4,
-            ancestor_hidden: bool,
+            path_prefix: str,
+            ancestor_hard_skip: bool,
+            ancestor_default_hidden: bool,
             ancestor_shroud: bool,
+            ancestor_truss: bool,
             is_root: bool = False,
         ) -> None:
             nonlocal total_verts, total_tris
-            # KSP's PartLoader resets the .mu root prefab's Unity scene transform
-            # (artists place multiple prefabs side-by-side in a Unity scene before PartTools export;
-            # MODEL { position, rotation, scale } + rescaleFactor already live in parent_mat).
-            if is_root:
-                local_mat = MAT4_IDENTITY
-            else:
-                local_mat = mat4_from_trs(node.local_pos, node.local_rot, node.local_scale)
+            local_mat = MAT4_IDENTITY if is_root else mat4_from_trs(node.local_pos, node.local_rot, node.local_scale)
             world_mat = mat4_mul(parent_mat, local_mat)
 
-            name_low = node.name.lower()
-            is_hidden = ancestor_hidden or (node.name in hidden_names) or (name_low in hidden_names)
-            is_shroud = ancestor_shroud or (name_low in shroud_names) or bool(_SHROUD_NAME_RE.search(node.name))
+            node_name = node.name or "mesh"
+            cur_path = f"{path_prefix}/{node_name}" if path_prefix else node_name
+            name_low = node_name.lower()
 
-            if not is_hidden and node.has_renderer and node.mesh is not None and not _should_skip_node(node, hidden_names, mu.materials):
+            is_hard_skip = ancestor_hard_skip or _should_skip_node(node, hard_skip_names, mu.materials)
+            is_def_hidden = ancestor_default_hidden or (name_low in default_hidden_names)
+            is_shroud = ancestor_shroud or (name_low in shroud_names) or (
+                has_jettison and bool(_SHROUD_NAME_RE.search(node_name))
+            )
+            is_truss = ancestor_truss or (name_low in truss_names) or (
+                is_fairing and bool(_TRUSS_NAME_RE.search(node_name))
+            )
+
+            # AutoTruss/Hider is a 4-vert container whose children (Cap1..6, Truss1..6) ARE real truss meshes
+            is_hider_dummy = name_low == "hider" and node.mesh is not None and (len(node.mesh.verts) // 3) <= 4
+            if not is_hard_skip and not is_hider_dummy and node.has_renderer and node.mesh is not None:
                 mesh = node.mesh
                 n_verts = len(mesh.verts) // 3
                 all_indices: list[int] = []
@@ -1365,104 +2215,287 @@ def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str
                     all_indices.extend(tri_list)
 
                 if n_verts > 0 and len(all_indices) >= 3:
-                    det = mat4_det3(world_mat)
-                    nmat = mat4_normal_mat3(world_mat)
+                    # Case A: SkinnedMeshRenderer (animated OR static bones) -> split cleanly by dominant bone
+                    handled_skinned = False
+                    if (
+                        node.is_skinned
+                        and node.bones
+                        and len(mesh.bone_weights) == n_verts
+                        and len(mesh.bindposes) >= len(node.bones)
+                    ):
+                        # Find first track where any bone of this skinned mesh moves
+                        skin_track: dict[str, Any] | None = None
+                        bone_samples: dict[int, tuple[list[list[float]], bool]] = {}
+                        for trk in evaluated_tracks:
+                            any_bone_moved = False
+                            cand_samples: dict[int, tuple[list[list[float]], bool]] = {}
+                            for b_idx, b_name in enumerate(node.bones):
+                                mats = [p.get(b_name) for p in trk["poses_by_name"]]
+                                if all(m is not None for m in mats):
+                                    raw_s = [mat4_to_trs_list(mat4_to_rh(m)) for m in mats]  # type: ignore[arg-type]
+                                    al_s, mv = _align_anim_samples(raw_s)
+                                    cand_samples[b_idx] = (al_s, mv)
+                                    if mv:
+                                        any_bone_moved = True
+                            if any_bone_moved:
+                                skin_track = trk
+                                bone_samples = cand_samples
+                                break
 
-                    # Transform vertices in Unity LH -> convert to Three.js RH (x, y, -z)
-                    m00, m01, m02, m03 = world_mat[0]
-                    m10, m11, m12, m13 = world_mat[1]
-                    m20, m21, m22, m23 = world_mat[2]
-                    mv = mesh.verts
-                    positions: list[float] = [0.0] * (n_verts * 3)
-                    for i in range(n_verts):
-                        vx, vy, vz = mv[3 * i], mv[3 * i + 1], mv[3 * i + 2]
-                        wx = m00 * vx + m01 * vy + m02 * vz + m03
-                        wy = m10 * vx + m11 * vy + m12 * vz + m13
-                        wz = m20 * vx + m21 * vy + m22 * vz + m23
-                        positions[3 * i] = round(wx, 4)
-                        positions[3 * i + 1] = round(wy, 4)
-                        positions[3 * i + 2] = round(-wz, 4)
-
-                    # Reverse triangle winding for LH -> RH reflection; flip back if scale det < 0
-                    flip_winding = det >= 0.0
-                    indices: list[int] = []
-                    for k in range(0, len(all_indices) - 2, 3):
-                        i0, i1, i2 = all_indices[k], all_indices[k + 1], all_indices[k + 2]
-                        if 0 <= i0 < n_verts and 0 <= i1 < n_verts and 0 <= i2 < n_verts:
-                            if flip_winding:
-                                indices.extend((i0, i2, i1))
+                        # Partition triangles by dominant bone (works for both animated and static skinned meshes)
+                        tris_by_bone: dict[int, list[int]] = {}
+                        bws = mesh.bone_weights
+                        for k in range(0, len(all_indices) - 2, 3):
+                            i0, i1, i2 = all_indices[k], all_indices[k + 1], all_indices[k + 2]
+                            if not (0 <= i0 < n_verts and 0 <= i1 < n_verts and 0 <= i2 < n_verts):
+                                continue
+                            b0, b1, b2 = bws[i0][0], bws[i1][0], bws[i2][0]
+                            if b1 == b2:
+                                b_dom = b1
                             else:
-                                indices.extend((i0, i1, i2))
+                                b_dom = b0
+                            if 0 <= b_dom < len(node.bones):
+                                tris_by_bone.setdefault(b_dom, []).extend((i0, i1, i2))
 
-                    # Transform normals if present, else compute smooth normals
-                    if len(mesh.normals) == n_verts * 3:
-                        n00, n01, n02 = nmat[0]
-                        n10, n11, n12 = nmat[1]
-                        n20, n21, n22 = nmat[2]
-                        mn = mesh.normals
-                        normals: list[float] = [0.0] * (n_verts * 3)
-                        for i in range(n_verts):
-                            nx, ny, nz = mn[3 * i], mn[3 * i + 1], mn[3 * i + 2]
-                            wx = n00 * nx + n01 * ny + n02 * nz
-                            wy = n10 * nx + n11 * ny + n12 * nz
-                            wz = n20 * nx + n21 * ny + n22 * nz
-                            ln = math.sqrt(wx * wx + wy * wy + wz * wz)
-                            if ln > 1e-10:
-                                inv = 1.0 / ln
-                                normals[3 * i] = round(wx * inv, 4)
-                                normals[3 * i + 1] = round(wy * inv, 4)
-                                normals[3 * i + 2] = round(-wz * inv, 4)
-                            else:
-                                normals[3 * i + 1] = 1.0
-                    else:
-                        normals = _compute_smooth_normals(positions, indices)
+                        if tris_by_bone:
+                            handled_skinned = True
+                            def_idx = (
+                                (ANIM_SAMPLE_COUNT - 1)
+                                if (skin_track is not None and skin_track["default_t"] >= 0.5)
+                                else 0
+                            )
+                            for b_idx, b_tris in tris_by_bone.items():
+                                b_name = node.bones[b_idx]
+                                bp_mat = mesh.bindposes[b_idx]
+                                # Compact vertex list for this bone group
+                                remap: dict[int, int] = {}
+                                sub_verts: list[float] = []
+                                sub_norms: list[float] = []
+                                has_n = len(mesh.normals) == n_verts * 3
+                                sub_idx_raw: list[int] = []
+                                for vi in b_tris:
+                                    ni = remap.get(vi)
+                                    if ni is None:
+                                        ni = len(remap)
+                                        remap[vi] = ni
+                                        sub_verts.extend(mesh.verts[3 * vi : 3 * vi + 3])
+                                        if has_n:
+                                            sub_norms.extend(mesh.normals[3 * vi : 3 * vi + 3])
+                                    sub_idx_raw.append(ni)
 
-                    is_cover = bool(
-                        (is_cargo_bay and _COVER_NAME_RE.search(node.name))
-                        or (is_fairing and _COVER_NAME_RE.search(node.name))
-                    )
-                    if indices:
-                        submeshes.append(
-                            {
-                                "name": node.name or "mesh",
-                                "positions": positions,
-                                "normals": normals,
-                                "indices": indices,
-                                "is_cover": is_cover,
-                                "is_shroud": is_shroud,
-                            }
-                        )
-                        total_verts += n_verts
-                        total_tris += len(indices) // 3
+                                sample_info = bone_samples.get(b_idx) if skin_track is not None else None
+                                if skin_track is not None and sample_info is not None and sample_info[1]:
+                                    al_s = sample_info[0]
+                                    positions, normals, indices = _bake_mesh_geometry_rh(
+                                        sub_verts,
+                                        sub_norms,
+                                        sub_idx_raw,
+                                        bp_mat,
+                                        invert_winding=_has_negative_scale(al_s),
+                                    )
+                                    if indices:
+                                        sm_idx = len(submeshes)
+                                        is_cover = bool(
+                                            is_cargo_bay
+                                            or (is_fairing and _COVER_NAME_RE.search(b_name))
+                                        )
+                                        submeshes.append(
+                                            {
+                                                "name": f"{node_name}:{b_name}",
+                                                "path": f"{cur_path}/{b_name}",
+                                                "positions": positions,
+                                                "normals": normals,
+                                                "indices": indices,
+                                                "is_cover": is_cover,
+                                                "is_shroud": is_shroud,
+                                                "is_truss": is_truss,
+                                                "default_visible": (not is_def_hidden) and (not is_shroud) and (not is_truss),
+                                                "anim_id": skin_track["id"],
+                                                "base_transform": al_s[def_idx],
+                                                "anim_samples": al_s,
+                                            }
+                                        )
+                                        skin_track["submesh_indices"].append(sm_idx)
+                                        total_verts += len(positions) // 3
+                                        total_tris += len(indices) // 3
+                                else:
+                                    # Static bone group: bake into root space using rest/default bone matrix
+                                    b_wmat = (
+                                        (skin_track["poses_by_name"][def_idx].get(b_name) if skin_track is not None else None)
+                                        or rest_by_name.get(b_name)
+                                        or world_mat
+                                    )
+                                    comb = mat4_mul(b_wmat, bp_mat)
+                                    positions, normals, indices = _bake_mesh_geometry_rh(
+                                        sub_verts, sub_norms, sub_idx_raw, comb
+                                    )
+                                    if indices:
+                                        submeshes.append(
+                                            {
+                                                "name": f"{node_name}:{b_name}",
+                                                "path": f"{cur_path}/{b_name}",
+                                                "positions": positions,
+                                                "normals": normals,
+                                                "indices": indices,
+                                                "is_cover": bool(
+                                                    (is_cargo_bay and _COVER_NAME_RE.search(b_name))
+                                                    or (is_fairing and _COVER_NAME_RE.search(b_name))
+                                                ),
+                                                "is_shroud": is_shroud,
+                                                "is_truss": is_truss,
+                                                "default_visible": (not is_def_hidden) and (not is_shroud) and (not is_truss),
+                                            }
+                                        )
+                                        total_verts += len(positions) // 3
+                                        total_tris += len(indices) // 3
+
+                    # Case B: Standard MeshRenderer (rigid animated or static)
+                    if not handled_skinned:
+                        matched_track: dict[str, Any] | None = None
+                        matched_samples: list[list[float]] | None = None
+                        nid = id(node)
+                        for trk in evaluated_tracks:
+                            mats = [p.get(nid) for p in trk["poses_by_id"]]
+                            if all(m is not None for m in mats):
+                                raw_s = [mat4_to_trs_list(mat4_to_rh(m)) for m in mats]  # type: ignore[arg-type]
+                                al_s, mv = _align_anim_samples(raw_s)
+                                if mv:
+                                    matched_track = trk
+                                    matched_samples = al_s
+                                    break
+
+                        if matched_track is not None and matched_samples is not None:
+                            # Animated submesh: store vertices in submesh-local RH space
+                            positions, normals, indices = _bake_mesh_geometry_rh(
+                                mesh.verts,
+                                mesh.normals,
+                                all_indices,
+                                MAT4_IDENTITY,
+                                invert_winding=_has_negative_scale(matched_samples),
+                            )
+                            if indices:
+                                def_idx = (ANIM_SAMPLE_COUNT - 1) if matched_track["default_t"] >= 0.5 else 0
+                                is_cover = bool(
+                                    is_cargo_bay
+                                    or (is_fairing and _COVER_NAME_RE.search(node_name))
+                                )
+                                sm_idx = len(submeshes)
+                                submeshes.append(
+                                    {
+                                        "name": node_name,
+                                        "path": cur_path,
+                                        "positions": positions,
+                                        "normals": normals,
+                                        "indices": indices,
+                                        "is_cover": is_cover,
+                                        "is_shroud": is_shroud,
+                                        "is_truss": is_truss,
+                                        "default_visible": (not is_def_hidden) and (not is_shroud) and (not is_truss),
+                                        "anim_id": matched_track["id"],
+                                        "base_transform": matched_samples[def_idx],
+                                        "anim_samples": matched_samples,
+                                    }
+                                )
+                                matched_track["submesh_indices"].append(sm_idx)
+                                total_verts += n_verts
+                                total_tris += len(indices) // 3
+                        else:
+                            # Static submesh: bake directly into root-space RH
+                            positions, normals, indices = _bake_mesh_geometry_rh(
+                                mesh.verts, mesh.normals, all_indices, world_mat
+                            )
+                            if indices:
+                                is_cover = bool(
+                                    (is_cargo_bay and _COVER_NAME_RE.search(node_name))
+                                    or (is_fairing and _COVER_NAME_RE.search(node_name))
+                                )
+                                submeshes.append(
+                                    {
+                                        "name": node_name,
+                                        "path": cur_path,
+                                        "positions": positions,
+                                        "normals": normals,
+                                        "indices": indices,
+                                        "is_cover": is_cover,
+                                        "is_shroud": is_shroud,
+                                        "is_truss": is_truss,
+                                        "default_visible": (not is_def_hidden) and (not is_shroud) and (not is_truss),
+                                    }
+                                )
+                                total_verts += n_verts
+                                total_tris += len(indices) // 3
 
             for child in node.children:
-                _walk(child, world_mat, is_hidden, is_shroud)
+                _walk(child, world_mat, cur_path, is_hard_skip, is_def_hidden, is_shroud, is_truss, False)
 
-        _walk(mu.root, model_mat, False, False, is_root=True)
+        _walk(mu.root, model_mat, "", False, False, False, False, is_root=True)
+
+        for trk in evaluated_tracks:
+            if trk["submesh_indices"]:
+                animations_out.append(
+                    {
+                        "id": trk["id"],
+                        "category": trk["category"],
+                        "label": trk["label"],
+                        "default_t": trk["default_t"],
+                        "submesh_indices": trk["submesh_indices"],
+                    }
+                )
 
     if not submeshes:
         return _make_fallback_box_mesh(spec, part_name_or_title)
 
-    # Compute tight bounding box (preferring non-shroud geometry if present)
-    bbox_subs = [sm for sm in submeshes if not sm["is_shroud"]] or submeshes
+    # Compute tight bounding box (preferring default_visible non-shroud/non-truss geometry)
+    bbox_subs = [sm for sm in submeshes if sm.get("default_visible", True) and not sm["is_shroud"] and not sm["is_truss"]]
+    if not bbox_subs:
+        bbox_subs = [sm for sm in submeshes if not sm["is_shroud"] and not sm["is_truss"]] or submeshes
+
     min_x = min_y = min_z = float("inf")
     max_x = max_y = max_z = float("-inf")
     for sm in bbox_subs:
         pts = sm["positions"]
-        for i in range(0, len(pts), 3):
-            x, y, z = pts[i], pts[i + 1], pts[i + 2]
-            if x < min_x:
-                min_x = x
-            if x > max_x:
-                max_x = x
-            if y < min_y:
-                min_y = y
-            if y > max_y:
-                max_y = y
-            if z < min_z:
-                min_z = z
-            if z > max_z:
-                max_z = z
+        bt = sm.get("base_transform")
+        if bt is not None:
+            bmat = mat4_from_trs(
+                (bt[0], bt[1], bt[2]),
+                (bt[3], bt[4], bt[5], bt[6]),
+                (bt[7], bt[8], bt[9]),
+            )
+            m00, m01, m02, m03 = bmat[0]
+            m10, m11, m12, m13 = bmat[1]
+            m20, m21, m22, m23 = bmat[2]
+            for i in range(0, len(pts), 3):
+                vx, vy, vz = pts[i], pts[i + 1], pts[i + 2]
+                x = m00 * vx + m01 * vy + m02 * vz + m03
+                y = m10 * vx + m11 * vy + m12 * vz + m13
+                z = m20 * vx + m21 * vy + m22 * vz + m23
+                if x < min_x:
+                    min_x = x
+                if x > max_x:
+                    max_x = x
+                if y < min_y:
+                    min_y = y
+                if y > max_y:
+                    max_y = y
+                if z < min_z:
+                    min_z = z
+                if z > max_z:
+                    max_z = z
+        else:
+            for i in range(0, len(pts), 3):
+                x, y, z = pts[i], pts[i + 1], pts[i + 2]
+                if x < min_x:
+                    min_x = x
+                if x > max_x:
+                    max_x = x
+                if y < min_y:
+                    min_y = y
+                if y > max_y:
+                    max_y = y
+                if z < min_z:
+                    min_z = z
+                if z > max_z:
+                    max_z = z
 
     return {
         "part_name": spec["name"],
@@ -1478,10 +2511,276 @@ def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str
             ],
         },
         "submeshes": submeshes,
+        "animations": animations_out,
         "vertex_count": total_verts,
         "triangle_count": total_tris,
         "fallback": False,
     }
+
+
+# ---------------------------------------------------------------------------
+# Per-Instance Variant / Shroud / Truss Visibility & Procedural Fairing Shells
+# ---------------------------------------------------------------------------
+
+
+def compute_instance_visibility(
+    spec: dict[str, Any] | None,
+    *,
+    selected_variant: str | None = None,
+    b9_subtypes: dict[str, str] | None = None,
+    dynamic_node_idx: int | None = None,
+    show_truss: bool = False,
+    active_truss_roots: set[str] | None = None,
+) -> tuple[str | None, list[str], list[str]]:
+    """Compute (resolved_variant_name, hidden_submeshes, visible_submeshes) for a part instance."""
+    if not spec:
+        return selected_variant, [], []
+
+    hints = spec.get("module_hints", {})
+    hidden: set[str] = set()
+    visible: set[str] = set()
+    resolved_variant: str | None = selected_variant
+
+    pv = hints.get("part_variants")
+    if pv and pv.get("variants"):
+        variants = pv["variants"]
+        target_name = selected_variant or pv.get("base_variant", "")
+        chosen_key: str | None = None
+        if target_name:
+            for vk in variants:
+                if vk.lower() == target_name.lower():
+                    chosen_key = vk
+                    break
+        if chosen_key is None:
+            chosen_key = pv.get("base_variant") or next(iter(variants))
+        resolved_variant = chosen_key
+        vinfo = variants[chosen_key]
+        v_show = set(vinfo.get("show", []))
+        v_hide = set(vinfo.get("hide", []))
+        all_ctrl = set(pv.get("all_controlled", []))
+        hidden.update(v_hide)
+        if v_show:
+            hidden.update(all_ctrl - v_show)
+            visible.update(v_show)
+
+    b9_map = b9_subtypes or {}
+    for sw in hints.get("b9_switches", []):
+        mod_id = sw.get("module_id", "")
+        subtypes = sw.get("subtypes", {})
+        if not subtypes:
+            continue
+        req_st = b9_map.get(mod_id) or sw.get("default_subtype", "")
+        chosen_st: str | None = None
+        if req_st:
+            for sk in subtypes:
+                if sk.lower() == req_st.lower():
+                    chosen_st = sk
+                    break
+        if chosen_st is None:
+            chosen_st = sw.get("default_subtype") or next(iter(subtypes))
+        if chosen_st and resolved_variant is None:
+            resolved_variant = chosen_st
+        sinfo = subtypes[chosen_st]
+        s_show = set(sinfo.get("show", []))
+        s_hide = set(sinfo.get("hide", []))
+        all_ts = set(sw.get("all_transforms", []))
+        hidden.update((all_ts - s_show) | s_hide)
+        visible.update(s_show)
+
+    dyn_nodes: list[str] = hints.get("dynamic_nodes", [])
+    if len(dyn_nodes) > 1:
+        idx = dynamic_node_idx if (dynamic_node_idx is not None and 0 <= dynamic_node_idx < len(dyn_nodes)) else 0
+        active_dn = dyn_nodes[idx]
+        if active_dn:
+            visible.add(active_dn)
+        for i, dn in enumerate(dyn_nodes):
+            if i != idx and dn and dn.lower() != active_dn.lower():
+                hidden.add(dn)
+
+    if show_truss and active_truss_roots is not None:
+        all_truss = {t["root_object"] for t in hints.get("truss_nodes", []) if t.get("root_object")}
+        active_low = {r.lower() for r in active_truss_roots}
+        for ro in all_truss:
+            if ro.lower() in active_low:
+                visible.add(ro)
+            else:
+                hidden.add(ro)
+
+    hidden_low = {h.lower() for h in hidden}
+    visible_clean = sorted(v for v in visible if v.lower() not in hidden_low)
+    return resolved_variant, sorted(hidden), visible_clean
+
+
+def build_procedural_fairing(
+    xsections: list[tuple[float, float]],
+    fairing_cfg: dict[str, Any] | None = None,
+    *,
+    n_arcs: int | None = None,
+    is_capped: bool = True,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Generate revolved Three.js RH clamshell fairing petal meshes + deploy animation from XSECTIONs."""
+    if len(xsections) < 2:
+        return [], []
+
+    cfg = fairing_cfg or {}
+    pivot = cfg.get("pivot", [0.0, 0.15, 0.0])
+    py_off = float(pivot[1]) if len(pivot) >= 2 else 0.15
+    nose_tip = float(cfg.get("nose_tip", 0.5))
+
+    # Build deduplicated height/radius profile rings in part-local Y
+    rings: list[tuple[float, float]] = []
+    for h, r in xsections:
+        y = py_off + float(h)
+        rad = max(0.0, float(r))
+        if rings and abs(y - rings[-1][0]) < 1e-4 and abs(rad - rings[-1][1]) < 1e-4:
+            continue
+        rings.append((y, rad))
+
+    if len(rings) < 2 or (rings[-1][0] - rings[0][0]) < 0.05:
+        return [], []
+
+    # Close nosecone with a smooth aerodynamic ogive cap when is_capped and top radius > 0
+    if is_capped and rings[-1][1] > 0.02:
+        y_top, r_top = rings[-1]
+        cap_h = max(r_top * 0.85, min(r_top * 1.4, nose_tip))
+        for frac in (0.35, 0.70, 0.92, 1.0):
+            # Smooth quarter-ellipse profile tapering cleanly to r = 0
+            ang = frac * (math.pi * 0.5)
+            rings.append((y_top + cap_h * math.sin(ang), r_top * math.cos(ang)))
+
+    max_r = max(r for _, r in rings)
+    n_shells = max(2, min(6, int(n_arcs or cfg.get("n_arcs", 2))))
+    total_segs = 36
+    segs_per_shell = total_segs // n_shells
+    wall_t = min(0.045, max(0.015, max_r * 0.02))
+
+    # Precompute outer meridian slope normals (nr, ny) per ring
+    ring_n_out: list[tuple[float, float]] = []
+    for ri, (y, r) in enumerate(rings):
+        if ri == 0:
+            dy = rings[1][0] - y
+            dr = rings[1][1] - r
+        elif ri == len(rings) - 1:
+            dy = y - rings[ri - 1][0]
+            dr = r - rings[ri - 1][1]
+        else:
+            dy = rings[ri + 1][0] - rings[ri - 1][0]
+            dr = rings[ri + 1][1] - rings[ri - 1][1]
+        ln = math.hypot(dy, dr)
+        if ln > 1e-7:
+            ring_n_out.append((dy / ln, -dr / ln))
+        else:
+            ring_n_out.append((1.0, 0.0))
+
+    petal_meshes: list[dict[str, Any]] = []
+    n_rings = len(rings)
+    cols = segs_per_shell + 1
+
+    for s_idx in range(n_shells):
+        theta0 = (2.0 * math.pi * s_idx) / n_shells
+        theta1 = (2.0 * math.pi * (s_idx + 1)) / n_shells
+        theta_mid = 0.5 * (theta0 + theta1)
+
+        positions: list[float] = []
+        normals: list[float] = []
+        indices: list[int] = []
+
+        # Outer wall vertices: index = ri * cols + ci
+        for ri, (y, r) in enumerate(rings):
+            nr, ny = ring_n_out[ri]
+            for ci in range(cols):
+                th = theta0 + (theta1 - theta0) * (ci / float(segs_per_shell))
+                ct, st = math.cos(th), math.sin(th)
+                positions.extend((round(r * ct, 4), round(y, 4), round(r * st, 4)))
+                normals.extend((round(nr * ct, 4), round(ny, 4), round(nr * st, 4)))
+
+        # Outer wall triangles (CCW outward in Three.js RH: theta increases +X -> +Z so d/dtheta = (-sin, 0, cos),
+        # d/dy = (0, 1, 0) -> (d/dy) x (d/dtheta) = (+cos, 0, +sin) outward! So (a, c, b) and (a, d, c) are CCW outward.)
+        for ri in range(n_rings - 1):
+            row0 = ri * cols
+            row1 = (ri + 1) * cols
+            for ci in range(segs_per_shell):
+                a = row0 + ci
+                b = row0 + ci + 1
+                c = row1 + ci + 1
+                d = row1 + ci
+                indices.extend((a, c, b, a, d, c))
+
+        # Inner wall vertices (inset by wall_t, reversed winding so inside renders solid when deployed/X-rayed)
+        inner_base = n_rings * cols
+        for ri, (y, r) in enumerate(rings):
+            nr, ny = ring_n_out[ri]
+            r_in = max(0.0, r - wall_t)
+            for ci in range(cols):
+                th = theta0 + (theta1 - theta0) * (ci / float(segs_per_shell))
+                ct, st = math.cos(th), math.sin(th)
+                positions.extend((round(r_in * ct, 4), round(y, 4), round(r_in * st, 4)))
+                normals.extend((round(-nr * ct, 4), round(-ny, 4), round(-nr * st, 4)))
+
+        for ri in range(n_rings - 1):
+            row0 = inner_base + ri * cols
+            row1 = inner_base + (ri + 1) * cols
+            for ci in range(segs_per_shell):
+                a = row0 + ci
+                b = row0 + ci + 1
+                c = row1 + ci + 1
+                d = row1 + ci
+                indices.extend((a, b, c, a, c, d))
+
+        # Build 9-sample radial jettison/clamshell deploy animation
+        dx_dir = math.cos(theta_mid)
+        dz_dir = math.sin(theta_mid)
+        # Tangent axis for outward pitch tilt: cross((0,1,0), radial) = (dz_dir, 0, -dx_dir)
+        tilt_axis = (dz_dir, 0.0, -dx_dir)
+        slide_dist = max(1.5, max_r * 1.05)
+        anim_samples: list[list[float]] = []
+        for si in range(ANIM_SAMPLE_COUNT):
+            u = si / float(ANIM_SAMPLE_COUNT - 1)
+            q_tilt = quat_from_axis_angle(tilt_axis, 14.0 * u)
+            anim_samples.append(
+                [
+                    round(dx_dir * slide_dist * u, 5),
+                    round(0.15 * u, 5),
+                    round(dz_dir * slide_dist * u, 5),
+                    round(q_tilt[0], 6),
+                    round(q_tilt[1], 6),
+                    round(q_tilt[2], 6),
+                    round(q_tilt[3], 6),
+                    1.0,
+                    1.0,
+                    1.0,
+                ]
+            )
+        anim_samples, _ = _align_anim_samples(anim_samples)
+
+        petal_meshes.append(
+            {
+                "name": f"fairing_shell_{s_idx}",
+                "path": f"procedural_fairing/fairing_shell_{s_idx}",
+                "positions": positions,
+                "normals": normals,
+                "indices": indices,
+                "is_cover": True,
+                "is_shroud": False,
+                "is_truss": False,
+                "is_procedural_fairing": True,
+                "default_visible": True,
+                "anim_id": "fairing",
+                "base_transform": anim_samples[0],
+                "anim_samples": anim_samples,
+            }
+        )
+
+    fairing_anims = [
+        {
+            "id": "fairing",
+            "category": "fairing",
+            "label": "Deploy Fairing",
+            "default_t": 0.0,
+            "submesh_indices": list(range(len(petal_meshes))),
+        }
+    ]
+    return petal_meshes, fairing_anims
 
 
 # ---------------------------------------------------------------------------

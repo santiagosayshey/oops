@@ -11,9 +11,15 @@
   } from '../lib/theme';
   import type {
     ActiveDocument,
+    AnimCategory,
+    AnimControlState,
     CameraPreset,
     CameraRequest,
+    MeshAnimation,
     MeshData,
+    MeshSubmesh,
+    PartAnimationInfo,
+    PartAnimationsMap,
     StudioPart,
     ViewportOptions,
     ViewportStats,
@@ -26,10 +32,12 @@
     hoveredUid: string | null;
     highlightedUids: string[];
     options: ViewportOptions;
+    animState: AnimControlState;
     cameraRequest: CameraRequest | null;
     onSelect: (uid: string | null) => void;
     onHover: (uid: string | null) => void;
     onStatsChange?: (stats: ViewportStats) => void;
+    onAnimationsReady?: (partAnimations: PartAnimationsMap) => void;
   }
 
   let {
@@ -39,10 +47,12 @@
     hoveredUid,
     highlightedUids,
     options,
+    animState,
     cameraRequest,
     onSelect,
     onHover,
     onStatsChange,
+    onAnimationsReady,
   }: Props = $props();
 
   interface SubmeshRenderEntry {
@@ -52,6 +62,8 @@
     edgeMat: THREE.LineBasicMaterial;
     isCover: boolean;
     isShroud: boolean;
+    isTruss: boolean;
+    isProceduralFairing: boolean;
     baseColor: THREE.Color;
   }
 
@@ -59,6 +71,17 @@
     part: StudioPart;
     group: THREE.Group;
     submeshes: SubmeshRenderEntry[];
+  }
+
+  interface AnimTrackRuntime {
+    key: string;
+    partUid: string;
+    animId: string;
+    category: AnimCategory;
+    defaultT: number;
+    currentU: number;
+    targetU: number;
+    meshes: Array<{ mesh: THREE.Mesh; samples: number[][] }>;
   }
 
   interface CameraAnimation {
@@ -97,6 +120,7 @@
 
   let partEntries = new Map<string, PartRenderEntry>();
   let pickableMeshes: THREE.Mesh[] = [];
+  let animTracks: AnimTrackRuntime[] = [];
   let vehicleGeometries: THREE.BufferGeometry[] = [];
   let vehicleMaterials: THREE.Material[] = [];
   let overlayDisposables: Array<THREE.BufferGeometry | THREE.Material> = [];
@@ -117,9 +141,12 @@
   let loadGeneration = 0;
   let currentOrtho = false;
   let rafId = 0;
+  let lastFrameMs = 0;
   let viewportW = $state(1);
   let viewportH = $state(1);
   let mounted = $state(false);
+
+  const ANIM_SPEED_PER_SEC = 1.8;
 
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
@@ -127,6 +154,12 @@
   const tmpBox = new THREE.Box3();
   const tmpVec = new THREE.Vector3();
   const tmpSize = new THREE.Vector3();
+  const animP0 = new THREE.Vector3();
+  const animP1 = new THREE.Vector3();
+  const animQ0 = new THREE.Quaternion();
+  const animQ1 = new THREE.Quaternion();
+  const animS0 = new THREE.Vector3();
+  const animS1 = new THREE.Vector3();
 
   let pointerDownX = 0;
   let pointerDownY = 0;
@@ -162,8 +195,108 @@
     disposeList(vehicleMaterials);
     partEntries.clear();
     pickableMeshes = [];
+    animTracks = [];
     hasInternalParts = false;
     pointerTooltip = null;
+  }
+
+  function clamp01(v: number): number {
+    return !Number.isFinite(v) || v <= 0 ? 0 : v >= 1 ? 1 : v;
+  }
+
+  function getSubmeshTokensLower(name: string, path?: string): string[] {
+    const tokens = new Set<string>();
+    const n = name.trim().toLowerCase();
+    if (n) tokens.add(n);
+    if (path) {
+      for (const seg of path.split('/')) {
+        const s = seg.trim().toLowerCase();
+        if (s) tokens.add(s);
+      }
+    }
+    return Array.from(tokens);
+  }
+
+  function isSubmeshVisibleForPart(
+    tokensLower: string[],
+    isShroud: boolean,
+    isTruss: boolean,
+    defaultVisible: boolean,
+    part: StudioPart,
+    hiddenSet: Set<string>,
+    visibleSet: Set<string>,
+  ): boolean {
+    if (hiddenSet.size > 0 && tokensLower.some((t) => hiddenSet.has(t))) {
+      return false;
+    }
+    if (isShroud) {
+      return Boolean(part.show_shroud);
+    }
+    if (isTruss) {
+      return Boolean(part.show_truss);
+    }
+    if (visibleSet.size > 0 && tokensLower.some((t) => visibleSet.has(t))) {
+      return true;
+    }
+    return defaultVisible;
+  }
+
+  function applyTrsTuple(mesh: THREE.Mesh, trs: number[]): void {
+    if (trs.length < 10) return;
+    mesh.position.set(trs[0], trs[1], trs[2]);
+    mesh.quaternion.set(trs[3], trs[4], trs[5], trs[6]);
+    mesh.scale.set(trs[7], trs[8], trs[9]);
+  }
+
+  function applySampleTransform(mesh: THREE.Mesh, samples: number[][], uRaw: number): void {
+    const n = samples.length;
+    if (n === 0) return;
+    const u = clamp01(uRaw);
+    if (n === 1 || u <= 0) {
+      applyTrsTuple(mesh, samples[0]);
+      return;
+    }
+    if (u >= 1) {
+      applyTrsTuple(mesh, samples[n - 1]);
+      return;
+    }
+    const f = u * (n - 1);
+    const i0 = Math.floor(f);
+    const i1 = Math.min(n - 1, i0 + 1);
+    const alpha = f - i0;
+    const s0 = samples[i0];
+    const s1 = samples[i1];
+    if (!s0 || !s1 || s0.length < 10 || s1.length < 10) return;
+
+    animP0.set(s0[0], s0[1], s0[2]);
+    animP1.set(s1[0], s1[1], s1[2]);
+    mesh.position.lerpVectors(animP0, animP1, alpha);
+
+    animQ0.set(s0[3], s0[4], s0[5], s0[6]);
+    animQ1.set(s1[3], s1[4], s1[5], s1[6]);
+    mesh.quaternion.copy(animQ0).slerp(animQ1, alpha);
+
+    animS0.set(s0[7], s0[8], s0[9]);
+    animS1.set(s1[7], s1[8], s1[9]);
+    mesh.scale.lerpVectors(animS0, animS1, alpha);
+  }
+
+  function syncAnimationTargets(state: AnimControlState): void {
+    for (const track of animTracks) {
+      const override = state.partOverrides[track.key];
+      if (override !== undefined) {
+        track.targetU = clamp01(override.target);
+        if (override.instant) {
+          track.currentU = track.targetU;
+          for (const item of track.meshes) {
+            applySampleTransform(item.mesh, item.samples, track.currentU);
+          }
+        }
+      } else {
+        const catTarget = state.categoryTargets[track.category];
+        track.targetU = catTarget !== undefined ? clamp01(catTarget) : track.defaultT;
+      }
+    }
   }
 
   function updateOrthoFrustum(halfH: number): void {
@@ -579,13 +712,14 @@
       const axisHex = options.axes ? resolveControlAxisColor(part.control_axes) : null;
 
       for (const sm of entry.submeshes) {
-        const visible = !sm.isShroud || options.shrouds;
-        sm.mesh.visible = visible;
-        sm.edges.visible = visible && options.edges;
+        sm.mesh.visible = true;
+        sm.edges.visible = options.edges;
 
-        // X-Ray translucency for covers, cargo bays, and outer hulls
+        // X-Ray translucency for fairing shells, covers, cargo bays, shrouds, and outer hulls
         const isOuterShell =
           sm.isCover ||
+          sm.isProceduralFairing ||
+          sm.isShroud ||
           part.is_cargo_door ||
           part.role === 'cargo_bay' ||
           (!part.is_internal &&
@@ -630,8 +764,16 @@
         } else {
           sm.mat.emissive.setHex(0x000000);
           sm.mat.emissiveIntensity = 0.0;
-          sm.edgeMat.color.setHex(xrayTranslucent ? 0x565f89 : 0x1b1e2e);
-          sm.edgeMat.opacity = xrayTranslucent ? 0.35 : 0.45;
+          if (xrayTranslucent) {
+            sm.edgeMat.color.setHex(0x565f89);
+            sm.edgeMat.opacity = 0.35;
+          } else if (sm.isProceduralFairing) {
+            sm.edgeMat.color.setHex(0x475569);
+            sm.edgeMat.opacity = 0.38;
+          } else {
+            sm.edgeMat.color.setHex(0x1b1e2e);
+            sm.edgeMat.opacity = 0.45;
+          }
         }
 
         const wantTransparent = xrayTranslucent;
@@ -640,8 +782,8 @@
           sm.mat.needsUpdate = true;
         }
         sm.mat.opacity = xrayTranslucent
-          ? sm.isCover || part.is_cargo_door || part.role === 'cargo_bay'
-            ? 0.14
+          ? sm.isCover || sm.isProceduralFairing || part.is_cargo_door || part.role === 'cargo_bay'
+            ? 0.16
             : 0.22
           : 1.0;
         sm.mat.depthWrite = !xrayTranslucent;
@@ -660,6 +802,7 @@
 
     if (!activeDoc || !vehicleGroup) {
       loadingProgress = null;
+      onAnimationsReady?.({});
       return;
     }
 
@@ -680,56 +823,72 @@
 
     if (gen !== loadGeneration || !vehicleGroup) return;
 
-    // Build shared BufferGeometry + EdgesGeometry once per unique part_name for this vehicle
     interface BuiltSubmeshGeo {
       geom: THREE.BufferGeometry;
       edgesGeo: THREE.EdgesGeometry;
       isCover: boolean;
       isShroud: boolean;
+      isTruss: boolean;
+      isProceduralFairing: boolean;
+      animId?: string;
+      baseTransform?: number[];
+      animSamples?: number[][];
       triangles: number;
     }
-    const geoByPart = new Map<string, BuiltSubmeshGeo[]>();
+
+    function buildSubmeshGeo(sm: MeshSubmesh): BuiltSubmeshGeo | null {
+      if (sm.positions.length < 9 || sm.indices.length < 3) return null;
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute(
+        'position',
+        new THREE.Float32BufferAttribute(sm.positions, 3),
+      );
+      geom.setIndex(sm.indices);
+      if (sm.normals.length === sm.positions.length) {
+        geom.setAttribute(
+          'normal',
+          new THREE.Float32BufferAttribute(sm.normals, 3),
+        );
+      } else {
+        geom.computeVertexNormals();
+      }
+      geom.computeBoundingBox();
+      geom.computeBoundingSphere();
+
+      const edgesGeo = new THREE.EdgesGeometry(geom, 24);
+      vehicleGeometries.push(geom, edgesGeo);
+      return {
+        geom,
+        edgesGeo,
+        isCover: Boolean(sm.is_cover),
+        isShroud: Boolean(sm.is_shroud),
+        isTruss: Boolean(sm.is_truss),
+        isProceduralFairing: Boolean(sm.is_procedural_fairing),
+        animId: sm.anim_id,
+        baseTransform: sm.base_transform,
+        animSamples: sm.anim_samples,
+        triangles: Math.floor(sm.indices.length / 3),
+      };
+    }
+
+    // Precompute lowercase path/name tokens once per submesh and build BufferGeometry lazily on first visible use
+    const tokensCache = new Map<string, string[][]>();
+    const sharedGeoCache = new Map<string, BuiltSubmeshGeo | null>();
     let fallbackCount = 0;
 
     for (const [pn, meshData] of meshMap) {
       if (meshData.fallback) fallbackCount++;
-      const built: BuiltSubmeshGeo[] = [];
-      for (const sm of meshData.submeshes) {
-        if (sm.positions.length < 9 || sm.indices.length < 3) continue;
-        const geom = new THREE.BufferGeometry();
-        geom.setAttribute(
-          'position',
-          new THREE.Float32BufferAttribute(sm.positions, 3),
-        );
-        geom.setIndex(sm.indices);
-        if (sm.normals.length === sm.positions.length) {
-          geom.setAttribute(
-            'normal',
-            new THREE.Float32BufferAttribute(sm.normals, 3),
-          );
-        } else {
-          geom.computeVertexNormals();
-        }
-        geom.computeBoundingBox();
-        geom.computeBoundingSphere();
-
-        const edgesGeo = new THREE.EdgesGeometry(geom, 24);
-        vehicleGeometries.push(geom, edgesGeo);
-        built.push({
-          geom,
-          edgesGeo,
-          isCover: sm.is_cover,
-          isShroud: sm.is_shroud,
-          triangles: Math.floor(sm.indices.length / 3),
-        });
-      }
-      geoByPart.set(pn, built);
+      tokensCache.set(
+        pn,
+        meshData.submeshes.map((sm) => getSubmeshTokensLower(sm.name, sm.path)),
+      );
     }
 
     hasInternalParts = activeDoc.parts.some((p) => p.is_internal);
     let totalTriangles = 0;
 
     const bounds = new THREE.Box3();
+    const partAnimations: PartAnimationsMap = {};
 
     for (const part of activeDoc.parts) {
       const group = new THREE.Group();
@@ -742,23 +901,88 @@
       const isMetallic =
         part.role === 'engine' || part.role === 'intake' || part.role === 'gear';
       const subEntries: SubmeshRenderEntry[] = [];
-      const builtSubs = geoByPart.get(part.part_name) ?? [];
+      const meshesByAnimId = new Map<
+        string,
+        Array<{ mesh: THREE.Mesh; samples: number[][] }>
+      >();
 
-      for (const bs of builtSubs) {
-        const baseColor = new THREE.Color(baseHex);
+      const hiddenSet = new Set(
+        (part.hidden_submeshes ?? []).map((s) => s.trim().toLowerCase()),
+      );
+      const visibleSet = new Set(
+        (part.visible_submeshes ?? []).map((s) => s.trim().toLowerCase()),
+      );
+
+      const visibleBuilt: BuiltSubmeshGeo[] = [];
+
+      // 1. Standard part .mu submeshes filtered by per-instance variant / shroud / truss rules
+      const meshData = meshMap.get(part.part_name);
+      if (meshData) {
+        const pnTokens = tokensCache.get(part.part_name) ?? [];
+        for (let i = 0; i < meshData.submeshes.length; i++) {
+          const sm = meshData.submeshes[i];
+          const tokens = pnTokens[i] ?? getSubmeshTokensLower(sm.name, sm.path);
+          const show = isSubmeshVisibleForPart(
+            tokens,
+            Boolean(sm.is_shroud),
+            Boolean(sm.is_truss),
+            sm.default_visible !== false,
+            part,
+            hiddenSet,
+            visibleSet,
+          );
+          if (!show) continue;
+
+          const cacheKey = `${part.part_name}::${i}`;
+          let built = sharedGeoCache.get(cacheKey);
+          if (built === undefined) {
+            built = buildSubmeshGeo(sm);
+            sharedGeoCache.set(cacheKey, built);
+          }
+          if (built) visibleBuilt.push(built);
+        }
+      }
+
+      // 2. Per-instance procedural meshes (e.g. fairing clamshell petals)
+      if (part.procedural_meshes && part.procedural_meshes.length > 0) {
+        for (const psm of part.procedural_meshes) {
+          if (psm.default_visible === false) continue;
+          const built = buildSubmeshGeo(psm);
+          if (built) visibleBuilt.push(built);
+        }
+      }
+
+      for (const bs of visibleBuilt) {
+        const baseColor = bs.isProceduralFairing
+          ? new THREE.Color('#e2e8f0')
+          : bs.isTruss
+            ? new THREE.Color('#8c98ad')
+            : new THREE.Color(baseHex);
         const mat = new THREE.MeshStandardMaterial({
           color: baseColor.clone(),
-          roughness: isMetallic ? 0.45 : 0.64,
-          metalness: isMetallic ? 0.42 : 0.14,
+          roughness: bs.isProceduralFairing
+            ? 0.72
+            : bs.isTruss
+              ? 0.52
+              : isMetallic
+                ? 0.45
+                : 0.64,
+          metalness: bs.isProceduralFairing
+            ? 0.06
+            : bs.isTruss
+              ? 0.38
+              : isMetallic
+                ? 0.42
+                : 0.14,
           polygonOffset: true,
           polygonOffsetFactor: 1,
           polygonOffsetUnits: 1,
           side: THREE.DoubleSide,
         });
         const edgeMat = new THREE.LineBasicMaterial({
-          color: 0x1b1e2e,
+          color: bs.isProceduralFairing ? 0x475569 : 0x1b1e2e,
           transparent: true,
-          opacity: 0.45,
+          opacity: bs.isProceduralFairing ? 0.38 : 0.45,
         });
         vehicleMaterials.push(mat, edgeMat);
 
@@ -766,22 +990,34 @@
         mesh.userData.uid = part.uid;
         mesh.userData.isCover = bs.isCover;
         mesh.userData.isShroud = bs.isShroud;
+        mesh.userData.isProceduralFairing = bs.isProceduralFairing;
         mesh.userData.isInternal = part.is_internal;
-        mesh.visible = !bs.isShroud || options.shrouds;
 
+        // Parent CAD edges to mesh so animated submeshes carry edges automatically
         const edges = new THREE.LineSegments(bs.edgesGeo, edgeMat);
-        edges.visible = mesh.visible && options.edges;
+        edges.visible = options.edges;
         edges.raycast = () => {
           // Never raycast line segments
         };
+        mesh.add(edges);
+
+        if (bs.animId && bs.animSamples && bs.animSamples.length > 0) {
+          let list = meshesByAnimId.get(bs.animId);
+          if (!list) {
+            list = [];
+            meshesByAnimId.set(bs.animId, list);
+          }
+          list.push({ mesh, samples: bs.animSamples });
+          if (bs.baseTransform && bs.baseTransform.length >= 10) {
+            applyTrsTuple(mesh, bs.baseTransform);
+          }
+        } else if (bs.baseTransform && bs.baseTransform.length >= 10) {
+          applyTrsTuple(mesh, bs.baseTransform);
+        }
 
         group.add(mesh);
-        group.add(edges);
         pickableMeshes.push(mesh);
-
-        if (!bs.isShroud) {
-          totalTriangles += bs.triangles;
-        }
+        totalTriangles += bs.triangles;
 
         subEntries.push({
           mesh,
@@ -790,14 +1026,60 @@
           edgeMat,
           isCover: bs.isCover,
           isShroud: bs.isShroud,
+          isTruss: bs.isTruss,
+          isProceduralFairing: bs.isProceduralFairing,
           baseColor,
         });
+      }
+
+      // Bind merged animations (standard .mu animations + procedural fairing animations) by anim_id
+      const candidateAnims: MeshAnimation[] = [
+        ...(meshData?.animations ?? []),
+        ...(part.procedural_animations ?? []),
+      ];
+      const seenAnimIds = new Set<string>();
+      const activePartAnims: PartAnimationInfo[] = [];
+
+      for (const anim of candidateAnims) {
+        if (seenAnimIds.has(anim.id)) continue;
+        const boundMeshes = meshesByAnimId.get(anim.id);
+        if (!boundMeshes || boundMeshes.length === 0) continue;
+        seenAnimIds.add(anim.id);
+
+        const overrideDef = part.anim_defaults?.[anim.category];
+        const initialU = clamp01(overrideDef !== undefined ? overrideDef : anim.default_t);
+
+        for (const bm of boundMeshes) {
+          applySampleTransform(bm.mesh, bm.samples, initialU);
+        }
+
+        animTracks.push({
+          key: `${part.uid}::${anim.id}`,
+          partUid: part.uid,
+          animId: anim.id,
+          category: anim.category,
+          defaultT: initialU,
+          currentU: initialU,
+          targetU: initialU,
+          meshes: boundMeshes,
+        });
+
+        activePartAnims.push({
+          id: anim.id,
+          category: anim.category,
+          label: anim.label,
+          default_t: initialU,
+        });
+      }
+
+      if (activePartAnims.length > 0) {
+        partAnimations[part.uid] = activePartAnims;
       }
 
       vehicleGroup.add(group);
       partEntries.set(part.uid, { part, group, submeshes: subEntries });
 
-      // Include non-shroud geometry in vehicle bounding box
+      // Include non-shroud geometry in vehicle bounding box (at initial rest animation pose)
       group.updateWorldMatrix(true, true);
       for (const se of subEntries) {
         if (!se.isShroud) {
@@ -820,10 +1102,12 @@
 
     buildGrid(activeDoc.mode);
     buildComColOverlays(activeDoc);
+    syncAnimationTargets(animState);
     applyVisualStyles();
     applyPreset('iso', null, true);
 
     loadingProgress = null;
+    onAnimationsReady?.(partAnimations);
     onStatsChange?.({
       loadedMeshes: meshMap.size,
       totalUniqueMeshes: uniqueCount,
@@ -844,12 +1128,19 @@
     const visibleHits = hits.filter((h) => h.object.visible);
     if (visibleHits.length === 0) return null;
 
-    // In X-Ray mode, prefer internal parts, then non-shell parts behind translucent outer shells
+    // In X-Ray mode, prefer internal parts, then non-shell parts, then non-enclosure parts behind translucent fairings/covers/shrouds
     if (options.xray) {
       const internalHit = visibleHits.find((h) => Boolean(h.object.userData.isInternal));
       if (internalHit) return String(internalHit.object.userData.uid);
       const nonShellHit = visibleHits.find((h) => !h.object.userData.isXrayShell);
       if (nonShellHit) return String(nonShellHit.object.userData.uid);
+      const nonEnclosureHit = visibleHits.find(
+        (h) =>
+          !h.object.userData.isProceduralFairing &&
+          !h.object.userData.isCover &&
+          !h.object.userData.isShroud,
+      );
+      if (nonEnclosureHit) return String(nonEnclosureHit.object.userData.uid);
     }
     return String(visibleHits[0].object.userData.uid);
   }
@@ -1011,6 +1302,28 @@
 
     const animate = (now: number): void => {
       rafId = requestAnimationFrame(animate);
+      const dt = lastFrameMs > 0 ? Math.min(0.1, Math.max(0, (now - lastFrameMs) / 1000)) : 0;
+      lastFrameMs = now;
+
+      if (dt > 0 && animTracks.length > 0) {
+        const maxStep = ANIM_SPEED_PER_SEC * dt;
+        for (let i = 0; i < animTracks.length; i++) {
+          const track = animTracks[i];
+          const diff = track.targetU - track.currentU;
+          if (Math.abs(diff) > 1e-4) {
+            if (Math.abs(diff) <= maxStep) {
+              track.currentU = track.targetU;
+            } else {
+              track.currentU += diff > 0 ? maxStep : -maxStep;
+            }
+            const meshes = track.meshes;
+            for (let j = 0; j < meshes.length; j++) {
+              applySampleTransform(meshes[j].mesh, meshes[j].samples, track.currentU);
+            }
+          }
+        }
+      }
+
       if (cameraAnim && activeCam && controls) {
         const rawT = Math.min(1, (now - cameraAnim.startMs) / cameraAnim.durationMs);
         // Smooth cubic ease-out
@@ -1091,11 +1404,23 @@
     void options.comCol;
     void options.axes;
     void options.grid;
-    void options.shrouds;
     void selectedUid;
     void hoveredUid;
     void highlightedUids;
     applyVisualStyles();
+  });
+
+  // React to animation category / per-part target updates smoothly without rebuilding geometry
+  $effect(() => {
+    // Read deeply so Svelte tracks nested record updates cleanly
+    const ct = animState.categoryTargets;
+    const po = animState.partOverrides;
+    for (const k in ct) void ct[k as AnimCategory];
+    for (const k in po) {
+      void po[k]?.target;
+      void po[k]?.instant;
+    }
+    syncAnimationTargets(animState);
   });
 
   // React to Perspective / Orthographic switch
