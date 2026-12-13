@@ -25,11 +25,18 @@ large part tables, and full-file implementation reads evaporate when the subagen
 | New full mission script (`missions/*.py`) or multi-file `fsw/`/`tools/` work | **Delegate** | `self` — `Mission Author` / `FSW Implementer` |
 | Pre-launch audit of a Hardcore crewed/interplanetary/aircraft mission | **Delegate** | `research` — `Pre-Flight Auditor` |
 | New Craft Studio 2D/3D draft blueprint (`docs/blueprints/*.json`) | **Delegate** | `self` — `Draft Blueprint Author` |
-| Single `status.py`/`inspect_craft.py`, small edits, live flight ops, `HANDOFF.md`, git | **Direct** | Main orchestrator |
+| Single `status.py` (`--save`/`--log 20`/`--events`), `inspect_craft.py`, small edits, live flight ops, `HANDOFF.md`, git | **Direct** | Main orchestrator |
 
 > **Enforcement:** `.agents/hooks/compaction_alert.py` monitors single-turn context growth.
 > If a main-session turn adds `>= 35k` tokens without invoking a subagent, it flags a
 > `[CONTEXT SPIKE]` banner on the next turn.
+
+## Mandatory Subagent Return Budget (Prevents `System messages` Bloat)
+
+Every subagent return message is injected verbatim into the main session's `System messages`.
+Include this exact cap in every subagent prompt:
+- **Hard cap:** Return **`<= 25` lines (`< 400` words)** — file paths, exact metrics/verdict, and numbered blockers/risks only.
+- **Never paste** raw diffs, full test/lint transcripts, directory listings, or restated background into the return message.
 
 ## Brief Templates (Always Pass Ground Truth, Never Vibes)
 

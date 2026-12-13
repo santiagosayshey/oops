@@ -24,6 +24,7 @@ from tools.parts import (
 )
 
 SUBASSEMBLIES_DIR = SAVE_DIR / "Subassemblies"
+SPH_DIR = SAVE_DIR / "Ships" / "SPH"
 
 G0 = 9.80665
 G_MUN = 1.628
@@ -50,6 +51,13 @@ def pick_craft(query: str | None) -> Path:
         for c in pool:
             if q in c.stem.lower():
                 return c
+    if SPH_DIR.is_dir():
+        sph_crafts = [c for c in sorted(SPH_DIR.glob("*.craft"), key=lambda p: p.stat().st_mtime, reverse=True) if c.name != "Auto-Saved Ship.craft"]
+        sph_hit = next((c for c in sph_crafts if c.stem.lower() == q), None) or next((c for c in sph_crafts if q in c.stem.lower()), None)
+        if sph_hit is not None:
+            raise FileNotFoundError(
+                f"'{query}' is in SPH (not VAB) — run: .venv/bin/python tools/studio_server.py --inspect-craft \"SPH/{sph_hit.stem}\""
+            )
     raise FileNotFoundError(f"No craft matching '{query}'. Available: {[c.stem for c in crafts[:10]]}")
 
 

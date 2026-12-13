@@ -34,11 +34,12 @@ def main() -> int:
         )
         return 0
 
-    # 2. Never shell out just to read logs/latest.log — use read_file directly.
+    # 2. Never shell out just to read logs/latest.log — use tools/status.py --log/--events or read_file.
     if "logs/latest.log" in cmd and re.match(r"^\s*(tail|head|cat|sed|awk|grep)\b", cmd):
         _emit(
             "deny",
-            "Use read_file on /home/schau/code/ksp/logs/latest.log instead of running a shell command.",
+            "Use `.venv/bin/python tools/status.py --log 20` (or `--events`) for quick live flight check-ins, "
+            "or read_file / a Flight Log Investigator subagent for full post-mortems.",
         )
         return 0
 

@@ -9,6 +9,8 @@ Examples:
   .venv/bin/python tools/status.py --save                # Offline persistent.sfs summary (sandboxed)
   .venv/bin/python tools/status.py --vessel "Hestia 1"   # Offline vessel resources/crew/lab (sandboxed)
   .venv/bin/python tools/status.py --science             # Offline banked + pending lab science (sandboxed)
+  .venv/bin/python tools/status.py --log 20              # Offline tail of logs/latest.log (sandboxed)
+  .venv/bin/python tools/status.py --events              # Offline INFO/WARN/ERROR transitions from logs/latest.log
 """
 
 from __future__ import annotations
@@ -26,7 +28,26 @@ if str(ROOT) not in sys.path:
 from tools.parts import SAVE_DIR
 
 SFS_PATH = SAVE_DIR / "persistent.sfs"
+LATEST_LOG = ROOT / "logs" / "latest.log"
 KEY_RESOURCES = ("LiquidFuel", "Oxidizer", "LqdMethane", "LqdHydrogen", "MonoPropellant", "ElectricCharge", "Snacks", "Soil", "Ablator")
+
+
+def _print_latest_log(n_lines: int, events_only: bool) -> int:
+    if not LATEST_LOG.exists():
+        print(f"No flight log found at {LATEST_LOG}")
+        return 1
+    target_name = LATEST_LOG.resolve().name
+    lines = LATEST_LOG.read_text(encoding="utf-8", errors="replace").splitlines()
+    total = len(lines)
+    if events_only:
+        lines = [ln for ln in lines if " DEBUG " not in ln]
+    count = max(1, n_lines)
+    shown = lines[-count:]
+    mode = "events" if events_only else "all"
+    print(f"=== logs/latest.log -> {target_name} ({total} total lines, {len(shown)} {mode} shown) ===")
+    for ln in shown:
+        print(ln)
+    return 0
 
 
 def _load_sfs() -> str:
@@ -230,7 +251,15 @@ def main() -> int:
     parser.add_argument("--save", action="store_true", help="Offline persistent.sfs summary (no kRPC)")
     parser.add_argument("--vessel", type=str, default=None, metavar="QUERY", help="Offline persistent.sfs vessel lookup (no kRPC)")
     parser.add_argument("--science", action="store_true", help="Offline banked + pending lab science (no kRPC)")
+    parser.add_argument("--log", nargs="?", const=20, type=int, default=None, metavar="N", help="Offline tail of logs/latest.log (default 20 lines, no kRPC)")
+    parser.add_argument("--events", action="store_true", help="Offline INFO/WARN/ERROR transitions from logs/latest.log (combine with --log N, default 30)")
     args = parser.parse_args()
+
+    if args.log is not None or args.events:
+        n = args.log if args.log is not None else 30
+        rc = _print_latest_log(n, events_only=args.events)
+        if not (args.save or args.vessel or args.science):
+            return rc
 
     if args.save or args.vessel or args.science:
         return _run_offline(args)

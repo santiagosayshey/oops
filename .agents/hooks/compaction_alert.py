@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreInvocation hook: 300k/500k watermarks, un-delegated context-spike detector, and post-compaction re-hydration."""
+"""PreInvocation hook: 300k/400k/450k/500k watermarks, un-delegated spike detector, and post-compaction re-hydration."""
 
 from __future__ import annotations
 
@@ -11,9 +11,12 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
 # Pre-compaction watermarks (paired with AGY_CLI_AUTO_COMPACT_OVERRIDE=700K crash pad):
-# - Silent below SOFT_TOKEN_LIMIT (300k) to avoid cache churn and anxious nagging.
-# - Aggressive stop at HARD_TOKEN_LIMIT (500k) to write a lossless HANDOFF.md before stamina drops.
+# - Silent below 300k to avoid cache churn and anxious nagging.
+# - One-shot heads-ups at 300k, 400k, and 450k (each mentioned once only — no repetitive footers).
+# - Aggressive stop at 500k to write a lossless HANDOFF.md before stamina drops.
 SOFT_TOKEN_LIMIT = 300_000
+MID_TOKEN_LIMIT = 400_000
+FINAL_TOKEN_LIMIT = 450_000
 HARD_TOKEN_LIMIT = 500_000
 
 # Flag single-turn context growth >= 35k tokens when no subagent was used (oops-delegation enforcement).
@@ -191,9 +194,9 @@ def main() -> None:
         _emit_step(policy_note + brief, user_md)
         return
 
-    # 2. Hard pre-compaction watermark (500k): aggressive stop to author a lossless HANDOFF.md.
-    if ctx_tokens >= HARD_TOKEN_LIMIT and warn_tier < 2:
-        _save_state(checkpoints, 2, last_turn)
+    # 2. Tier 4 — Hard pre-compaction watermark (500k): aggressive stop to author a lossless HANDOFF.md.
+    if ctx_tokens >= HARD_TOKEN_LIMIT and warn_tier < 4:
+        _save_state(checkpoints, 4, last_turn)
         k_tok = ctx_tokens // 1000
         _emit_step(
             f"HARD CONTEXT STOP: Context has reached ~{k_tok}k tokens (hard limit: {HARD_TOKEN_LIMIT // 1000}k). "
@@ -205,21 +208,48 @@ def main() -> None:
         )
         return
 
-    # 3. Soft watermark (300k): passive heads-up, do not interrupt active work.
+    # 3. Tier 3 — Final heads-up (450k): 50k remaining before hard stop.
+    if ctx_tokens >= FINAL_TOKEN_LIMIT and warn_tier < 3:
+        _save_state(checkpoints, 3, last_turn)
+        k_tok = ctx_tokens // 1000
+        _emit_step(
+            f"FINAL CONTEXT HEADS-UP: Context has reached ~{k_tok}k tokens (only ~{max(0, (HARD_TOKEN_LIMIT - ctx_tokens) // 1000)}k "
+            f"below the {HARD_TOKEN_LIMIT // 1000}k hard stop). Finish the active step normally, and add a brief one-line "
+            "heads-up at the end of THIS reply ONLY that we are at 450k and should wrap up / write HANDOFF.md at the next "
+            "clean boundary. Do NOT repeat the reminder on subsequent turns — the hook will handle the 500k hard stop automatically.",
+            f"**[CONTEXT ~{k_tok}k — FINAL HEADS-UP]** ~50k below the {HARD_TOKEN_LIMIT // 1000}k hard stop. "
+            "Wrap up the active step and plan a clean `HANDOFF.md` + fresh session next.",
+        )
+        return
+
+    # 4. Tier 2 — Second heads-up (400k).
+    if ctx_tokens >= MID_TOKEN_LIMIT and warn_tier < 2:
+        _save_state(checkpoints, 2, last_turn)
+        k_tok = ctx_tokens // 1000
+        _emit_step(
+            f"Context has reached ~{k_tok}k tokens (400k checkpoint; final heads-up at 450k, hard stop at 500k). "
+            "Finish the active task normally, and add a brief one-line note at the end of THIS reply ONLY that context "
+            "crossed 400k so we should plan a clean handoff soon. Do NOT repeat the reminder on subsequent turns.",
+            f"**[CONTEXT ~{k_tok}k]** Crossed 400k — finish active work and plan a clean handoff soon "
+            "(final heads-up at 450k, hard stop at 500k).",
+        )
+        return
+
+    # 5. Tier 1 — Soft watermark (300k): passive one-shot heads-up.
     if ctx_tokens >= SOFT_TOKEN_LIMIT and warn_tier < 1:
         _save_state(checkpoints, 1, last_turn)
         k_tok = ctx_tokens // 1000
         _emit_step(
-            f"Context has reached ~{k_tok}k tokens (soft threshold: {SOFT_TOKEN_LIMIT // 1000}k; hard stop at "
-            f"{HARD_TOKEN_LIMIT // 1000}k). Do NOT refuse or interrupt the current task — finish it normally. "
-            f"At the end of your reply, note briefly that context passed {SOFT_TOKEN_LIMIT // 1000}k so we should "
-            "hand off before starting a new mission.",
-            f"**[CONTEXT ~{k_tok}k]** Finish the active task normally, then update `HANDOFF.md` "
-            f"and start a fresh session before the next mission (hard stop at {HARD_TOKEN_LIMIT // 1000}k).",
+            f"Context has reached ~{k_tok}k tokens (soft threshold: 300k; next heads-up at 400k, hard stop at 500k). "
+            "Do NOT refuse or interrupt the current task — finish it normally. Add a brief one-line note at the end of "
+            "THIS reply ONLY that context passed 300k so we should hand off before starting a new major mission. "
+            "Do NOT repeat this reminder on subsequent turns — the hook tracks 400k/450k/500k automatically.",
+            f"**[CONTEXT ~{k_tok}k]** Finish the active task normally, then hand off before the next major mission "
+            "(next heads-up at 400k, hard stop at 500k).",
         )
         return
 
-    # 4. Single-turn un-delegated context-spike enforcement (oops-delegation).
+    # 6. Single-turn un-delegated context-spike enforcement (oops-delegation).
     if last_turn > last_spike_turn and not last_delegated and last_delta >= SPIKE_TOKEN_LIMIT:
         _save_state(checkpoints, warn_tier, last_turn)
         k_delta = last_delta // 1000
