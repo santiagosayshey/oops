@@ -1,4 +1,5 @@
 import type {
+  AeroBodiesResponse,
   CraftDocument,
   CraftSummary,
   DraftDocument,
@@ -29,6 +30,17 @@ async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
 
 export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
   return fetchJson<HealthResponse>('/api/health', signal);
+}
+
+let aeroBodiesCache: Promise<AeroBodiesResponse> | null = null;
+
+export function fetchAeroBodies(): Promise<AeroBodiesResponse> {
+  if (aeroBodiesCache) return aeroBodiesCache;
+  aeroBodiesCache = fetchJson<AeroBodiesResponse>('/api/aero/bodies').catch((err: unknown) => {
+    aeroBodiesCache = null;
+    throw err;
+  });
+  return aeroBodiesCache;
 }
 
 export async function fetchDrafts(signal?: AbortSignal): Promise<DraftSummary[]> {

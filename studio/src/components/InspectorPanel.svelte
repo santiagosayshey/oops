@@ -14,8 +14,10 @@
     RotateCcw,
     SlidersHorizontal,
     Square,
+    Wind,
     Wrench,
   } from 'lucide-svelte';
+  import WindTunnelPanel from './WindTunnelPanel.svelte';
   import {
     ANIM_CATEGORY_META,
     formatFunds,
@@ -25,45 +27,65 @@
   } from '../lib/theme';
   import type {
     ActiveDocument,
+    AeroBodiesResponse,
+    AeroResult,
     AnimControlState,
     CraftResourceEntry,
+    LiveStickInput,
     PartAnimationInfo,
     PartAnimationsMap,
     StudioPart,
     StudioWarning,
     ViewportStats,
+    WindTunnelState,
   } from '../lib/types';
+
+  export type InspectorTab = 'part' | 'metrics' | 'aero' | 'checklist';
 
   interface Props {
     doc: ActiveDocument | null;
+    activeTab: InspectorTab;
     selectedUid: string | null;
     hoveredUid: string | null;
     activeWarningKey: string | null;
     viewportStats: ViewportStats | null;
     partAnimations: PartAnimationsMap;
     animState: AnimControlState;
+    aeroBodies: AeroBodiesResponse | null;
+    windTunnel: WindTunnelState;
+    aeroResult: AeroResult | null;
+    liveStick: LiveStickInput;
+    onTabChange: (tab: InspectorTab) => void;
     onFocusPart: (uid: string) => void;
     onWarningClick: (warning: StudioWarning, key: string) => void;
     onTogglePartAnim: (partUid: string, animId: string, nextVal: number) => void;
     onScrubPartAnim: (partUid: string, animId: string, val: number) => void;
+    onToggleWindTunnel: () => void;
+    onUpdateWindTunnel: (patch: Partial<WindTunnelState>) => void;
   }
 
   let {
     doc,
+    activeTab,
     selectedUid,
     hoveredUid,
     activeWarningKey,
     viewportStats,
     partAnimations,
     animState,
+    aeroBodies,
+    windTunnel,
+    aeroResult,
+    liveStick,
+    onTabChange,
     onFocusPart,
     onWarningClick,
     onTogglePartAnim,
     onScrubPartAnim,
+    onToggleWindTunnel,
+    onUpdateWindTunnel,
   }: Props = $props();
 
-  type InspectorTab = 'part' | 'metrics' | 'checklist';
-  let activeTab = $state<InspectorTab>('part');
   let copiedUid = $state<string | null>(null);
   let checkedIds = $state<string[]>([]);
 
@@ -87,7 +109,7 @@
   // Switch off checklist tab automatically if loading a craft without one
   $effect(() => {
     if (activeTab === 'checklist' && !hasChecklist) {
-      activeTab = 'part';
+      onTabChange('part');
     }
   });
 
@@ -359,20 +381,20 @@
       <div class="join w-full">
         <button
           type="button"
-          class="btn btn-xs join-item flex-1 {activeTab === 'part'
+          class="btn btn-xs join-item flex-1 px-1.5 {activeTab === 'part'
             ? 'btn-primary'
             : 'btn-ghost text-base-content/70'}"
-          onclick={() => (activeTab = 'part')}
+          onclick={() => onTabChange('part')}
         >
           <SlidersHorizontal class="w-3.5 h-3.5" />
           <span>Part</span>
         </button>
         <button
           type="button"
-          class="btn btn-xs join-item flex-1 {activeTab === 'metrics'
+          class="btn btn-xs join-item flex-1 px-1.5 {activeTab === 'metrics'
             ? 'btn-primary'
             : 'btn-ghost text-base-content/70'}"
-          onclick={() => (activeTab = 'metrics')}
+          onclick={() => onTabChange('metrics')}
         >
           {#if doc.kind === 'craft' && doc.stages.length > 0}
             <Layers class="w-3.5 h-3.5" />
@@ -382,13 +404,30 @@
             <span>Specs</span>
           {/if}
         </button>
+        <button
+          type="button"
+          class="btn btn-xs join-item flex-1 px-1.5 gap-1 {activeTab === 'aero'
+            ? windTunnel.enabled
+              ? 'btn-info'
+              : 'btn-primary'
+            : windTunnel.enabled
+              ? 'btn-ghost text-info'
+              : 'btn-ghost text-base-content/70'}"
+          onclick={() => onTabChange('aero')}
+        >
+          <Wind class="w-3.5 h-3.5" />
+          <span>Aero</span>
+          {#if windTunnel.enabled}
+            <span class="w-1.5 h-1.5 rounded-full bg-current animate-pulse"></span>
+          {/if}
+        </button>
         {#if hasChecklist && doc.kind === 'draft'}
           <button
             type="button"
-            class="btn btn-xs join-item flex-1 {activeTab === 'checklist'
+            class="btn btn-xs join-item flex-1 px-1.5 {activeTab === 'checklist'
               ? 'btn-primary'
               : 'btn-ghost text-base-content/70'}"
-            onclick={() => (activeTab = 'checklist')}
+            onclick={() => onTabChange('checklist')}
           >
             <ClipboardCheck class="w-3.5 h-3.5" />
             <span>Check</span>
@@ -866,6 +905,18 @@
             </div>
           {/if}
         </div>
+
+      <!-- AERO / WIND TUNNEL TAB -->
+      {:else if activeTab === 'aero'}
+        <WindTunnelPanel
+          aeroModel={doc.aero_model}
+          bodies={aeroBodies}
+          {windTunnel}
+          {aeroResult}
+          {liveStick}
+          {onToggleWindTunnel}
+          onUpdateState={onUpdateWindTunnel}
+        />
 
       <!-- CHECKLIST TAB (Drafts) -->
       {:else if activeTab === 'checklist' && doc.kind === 'draft'}

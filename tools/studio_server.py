@@ -34,6 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from tools.aero_sim import build_aero_model, evaluate_aero, get_bodies_payload, sample_atmosphere
 from tools.blueprint import compute_metrics as compute_blueprint_metrics, render_html as render_blueprint_html
 from tools.inspect_craft import _parse_craft_parts, _simulate_stages
 from tools.mu_parser import (
@@ -811,9 +812,10 @@ def parse_saved_craft(
                     if tgt and not tgt.startswith(("Null", "-1")):
                         attached_nodes.add(n_id)
 
-        # Extract control surface, landing gear, variant, shroud, truss, fairing & anim settings from .craft
+        # Extract control surface, landing gear, gimbal, variant, shroud, truss, fairing & anim settings from .craft
         control_axes: dict[str, Any] | None = None
         gear_info: dict[str, Any] | None = None
+        gimbal_pct: float | None = None
         selected_variant: str | None = None
         b9_subtypes: dict[str, str] = {}
         dynamic_node_idx: int | None = None
@@ -912,6 +914,15 @@ def parse_saved_craft(
                 elif mp:
                     raw_t = max(0.0, min(1.0, _safe_float(mp.group(1), 0.0)))
                     anim_defaults["gear"] = round(1.0 - raw_t, 4) if (aspec and aspec.get("reverse")) else round(raw_t, 4)
+            elif mname == "ModuleGimbal":
+                mgl = re.search(r"^\s*gimbalLimiter\s*=\s*([0-9.eE+-]+)", mblk, re.M)
+                mglock = re.search(r"^\s*gimbalLock\s*=\s*(\S+)", mblk, re.M)
+                if mglock and mglock.group(1).strip().lower() == "true":
+                    gimbal_pct = 0.0
+                elif mgl:
+                    gimbal_pct = round(_safe_float(mgl.group(1), 100.0), 1)
+                elif gimbal_pct is None:
+                    gimbal_pct = 100.0
             elif mname == "ModulePartVariants":
                 mv = re.search(r"^\s*selectedVariant\s*=\s*(.+)", mblk, re.M)
                 if mv:
@@ -1103,6 +1114,7 @@ def parse_saved_craft(
             "mass_dry": round(dry_mass, 5),
             "control_axes": control_axes,
             "gear_info": gear_info,
+            "gimbal_pct": gimbal_pct,
             "is_internal": False,
             "is_cargo_door": bool(hints.get("is_cargo_bay", False)),
             "variant_name": variant_name,
@@ -1131,6 +1143,7 @@ def parse_saved_craft(
             p["pos"] = _v_list((p["pos"][0] - cx, p["pos"][1] - min_y, p["pos"][2] - cz))
 
     bal_3d = _compute_3d_balance(parts_3d, index, mode=mode)
+    aero_model = build_aero_model(parts_3d, index, mode=mode)
     wet_mass_t = round(sum(p["mass_wet"] for p in parts_3d), 4)
     dry_mass_t = round(sum(p["mass_dry"] for p in parts_3d), 4)
     g0 = 9.80665
@@ -1266,6 +1279,7 @@ def parse_saved_craft(
         "parts": parts_3d,
         "stages": stages_out,
         "metrics": metrics,
+        "aero_model": aero_model,
         "warnings": warnings,
     }
 
@@ -1346,20 +1360,23 @@ class StudioState:
         if not jf.is_file():
             return None
         spec = json.loads(jf.read_text(encoding="utf-8"))
+        mode = str(spec.get("mode", "sph")).lower()
         parts_3d, metrics = _assemble_draft_3d(spec, self.index, self.get_mesh)
+        aero_model = build_aero_model(parts_3d, self.index, mode=mode)
         return {
             "id": spec.get("id") or safe_id,
             "name": spec.get("name") or safe_id,
             "designation": spec.get("designation", ""),
             "subtitle": spec.get("subtitle", ""),
             "program": spec.get("program", ""),
-            "mode": str(spec.get("mode", "sph")).lower(),
+            "mode": mode,
             "facility": spec.get("facility", "SPH"),
             "dimensions": spec.get("dimensions", {}),
             "aerodynamics": spec.get("aerodynamics", {}),
             "svg2d_url": f"/api/draft/{safe_id}/svg2d",
             "parts": parts_3d,
             "metrics": metrics,
+            "aero_model": aero_model,
             "checklist": spec.get("checklist", []),
             "warnings": [],
         }
@@ -1557,6 +1574,10 @@ def _make_handler(state: StudioState) -> type[BaseHTTPRequestHandler]:
                 self._send_json(state.health())
                 return
 
+            if path == "/api/aero/bodies":
+                self._send_json(get_bodies_payload(), cache_control="public, max-age=3600")
+                return
+
             if path == "/api/drafts":
                 self._send_json({"drafts": state.list_drafts()})
                 return
@@ -1661,11 +1682,30 @@ def run_self_test(dist_dir: Path) -> int:
         health = _get_json("/api/health")
         print(f"[OK] /api/health -> parts_indexed={health['parts_indexed']}, crafts={health['crafts']}, drafts={health['drafts']}")
 
+        bodies_res = _get_json("/api/aero/bodies")
+        body_ids = sorted(bodies_res.get("bodies", {}).keys())
+        for req_b in ("kerbin", "laythe", "duna", "eve", "tekto"):
+            if req_b not in body_ids:
+                errors.append(f"/api/aero/bodies missing body '{req_b}'")
+        tekto_sl = sample_atmosphere("tekto", 0.0)
+        if abs(tekto_sl["gravity_ms2"] - 2.4546) > 1e-4 or abs(tekto_sl["pressure_kpa"] - 124.63) > 1e-2:
+            errors.append(f"Tekto SL gravity/pressure mismatch: {tekto_sl}")
+        if not (4.62 <= tekto_sl["density_kgm3"] <= 4.65):
+            errors.append(f"Tekto SL density {tekto_sl['density_kgm3']} outside [4.62, 4.65]")
+        eve_sl = sample_atmosphere("eve", 0.0)
+        if not (6.40 <= eve_sl["density_kgm3"] <= 6.45):
+            errors.append(f"Eve SL density {eve_sl['density_kgm3']} outside [6.40, 6.45]")
+        print(
+            f"[OK] /api/aero/bodies -> bodies={body_ids}, curves={len(bodies_res.get('curves', {}))}, "
+            f"Tekto(g={tekto_sl['gravity_ms2']}, p0={tekto_sl['pressure_kpa']:.2f}kPa, rho0={tekto_sl['density_kgm3']:.3f}), "
+            f"Eve(rho0={eve_sl['density_kgm3']:.3f})"
+        )
+
         drafts_res = _get_json("/api/drafts")
         drafts = drafts_res["drafts"]
         print(f"[OK] /api/drafts -> {len(drafts)} draft(s)")
 
-        # Verify Daedalus 1 full 3D draft + every mesh + V2 animations
+        # Verify Daedalus 1 full 3D draft + every mesh + V2 animations + V3 Wind Tunnel aero
         d1 = _get_json("/api/draft/daedalus_1")
         d1_parts = d1["parts"]
         d1_unique = sorted({p["part_name"] for p in d1_parts})
@@ -1687,6 +1727,144 @@ def run_self_test(dist_dir: Path) -> int:
             f"CoM_wet={d1['metrics']['com_wet']}, CoL={d1['metrics']['col_est']}, "
             f"margin={d1['metrics']['static_margin_m']}m"
         )
+
+        # Verify Viper F-16 full 3D draft + meshes
+        v16 = _get_json("/api/draft/viper_f16")
+        v16_parts = v16["parts"]
+        v16_unique = sorted({p["part_name"] for p in v16_parts})
+        v16_fallbacks = 0
+        for pn in v16_unique:
+            m = _get_json(f"/api/mesh/{urllib.parse.quote(pn)}")
+            if m["fallback"]:
+                v16_fallbacks += 1
+                errors.append(f"Viper F-16 mesh fallback: {pn}")
+        print(
+            f"[OK] /api/draft/viper_f16 -> {len(v16_parts)} instances ({len(v16_unique)} unique parts), "
+            f"fallbacks={v16_fallbacks}, wet={v16['metrics']['wet_mass_t']:.3f}t, "
+            f"CoM_wet={v16['metrics']['com_wet']}, CoL={v16['metrics']['col_est']}, "
+            f"margin={v16['metrics']['static_margin_m']}m"
+        )
+
+        # Verify V3 ctrl_hinge & gimbal_hinge mesh tagging
+        for ctrl_pn in ("elevon2", "elevon3", "R8winglet", "tailfin"):
+            cm = _get_json(f"/api/mesh/{urllib.parse.quote(ctrl_pn)}")
+            hinged = [s for s in cm["submeshes"] if s.get("ctrl_hinge")]
+            if not hinged:
+                errors.append(f"{ctrl_pn} missing ctrl_hinge on control submesh")
+        panther_m = _get_json("/api/mesh/turboJet")
+        panther_gim = [s for s in panther_m["submeshes"] if s.get("gimbal_hinge")]
+        if not panther_gim:
+            errors.append("turboJet (Panther) missing gimbal_hinge on nozzle submeshes")
+        harrier_m = _get_json("/api/mesh/cryoengine-harrier-1")
+        harrier_pivots = {
+            tuple(s["gimbal_hinge"]["pivot"])
+            for s in harrier_m["submeshes"]
+            if s.get("gimbal_hinge") and s["gimbal_hinge"].get("pivot")
+        }
+        if len(harrier_pivots) != 4:
+            errors.append(f"cryoengine-harrier-1 expected 4 distinct gimbal pivots, got {len(harrier_pivots)}: {harrier_pivots}")
+        print(
+            f"[OK] V3 hinges -> elevon2/elevon3/R8winglet/tailfin ctrl_hinge OK, "
+            f"turboJet gimbal_hinge on {len(panther_gim)}/{len(panther_m['submeshes'])} submeshes, "
+            f"cryoengine-harrier-1 has {len(harrier_pivots)} distinct gimbal pivots"
+        )
+
+        # Verify V3 aero_sim physics on Daedalus 1 & Viper F-16 across planets
+        d1_am = d1.get("aero_model")
+        v16_am = v16.get("aero_model")
+        if not d1_am or not v16_am:
+            errors.append("Missing aero_model on daedalus_1 or viper_f16 draft")
+        else:
+            d1_k0_wet = evaluate_aero(d1_am, "kerbin", 0.0, 150.0, 5.0, fuel_frac=1.0)
+            d1_k0_dry = evaluate_aero(d1_am, "kerbin", 0.0, 150.0, 5.0, fuel_frac=0.0)
+            d1_k10 = evaluate_aero(d1_am, "kerbin", 10000.0, 240.0, 6.0, fuel_frac=0.6)
+            d1_lay = evaluate_aero(d1_am, "laythe", 0.0, 150.0, 6.0, fuel_frac=1.0)
+            d1_duna = evaluate_aero(d1_am, "duna", 0.0, 150.0, 8.0, fuel_frac=1.0)
+            d1_eve = evaluate_aero(d1_am, "eve", 0.0, 100.0, 5.0, fuel_frac=1.0)
+
+            v16_k0_dry = evaluate_aero(v16_am, "kerbin", 0.0, 250.0, 4.0, fuel_frac=1.0, afterburner=False)
+            v16_k0_wet = evaluate_aero(v16_am, "kerbin", 0.0, 250.0, 4.0, fuel_frac=1.0, afterburner=True)
+            v16_k10_dry = evaluate_aero(v16_am, "kerbin", 10000.0, 300.0, 4.0, fuel_frac=0.8, afterburner=False)
+            v16_k10_wet = evaluate_aero(v16_am, "kerbin", 10000.0, 600.0, 3.0, fuel_frac=0.8, afterburner=True)
+            v16_low_tvc = evaluate_aero(v16_am, "kerbin", 0.0, 70.0, 8.0, fuel_frac=1.0, afterburner=True, gimbal_scale=2.0)
+            v16_hi_tvc = evaluate_aero(v16_am, "kerbin", 0.0, 250.0, 4.0, fuel_frac=1.0, afterburner=True, gimbal_scale=2.0)
+            v16_lay = evaluate_aero(v16_am, "laythe", 0.0, 200.0, 5.0, fuel_frac=1.0, afterburner=True)
+            v16_duna = evaluate_aero(v16_am, "duna", 0.0, 200.0, 8.0, fuel_frac=1.0, afterburner=True)
+            v16_eve = evaluate_aero(v16_am, "eve", 0.0, 100.0, 5.0, fuel_frac=1.0, afterburner=True)
+
+            print(
+                f"[AERO] Daedalus 1 Kerbin SL Wet: Vstall={d1_k0_wet['envelope']['stall_speed_ms']}m/s, "
+                f"Vmax={d1_k0_wet['envelope']['max_level_speed_ms']}m/s (M{d1_k0_wet['envelope']['max_level_mach']}), "
+                f"L/D={d1_k0_wet['forces']['ld_ratio']}, margin={d1_k0_wet['stability']['static_margin_m']}m ({d1_k0_wet['stability']['rating']}), "
+                f"Dry margin={d1_k0_dry['stability']['static_margin_m']}m ({d1_k0_dry['stability']['rating']})"
+            )
+            print(
+                f"[AERO] Daedalus 1 10km/Laythe/Duna/Eve: "
+                f"K10k Vmax={d1_k10['envelope']['max_level_speed_ms']}m/s | "
+                f"Laythe Vstall={d1_lay['envelope']['stall_speed_ms']}m/s Vmax={d1_lay['envelope']['max_level_speed_ms']}m/s | "
+                f"Duna T={d1_duna['forces']['thrust_kn']}kN Vstall={d1_duna['envelope']['stall_speed_ms']}m/s | "
+                f"Eve T={d1_eve['forces']['thrust_kn']}kN Vstall={d1_eve['envelope']['stall_speed_ms']}m/s"
+            )
+            print(
+                f"[AERO] Viper F-16 Kerbin: "
+                f"SL Dry Vmax={v16_k0_dry['envelope']['max_level_speed_ms']}m/s (M{v16_k0_dry['envelope']['max_level_mach']}), "
+                f"SL Wet Vmax={v16_k0_wet['envelope']['max_level_speed_ms']}m/s (M{v16_k0_wet['envelope']['max_level_mach']}), "
+                f"10km Dry Vmax={v16_k10_dry['envelope']['max_level_speed_ms']}m/s (M{v16_k10_dry['envelope']['max_level_mach']}), "
+                f"10km Wet Vmax={v16_k10_wet['envelope']['max_level_speed_ms']}m/s (M{v16_k10_wet['envelope']['max_level_mach']}), "
+                f"Vstall_SL={v16_k0_dry['envelope']['stall_speed_ms']}m/s, margin={v16_k0_dry['stability']['static_margin_m']}m ({v16_k0_dry['stability']['rating']})"
+            )
+            print(
+                f"[AERO] Viper F-16 TVC (10 deg Wet): "
+                f"70 m/s pitch aero={v16_low_tvc['authority']['pitch']['aero_knm']} vs gimbal={v16_low_tvc['authority']['pitch']['gimbal_knm']} kNm | "
+                f"250 m/s pitch aero={v16_hi_tvc['authority']['pitch']['aero_knm']} vs gimbal={v16_hi_tvc['authority']['pitch']['gimbal_knm']} kNm"
+            )
+            print(
+                f"[AERO] Viper F-16 Laythe/Duna/Eve: "
+                f"Laythe Wet Vmax={v16_lay['envelope']['max_level_speed_ms']}m/s Vstall={v16_lay['envelope']['stall_speed_ms']}m/s | "
+                f"Duna T={v16_duna['forces']['thrust_kn']}kN Vstall={v16_duna['envelope']['stall_speed_ms']}m/s | "
+                f"Eve T={v16_eve['forces']['thrust_kn']}kN Vstall={v16_eve['envelope']['stall_speed_ms']}m/s"
+            )
+
+            # Assert physical realism gates
+            d1_vs = d1_k0_wet["envelope"]["stall_speed_ms"]
+            if d1_vs is None or not (35.0 <= d1_vs <= 55.0):
+                errors.append(f"Daedalus 1 SL stall speed {d1_vs} m/s outside [35, 55]")
+            if d1_k0_wet["stability"]["rating"] not in ("STABLE", "NIMBLE"):
+                errors.append(f"Daedalus 1 Wet stability {d1_k0_wet['stability']['rating']} not STABLE/NIMBLE")
+            if d1_k0_dry["stability"]["rating"] not in ("STABLE", "NIMBLE"):
+                errors.append(f"Daedalus 1 Dry stability {d1_k0_dry['stability']['rating']} not STABLE/NIMBLE")
+            d1_vmax = d1_k0_wet["envelope"]["max_level_speed_ms"]
+            if not (250.0 <= d1_vmax <= 350.0):
+                errors.append(f"Daedalus 1 SL top speed {d1_vmax} m/s outside [250, 350]")
+            if d1_duna["forces"]["thrust_kn"] != 0.0:
+                errors.append(f"Daedalus 1 jet thrust on Duna should be 0 kN, got {d1_duna['forces']['thrust_kn']}")
+            if v16_k10_wet["envelope"]["max_level_mach"] < 1.8:
+                errors.append(
+                    f"Viper F-16 10km Wet Mach {v16_k10_wet['envelope']['max_level_mach']} < 1.8"
+                )
+            if v16_low_tvc["authority"]["pitch"]["gimbal_knm"] <= 0.5 * v16_low_tvc["authority"]["pitch"]["aero_knm"]:
+                errors.append("Viper F-16 low-speed (70 m/s) Panther TVC gimbal pitch boost too small")
+            if v16_hi_tvc["authority"]["pitch"]["aero_knm"] <= v16_hi_tvc["authority"]["pitch"]["gimbal_knm"]:
+                errors.append("Viper F-16 high-speed (250 m/s) aero pitch authority should dominate gimbal")
+
+            # Verify ceiling/flameout (35 km) and vacuum stability (70 km)
+            d1_k35 = evaluate_aero(d1_am, "kerbin", 35000.0, 200.0, 5.0, fuel_frac=0.5)
+            d1_k70 = evaluate_aero(d1_am, "kerbin", 70000.0, 200.0, 5.0, fuel_frac=0.5)
+            if d1_k35["envelope"]["max_level_speed_ms"] != 0.0:
+                errors.append(f"Daedalus 1 at 35km Kerbin expected Vmax=0.0, got {d1_k35['envelope']['max_level_speed_ms']}")
+            if (
+                d1_k70["stability"]["static_margin_m"] is not None
+                or d1_k70["envelope"]["glide_ratio"] != 0.0
+                or d1_k70["stability"]["rating"] != "N/A"
+            ):
+                errors.append(
+                    f"Daedalus 1 at 70km vacuum expected margin=None/glide=0/rating=N/A, got "
+                    f"{d1_k70['stability']} / glide={d1_k70['envelope']['glide_ratio']}"
+                )
+            print(
+                f"[AERO] Daedalus 1 ceiling/vac: 35km Vmax={d1_k35['envelope']['max_level_speed_ms']}m/s T={d1_k35['forces']['thrust_kn']}kN | "
+                f"70km margin={d1_k70['stability']['static_margin_m']} glide={d1_k70['envelope']['glide_ratio']} rating={d1_k70['stability']['rating']}"
+            )
 
         # Verify 2D SVG HTML route
         with urllib.request.urlopen(f"{base}/api/draft/daedalus_1/svg2d", timeout=15) as resp:
@@ -1721,14 +1899,32 @@ def run_self_test(dist_dir: Path) -> int:
                 f2 = [p for p in cparts if p["part_name"] == "fairingSize2"]
                 if not f2 or not f2[0].get("procedural_meshes") or f2[0]["show_truss"]:
                     errors.append("Ares 1 fairingSize2 missing procedural_meshes or truss not hidden")
+                am = cdata.get("aero_model") or {}
+                ares_engs = [e["part_name"] for e in am.get("engines", [])]
+                if ares_engs != ["cryoengine-allosaur-1"]:
+                    errors.append(f"Ares 1 aero_model.engines expected ['cryoengine-allosaur-1'], got {ares_engs}")
+                clamp_count = sum(1 for p in cparts if "launchclamp" in p["part_name"].lower())
+                if len(am.get("mass_points", [])) > len(cparts) - clamp_count:
+                    errors.append("Ares 1 launchClamp1 not excluded from aero_model.mass_points")
+                if len(am.get("drag_bodies", [])) > len(cparts) - clamp_count:
+                    errors.append("Ares 1 launchClamp1 not excluded from aero_model.drag_bodies")
             elif cname == "Hestia Expedition 4":
                 poodles = [p for p in cparts if p["part_name"] == "liquidEngine2-2_v2"]
                 if not poodles or poodles[0].get("variant_name") != "SingleBell" or not poodles[0]["show_shroud"]:
                     errors.append("Hestia Expedition 4 Poodle variant/shroud check failed")
+                am = cdata.get("aero_model") or {}
+                hestia_engs = [e["part_name"] for e in am.get("engines", [])]
+                if hestia_engs != ["cryoengine-allosaur-1"]:
+                    errors.append(f"Hestia Expedition 4 aero_model.engines expected ['cryoengine-allosaur-1'], got {hestia_engs}")
             elif cname == "Cadmus Minmus":
                 f2 = [p for p in cparts if p["part_name"] == "fairingSize2"]
                 if not f2 or not f2[0].get("procedural_meshes") or not f2[0]["show_truss"]:
                     errors.append("Cadmus Minmus fairingSize2 procedural_meshes or active truss check failed")
+            elif cname == "Vigilance 1":
+                am = cdata.get("aero_model") or {}
+                vig_eval = evaluate_aero(am, "kerbin", 0.0, 30.0, 0.0)
+                if vig_eval["stability"]["rating"] != "N/A" or vig_eval["stability"]["static_margin_m"] is not None:
+                    errors.append(f"Vigilance 1 rover expected stability rating='N/A' and margin=None, got {vig_eval['stability']}")
             cm = cdata["metrics"]
             print(
                 f"[OK] {ep} -> {len(cparts)} parts ({ok_u}/{len(unique_pn)} unique meshes real), "

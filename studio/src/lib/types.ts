@@ -218,6 +218,7 @@ export interface DraftDocument {
   metrics: VehicleMetrics;
   checklist: ChecklistItem[];
   warnings: StudioWarning[];
+  aero_model?: AeroModel;
 }
 
 export interface CraftDocument {
@@ -232,9 +233,22 @@ export interface CraftDocument {
   stages: StageRow[];
   metrics: VehicleMetrics;
   warnings: StudioWarning[];
+  aero_model?: AeroModel;
 }
 
 export type ActiveDocument = DraftDocument | CraftDocument;
+
+export interface CtrlHinge {
+  pivot: Vec3;
+  axis: Vec3;
+  max_deg: number;
+  kind?: string;
+}
+
+export interface GimbalHinge {
+  pivot: Vec3;
+  max_deg: number;
+}
 
 export interface MeshSubmesh {
   name: string;
@@ -250,6 +264,8 @@ export interface MeshSubmesh {
   anim_id?: string;
   base_transform?: number[];
   anim_samples?: number[][];
+  ctrl_hinge?: CtrlHinge | null;
+  gimbal_hinge?: GimbalHinge | null;
 }
 
 export interface MeshBounds {
@@ -303,3 +319,197 @@ export interface ViewportStats {
 export type RouteTarget =
   | { kind: 'draft'; id: string }
   | { kind: 'craft'; editor: EditorKind; name: string };
+
+export interface PlanetBody {
+  id: string;
+  name: string;
+  tagline: string;
+  color: string;
+  gravity_ms2: number;
+  p0_kpa: number;
+  rho0: number;
+  temp0_k: number;
+  atmo_top_m: number;
+  oxygen: boolean;
+  gamma: number;
+  molar_mass: number;
+  altitude_table: Array<[number, number, number]>;
+}
+
+export interface AeroBodiesResponse {
+  bodies: Record<string, PlanetBody>;
+  curves: Record<string, Array<[number, number]>>;
+  constants: {
+    r_gas: number;
+    kerbin_rho0: number;
+    lift_scale_kn_per_kpa: number;
+    wing_drag_scale_kn_per_kpa: number;
+    body_drag_scale: number;
+  };
+}
+
+export interface AeroSurface {
+  uid: string;
+  part_name: string;
+  title: string;
+  type: 'lifting' | 'control' | 'airbrake' | string;
+  pos: Vec3;
+  normal: Vec3;
+  span_axis: Vec3;
+  lift_coeff: number;
+  ctrl_area: number;
+  ctrl_range_deg: number;
+  use_internal_drag: boolean;
+  drag_max: number;
+  drag_min: number;
+  authority_pct: number;
+  axes: {
+    pitch: boolean;
+    roll: boolean;
+    yaw: boolean;
+    brakes: boolean;
+  };
+}
+
+export interface AeroEngineMode {
+  id: string;
+  max_thrust_kn: number;
+  isp_vac: number;
+  isp_sl: number;
+  requires_oxygen: boolean;
+  vel_curve: Array<[number, number]>;
+  atm_curve: Array<[number, number]>;
+  flow_mult_cap: number | null;
+}
+
+export interface AeroEngine {
+  uid: string;
+  part_name: string;
+  title: string;
+  pos: Vec3;
+  thrust_dir: Vec3;
+  gimbal_range_deg: number;
+  gimbal_pct: number;
+  modes: AeroEngineMode[];
+}
+
+export interface AeroModel {
+  mode: VehicleMode;
+  forward_axis: Vec3;
+  up_axis: Vec3;
+  right_axis: Vec3;
+  mass_points: Array<[number, number, number, number, number, number]>;
+  surfaces: AeroSurface[];
+  drag_bodies: Array<[number, number, number, number, number, number, number, number]>;
+  engines: AeroEngine[];
+  rw_torque: Vec3;
+}
+
+export interface WindTunnelState {
+  enabled: boolean;
+  bodyId: string;
+  altitudeM: number;
+  speedMs: number;
+  aoaDeg: number;
+  fuelFrac: number;
+  afterburnerWet: boolean;
+  authScalePct: number;
+  gimbalScalePct: number;
+  trimPitch: number;
+  trimRoll: number;
+  trimYaw: number;
+  showStreamlines: boolean;
+  showVectors: boolean;
+  dynamicAttitude: boolean;
+}
+
+export interface LiveStickInput {
+  pitch: number;
+  roll: number;
+  yaw: number;
+}
+
+export type StabilityGrade = 'STABLE' | 'NIMBLE' | 'SLUGGISH' | 'UNSTABLE' | 'N/A';
+
+export interface AeroAtmoSample {
+  bodyId: string;
+  altM: number;
+  pressureKpa: number;
+  pressureAtm: number;
+  densityKgM3: number;
+  tempK: number;
+  soundSpeedMs: number;
+  mach: number;
+  qKpa: number;
+  gravityMs2: number;
+  oxygen: boolean;
+  inAtmosphere: boolean;
+}
+
+export interface AeroAxisTorque {
+  aero: number;
+  gimbal: number;
+  rw: number;
+  total: number;
+}
+
+export interface AeroSurfaceOutput {
+  uid: string;
+  pos: Vec3;
+  liftVec: Vec3;
+  dragVec: Vec3;
+  deflectionDeg: number;
+}
+
+export interface AeroEngineOutput {
+  uid: string;
+  pos: Vec3;
+  thrustVec: Vec3;
+  thrustKn: number;
+  gimbalPitchDeg: number;
+  gimbalYawDeg: number;
+}
+
+export interface AeroEnvelopePoint {
+  speedMs: number;
+  thrustKn: number;
+  dragKn: number;
+  liftKn: number;
+  weightKn: number;
+}
+
+export interface AeroResult {
+  atmo: AeroAtmoSample;
+  massT: number;
+  weightKn: number;
+  com: Vec3;
+  inertia: { pitch: number; yaw: number; roll: number };
+  totalLiftKn: number;
+  totalDragKn: number;
+  totalThrustKn: number;
+  excessThrustKn: number;
+  ldRatio: number;
+  oxygenFlameout: boolean;
+  hasDualModeEngine: boolean;
+  stallSpeedMs: number | null;
+  trimAoaDeg: number | null;
+  topSpeedMs: number;
+  topMach: number;
+  maxPullG: number;
+  staticMarginM: number | null;
+  stabilityGrade: StabilityGrade;
+  dryStabilityGrade: StabilityGrade;
+  wetDryFlipRisk: boolean;
+  pitchAccelDegS2: number;
+  rollAccelDegS2: number;
+  yawAccelDegS2: number;
+  estRollRateDegS: number;
+  torqueBreakdown: {
+    pitch: AeroAxisTorque;
+    roll: AeroAxisTorque;
+    yaw: AeroAxisTorque;
+  };
+  surfaceOutputs: AeroSurfaceOutput[];
+  engineOutputs: AeroEngineOutput[];
+  envelopePoints: AeroEnvelopePoint[];
+}

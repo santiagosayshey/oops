@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import {
     Box,
     ChevronDown,
@@ -15,12 +15,15 @@
     Play,
     RefreshCw,
     Sliders,
+    Wind,
     X,
   } from 'lucide-svelte';
-  import InspectorPanel from './components/InspectorPanel.svelte';
+  import InspectorPanel, { type InspectorTab } from './components/InspectorPanel.svelte';
   import SidebarBrowser from './components/SidebarBrowser.svelte';
   import Viewport3D from './components/Viewport3D.svelte';
+  import { evaluateAero } from './lib/aero';
   import {
+    fetchAeroBodies,
     fetchCraft,
     fetchCrafts,
     fetchDraft,
@@ -31,18 +34,22 @@
   import { ANIM_CATEGORY_META, ANIM_CATEGORY_ORDER } from './lib/theme';
   import type {
     ActiveDocument,
+    AeroBodiesResponse,
+    AeroResult,
     AnimCategory,
     AnimControlState,
     CameraPreset,
     CameraRequest,
     CraftSummary,
     DraftSummary,
+    LiveStickInput,
     PartAnimOverride,
     PartAnimationsMap,
     RouteTarget,
     StudioWarning,
     ViewportOptions,
     ViewportStats,
+    WindTunnelState,
   } from './lib/types';
 
   let drafts = $state<DraftSummary[]>([]);
@@ -55,10 +62,33 @@
   let errorMsg = $state<string | null>(null);
 
   let viewMode = $state<'3d' | '2d'>('3d');
+  let inspectorTab = $state<InspectorTab>('part');
   let showSidebar = $state(true);
   let showInspector = $state(true);
   let showShortcuts = $state(false);
   let showDeployMenu = $state(false);
+
+  let aeroBodies = $state<AeroBodiesResponse | null>(null);
+  let windTunnel = $state<WindTunnelState>({
+    enabled: false,
+    bodyId: 'kerbin',
+    altitudeM: 1000,
+    speedMs: 120,
+    aoaDeg: 4,
+    fuelFrac: 1.0,
+    afterburnerWet: false,
+    authScalePct: 100,
+    gimbalScalePct: 100,
+    trimPitch: 0,
+    trimRoll: 0,
+    trimYaw: 0,
+    showStreamlines: true,
+    showVectors: true,
+    dynamicAttitude: true,
+  });
+  let liveStick = $state<LiveStickInput>({ pitch: 0, roll: 0, yaw: 0 });
+  const heldFlightKeys = new Set<string>();
+  const FLIGHT_KEY_CODES = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE']);
 
   let selectedUid = $state<string | null>(null);
   let hoveredUid = $state<string | null>(null);
@@ -91,6 +121,119 @@
     activeDoc?.kind === 'draft' && Boolean(activeDoc.svg2d_url),
   );
   const show2d = $derived(viewMode === '2d' && hasSvg2d);
+
+  const aeroResult = $derived.by((): AeroResult | null => {
+    const model = activeDoc?.aero_model;
+    if (!model || !aeroBodies) return null;
+    if (!windTunnel.enabled && inspectorTab !== 'aero') return null;
+    return evaluateAero(model, aeroBodies, windTunnel, liveStick);
+  });
+
+  function toggleWindTunnel(next?: boolean): void {
+    const want = next !== undefined ? next : !windTunnel.enabled;
+    if (want && !activeDoc) return;
+    if (want) {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      windTunnel.enabled = true;
+      if (viewMode === '2d') viewMode = '3d';
+      showInspector = true;
+      inspectorTab = 'aero';
+      showDeployMenu = false;
+      liveStick = {
+        pitch: windTunnel.trimPitch,
+        roll: windTunnel.trimRoll,
+        yaw: windTunnel.trimYaw,
+      };
+    } else {
+      windTunnel.enabled = false;
+      heldFlightKeys.clear();
+      liveStick = {
+        pitch: windTunnel.trimPitch,
+        roll: windTunnel.trimRoll,
+        yaw: windTunnel.trimYaw,
+      };
+    }
+  }
+
+  function updateWindTunnel(patch: Partial<WindTunnelState>): void {
+    Object.assign(windTunnel, patch);
+    if (
+      !windTunnel.enabled &&
+      (patch.trimPitch !== undefined ||
+        patch.trimRoll !== undefined ||
+        patch.trimYaw !== undefined)
+    ) {
+      liveStick = {
+        pitch: windTunnel.trimPitch,
+        roll: windTunnel.trimRoll,
+        yaw: windTunnel.trimYaw,
+      };
+    }
+  }
+
+  // Smooth real-time WASD+QE slew loop while Wind Tunnel mode is active
+  $effect(() => {
+    if (!windTunnel.enabled || show2d) {
+      heldFlightKeys.clear();
+      return;
+    }
+    let raf = 0;
+    let prevMs = performance.now();
+    const initStick = untrack(() => ({
+      p: liveStick.pitch,
+      r: liveStick.roll,
+      y: liveStick.yaw,
+    }));
+    let curP = initStick.p;
+    let curR = initStick.r;
+    let curY = initStick.y;
+
+    const slewAxis = (cur: number, target: number, keyHeld: boolean, dt: number): number => {
+      const diff = target - cur;
+      if (Math.abs(diff) <= 1e-4) return target;
+      const step = (keyHeld ? 5.5 : 4.5) * dt;
+      if (Math.abs(diff) <= step) return target;
+      return cur + (diff > 0 ? step : -step);
+    };
+
+    const tick = (now: number): void => {
+      raf = requestAnimationFrame(tick);
+      const dt = Math.min(0.1, Math.max(0, (now - prevMs) / 1000));
+      prevMs = now;
+      if (dt <= 0) return;
+
+      const keyP = (heldFlightKeys.has('KeyS') ? 1 : 0) - (heldFlightKeys.has('KeyW') ? 1 : 0);
+      const keyR = (heldFlightKeys.has('KeyE') ? 1 : 0) - (heldFlightKeys.has('KeyQ') ? 1 : 0);
+      const keyY = (heldFlightKeys.has('KeyD') ? 1 : 0) - (heldFlightKeys.has('KeyA') ? 1 : 0);
+
+      const tgtP = Math.max(-1, Math.min(1, windTunnel.trimPitch + keyP));
+      const tgtR = Math.max(-1, Math.min(1, windTunnel.trimRoll + keyR));
+      const tgtY = Math.max(-1, Math.min(1, windTunnel.trimYaw + keyY));
+
+      const nextP = slewAxis(curP, tgtP, keyP !== 0, dt);
+      const nextR = slewAxis(curR, tgtR, keyR !== 0, dt);
+      const nextY = slewAxis(curY, tgtY, keyY !== 0, dt);
+
+      if (
+        Math.abs(nextP - curP) > 1e-4 ||
+        Math.abs(nextR - curR) > 1e-4 ||
+        Math.abs(nextY - curY) > 1e-4
+      ) {
+        curP = nextP;
+        curR = nextR;
+        curY = nextY;
+        liveStick = { pitch: curP, roll: curR, yaw: curY };
+      }
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      heldFlightKeys.clear();
+    };
+  });
 
   interface CategorySummary {
     category: AnimCategory;
@@ -219,6 +362,7 @@
     docAbort = controller;
 
     activeRoute = target;
+    heldFlightKeys.clear();
     loadingDoc = true;
     errorMsg = null;
 
@@ -351,6 +495,8 @@
       if (showShortcuts || showDeployMenu) {
         showShortcuts = false;
         showDeployMenu = false;
+      } else if (windTunnel.enabled) {
+        toggleWindTunnel(false);
       } else {
         selectedUid = null;
         activeWarningKey = null;
@@ -360,6 +506,30 @@
     }
 
     const low = key.toLowerCase();
+    if (low === 't') {
+      e.preventDefault();
+      toggleWindTunnel();
+      return;
+    }
+
+    if (windTunnel.enabled && Boolean(activeDoc?.aero_model) && !show2d) {
+      if (FLIGHT_KEY_CODES.has(e.code)) {
+        e.preventDefault();
+        heldFlightKeys.add(e.code);
+        return;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+        if (!e.repeat && aeroResult?.hasDualModeEngine) {
+          windTunnel.afterburnerWet = !windTunnel.afterburnerWet;
+        }
+        return;
+      }
+    }
+
     if (low === 'r') {
       e.preventDefault();
       void handleReload();
@@ -426,6 +596,19 @@
     }
   }
 
+  function handleKeyup(e: KeyboardEvent): void {
+    if (FLIGHT_KEY_CODES.has(e.code)) {
+      heldFlightKeys.delete(e.code);
+    }
+    if (e.code === 'Space' && windTunnel.enabled && !show2d) {
+      e.preventDefault();
+    }
+  }
+
+  function handleWindowBlur(): void {
+    heldFlightKeys.clear();
+  }
+
   onMount(() => {
     const onHashChange = (): void => {
       const parsed = parseRouteHash(window.location.hash);
@@ -436,6 +619,16 @@
 
     window.addEventListener('hashchange', onHashChange);
     window.addEventListener('keydown', handleKeydown);
+    window.addEventListener('keyup', handleKeyup);
+    window.addEventListener('blur', handleWindowBlur);
+
+    void fetchAeroBodies()
+      .then((res) => {
+        aeroBodies = res;
+      })
+      .catch(() => {
+        // Non-fatal: Wind Tunnel panel will indicate missing bodies if unreachable
+      });
 
     void (async () => {
       try {
@@ -458,8 +651,11 @@
 
     return () => {
       docAbort?.abort();
+      heldFlightKeys.clear();
       window.removeEventListener('hashchange', onHashChange);
       window.removeEventListener('keydown', handleKeydown);
+      window.removeEventListener('keyup', handleKeyup);
+      window.removeEventListener('blur', handleWindowBlur);
     };
   });
 
@@ -474,21 +670,26 @@
   ];
 
   const SHORTCUTS: Array<{ key: string; desc: string }> = [
+    { key: 'T', desc: 'Enter / Exit 3D Wind Tunnel & Aero Lab' },
+    { key: 'W / S', desc: 'Wind Tunnel: Pitch Down / Pitch Up' },
+    { key: 'A / D', desc: 'Wind Tunnel: Yaw Left / Yaw Right (CAD: A = Axes)' },
+    { key: 'Q / E', desc: 'Wind Tunnel: Roll Left / Roll Right (CAD: E = Edges)' },
+    { key: 'Space', desc: 'Wind Tunnel: Toggle Dry / Wet Afterburner' },
     { key: '1 – 6', desc: 'Iso / Top / Side / Front / Rear / Bottom view' },
     { key: '0', desc: 'Focus camera on Wet CoM' },
     { key: 'F', desc: 'Focus camera on selected part (or double-click)' },
     { key: 'O', desc: 'Toggle Perspective / Orthographic camera' },
-    { key: 'E', desc: 'Toggle CAD technical edges' },
+    { key: 'E', desc: 'Toggle CAD technical edges (normal mode)' },
     { key: 'X', desc: 'Toggle X-Ray fairing, bay & outer hull translucency' },
     { key: 'C', desc: 'Toggle 3D Wet/Dry CoM & CoL markers' },
-    { key: 'A', desc: 'Toggle Control Surface Axes color overlay' },
+    { key: 'A', desc: 'Toggle Control Surface Axes color overlay (normal mode)' },
     { key: 'G', desc: 'Toggle runway / pad datum grid' },
     { key: 'B', desc: 'Open / close Cargo & Service Bays' },
     { key: 'P', desc: 'Deploy / retract Solar Panels' },
     { key: 'L', desc: 'Extend / retract Landing Gear & Legs' },
     { key: 'J', desc: 'Jettison / restore Procedural Fairings' },
     { key: 'R', desc: 'Reload crafts, drafts & active vehicle from disk' },
-    { key: 'Esc', desc: 'Clear part selection / close dialogs' },
+    { key: 'Esc', desc: 'Exit Wind Tunnel / clear selection / close dialogs' },
   ];
 </script>
 
@@ -553,7 +754,10 @@
             class="btn btn-xs join-item gap-1 {viewMode === '2d'
               ? 'btn-primary'
               : 'btn-ghost text-base-content/70'}"
-            onclick={() => (viewMode = '2d')}
+            onclick={() => {
+              toggleWindTunnel(false);
+              viewMode = '2d';
+            }}
           >
             <FileText class="w-3.5 h-3.5" />
             <span>2D Blueprint</span>
@@ -713,8 +917,23 @@
       </div>
     {/if}
 
-    <!-- Right: Reload, Shortcuts, Inspector Toggle -->
-    <div class="flex items-center gap-1 shrink-0">
+    <!-- Right: Wind Tunnel, Reload, Shortcuts, Inspector Toggle -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      {#if activeDoc}
+        <button
+          type="button"
+          class="btn btn-xs gap-1.5 px-2.5 font-medium transition-all {windTunnel.enabled
+            ? 'btn-info shadow-[0_0_12px_rgba(125,207,255,0.45)]'
+            : 'btn-primary btn-outline'}"
+          title="Enter / Exit 3D Wind Tunnel & Aero Lab (T)"
+          onclick={() => toggleWindTunnel()}
+        >
+          <Wind class="w-3.5 h-3.5" />
+          <span class="hidden sm:inline">Wind Tunnel</span>
+          <kbd class="kbd kbd-xs font-mono opacity-75 hidden md:inline">T</kbd>
+        </button>
+      {/if}
+
       <button
         type="button"
         class="btn btn-ghost btn-xs gap-1 text-base-content/75 hover:text-primary"
@@ -882,6 +1101,9 @@
           {options}
           {animState}
           {cameraRequest}
+          {windTunnel}
+          {aeroResult}
+          {liveStick}
           onSelect={handleSelectPart}
           onHover={(uid) => (hoveredUid = uid)}
           onStatsChange={(s) => (viewportStats = s)}
@@ -912,16 +1134,24 @@
     {#if showInspector}
       <InspectorPanel
         doc={activeDoc}
+        activeTab={inspectorTab}
         {selectedUid}
         {hoveredUid}
         {activeWarningKey}
         {viewportStats}
         {partAnimations}
         {animState}
+        {aeroBodies}
+        {windTunnel}
+        {aeroResult}
+        {liveStick}
+        onTabChange={(t) => (inspectorTab = t)}
         onFocusPart={handleFocusPart}
         onWarningClick={handleWarningClick}
         onTogglePartAnim={handleTogglePartAnim}
         onScrubPartAnim={handleScrubPartAnim}
+        onToggleWindTunnel={() => toggleWindTunnel()}
+        onUpdateWindTunnel={updateWindTunnel}
       />
     {/if}
 

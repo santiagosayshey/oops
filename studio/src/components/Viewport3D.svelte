@@ -11,10 +11,15 @@
   } from '../lib/theme';
   import type {
     ActiveDocument,
+    AeroEngineOutput,
+    AeroResult,
     AnimCategory,
     AnimControlState,
     CameraPreset,
     CameraRequest,
+    CtrlHinge,
+    GimbalHinge,
+    LiveStickInput,
     MeshAnimation,
     MeshData,
     MeshSubmesh,
@@ -23,6 +28,7 @@
     StudioPart,
     ViewportOptions,
     ViewportStats,
+    WindTunnelState,
   } from '../lib/types';
 
   interface Props {
@@ -34,6 +40,9 @@
     options: ViewportOptions;
     animState: AnimControlState;
     cameraRequest: CameraRequest | null;
+    windTunnel?: WindTunnelState;
+    aeroResult?: AeroResult | null;
+    liveStick?: LiveStickInput;
     onSelect: (uid: string | null) => void;
     onHover: (uid: string | null) => void;
     onStatsChange?: (stats: ViewportStats) => void;
@@ -49,6 +58,9 @@
     options,
     animState,
     cameraRequest,
+    windTunnel,
+    aeroResult = null,
+    liveStick = { pitch: 0, roll: 0, yaw: 0 },
     onSelect,
     onHover,
     onStatsChange,
@@ -67,10 +79,45 @@
     baseColor: THREE.Color;
   }
 
+  interface CtrlHingeRuntime {
+    group: THREE.Group;
+    axis: THREE.Vector3;
+    chordFwdSign: number;
+    currentRad: number;
+  }
+
+  interface GimbalHingeRuntime {
+    group: THREE.Group;
+    currentPitchRad: number;
+    currentYawRad: number;
+  }
+
   interface PartRenderEntry {
     part: StudioPart;
     group: THREE.Group;
     submeshes: SubmeshRenderEntry[];
+    ctrlHinges: CtrlHingeRuntime[];
+    gimbalHinges: GimbalHingeRuntime[];
+    partQuat: THREE.Quaternion;
+    partQuatInv: THREE.Quaternion;
+  }
+
+  interface HudMarkerCache {
+    visible: boolean;
+    sx10: number;
+    sy10: number;
+  }
+
+  interface ArrowPoolItem {
+    root: THREE.Group;
+    shaft: THREE.Mesh;
+    head: THREE.Mesh;
+  }
+
+  interface StreamlineSeed {
+    uSpan: number;
+    uLayer: number;
+    phaseOffset: number;
   }
 
   interface AnimTrackRuntime {
@@ -114,17 +161,73 @@
   let orthoCam: THREE.OrthographicCamera | null = null;
   let activeCam: THREE.PerspectiveCamera | THREE.OrthographicCamera | null = null;
   let controls: OrbitControls | null = null;
+  let attitudePivot: THREE.Group | null = null;
   let vehicleGroup: THREE.Group | null = null;
   let overlayGroup: THREE.Group | null = null;
+  let vectorsGroup: THREE.Group | null = null;
+  let streamlinesGroup: THREE.Group | null = null;
   let gridGroup: THREE.Group | null = null;
 
   let partEntries = new Map<string, PartRenderEntry>();
+  let hingedCtrlEntries: PartRenderEntry[] = [];
+  let hingedGimbalEntries: PartRenderEntry[] = [];
   let pickableMeshes: THREE.Mesh[] = [];
   let animTracks: AnimTrackRuntime[] = [];
   let vehicleGeometries: THREE.BufferGeometry[] = [];
   let vehicleMaterials: THREE.Material[] = [];
   let overlayDisposables: Array<THREE.BufferGeometry | THREE.Material> = [];
   let gridDisposables: Array<THREE.BufferGeometry | THREE.Material> = [];
+  let wtDisposables: Array<THREE.BufferGeometry | THREE.Material> = [];
+
+  // Wind tunnel pre-allocated 3D visuals (zero per-frame allocations)
+  const STREAM_LAYERS = 3;
+  const STREAM_SPANS = 10;
+  const STREAM_COUNT = STREAM_LAYERS * STREAM_SPANS;
+  const STREAM_SEGS = 28;
+  let streamSeeds: StreamlineSeed[] = [];
+  let streamGeo: THREE.BufferGeometry | null = null;
+  let streamPosArr: Float32Array | null = null;
+  let streamColArr: Float32Array | null = null;
+  let streamPhase = 0;
+
+  let surfaceLiftArrows = new Map<string, ArrowPoolItem>();
+  let surfaceLiftArrowList: ArrowPoolItem[] = [];
+  let engineThrustArrows = new Map<string, ArrowPoolItem>();
+  let engineThrustArrowList: ArrowPoolItem[] = [];
+  let dragArrow: ArrowPoolItem | null = null;
+
+  // Smooth wind-tunnel attitude state
+  let curPitchRad = 0;
+  let curRollRad = 0;
+  let curYawRad = 0;
+  let attitudeOffsetActive = false;
+
+  // Reusable math scratch objects for RAF loop
+  const UP_Y = new THREE.Vector3(0, 1, 0);
+  const wtFwd = new THREE.Vector3(0, 0, -1);
+  const wtUp = new THREE.Vector3(0, 1, 0);
+  const wtRight = new THREE.Vector3(1, 0, 0);
+  const wtFlowDir = new THREE.Vector3(0, 0, 1);
+  const wtFlowUp = new THREE.Vector3(0, 1, 0);
+  const wtPivotPos = new THREE.Vector3();
+  const wtPt = new THREE.Vector3();
+  const wtPrevPt = new THREE.Vector3();
+  const wtDir = new THREE.Vector3();
+  const wtOrigin = new THREE.Vector3();
+  const wtQPitch = new THREE.Quaternion();
+  const wtQRoll = new THREE.Quaternion();
+  const wtQYaw = new THREE.Quaternion();
+  const wtQWorld = new THREE.Quaternion();
+  const wtQLocal = new THREE.Quaternion();
+  const wtColorA = new THREE.Color();
+  const wtColorB = new THREE.Color();
+  const wtHudWorld = new THREE.Vector3();
+  const surfDeflMap = new Map<string, number>();
+  const engGimbalMap = new Map<string, AeroEngineOutput>();
+  let lastMappedAeroResult: AeroResult | null = null;
+  const comHudCache: HudMarkerCache = { visible: false, sx10: NaN, sy10: NaN };
+  const dryHudCache: HudMarkerCache = { visible: false, sx10: NaN, sy10: NaN };
+  const colHudCache: HudMarkerCache = { visible: false, sx10: NaN, sy10: NaN };
 
   let craftBox = new THREE.Box3(
     new THREE.Vector3(-2, 0, -2),
@@ -185,6 +288,39 @@
     disposeList(disposables);
   }
 
+  function resetAttitudeImmediate(): void {
+    curPitchRad = 0;
+    curRollRad = 0;
+    curYawRad = 0;
+    attitudeOffsetActive = false;
+    if (attitudePivot) {
+      attitudePivot.position.set(0, 0, 0);
+      attitudePivot.quaternion.identity();
+    }
+    if (vehicleGroup) vehicleGroup.position.set(0, 0, 0);
+    if (overlayGroup) overlayGroup.position.set(0, 0, 0);
+    if (vectorsGroup) vectorsGroup.position.set(0, 0, 0);
+  }
+
+  function clearWindTunnelVisuals(): void {
+    clearGroup(streamlinesGroup, []);
+    clearGroup(vectorsGroup, []);
+    disposeList(wtDisposables);
+    streamGeo = null;
+    streamPosArr = null;
+    streamColArr = null;
+    streamSeeds = [];
+    surfaceLiftArrows.clear();
+    surfaceLiftArrowList = [];
+    engineThrustArrows.clear();
+    engineThrustArrowList = [];
+    surfDeflMap.clear();
+    engGimbalMap.clear();
+    lastMappedAeroResult = null;
+    dragArrow = null;
+    resetAttitudeImmediate();
+  }
+
   function clearVehicle(): void {
     if (vehicleGroup) {
       while (vehicleGroup.children.length > 0) {
@@ -194,10 +330,561 @@
     disposeList(vehicleGeometries);
     disposeList(vehicleMaterials);
     partEntries.clear();
+    hingedCtrlEntries = [];
+    hingedGimbalEntries = [];
     pickableMeshes = [];
     animTracks = [];
     hasInternalParts = false;
     pointerTooltip = null;
+  }
+
+  function buildWindTunnelVisuals(activeDoc: ActiveDocument): void {
+    clearWindTunnelVisuals();
+    if (!streamlinesGroup || !vectorsGroup) return;
+
+    // 1. Pre-allocated single-draw-call 3D streamlines buffer
+    const seeds: StreamlineSeed[] = [];
+    for (let li = 0; li < STREAM_LAYERS; li++) {
+      const uLayer = (li / (STREAM_LAYERS - 1)) * 2 - 1;
+      for (let si = 0; si < STREAM_SPANS; si++) {
+        // Non-uniform span distribution: slightly denser near wingtips for crisp vortex helices
+        const t = (si / (STREAM_SPANS - 1)) * 2 - 1;
+        const uSpan = Math.sign(t) * Math.pow(Math.abs(t), 0.85);
+        seeds.push({
+          uSpan,
+          uLayer,
+          phaseOffset: (si * 0.61 + li * 1.17) * Math.PI,
+        });
+      }
+    }
+    streamSeeds = seeds;
+
+    const vertCount = STREAM_COUNT * STREAM_SEGS * 2;
+    const posArr = new Float32Array(vertCount * 3);
+    const colArr = new Float32Array(vertCount * 3);
+    const geo = new THREE.BufferGeometry();
+    const posAttr = new THREE.BufferAttribute(posArr, 3);
+    const colAttr = new THREE.BufferAttribute(colArr, 3);
+    posAttr.setUsage(THREE.DynamicDrawUsage);
+    colAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position', posAttr);
+    geo.setAttribute('color', colAttr);
+
+    const mat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const lines = new THREE.LineSegments(geo, mat);
+    lines.frustumCulled = false;
+    lines.renderOrder = 910;
+    streamlinesGroup.add(lines);
+    wtDisposables.push(geo, mat);
+    streamGeo = geo;
+    streamPosArr = posArr;
+    streamColArr = colArr;
+    streamlinesGroup.visible = false;
+
+    // 2. Pre-allocated 3D Aero Force Vector Arrows (shared geometries & materials)
+    const shaftGeo = new THREE.CylinderGeometry(0.032, 0.032, 1, 8);
+    shaftGeo.translate(0, 0.5, 0);
+    const headGeo = new THREE.ConeGeometry(0.095, 0.28, 10);
+    headGeo.translate(0, 0.14, 0);
+
+    const liftMat = new THREE.MeshBasicMaterial({
+      color: 0x9ece6a,
+      transparent: true,
+      opacity: 0.92,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const dragMat = new THREE.MeshBasicMaterial({
+      color: 0xf7768e,
+      transparent: true,
+      opacity: 0.95,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const thrustMat = new THREE.MeshBasicMaterial({
+      color: 0x7dcfff,
+      transparent: true,
+      opacity: 0.95,
+      depthTest: false,
+      depthWrite: false,
+    });
+    wtDisposables.push(shaftGeo, headGeo, liftMat, dragMat, thrustMat);
+
+    const createArrow = (material: THREE.MeshBasicMaterial): ArrowPoolItem => {
+      const root = new THREE.Group();
+      root.visible = false;
+      const shaft = new THREE.Mesh(shaftGeo, material);
+      shaft.renderOrder = 950;
+      const head = new THREE.Mesh(headGeo, material);
+      head.renderOrder = 951;
+      root.add(shaft, head);
+      vectorsGroup!.add(root);
+      return { root, shaft, head };
+    };
+
+    const am = activeDoc.aero_model;
+    if (am) {
+      for (const s of am.surfaces) {
+        const arrow = createArrow(liftMat);
+        surfaceLiftArrows.set(s.uid, arrow);
+        surfaceLiftArrowList.push(arrow);
+      }
+      for (const e of am.engines) {
+        const arrow = createArrow(thrustMat);
+        engineThrustArrows.set(e.uid, arrow);
+        engineThrustArrowList.push(arrow);
+      }
+    }
+    dragArrow = createArrow(dragMat);
+    vectorsGroup.visible = false;
+  }
+
+  function placeVectorArrow(
+    item: ArrowPoolItem,
+    ox: number,
+    oy: number,
+    oz: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    knRef: number,
+    maxLen: number,
+    thicknessScale: number,
+  ): void {
+    const mag = Math.hypot(vx, vy, vz);
+    if (mag < 0.05) {
+      item.root.visible = false;
+      return;
+    }
+    const normMag = Math.log1p((mag / Math.max(1, knRef)) * 3.5);
+    const len = Math.max(craftRadius * 0.14, Math.min(maxLen, normMag * craftRadius * 0.45));
+    const headLen = Math.min(len * 0.45, 0.28 * thicknessScale);
+    const shaftLen = Math.max(0.02, len - headLen);
+
+    wtDir.set(vx / mag, vy / mag, vz / mag);
+    item.root.position.set(ox, oy, oz);
+    item.root.quaternion.setFromUnitVectors(UP_Y, wtDir);
+    item.shaft.scale.set(thicknessScale, shaftLen, thicknessScale);
+    item.head.position.set(0, shaftLen, 0);
+    item.head.scale.set(thicknessScale, headLen / 0.28, thicknessScale);
+    item.root.visible = true;
+  }
+
+  function updateWindTunnelFrame(dt: number): void {
+    const wt = windTunnel;
+    const active = Boolean(wt?.enabled && doc?.aero_model);
+    const res = active ? aeroResult : null;
+    const am = doc?.aero_model;
+
+    if (am) {
+      wtFwd.set(am.forward_axis[0], am.forward_axis[1], am.forward_axis[2]);
+      wtUp.set(am.up_axis[0], am.up_axis[1], am.up_axis[2]);
+      wtRight.set(am.right_axis[0], am.right_axis[1], am.right_axis[2]);
+    } else if (doc?.mode === 'vab') {
+      wtFwd.set(0, 1, 0);
+      wtUp.set(0, 0, 1);
+      wtRight.set(1, 0, 0);
+    } else {
+      wtFwd.set(0, 0, -1);
+      wtUp.set(0, 1, 0);
+      wtRight.set(1, 0, 0);
+    }
+
+    // 1. Grid visibility (hide static runway/pad grid when airborne > 50 m in Wind Tunnel)
+    if (gridGroup) {
+      gridGroup.visible = options.grid && (!active || (wt?.altitudeM ?? 0) <= 50);
+    }
+
+    // 2. Smoothly actuate control-surface hinges & engine gimbal nozzles
+    const hingeAlpha = dt > 0 ? 1 - Math.exp(-16 * dt) : 1;
+
+    if (res !== lastMappedAeroResult) {
+      lastMappedAeroResult = res;
+      surfDeflMap.clear();
+      engGimbalMap.clear();
+      if (res) {
+        for (let i = 0; i < res.surfaceOutputs.length; i++) {
+          const so = res.surfaceOutputs[i];
+          surfDeflMap.set(so.uid, so.deflectionDeg);
+        }
+        for (let i = 0; i < res.engineOutputs.length; i++) {
+          const eo = res.engineOutputs[i];
+          engGimbalMap.set(eo.uid, eo);
+        }
+      }
+    }
+
+    if (hingedCtrlEntries.length > 0) {
+      for (let i = 0; i < hingedCtrlEntries.length; i++) {
+        const entry = hingedCtrlEntries[i];
+        const targetDeg = active ? (surfDeflMap.get(entry.part.uid) ?? 0) : 0;
+        const targetRadBase = THREE.MathUtils.degToRad(targetDeg);
+        for (let j = 0; j < entry.ctrlHinges.length; j++) {
+          const h = entry.ctrlHinges[j];
+          const targetRad = targetRadBase * h.chordFwdSign;
+          const diff = targetRad - h.currentRad;
+          if (Math.abs(diff) > 1e-4) {
+            h.currentRad += diff * hingeAlpha;
+            h.group.quaternion.setFromAxisAngle(h.axis, h.currentRad);
+          } else if (targetRad === 0 && h.currentRad !== 0) {
+            h.currentRad = 0;
+            h.group.quaternion.identity();
+          }
+        }
+      }
+    }
+
+    if (hingedGimbalEntries.length > 0) {
+      for (let i = 0; i < hingedGimbalEntries.length; i++) {
+        const entry = hingedGimbalEntries[i];
+        const g = active ? engGimbalMap.get(entry.part.uid) : undefined;
+        const tPitch = g ? THREE.MathUtils.degToRad(g.gimbalPitchDeg) : 0;
+        const tYaw = g ? THREE.MathUtils.degToRad(g.gimbalYawDeg) : 0;
+        for (let j = 0; j < entry.gimbalHinges.length; j++) {
+          const h = entry.gimbalHinges[j];
+          const dp = tPitch - h.currentPitchRad;
+          const dy = tYaw - h.currentYawRad;
+          if (Math.abs(dp) > 1e-4 || Math.abs(dy) > 1e-4) {
+            h.currentPitchRad += dp * hingeAlpha;
+            h.currentYawRad += dy * hingeAlpha;
+            // World-space gimbal rotation conjugated into part-local space
+            // (live armSign is already baked into gimbalPitchDeg/gimbalYawDeg in aero.ts)
+            wtQPitch.setFromAxisAngle(wtRight, -h.currentPitchRad);
+            wtQYaw.setFromAxisAngle(wtUp, h.currentYawRad);
+            wtQWorld.copy(wtQYaw).multiply(wtQPitch);
+            wtQLocal.copy(entry.partQuatInv).multiply(wtQWorld).multiply(entry.partQuat);
+            h.group.quaternion.copy(wtQLocal);
+          } else if (tPitch === 0 && tYaw === 0 && (h.currentPitchRad !== 0 || h.currentYawRad !== 0)) {
+            h.currentPitchRad = 0;
+            h.currentYawRad = 0;
+            h.group.quaternion.identity();
+          }
+        }
+      }
+    }
+
+    // 3. Dynamic craft attitude response (pivoting smoothly around live CoM)
+    const wantDynamic = Boolean(active && wt?.dynamicAttitude && attitudePivot);
+    const pitchNorm = res ? Math.max(0.25, Math.min(1.45, res.pitchAccelDegS2 / 90)) : 0.7;
+    const rollNorm = res ? Math.max(0.25, Math.min(1.45, res.rollAccelDegS2 / 140)) : 0.7;
+    const yawNorm = res ? Math.max(0.25, Math.min(1.45, res.yawAccelDegS2 / 60)) : 0.7;
+
+    const targetPitch = wantDynamic
+      ? THREE.MathUtils.degToRad((wt?.aoaDeg ?? 0) + liveStick.pitch * 12 * pitchNorm)
+      : 0;
+    const targetRoll = wantDynamic
+      ? THREE.MathUtils.degToRad(liveStick.roll * 26 * rollNorm)
+      : 0;
+    const targetYaw = wantDynamic
+      ? THREE.MathUtils.degToRad(liveStick.yaw * 14 * yawNorm)
+      : 0;
+
+    const pRate = wantDynamic ? 5.5 + 6.5 * pitchNorm : 9.0;
+    const rRate = wantDynamic ? 5.5 + 7.5 * rollNorm : 9.0;
+    const yRate = wantDynamic ? 5.5 + 6.0 * yawNorm : 9.0;
+
+    if (dt > 0) {
+      curPitchRad += (targetPitch - curPitchRad) * (1 - Math.exp(-pRate * dt));
+      curRollRad += (targetRoll - curRollRad) * (1 - Math.exp(-rRate * dt));
+      curYawRad += (targetYaw - curYawRad) * (1 - Math.exp(-yRate * dt));
+    }
+
+    const hasAttitude =
+      wantDynamic ||
+      Math.abs(curPitchRad) > 1e-4 ||
+      Math.abs(curRollRad) > 1e-4 ||
+      Math.abs(curYawRad) > 1e-4;
+
+    if (attitudePivot && vehicleGroup && overlayGroup && vectorsGroup) {
+      if (hasAttitude) {
+        if (res) {
+          wtPivotPos.set(res.com[0], res.com[1], res.com[2]);
+        } else if (!attitudeOffsetActive) {
+          if (comWetVec) {
+            wtPivotPos.copy(comWetVec);
+          } else {
+            wtPivotPos.copy(craftCenter);
+          }
+        }
+        attitudePivot.position.copy(wtPivotPos);
+        vehicleGroup.position.set(-wtPivotPos.x, -wtPivotPos.y, -wtPivotPos.z);
+        overlayGroup.position.set(-wtPivotPos.x, -wtPivotPos.y, -wtPivotPos.z);
+        vectorsGroup.position.set(-wtPivotPos.x, -wtPivotPos.y, -wtPivotPos.z);
+        attitudeOffsetActive = true;
+
+        wtQYaw.setFromAxisAngle(wtUp, -curYawRad);
+        wtQPitch.setFromAxisAngle(wtRight, curPitchRad);
+        wtQRoll.setFromAxisAngle(wtFwd, curRollRad);
+        attitudePivot.quaternion.copy(wtQYaw).multiply(wtQPitch).multiply(wtQRoll);
+      } else if (attitudeOffsetActive) {
+        resetAttitudeImmediate();
+      }
+    }
+
+    // 4. 3D Aero Force Vectors (aircraft-frame children of vectorsGroup)
+    if (vectorsGroup) {
+      const showVecs = Boolean(active && wt?.showVectors && res);
+      vectorsGroup.visible = showVecs;
+      if (showVecs && res) {
+        const thick = Math.max(0.6, Math.min(2.2, craftRadius * 0.2));
+        const maxLen = Math.max(2.2, craftRadius * 1.15);
+        const surfRefKn = Math.max(10, res.weightKn * 0.25);
+
+        for (let i = 0; i < surfaceLiftArrowList.length; i++) {
+          surfaceLiftArrowList[i].root.visible = false;
+        }
+        for (let i = 0; i < res.surfaceOutputs.length; i++) {
+          const so = res.surfaceOutputs[i];
+          const arrow = surfaceLiftArrows.get(so.uid);
+          if (!arrow) continue;
+          placeVectorArrow(
+            arrow,
+            so.pos[0],
+            so.pos[1],
+            so.pos[2],
+            so.liftVec[0],
+            so.liftVec[1],
+            so.liftVec[2],
+            surfRefKn,
+            maxLen,
+            thick,
+          );
+        }
+
+        for (let i = 0; i < engineThrustArrowList.length; i++) {
+          engineThrustArrowList[i].root.visible = false;
+        }
+        for (let i = 0; i < res.engineOutputs.length; i++) {
+          const eo = res.engineOutputs[i];
+          const arrow = engineThrustArrows.get(eo.uid);
+          if (!arrow) continue;
+          placeVectorArrow(
+            arrow,
+            eo.pos[0],
+            eo.pos[1],
+            eo.pos[2],
+            eo.thrustVec[0],
+            eo.thrustVec[1],
+            eo.thrustVec[2],
+            Math.max(15, res.weightKn * 0.4),
+            maxLen * 1.1,
+            thick * 1.15,
+          );
+        }
+
+        if (dragArrow) {
+          const aoaRad = THREE.MathUtils.degToRad(wt!.aoaDeg);
+          const ca = Math.cos(aoaRad);
+          const sa = Math.sin(aoaRad);
+          // Drag direction = -v_craft = -cos(aoa)*fwd + sin(aoa)*up
+          const dx = (-wtFwd.x * ca + wtUp.x * sa) * res.totalDragKn;
+          const dy = (-wtFwd.y * ca + wtUp.y * sa) * res.totalDragKn;
+          const dz = (-wtFwd.z * ca + wtUp.z * sa) * res.totalDragKn;
+          placeVectorArrow(
+            dragArrow,
+            res.com[0],
+            res.com[1],
+            res.com[2],
+            dx,
+            dy,
+            dz,
+            Math.max(15, res.weightKn * 0.4),
+            maxLen * 1.1,
+            thick * 1.25,
+          );
+        }
+      }
+    }
+
+    // 5. Animated 3D Streamlines (wing downwash + wingtip vortices + luminous pulse)
+    if (streamlinesGroup && streamGeo && streamPosArr && streamColArr) {
+      const showFlow = Boolean(active && wt?.showStreamlines && res && res.atmo.inAtmosphere);
+      streamlinesGroup.visible = showFlow;
+      if (showFlow && res && wt) {
+        const spd = Math.max(10, wt.speedMs);
+        streamPhase = (streamPhase + dt * (2.6 + (spd / 160) * 6.5)) % (Math.PI * 200);
+
+        // Determine craft span, height, and length along craft axes
+        craftBox.getSize(tmpSize);
+        const spanHalf = Math.max(
+          1.4,
+          0.52 *
+            (Math.abs(wtRight.x) * tmpSize.x +
+              Math.abs(wtRight.y) * tmpSize.y +
+              Math.abs(wtRight.z) * tmpSize.z),
+        );
+        const heightHalf = Math.max(
+          0.8,
+          0.45 *
+            (Math.abs(wtUp.x) * tmpSize.x +
+              Math.abs(wtUp.y) * tmpSize.y +
+              Math.abs(wtUp.z) * tmpSize.z),
+        );
+        const lenHalf = Math.max(
+          2.2,
+          0.55 *
+            (Math.abs(wtFwd.x) * tmpSize.x +
+              Math.abs(wtFwd.y) * tmpSize.y +
+              Math.abs(wtFwd.z) * tmpSize.z),
+        );
+
+        // Flow basis: when dynamicAttitude is ON, aircraft already pitches by aoaDeg so freestream is horizontal (-fwd).
+        // When dynamicAttitude is OFF, freestream tilts upward by +aoaDeg to match relative wind (-v_craft).
+        if (wt.dynamicAttitude) {
+          wtFlowDir.copy(wtFwd).negate();
+          wtFlowUp.copy(wtUp);
+        } else {
+          const aoaRad = THREE.MathUtils.degToRad(wt.aoaDeg);
+          const ca = Math.cos(aoaRad);
+          const sa = Math.sin(aoaRad);
+          wtFlowDir
+            .set(
+              -wtFwd.x * ca + wtUp.x * sa,
+              -wtFwd.y * ca + wtUp.y * sa,
+              -wtFwd.z * ca + wtUp.z * sa,
+            )
+            .normalize();
+          wtFlowUp
+            .set(
+              wtFwd.x * sa + wtUp.x * ca,
+              wtFwd.y * sa + wtUp.y * ca,
+              wtFwd.z * sa + wtUp.z * ca,
+            )
+            .normalize();
+        }
+
+        const liftRatio = Math.max(
+          -1.4,
+          Math.min(2.2, res.totalLiftKn / Math.max(1, res.weightKn)),
+        );
+        const isStalled =
+          wt.aoaDeg > 20 || (res.stallSpeedMs != null && wt.speedMs < res.stallSpeedMs);
+        const liftIntensity = Math.min(1, Math.max(0, Math.abs(liftRatio) * 0.65));
+
+        wtOrigin.set(res.com[0], res.com[1], res.com[2]);
+        const startS = -lenHalf * 1.45;
+        const endS = lenHalf * 2.25;
+        const totalS = endS - startS;
+
+        let pIdx = 0;
+        let cIdx = 0;
+        for (let li = 0; li < streamSeeds.length; li++) {
+          const seed = streamSeeds[li];
+          const baseRight = seed.uSpan * spanHalf * 1.06;
+          const baseUp = seed.uLayer * heightHalf * 0.85;
+          const absSpan = Math.abs(seed.uSpan);
+          const spanSign = seed.uSpan >= 0 ? 1 : -1;
+          const tipFactor = Math.max(0, (absSpan - 0.6) / 0.4);
+          const downwashSpanWeight = Math.max(0.2, 1.0 - 0.65 * absSpan * absSpan);
+
+          for (let si = 0; si <= STREAM_SEGS; si++) {
+            const u = si / STREAM_SEGS;
+            const s = startS + u * totalS;
+            const sNorm = s / lenHalf; // roughly -1.45 upstream -> 0 at craft -> +2.25 downstream
+
+            // Smooth vertical arch over the craft fuselage/wing
+            const overWing = Math.exp(-sNorm * sNorm * 2.2);
+            const archUp =
+              overWing *
+              (seed.uLayer >= 0 ? 0.36 : -0.14) *
+              heightHalf *
+              (1 - 0.45 * absSpan);
+
+            // Trailing-edge downwash proportional to lift
+            const aftMask = sNorm > -0.1 ? 1 - Math.exp(-Math.max(0, sNorm + 0.1) * 1.65) : 0;
+            const downwash =
+              -aftMask *
+              Math.max(0, sNorm + 0.1) *
+              0.24 *
+              lenHalf *
+              liftRatio *
+              downwashSpanWeight;
+
+            // Wingtip vortex helix on outer streamlines downstream when generating lift
+            let vortexRight = 0;
+            let vortexUp = 0;
+            if (tipFactor > 0.01 && sNorm > 0.12 && Math.abs(liftRatio) > 0.08) {
+              const aftDist = sNorm - 0.12;
+              const vRadius =
+                Math.min(0.85, aftDist * 0.36) *
+                tipFactor *
+                Math.min(1.4, Math.abs(liftRatio)) *
+                Math.max(0.45, spanHalf * 0.18);
+              const theta = aftDist * 4.4 * (liftRatio >= 0 ? 1 : -1) - streamPhase * 0.35;
+              // Right wingtip curls counter-clockwise looking from behind; left curls clockwise
+              vortexRight = -spanSign * Math.sin(theta) * vRadius;
+              vortexUp = (Math.cos(theta) - 1) * vRadius * 0.72;
+            }
+
+            const offR = baseRight + vortexRight;
+            const offU = baseUp + archUp + downwash + vortexUp;
+
+            wtPt.set(
+              wtOrigin.x + wtFlowDir.x * s + wtRight.x * offR + wtFlowUp.x * offU,
+              wtOrigin.y + wtFlowDir.y * s + wtRight.y * offR + wtFlowUp.y * offU,
+              wtOrigin.z + wtFlowDir.z * s + wtRight.z * offR + wtFlowUp.z * offU,
+            );
+
+            // Vertex color: cool cyan freestream -> vibrant green high lift -> amber/red stall
+            const edgeFade = Math.sin(u * Math.PI);
+            const wave = 0.5 + 0.5 * Math.sin(u * 14.0 - streamPhase + seed.phaseOffset);
+            const pulse = (0.22 + 0.78 * wave * wave * wave) * Math.pow(edgeFade, 0.45);
+
+            // Freestream cyan (#7dcfff)
+            let cr = 0.49;
+            let cg = 0.81;
+            let cb = 1.0;
+
+            if (isStalled && sNorm > -0.35 && sNorm < 1.2) {
+              const stMix = Math.exp(-Math.pow((sNorm - 0.25) / 0.75, 2)) * 0.85;
+              wtColorA.setRGB(cr, cg, cb);
+              wtColorB.setHex(wt.aoaDeg > 22 ? 0xf7768e : 0xe0af68);
+              wtColorA.lerp(wtColorB, stMix);
+              cr = wtColorA.r;
+              cg = wtColorA.g;
+              cb = wtColorA.b;
+            } else if (liftIntensity > 0.08 && sNorm > -0.35 && sNorm < 1.05) {
+              const lMix = Math.exp(-Math.pow((sNorm - 0.15) / 0.65, 2)) * liftIntensity * 0.82;
+              wtColorA.setRGB(cr, cg, cb);
+              wtColorB.setHex(0x9ece6a);
+              wtColorA.lerp(wtColorB, lMix);
+              cr = wtColorA.r;
+              cg = wtColorA.g;
+              cb = wtColorA.b;
+            }
+
+            if (si > 0) {
+              streamPosArr[pIdx++] = wtPrevPt.x;
+              streamPosArr[pIdx++] = wtPrevPt.y;
+              streamPosArr[pIdx++] = wtPrevPt.z;
+              streamPosArr[pIdx++] = wtPt.x;
+              streamPosArr[pIdx++] = wtPt.y;
+              streamPosArr[pIdx++] = wtPt.z;
+
+              const prevPulse = Math.max(0.08, pulse * 0.86);
+              streamColArr[cIdx++] = cr * prevPulse;
+              streamColArr[cIdx++] = cg * prevPulse;
+              streamColArr[cIdx++] = cb * prevPulse;
+              streamColArr[cIdx++] = cr * pulse;
+              streamColArr[cIdx++] = cg * pulse;
+              streamColArr[cIdx++] = cb * pulse;
+            }
+            wtPrevPt.copy(wtPt);
+          }
+        }
+
+        const posAttr = streamGeo.getAttribute('position') as THREE.BufferAttribute;
+        const colAttr = streamGeo.getAttribute('color') as THREE.BufferAttribute;
+        posAttr.needsUpdate = true;
+        colAttr.needsUpdate = true;
+      }
+    }
   }
 
   function clamp01(v: number): number {
@@ -791,12 +1478,12 @@
     }
 
     if (overlayGroup) overlayGroup.visible = options.comCol;
-    if (gridGroup) gridGroup.visible = options.grid;
   }
 
   async function loadDocumentScene(activeDoc: ActiveDocument | null): Promise<void> {
     const gen = ++loadGeneration;
     clearVehicle();
+    clearWindTunnelVisuals();
     clearGroup(overlayGroup, overlayDisposables);
     clearGroup(gridGroup, gridDisposables);
 
@@ -833,6 +1520,8 @@
       animId?: string;
       baseTransform?: number[];
       animSamples?: number[][];
+      ctrlHinge?: CtrlHinge | null;
+      gimbalHinge?: GimbalHinge | null;
       triangles: number;
     }
 
@@ -867,6 +1556,8 @@
         animId: sm.anim_id,
         baseTransform: sm.base_transform,
         animSamples: sm.anim_samples,
+        ctrlHinge: sm.ctrl_hinge ?? null,
+        gimbalHinge: sm.gimbal_hinge ?? null,
         triangles: Math.floor(sm.indices.length / 3),
       };
     }
@@ -889,6 +1580,15 @@
 
     const bounds = new THREE.Box3();
     const partAnimations: PartAnimationsMap = {};
+    const docFwd = activeDoc.aero_model
+      ? new THREE.Vector3(
+          activeDoc.aero_model.forward_axis[0],
+          activeDoc.aero_model.forward_axis[1],
+          activeDoc.aero_model.forward_axis[2],
+        )
+      : activeDoc.mode === 'vab'
+        ? new THREE.Vector3(0, 1, 0)
+        : new THREE.Vector3(0, 0, -1);
 
     for (const part of activeDoc.parts) {
       const group = new THREE.Group();
@@ -897,10 +1597,17 @@
       group.scale.set(part.scale[0], part.scale[1], part.scale[2]);
       group.userData.uid = part.uid;
 
+      const partQuat = group.quaternion.clone();
+      const partQuatInv = partQuat.clone().invert();
+      const worldY = new THREE.Vector3(0, 1, 0).applyQuaternion(partQuat);
+      const chordFwdSign = worldY.dot(docFwd) < -0.25 ? -1 : 1;
+
       const baseHex = roleColor(part.role);
       const isMetallic =
         part.role === 'engine' || part.role === 'intake' || part.role === 'gear';
       const subEntries: SubmeshRenderEntry[] = [];
+      const ctrlHinges: CtrlHingeRuntime[] = [];
+      const gimbalHinges: GimbalHingeRuntime[] = [];
       const meshesByAnimId = new Map<
         string,
         Array<{ mesh: THREE.Mesh; samples: number[][] }>
@@ -1001,7 +1708,10 @@
         };
         mesh.add(edges);
 
-        if (bs.animId && bs.animSamples && bs.animSamples.length > 0) {
+        const isKeyframeAnimated = Boolean(
+          bs.animId && bs.animSamples && bs.animSamples.length > 0,
+        );
+        if (isKeyframeAnimated && bs.animId && bs.animSamples) {
           let list = meshesByAnimId.get(bs.animId);
           if (!list) {
             list = [];
@@ -1011,11 +1721,48 @@
           if (bs.baseTransform && bs.baseTransform.length >= 10) {
             applyTrsTuple(mesh, bs.baseTransform);
           }
-        } else if (bs.baseTransform && bs.baseTransform.length >= 10) {
-          applyTrsTuple(mesh, bs.baseTransform);
+          group.add(mesh);
+        } else {
+          if (bs.baseTransform && bs.baseTransform.length >= 10) {
+            applyTrsTuple(mesh, bs.baseTransform);
+          }
+          if (bs.ctrlHinge) {
+            const [px, py, pz] = bs.ctrlHinge.pivot;
+            const hingeGroup = new THREE.Group();
+            hingeGroup.position.set(px, py, pz);
+            mesh.position.set(mesh.position.x - px, mesh.position.y - py, mesh.position.z - pz);
+            hingeGroup.add(mesh);
+            group.add(hingeGroup);
+            const axisVec = new THREE.Vector3(
+              bs.ctrlHinge.axis[0],
+              bs.ctrlHinge.axis[1],
+              bs.ctrlHinge.axis[2],
+            );
+            if (axisVec.lengthSq() < 1e-6) axisVec.set(1, 0, 0);
+            else axisVec.normalize();
+            ctrlHinges.push({
+              group: hingeGroup,
+              axis: axisVec,
+              chordFwdSign,
+              currentRad: 0,
+            });
+          } else if (bs.gimbalHinge) {
+            const [px, py, pz] = bs.gimbalHinge.pivot;
+            const hingeGroup = new THREE.Group();
+            hingeGroup.position.set(px, py, pz);
+            mesh.position.set(mesh.position.x - px, mesh.position.y - py, mesh.position.z - pz);
+            hingeGroup.add(mesh);
+            group.add(hingeGroup);
+            gimbalHinges.push({
+              group: hingeGroup,
+              currentPitchRad: 0,
+              currentYawRad: 0,
+            });
+          } else {
+            group.add(mesh);
+          }
         }
 
-        group.add(mesh);
         pickableMeshes.push(mesh);
         totalTriangles += bs.triangles;
 
@@ -1077,7 +1824,18 @@
       }
 
       vehicleGroup.add(group);
-      partEntries.set(part.uid, { part, group, submeshes: subEntries });
+      const entry: PartRenderEntry = {
+        part,
+        group,
+        submeshes: subEntries,
+        ctrlHinges,
+        gimbalHinges,
+        partQuat,
+        partQuatInv,
+      };
+      partEntries.set(part.uid, entry);
+      if (ctrlHinges.length > 0) hingedCtrlEntries.push(entry);
+      if (gimbalHinges.length > 0) hingedGimbalEntries.push(entry);
 
       // Include non-shroud geometry in vehicle bounding box (at initial rest animation pose)
       group.updateWorldMatrix(true, true);
@@ -1102,6 +1860,7 @@
 
     buildGrid(activeDoc.mode);
     buildComColOverlays(activeDoc);
+    buildWindTunnelVisuals(activeDoc);
     syncAnimationTargets(animState);
     applyVisualStyles();
     applyPreset('iso', null, true);
@@ -1149,21 +1908,39 @@
     el: HTMLDivElement | undefined,
     worldPos: THREE.Vector3 | null,
     show: boolean,
+    cache: HudMarkerCache,
   ): void {
     if (!el) return;
     if (!show || !worldPos || !activeCam) {
-      el.style.opacity = '0';
+      if (cache.visible) {
+        cache.visible = false;
+        el.style.opacity = '0';
+      }
       return;
     }
-    projVec.copy(worldPos).project(activeCam);
+    wtHudWorld.copy(worldPos);
+    if (overlayGroup && attitudeOffsetActive) {
+      wtHudWorld.applyMatrix4(overlayGroup.matrixWorld);
+    }
+    projVec.copy(wtHudWorld).project(activeCam);
     if (projVec.z < -1 || projVec.z > 1) {
-      el.style.opacity = '0';
+      if (cache.visible) {
+        cache.visible = false;
+        el.style.opacity = '0';
+      }
       return;
     }
-    const sx = (projVec.x * 0.5 + 0.5) * viewportW;
-    const sy = (-projVec.y * 0.5 + 0.5) * viewportH;
-    el.style.opacity = '1';
-    el.style.transform = `translate3d(${sx.toFixed(1)}px, ${(sy - 18).toFixed(1)}px, 0) translate(-50%, -100%)`;
+    const sx10 = Math.round(((projVec.x * 0.5 + 0.5) * viewportW) * 10);
+    const sy10 = Math.round(((-projVec.y * 0.5 + 0.5) * viewportH - 18) * 10);
+    if (!cache.visible) {
+      cache.visible = true;
+      el.style.opacity = '1';
+    }
+    if (sx10 !== cache.sx10 || sy10 !== cache.sy10) {
+      cache.sx10 = sx10;
+      cache.sy10 = sy10;
+      el.style.transform = `translate3d(${(sx10 * 0.1).toFixed(1)}px, ${(sy10 * 0.1).toFixed(1)}px, 0) translate(-50%, -100%)`;
+    }
   }
 
   onMount(() => {
@@ -1197,10 +1974,14 @@
     rim.position.set(0, -14, 18);
     sc.add(hemi, key, fill, rim);
 
+    attitudePivot = new THREE.Group();
     vehicleGroup = new THREE.Group();
     overlayGroup = new THREE.Group();
+    vectorsGroup = new THREE.Group();
+    streamlinesGroup = new THREE.Group();
     gridGroup = new THREE.Group();
-    sc.add(gridGroup, vehicleGroup, overlayGroup);
+    attitudePivot.add(vehicleGroup, overlayGroup, vectorsGroup);
+    sc.add(gridGroup, attitudePivot, streamlinesGroup);
 
     viewportW = Math.max(1, container.clientWidth);
     viewportH = Math.max(1, container.clientHeight);
@@ -1300,8 +2081,22 @@
     });
     ro.observe(container);
 
+    comHudCache.visible = false;
+    comHudCache.sx10 = NaN;
+    comHudCache.sy10 = NaN;
+    dryHudCache.visible = false;
+    dryHudCache.sx10 = NaN;
+    dryHudCache.sy10 = NaN;
+    colHudCache.visible = false;
+    colHudCache.sx10 = NaN;
+    colHudCache.sy10 = NaN;
+
     const animate = (now: number): void => {
       rafId = requestAnimationFrame(animate);
+      if (!visible) {
+        lastFrameMs = 0;
+        return;
+      }
       const dt = lastFrameMs > 0 ? Math.min(0.1, Math.max(0, (now - lastFrameMs) / 1000)) : 0;
       lastFrameMs = now;
 
@@ -1324,6 +2119,8 @@
         }
       }
 
+      updateWindTunnelFrame(dt);
+
       if (cameraAnim && activeCam && controls) {
         const rawT = Math.min(1, (now - cameraAnim.startMs) / cameraAnim.durationMs);
         // Smooth cubic ease-out
@@ -1342,14 +2139,17 @@
         }
       }
 
-      controls?.update();
+      if (controls) {
+        if (dt > 0) controls.dampingFactor = 1 - Math.exp(-5.66 * dt);
+        controls.update(dt);
+      }
 
       if (renderer && scene && activeCam) {
         renderer.render(scene, activeCam);
         const showLabels = options.comCol && partEntries.size > 0;
-        updateHudMarker(comLabelEl, comWetVec, showLabels);
-        updateHudMarker(dryLabelEl, comDryVec, showLabels && showDryMarker);
-        updateHudMarker(colLabelEl, colEstVec, showLabels && colEstVec !== null);
+        updateHudMarker(comLabelEl, comWetVec, showLabels, comHudCache);
+        updateHudMarker(dryLabelEl, comDryVec, showLabels && showDryMarker, dryHudCache);
+        updateHudMarker(colLabelEl, colEstVec, showLabels && colEstVec !== null, colHudCache);
       }
     };
     rafId = requestAnimationFrame(animate);
@@ -1367,6 +2167,7 @@
       r.domElement.removeEventListener('pointerleave', onPointerLeave);
       r.domElement.removeEventListener('dblclick', onDblClick);
       clearVehicle();
+      clearWindTunnelVisuals();
       clearGroup(overlayGroup, overlayDisposables);
       clearGroup(gridGroup, gridDisposables);
       ctrl.dispose();
@@ -1380,8 +2181,11 @@
       orthoCam = null;
       activeCam = null;
       controls = null;
+      attitudePivot = null;
       vehicleGroup = null;
       overlayGroup = null;
+      vectorsGroup = null;
+      streamlinesGroup = null;
       gridGroup = null;
     };
   });
@@ -1510,32 +2314,70 @@
     </div>
   {/if}
 
-  <!-- Control Axes Legend (bottom-left when Axes overlay enabled) -->
-  {#if options.axes}
-    <div
-      class="pointer-events-none absolute bottom-3 left-3 z-10 flex flex-wrap items-center gap-2 px-2.5 py-1.5 rounded-lg bg-base-100/85 border border-base-content/12 backdrop-blur-sm text-[11px] font-mono"
-    >
-      <span class="text-base-content/55 uppercase tracking-wider text-[10px]">Axes</span>
-      <span class="inline-flex items-center gap-1">
-        <span class="w-2 h-2 rounded-full" style="background: {AXIS_COLORS.roll};"></span>
-        <span>Roll</span>
-      </span>
-      <span class="inline-flex items-center gap-1">
-        <span class="w-2 h-2 rounded-full" style="background: {AXIS_COLORS.pitch};"></span>
-        <span>Pitch</span>
-      </span>
-      <span class="inline-flex items-center gap-1">
-        <span class="w-2 h-2 rounded-full" style="background: {AXIS_COLORS.yaw};"></span>
-        <span>Yaw</span>
-      </span>
-      <span class="inline-flex items-center gap-1">
-        <span class="w-2 h-2 rounded-full" style="background: {AXIS_COLORS.brakes};"></span>
-        <span>Brakes</span>
-      </span>
-      <span class="inline-flex items-center gap-1">
-        <span class="w-2 h-2 rounded-full" style="background: {AXIS_COLORS.multi};"></span>
-        <span>Multi</span>
-      </span>
+  <!-- Bottom-left stack: Wind Tunnel HUD Pill & Control Axes Legend -->
+  {#if windTunnel?.enabled || options.axes}
+    <div class="pointer-events-none absolute bottom-3 left-3 z-10 flex flex-col items-start gap-1.5">
+      {#if windTunnel?.enabled}
+        <div
+          class="flex flex-wrap items-center gap-2.5 px-2.5 py-1.5 rounded-lg bg-base-100/88 border border-info/45 backdrop-blur-sm text-[10px] font-mono shadow-lg"
+        >
+          <span class="inline-flex items-center gap-1.5 text-info font-semibold">
+            <span class="w-1.5 h-1.5 rounded-full bg-info animate-pulse"></span>
+            <span>WIND TUNNEL</span>
+          </span>
+          <span class="text-base-content/55 hidden sm:inline">
+            WASD Pitch/Yaw · QE Roll · Space AB · T Exit
+          </span>
+          <div class="flex items-center gap-2 pl-1 border-l border-base-content/15">
+            {#each [
+              { label: 'P', val: liveStick.pitch, color: '#e0af68' },
+              { label: 'R', val: liveStick.roll, color: '#7dcfff' },
+              { label: 'Y', val: liveStick.yaw, color: '#9ece6a' },
+            ] as bar (bar.label)}
+              <div class="flex items-center gap-1">
+                <span class="text-[9px] text-base-content/60">{bar.label}</span>
+                <div class="relative w-10 h-1.5 rounded-full bg-base-300 overflow-hidden">
+                  <div class="absolute left-1/2 top-0 bottom-0 w-px bg-base-content/30"></div>
+                  {#if Math.abs(bar.val) > 0.01}
+                    <div
+                      class="absolute top-0 bottom-0 rounded-full"
+                      style="left: {bar.val >= 0 ? '50%' : `${(50 + bar.val * 50).toFixed(1)}%`}; width: {(Math.abs(bar.val) * 50).toFixed(1)}%; background: {bar.color};"
+                    ></div>
+                  {/if}
+                </div>
+              </div>
+            {/each}
+          </div>
+        </div>
+      {/if}
+
+      {#if options.axes}
+        <div
+          class="flex flex-wrap items-center gap-2 px-2.5 py-1.5 rounded-lg bg-base-100/85 border border-base-content/12 backdrop-blur-sm text-[11px] font-mono"
+        >
+          <span class="text-base-content/55 uppercase tracking-wider text-[10px]">Axes</span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full" style="background: {AXIS_COLORS.roll};"></span>
+            <span>Roll</span>
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full" style="background: {AXIS_COLORS.pitch};"></span>
+            <span>Pitch</span>
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full" style="background: {AXIS_COLORS.yaw};"></span>
+            <span>Yaw</span>
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full" style="background: {AXIS_COLORS.brakes};"></span>
+            <span>Brakes</span>
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full" style="background: {AXIS_COLORS.multi};"></span>
+            <span>Multi</span>
+          </span>
+        </div>
+      {/if}
     </div>
   {/if}
 

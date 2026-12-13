@@ -34,8 +34,9 @@ if str(ROOT) not in sys.path:
 from tools.parts import KSP_ROOT, MM_CACHE, RESOURCE_DENSITY, _extract_subblocks, _parse_curve_value, norm_name
 
 GAMEDATA_DIR = KSP_ROOT / "GameData"
+PART_DATABASE = KSP_ROOT / "PartDatabase.cfg"
 STUDIO_INDEX_CACHE = ROOT / "logs/studio_part_index.json"
-STUDIO_INDEX_SCHEMA = 5
+STUDIO_INDEX_SCHEMA = 7
 
 MU_MAGIC = 76543
 
@@ -1078,7 +1079,100 @@ def _classify_anim_specs(
     return out
 
 
-def _parse_config_cache_parts(raw: str) -> dict[str, dict[str, Any]]:
+_GIMBAL_MESH_RE = re.compile(r"(?:gimbal|nozzle|bell|petal)", re.I)
+_GIMBAL_STATIC_RE = re.compile(r"(?:^|_)(?:body|static|base|mount|shroud|fairing|truss|ring|collar|frame)(?:$|_|\d)", re.I)
+_CTRL_FALLBACK_RE = re.compile(r"(?:ctrlsrf|controlsurface|elevon|rudder|aileron|elevator|flap)", re.I)
+
+
+def _parse_float_curve_points(block: str) -> list[list[float]]:
+    """Parse KSP FloatCurve `key = x y [inT outT]` lines into sorted [[x, y], ...] points."""
+    pts: list[list[float]] = []
+    for m in re.finditer(r"^\s*key\s*=\s*([0-9.eE+-]+)\s+([0-9.eE+-]+)", block, re.M):
+        try:
+            pts.append([round(float(m.group(1)), 5), round(float(m.group(2)), 5)])
+        except ValueError:
+            continue
+    pts.sort(key=lambda p: p[0])
+    return pts
+
+
+def _parse_drag_cube_block(dcb: str) -> tuple[dict[str, float] | None, list[float] | None]:
+    """Parse a KSP DRAG_CUBE block into (compact_drag_cube, bounds_size)."""
+    cubes: list[tuple[str, list[float]]] = []
+    for m in re.finditer(r"^\s*cube\s*=\s*([^,\n]+),(.+)", dcb, re.M):
+        cname = m.group(1).strip().lower()
+        toks = [t.strip() for t in m.group(2).split(",") if t.strip()]
+        if len(toks) < 18:
+            continue
+        vals: list[float] = []
+        try:
+            vals = [float(t) for t in toks[:24]]
+        except ValueError:
+            continue
+        cubes.append((cname, vals))
+
+    if not cubes:
+        return None, None
+
+    # Prefer Clean (no fairing) > Retracted (stowed gear/chutes) > neutral (undeflected control surface) > Default > A > 0 > first
+    prio = {"clean": 0, "retracted": 1, "neutral": 2, "default": 3, "a": 4, "0": 5}
+    cubes.sort(key=lambda item: prio.get(item[0], 10))
+    cvals = cubes[0][1]
+
+    ax = (cvals[0] + cvals[3]) * 0.5
+    cdx = (cvals[1] + cvals[4]) * 0.5
+    ay = (cvals[6] + cvals[9]) * 0.5
+    cdy_pos = cvals[7]
+    cdy_neg = cvals[10]
+    cdy = (cdy_pos + cdy_neg) * 0.5
+    az = (cvals[12] + cvals[15]) * 0.5
+    cdz = (cvals[13] + cvals[16]) * 0.5
+
+    drag_cube = {
+        "ax": round(ax, 4),
+        "cdx": round(cdx, 4),
+        "ay": round(ay, 4),
+        "cdy": round(cdy, 4),
+        "az": round(az, 4),
+        "cdz": round(cdz, 4),
+        "cdy_pos": round(cdy_pos, 4),
+        "cdy_neg": round(cdy_neg, 4),
+    }
+    size = [round(cvals[21], 4), round(cvals[22], 4), round(cvals[23], 4)] if len(cvals) >= 24 else None
+    return drag_cube, size
+
+
+def _parse_part_database_drag_cubes() -> dict[str, tuple[dict[str, float], list[float] | None]]:
+    """Parse exact stock & modded DRAG_CUBE entries from <KSP>/PartDatabase.cfg."""
+    out: dict[str, tuple[dict[str, float], list[float] | None]] = {}
+    if not PART_DATABASE.is_file():
+        return out
+    try:
+        raw = PART_DATABASE.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+    except OSError:
+        return out
+
+    for pblk in _extract_subblocks(raw, "PART"):
+        m_url = re.search(r"^\s*url\s*=\s*(.+)", pblk, re.M)
+        if not m_url:
+            continue
+        url = m_url.group(1).strip().replace("\\", "/")
+        pname = url.rsplit("/", 1)[-1].strip()
+        if not pname:
+            continue
+        key = norm_name(pname)
+        for dcb in _extract_subblocks(pblk, "DRAG_CUBE"):
+            dc, sz = _parse_drag_cube_block(dcb)
+            if dc is not None:
+                out[key] = (dc, sz)
+                break
+    return out
+
+
+def _parse_config_cache_parts(
+    raw: str,
+    db_drag_cubes: dict[str, tuple[dict[str, float], list[float] | None]] | None = None,
+) -> dict[str, dict[str, Any]]:
     """Parse all PART entries from ModuleManager.ConfigCache with model & node metadata."""
     parts: dict[str, dict[str, Any]] = {}
 
@@ -1169,17 +1263,18 @@ def _parse_config_cache_parts(raw: str) -> dict[str, dict[str, Any]]:
                 "size": int(round(vals[6])),
             }
 
-        # DRAG_CUBE bounding box fallback (last 3 floats of cube = Default, ...)
+        # DRAG_CUBE (PartDatabase.cfg preferred, with inline ConfigCache DRAG_CUBE fallback)
+        drag_cube: dict[str, float] | None = None
         drag_cube_size: list[float] | None = None
+        if db_drag_cubes and key in db_drag_cubes:
+            drag_cube, drag_cube_size = db_drag_cubes[key]
         for dcb in _extract_subblocks(pb, "DRAG_CUBE"):
-            m_cube = re.search(r"^\s*cube\s*=\s*[^,]+,(.+)", dcb, re.M)
-            if m_cube:
-                cvals = [t.strip() for t in m_cube.group(1).split(",") if t.strip()]
-                if len(cvals) >= 24:
-                    try:
-                        drag_cube_size = [round(float(cvals[21]), 4), round(float(cvals[22]), 4), round(float(cvals[23]), 4)]
-                    except ValueError:
-                        pass
+            dc_inline, sz_inline = _parse_drag_cube_block(dcb)
+            if drag_cube is None and dc_inline is not None:
+                drag_cube = dc_inline
+            if drag_cube_size is None and sz_inline is not None:
+                drag_cube_size = sz_inline
+            if drag_cube is not None and drag_cube_size is not None:
                 break
 
         # Resources
@@ -1195,7 +1290,7 @@ def _parse_config_cache_parts(raw: str) -> dict[str, dict[str, Any]]:
                     resources[rn.group(1)] = resources.get(rn.group(1), 0.0) + amt
         wet_mass = mass + sum(amt * RESOURCE_DENSITY.get(rn, 0.0) for rn, amt in resources.items())
 
-        # Module hints
+        # Module hints & physics specs
         depth_masks: set[str] = set()
         shrouds: set[str] = set()
         jettison_modules: list[dict[str, Any]] = []
@@ -1208,6 +1303,12 @@ def _parse_config_cache_parts(raw: str) -> dict[str, dict[str, Any]]:
         is_control_surface = False
         is_lifting_surface = False
         lift_rating = 0.0
+        aero_spec: dict[str, Any] | None = None
+        gimbal_spec: dict[str, Any] | None = None
+        constrain_links: list[list[str]] = []
+        rw_pitch = 0.0
+        rw_yaw = 0.0
+        rw_roll = 0.0
         has_antenna = False
         antenna_power = 0.0
         antenna_is_external = False
@@ -1286,24 +1387,89 @@ def _parse_config_cache_parts(raw: str) -> dict[str, dict[str, Any]]:
             elif mname in ("ModuleControlSurface", "ModuleAeroSurface"):
                 is_control_surface = True
                 ml = re.search(r"^\s*deflectionLiftCoeff\s*=\s*([0-9.eE+-]+)", mod, re.M)
-                if ml:
-                    lift_rating = max(lift_rating, float(ml.group(1)))
-                if mname == "ModuleAeroSurface":
-                    mt = re.search(r"^\s*transformName\s*=\s*(.+)", mod, re.M)
-                    mr = re.search(r"^\s*ctrlSurfaceRange\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                lc = float(ml.group(1)) if ml else 0.0
+                if lc > 0:
+                    lift_rating = max(lift_rating, lc)
+                mt = re.search(r"^\s*transformName\s*=\s*(.+)", mod, re.M)
+                mr = re.search(r"^\s*ctrlSurfaceRange\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                ma = re.search(r"^\s*ctrlSurfaceArea\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                muid = re.search(r"^\s*useInternalDragModel\s*=\s*(\S+)", mod, re.M)
+                mdmax = re.search(r"^\s*dragAtMaxAoA\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                mdmin = re.search(r"^\s*dragAtMinAoA\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                mdc = re.search(r"^\s*dragCoeff\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                is_ab = mname == "ModuleAeroSurface"
+                tname = mt.group(1).strip() if mt else ("Flap" if is_ab else "obj_ctrlSrf")
+                crange = float(mr.group(1)) if mr else (70.0 if is_ab else 20.0)
+                carea = float(ma.group(1)) if ma else 1.0
+                uidrag = (muid.group(1).strip().lower() == "true") if muid else True
+                dmax = float(mdmax.group(1)) if mdmax else (float(mdc.group(1)) if mdc else 0.5)
+                dmin = float(mdmin.group(1)) if mdmin else 0.0
+                aero_spec = {
+                    "type": "airbrake" if is_ab else "control",
+                    "lift_coeff": round(lc, 4),
+                    "ctrl_area": round(carea, 4),
+                    "ctrl_range_deg": round(crange, 2),
+                    "transform_name": tname,
+                    "use_internal_drag": uidrag,
+                    "drag_max": round(dmax, 4),
+                    "drag_min": round(dmin, 4),
+                }
+                if is_ab:
                     raw_anims.append(
                         {
                             "module": mname,
                             "clip_name": "",
-                            "transform_name": mt.group(1).strip() if mt else "Flap",
-                            "ctrl_range": float(mr.group(1)) if mr else 70.0,
+                            "transform_name": tname,
+                            "ctrl_range": crange,
                         }
                     )
             elif mname == "ModuleLiftingSurface":
                 is_lifting_surface = True
                 ml = re.search(r"^\s*deflectionLiftCoeff\s*=\s*([0-9.eE+-]+)", mod, re.M)
-                if ml:
-                    lift_rating = max(lift_rating, float(ml.group(1)))
+                lc = float(ml.group(1)) if ml else 0.0
+                if lc > 0:
+                    lift_rating = max(lift_rating, lc)
+                muid = re.search(r"^\s*useInternalDragModel\s*=\s*(\S+)", mod, re.M)
+                mdmax = re.search(r"^\s*dragAtMaxAoA\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                mdmin = re.search(r"^\s*dragAtMinAoA\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                uidrag = (muid.group(1).strip().lower() == "true") if muid else True
+                dmax = float(mdmax.group(1)) if mdmax else 0.5
+                dmin = float(mdmin.group(1)) if mdmin else 0.0
+                if aero_spec is None or aero_spec["type"] == "lifting":
+                    aero_spec = {
+                        "type": "lifting",
+                        "lift_coeff": round(lc, 4),
+                        "ctrl_area": 0.0,
+                        "ctrl_range_deg": 0.0,
+                        "transform_name": "",
+                        "use_internal_drag": uidrag,
+                        "drag_max": round(dmax, 4),
+                        "drag_min": round(dmin, 4),
+                    }
+            elif mname == "ModuleGimbal":
+                mgr = re.search(r"^\s*gimbalRange\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                mgt = re.search(r"^\s*gimbalTransformName\s*=\s*(.+)", mod, re.M)
+                mgs = re.search(r"^\s*gimbalResponseSpeed\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                grange = float(mgr.group(1)) if mgr else 0.0
+                if grange > 0.0 and (gimbal_spec is None or grange > gimbal_spec["range_deg"]):
+                    gimbal_spec = {
+                        "range_deg": round(grange, 3),
+                        "transform_name": mgt.group(1).strip() if mgt else "Gimbal",
+                        "response_speed": round(float(mgs.group(1)), 3) if mgs else 10.0,
+                    }
+            elif mname == "FXModuleConstrainPosition":
+                for cblk in _extract_subblocks(mod, "CONSTRAINFX"):
+                    mtgt = re.search(r"^\s*targetName\s*=\s*(.+)", cblk, re.M)
+                    mmov = re.search(r"^\s*moversName\s*=\s*(.+)", cblk, re.M)
+                    if mtgt and mmov:
+                        constrain_links.append([mtgt.group(1).strip(), mmov.group(1).strip()])
+            elif mname == "ModuleReactionWheel":
+                mpt = re.search(r"^\s*PitchTorque\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                myt = re.search(r"^\s*YawTorque\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                mrt = re.search(r"^\s*RollTorque\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                rw_pitch += float(mpt.group(1)) if mpt else 0.0
+                rw_yaw += float(myt.group(1)) if myt else 0.0
+                rw_roll += float(mrt.group(1)) if mrt else 0.0
             elif mname == "ModuleDataTransmitter":
                 has_antenna = True
                 mp = re.search(r"^\s*antennaPower\s*=\s*([0-9.eE+-]+)", mod, re.M)
@@ -1345,9 +1511,15 @@ def _parse_config_cache_parts(raw: str) -> dict[str, dict[str, Any]]:
             elif mname in ("ModuleEngines", "ModuleEnginesFX"):
                 m_th = re.search(r"^\s*maxThrust\s*=\s*([0-9.eE+-]+)", mod, re.M)
                 m_eid = re.search(r"^\s*engineID\s*=\s*(\S+)", mod, re.M)
+                m_fmc = re.search(r"^\s*flowMultCap\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                m_mlim = re.search(r"^\s*machLimit\s*=\s*([0-9.eE+-]+)", mod, re.M)
                 curves = _extract_subblocks(mod, "atmosphereCurve")
                 isp_vac = _parse_curve_value(curves[0], 0) if curves else None
                 isp_sl = _parse_curve_value(curves[0], 1) if curves else None
+                vel_blks = _extract_subblocks(mod, "velCurve")
+                atm_blks = _extract_subblocks(mod, "atmCurve")
+                vel_curve = _parse_float_curve_points(vel_blks[0]) if vel_blks else []
+                atm_curve = _parse_float_curve_points(atm_blks[0]) if atm_blks else []
                 props: dict[str, float] = {}
                 for prop in _extract_subblocks(mod, "PROPELLANT"):
                     mpn = re.search(r"^\s*name\s*=\s*(\S+)", prop, re.M)
@@ -1359,12 +1531,19 @@ def _parse_config_cache_parts(raw: str) -> dict[str, dict[str, Any]]:
                     mode_is_srb = "SolidFuel" in props
                     mode_isp_vac = float(isp_vac) if isp_vac is not None else 0.0
                     mode_isp_sl = float(isp_sl) if isp_sl is not None else mode_isp_vac
+                    max_th = float(m_th.group(1))
                     engine_modes.append(
                         {
                             "engine_id": m_eid.group(1).strip() if m_eid else "",
-                            "thrust_vac": float(m_th.group(1)),
+                            "max_thrust_kn": max_th,
+                            "thrust_vac": max_th,
                             "isp_vac": mode_isp_vac,
                             "isp_sl": mode_isp_sl,
+                            "requires_oxygen": mode_is_jet,
+                            "vel_curve": vel_curve,
+                            "atm_curve": atm_curve,
+                            "flow_mult_cap": float(m_fmc.group(1)) if m_fmc else None,
+                            "mach_limit": float(m_mlim.group(1)) if m_mlim else None,
                             "propellants": props,
                             "is_jet": mode_is_jet,
                             "is_rocket": not mode_is_jet,
@@ -1423,6 +1602,10 @@ def _parse_config_cache_parts(raw: str) -> dict[str, dict[str, Any]]:
             "nodes": nodes,
             "resources": resources,
             "engine": engine,
+            "aero": aero_spec,
+            "gimbal": gimbal_spec,
+            "rw_torque": [round(rw_pitch, 3), round(rw_yaw, 3), round(rw_roll, 3)],
+            "drag_cube": drag_cube,
             "drag_cube_size": drag_cube_size,
             "module_hints": {
                 "depth_masks": sorted(depth_masks),
@@ -1435,6 +1618,7 @@ def _parse_config_cache_parts(raw: str) -> dict[str, dict[str, Any]]:
                 "truss_nodes": truss_nodes,
                 "fairing_cfg": fairing_cfg,
                 "anim_specs": anim_specs,
+                "constrain_links": constrain_links,
                 "is_cargo_bay": is_cargo_bay,
                 "is_fairing": is_fairing,
                 "is_wheel": is_wheel,
@@ -1485,7 +1669,8 @@ class PartConfigIndex:
             raise FileNotFoundError(f"ModuleManager.ConfigCache not found at {MM_CACHE}")
 
         raw = MM_CACHE.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
-        parts = _parse_config_cache_parts(raw)
+        db_drag_cubes = _parse_part_database_drag_cubes()
+        parts = _parse_config_cache_parts(raw, db_drag_cubes=db_drag_cubes)
         tmp_path: Path | None = None
         try:
             STUDIO_INDEX_CACHE.parent.mkdir(parents=True, exist_ok=True)
@@ -2081,6 +2266,22 @@ def _bake_mesh_geometry_rh(
     return positions, normals, indices
 
 
+def _hinge_from_mat4_lh(m_lh: Mat4, *, align_pos_x: bool = False) -> tuple[list[float], list[float]]:
+    """Extract Three.js RH hinge (pivot, local_+X_axis) from a Unity LH world matrix."""
+    pivot = [round(m_lh[0][3], 5) + 0.0, round(m_lh[1][3], 5) + 0.0, round(-m_lh[2][3], 5) + 0.0]
+    ax, ay, az = m_lh[0][0], m_lh[1][0], m_lh[2][0]
+    ln = math.sqrt(ax * ax + ay * ay + az * az)
+    if ln > 1e-9:
+        inv = 1.0 / ln
+        rx, ry, rz = ax * inv, ay * inv, -az * inv
+        if align_pos_x and abs(rx) > 0.5 and rx < 0.0:
+            rx, ry, rz = -rx, -ry, -rz
+        axis = [round(rx, 5) + 0.0, round(ry, 5) + 0.0, round(rz, 5) + 0.0]
+    else:
+        axis = [1.0, 0.0, 0.0]
+    return pivot, axis
+
+
 def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str, Any]:
     """Resolve a part, parse its .mu model(s), evaluate animations, and return Three.js RH JSON."""
     spec = index.resolve(part_name_or_title)
@@ -2100,6 +2301,9 @@ def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str
     is_cargo_bay = bool(hints.get("is_cargo_bay", False))
     is_fairing = bool(hints.get("is_fairing", False))
     anim_specs: list[dict[str, Any]] = list(hints.get("anim_specs") or [])
+    aero_spec: dict[str, Any] | None = spec.get("aero")
+    gimbal_spec: dict[str, Any] | None = spec.get("gimbal")
+    constrain_links: list[list[str]] = list(hints.get("constrain_links") or [])
 
     submeshes: list[dict[str, Any]] = []
     animations_out: list[dict[str, Any]] = []
@@ -2165,18 +2369,116 @@ def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str
                     }
                 )
 
-        # Build rest-pose bone lookup for static skinned meshes if needed
+        # Build rest-pose bone lookup & subtree membership for hinge/gimbal tagging
         rest_by_name: dict[str, Mat4] = {}
+        rest_by_name_low: dict[str, Mat4] = {}
+        desc_names_by_low: dict[str, set[str]] = {}
+        desc_ids_by_low: dict[str, set[int]] = {}
 
-        def _index_rest(n: MuNode, pmat: Mat4, is_root: bool = False) -> None:
+        def _index_rest(n: MuNode, pmat: Mat4, is_root: bool = False) -> tuple[set[str], set[int]]:
             lmat = MAT4_IDENTITY if is_root else mat4_from_trs(n.local_pos, n.local_rot, n.local_scale)
             wmat = mat4_mul(pmat, lmat)
-            if n.name and n.name not in rest_by_name:
+            nlow = n.name.lower() if n.name else ""
+            if n.name and (not is_root or n.name not in rest_by_name):
                 rest_by_name[n.name] = wmat
+            if nlow and (not is_root or nlow not in rest_by_name_low):
+                rest_by_name_low[nlow] = wmat
+            names_here: set[str] = {nlow} if nlow else set()
+            ids_here: set[int] = {id(n)}
             for ch in n.children:
-                _index_rest(ch, wmat, False)
+                cn, ci = _index_rest(ch, wmat, False)
+                names_here |= cn
+                ids_here |= ci
+            if nlow:
+                desc_names_by_low.setdefault(nlow, set()).update(names_here)
+                desc_ids_by_low.setdefault(nlow, set()).update(ids_here)
+            return names_here, ids_here
 
         _index_rest(mu.root, model_mat, True)
+
+        # Resolve control-surface hinge metadata (ModuleControlSurface)
+        ctrl_hinge_info: dict[str, Any] | None = None
+        ctrl_node_ids: set[int] = set()
+        ctrl_bone_names: set[str] = set()
+        if aero_spec and aero_spec.get("type") == "control" and float(aero_spec.get("ctrl_range_deg", 0.0)) > 0.0:
+            ct_name = str(aero_spec.get("transform_name") or "obj_ctrlSrf").strip().lower()
+            matched_ctrl_key: str | None = ct_name if ct_name in rest_by_name_low else None
+            if matched_ctrl_key is None:
+                for k in rest_by_name_low:
+                    if _CTRL_FALLBACK_RE.search(k):
+                        matched_ctrl_key = k
+                        break
+            if matched_ctrl_key is not None:
+                c_piv, c_axis = _hinge_from_mat4_lh(rest_by_name_low[matched_ctrl_key], align_pos_x=True)
+                ctrl_hinge_info = {
+                    "pivot": c_piv,
+                    "axis": c_axis,
+                    "max_deg": float(aero_spec["ctrl_range_deg"]),
+                    "kind": "control",
+                }
+                ctrl_node_ids = set(desc_ids_by_low.get(matched_ctrl_key, set()))
+                ctrl_bone_names = set(desc_names_by_low.get(matched_ctrl_key, set()))
+
+        # Resolve engine gimbal nozzle hinge metadata (ModuleGimbal + FXModuleConstrainPosition)
+        gimbal_hinge_info: dict[str, Any] | None = None
+        gimbal_node_ids: set[int] = set()
+        gimbal_desc_names: set[str] = set()
+        matched_g_key: str | None = None
+        gimbal_pivot_by_bone_low: dict[str, list[float]] = {}
+        if gimbal_spec and float(gimbal_spec.get("range_deg", 0.0)) > 0.0:
+            gt_name = str(gimbal_spec.get("transform_name") or "Gimbal").strip().lower()
+            matched_g_key = gt_name if gt_name in rest_by_name_low else None
+            if matched_g_key is None:
+                for k in rest_by_name_low:
+                    if "gimbal" in k:
+                        matched_g_key = k
+                        break
+            if matched_g_key is None:
+                for k in rest_by_name_low:
+                    if "thrusttransform" in k:
+                        matched_g_key = k
+                        break
+            if matched_g_key is not None:
+                g_piv, _ = _hinge_from_mat4_lh(rest_by_name_low[matched_g_key])
+                gimbal_desc_names = set(desc_names_by_low.get(matched_g_key, set()))
+                gimbal_node_ids = set(desc_ids_by_low.get(matched_g_key, set()))
+
+                # Map each descendant bone/node under each matched_g_key instance to that instance's exact pivot
+                def _map_gimbal_pivots(
+                    n: MuNode,
+                    pmat: Mat4,
+                    cur_piv: list[float] | None,
+                    is_root_n: bool = False,
+                ) -> None:
+                    lmat = MAT4_IDENTITY if is_root_n else mat4_from_trs(n.local_pos, n.local_rot, n.local_scale)
+                    wmat = mat4_mul(pmat, lmat)
+                    nlow = n.name.lower() if n.name else ""
+                    piv = cur_piv
+                    if nlow == matched_g_key:
+                        piv, _ = _hinge_from_mat4_lh(wmat)
+                    if piv is not None and nlow:
+                        gimbal_pivot_by_bone_low[nlow] = piv
+                    for ch in n.children:
+                        _map_gimbal_pivots(ch, wmat, piv, False)
+
+                _map_gimbal_pivots(mu.root, model_mat, None, True)
+
+                # Propagate FXModuleConstrainPosition movers linked to targets under the gimbal node
+                for tgt_n, mov_n in constrain_links:
+                    tl = tgt_n.lower()
+                    if tl in gimbal_desc_names:
+                        ml = mov_n.lower()
+                        gimbal_desc_names |= desc_names_by_low.get(ml, set())
+                        gimbal_node_ids |= desc_ids_by_low.get(ml, set())
+                        if tl in gimbal_pivot_by_bone_low:
+                            for dn in desc_names_by_low.get(ml, set()):
+                                gimbal_pivot_by_bone_low.setdefault(dn, gimbal_pivot_by_bone_low[tl])
+            else:
+                g_piv = [0.0, 0.0, 0.0]
+            gimbal_hinge_info = {
+                "pivot": g_piv,
+                "max_deg": float(gimbal_spec["range_deg"]),
+            }
 
         def _walk(
             node: MuNode,
@@ -2186,6 +2488,7 @@ def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str
             ancestor_default_hidden: bool,
             ancestor_shroud: bool,
             ancestor_truss: bool,
+            active_gimbal_pivot: list[float] | None = None,
             is_root: bool = False,
         ) -> None:
             nonlocal total_verts, total_tris
@@ -2195,6 +2498,10 @@ def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str
             node_name = node.name or "mesh"
             cur_path = f"{path_prefix}/{node_name}" if path_prefix else node_name
             name_low = node_name.lower()
+
+            cur_gimbal_pivot = active_gimbal_pivot
+            if matched_g_key is not None and name_low == matched_g_key:
+                cur_gimbal_pivot, _ = _hinge_from_mat4_lh(world_mat)
 
             is_hard_skip = ancestor_hard_skip or _should_skip_node(node, hard_skip_names, mu.materials)
             is_def_hidden = ancestor_default_hidden or (name_low in default_hidden_names)
@@ -2330,22 +2637,50 @@ def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str
                                         sub_verts, sub_norms, sub_idx_raw, comb
                                     )
                                     if indices:
-                                        submeshes.append(
-                                            {
-                                                "name": f"{node_name}:{b_name}",
-                                                "path": f"{cur_path}/{b_name}",
-                                                "positions": positions,
-                                                "normals": normals,
-                                                "indices": indices,
-                                                "is_cover": bool(
-                                                    (is_cargo_bay and _COVER_NAME_RE.search(b_name))
-                                                    or (is_fairing and _COVER_NAME_RE.search(b_name))
-                                                ),
-                                                "is_shroud": is_shroud,
-                                                "is_truss": is_truss,
-                                                "default_visible": (not is_def_hidden) and (not is_shroud) and (not is_truss),
-                                            }
-                                        )
+                                        sm_rec: dict[str, Any] = {
+                                            "name": f"{node_name}:{b_name}",
+                                            "path": f"{cur_path}/{b_name}",
+                                            "positions": positions,
+                                            "normals": normals,
+                                            "indices": indices,
+                                            "is_cover": bool(
+                                                (is_cargo_bay and _COVER_NAME_RE.search(b_name))
+                                                or (is_fairing and _COVER_NAME_RE.search(b_name))
+                                            ),
+                                            "is_shroud": is_shroud,
+                                            "is_truss": is_truss,
+                                            "default_visible": (not is_def_hidden) and (not is_shroud) and (not is_truss),
+                                        }
+                                        if not is_shroud and not is_truss:
+                                            b_low = b_name.lower()
+                                            if ctrl_hinge_info is not None and b_low in ctrl_bone_names:
+                                                sm_rec["ctrl_hinge"] = ctrl_hinge_info
+                                            if gimbal_hinge_info is not None and (
+                                                b_low in gimbal_desc_names
+                                                or (
+                                                    bool(_GIMBAL_MESH_RE.search(b_name))
+                                                    and not bool(_GIMBAL_STATIC_RE.search(b_name))
+                                                )
+                                            ):
+                                                if b_low in gimbal_pivot_by_bone_low:
+                                                    sm_rec["gimbal_hinge"] = {
+                                                        "pivot": gimbal_pivot_by_bone_low[b_low],
+                                                        "max_deg": gimbal_hinge_info["max_deg"],
+                                                    }
+                                                elif "gimbal" in b_low and b_low in rest_by_name_low:
+                                                    bpiv, _ = _hinge_from_mat4_lh(rest_by_name_low[b_low])
+                                                    sm_rec["gimbal_hinge"] = {
+                                                        "pivot": bpiv,
+                                                        "max_deg": gimbal_hinge_info["max_deg"],
+                                                    }
+                                                elif cur_gimbal_pivot is not None:
+                                                    sm_rec["gimbal_hinge"] = {
+                                                        "pivot": cur_gimbal_pivot,
+                                                        "max_deg": gimbal_hinge_info["max_deg"],
+                                                    }
+                                                else:
+                                                    sm_rec["gimbal_hinge"] = gimbal_hinge_info
+                                        submeshes.append(sm_rec)
                                         total_verts += len(positions) // 3
                                         total_tris += len(indices) // 3
 
@@ -2409,26 +2744,53 @@ def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str
                                     (is_cargo_bay and _COVER_NAME_RE.search(node_name))
                                     or (is_fairing and _COVER_NAME_RE.search(node_name))
                                 )
-                                submeshes.append(
-                                    {
-                                        "name": node_name,
-                                        "path": cur_path,
-                                        "positions": positions,
-                                        "normals": normals,
-                                        "indices": indices,
-                                        "is_cover": is_cover,
-                                        "is_shroud": is_shroud,
-                                        "is_truss": is_truss,
-                                        "default_visible": (not is_def_hidden) and (not is_shroud) and (not is_truss),
-                                    }
-                                )
+                                sm_rec = {
+                                    "name": node_name,
+                                    "path": cur_path,
+                                    "positions": positions,
+                                    "normals": normals,
+                                    "indices": indices,
+                                    "is_cover": is_cover,
+                                    "is_shroud": is_shroud,
+                                    "is_truss": is_truss,
+                                    "default_visible": (not is_def_hidden) and (not is_shroud) and (not is_truss),
+                                }
+                                if not is_shroud and not is_truss:
+                                    if ctrl_hinge_info is not None and id(node) in ctrl_node_ids:
+                                        sm_rec["ctrl_hinge"] = ctrl_hinge_info
+                                    if gimbal_hinge_info is not None and (
+                                        id(node) in gimbal_node_ids
+                                        or (
+                                            bool(_GIMBAL_MESH_RE.search(node_name))
+                                            and not bool(_GIMBAL_STATIC_RE.search(node_name))
+                                        )
+                                    ):
+                                        node_gpiv = cur_gimbal_pivot or gimbal_pivot_by_bone_low.get(name_low)
+                                        if node_gpiv is not None:
+                                            sm_rec["gimbal_hinge"] = {
+                                                "pivot": node_gpiv,
+                                                "max_deg": gimbal_hinge_info["max_deg"],
+                                            }
+                                        else:
+                                            sm_rec["gimbal_hinge"] = gimbal_hinge_info
+                                submeshes.append(sm_rec)
                                 total_verts += n_verts
                                 total_tris += len(indices) // 3
 
             for child in node.children:
-                _walk(child, world_mat, cur_path, is_hard_skip, is_def_hidden, is_shroud, is_truss, False)
+                _walk(
+                    child,
+                    world_mat,
+                    cur_path,
+                    is_hard_skip,
+                    is_def_hidden,
+                    is_shroud,
+                    is_truss,
+                    cur_gimbal_pivot,
+                    False,
+                )
 
-        _walk(mu.root, model_mat, "", False, False, False, False, is_root=True)
+        _walk(mu.root, model_mat, "", False, False, False, False, None, is_root=True)
 
         for trk in evaluated_tracks:
             if trk["submesh_indices"]:
@@ -2444,6 +2806,26 @@ def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str
 
     if not submeshes:
         return _make_fallback_box_mesh(spec, part_name_or_title)
+
+    # All-moving control surface fallback: if ctrl_area >= 0.99 and no transform matched, pivot whole fin
+    if (
+        aero_spec
+        and aero_spec.get("type") == "control"
+        and float(aero_spec.get("ctrl_range_deg", 0.0)) > 0.0
+        and float(aero_spec.get("ctrl_area", 0.0)) >= 0.99
+        and not any(sm.get("ctrl_hinge") for sm in submeshes)
+    ):
+        na = (spec.get("nodes") or {}).get("node_attach")
+        na_pos = na["pos"] if na else [0.0, 0.0, 0.0]
+        fallback_hinge = {
+            "pivot": [round(float(na_pos[0]), 5), round(float(na_pos[1]), 5), round(-float(na_pos[2]), 5)],
+            "axis": [1.0, 0.0, 0.0],
+            "max_deg": float(aero_spec["ctrl_range_deg"]),
+            "kind": "control",
+        }
+        for sm in submeshes:
+            if not sm.get("is_shroud") and not sm.get("is_truss") and not sm.get("anim_id"):
+                sm["ctrl_hinge"] = fallback_hinge
 
     # Compute tight bounding box (preferring default_visible non-shroud/non-truss geometry)
     bbox_subs = [sm for sm in submeshes if sm.get("default_visible", True) and not sm["is_shroud"] and not sm["is_truss"]]
@@ -2887,7 +3269,26 @@ def main() -> int:
     if args.part:
         spec = index.resolve(args.part)
         mesh = build_part_mesh(args.part, index)
-        print(json.dumps({"spec": spec, "mesh_summary": {k: v for k, v in mesh.items() if k != "submeshes"}, "submesh_names": [(s["name"], len(s["indices"]) // 3, s["is_cover"], s["is_shroud"]) for s in mesh["submeshes"]]}, indent=2))
+        print(
+            json.dumps(
+                {
+                    "spec": spec,
+                    "mesh_summary": {k: v for k, v in mesh.items() if k != "submeshes"},
+                    "submeshes_meta": [
+                        {
+                            "name": s["name"],
+                            "tris": len(s["indices"]) // 3,
+                            "is_cover": s["is_cover"],
+                            "is_shroud": s["is_shroud"],
+                            "ctrl_hinge": s.get("ctrl_hinge"),
+                            "gimbal_hinge": s.get("gimbal_hinge"),
+                        }
+                        for s in mesh["submeshes"]
+                    ],
+                },
+                indent=2,
+            )
+        )
         return 0 if not mesh["fallback"] else 1
 
     if args.test_draft:
