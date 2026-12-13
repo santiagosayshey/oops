@@ -16,7 +16,7 @@
 8. **Logging & telemetry standard.** Zero `print()` in `fsw/` and `missions/`. Use `fsw.log`:
    - `INFO` (console / `mc.py`): state transitions only (step start, burn start/end, staging, warnings, handovers, aborts). No periodic spam while unchanged.
    - `DEBUG` (`logs/latest.log`): automatic `ctx.diagnostic_line()` at connect, every step entry, burnout, handover, abort, and exception (`vessel`, `stage`, `dV`, `throttle/thrust`, `engines`, `SAS/Smart A.S.S.`, `warp`, `MP`, `EC`, `Sig`), plus changed-state burn telemetry.
-9. **Lint & git hygiene.** Run `.venv/bin/python tools/lint.py` before every launch and commit (enforces `Craft`/`fsw` AST signatures, kRPC/MechJeb schema enums, zero `print()`, and single-vessel rules). Commit after each completed mission or `fsw/` change so diffs stay auditable.
+9. **Lint & git hygiene.** Run `.venv/bin/python tools/lint.py` before every launch and commit (enforces `Craft`/`fsw` AST signatures, kRPC/MechJeb schema enums, zero `print()`, and single-vessel rules). Commit after each completed mission or `fsw/` change so diffs stay auditable. When archiving a mission that establishes a new flight archetype (e.g. LOR, SSTO, KSC-targeted reentry, ISRU) or supersedes an older reference, update `_CANONICAL_MISSIONS` in `tools/session_brief.py` (keep capped at `<= 8` entries).
 
 ## Communication & Session Hygiene
 - **Tone — calm peer engineer / CapCom:** Plain, direct, grounded, and dry-humored when something funny happens (e.g. an Ike photobomb or Snacks' `loseFundsWhenHuntry` typo).
