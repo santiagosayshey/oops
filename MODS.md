@@ -24,9 +24,9 @@ All local fixes live in `GameData/OOPS_Patches/` so original mod files remain un
 | `MechJebUnlocked` | Unlocks all MechJeb2 modules from Career start | Manual / Local | Required for full FSW automation from Day 1 |
 
 <!-- BEGIN CKAN -->
-## 3. CKAN-Managed Mods (56 User-Selected)
+## 3. CKAN-Managed Mods (66 User-Selected)
 
-Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` (excluding `35` auto-installed dependencies and `10` DLC/texture/config sub-packs).
+Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` (excluding `37` auto-installed dependencies and `10` DLC/texture/config sub-packs).
 
 ### Automation, Flight & Telemetry
 | Mod | CKAN ID | Version | Summary |
@@ -36,6 +36,7 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 | **RasterPropMonitor** | `RasterPropMonitor` | `1:v1.1.0.1` | Modifies stock and some modded IVAs with functional props |
 | **RealChute for Stock** | `RealChuteForStock` | `v1.4.10.1` | Gives stock/ReStock parachutes RealChute capabilities |
 | **SCANsat** | `SCANsat` | `v21.1` | SCANsat: Real Scanning, Real Science, Warp Speed! |
+| **Trajectories** | `Trajectories` | `v2.4.5.6` | The mod displays trajectory predictions, accounting for atmospheric drag, lift, etc. |
 | **kRPC: Remote Procedure Call Server** | `kRPC` | `v0.8.0` | kRPC allows you to control the game from external programs. |
 
 ### Visuals & Audio
@@ -70,8 +71,13 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 | **Cryogenic Engines** | `CryoEngines` | `1:2.0.8` | Provides new, very high efficiency engines in 1.25m, 2.5m and 3.75m size classes that burn… |
 | **Cryo Tanks** | `CryoTanks` | `1.6.7` | Liquid Hydrogen fuel tanks and Liquid Hydrogen storage for most stock tanks |
 | **Far Future Technologies** | `FarFutureTechnologies` | `1.4.2` | Adds far future but still more or less possible engine, power generation and resource parts. |
+| **Feline Utility Rovers** | `FelineUtilityRovers` | `1.3.6` | This mod adds various parts to create cool rovers. |
+| **Heat Control** | `HeatControl` | `0.6.2` | New categories of heat radiator for your spacecraft |
 | **Kerbal Attachment System** | `KAS` | `1.12` | KAS introduces new gameplay mechanics by adding winches, struts, and pipes. |
+| **Kerbal Atomics** | `KerbalAtomics` | `1:1.3.4` | Provides several new and exciting nuclear engines to use in your game in many size classes… |
 | **Kerbal Planetary Base Systems** | `KerbalPlanetaryBaseSystems` | `v1.6.16` | KPBS adds multiple parts for bases on other planets including Habitats, Greenhouses, Labora… |
+| **Mark IV Spaceplane System** | `MarkIVSpaceplaneSystem` | `3.2.1` | Large fuselage system for spaceplanes. |
+| **AlphaMensae's Modular Launch Pads** | `ModularLaunchPads` | `2.9.1` | Beyond launch clamps: Mix-and-match components to build all kinds of launch infrastructure |
 | **Near Future Aeronautics** | `NearFutureAeronautics` | `2.1.2` | Advanced aerospace parts including intakes, propellers, jet/multimode/nuclear engines for g… |
 | **Near Future Construction** | `NearFutureConstruction` | `1.3.3` | Structural components and truss segments for building deep space vessels and bases. |
 | **Near Future Electrical** | `NearFutureElectrical` | `2.0.1` | Nuclear reactors, capacitors and more batteries that fit right in with stock |
@@ -84,6 +90,7 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 | **ReStock+** | `ReStockPlus` | `1.5.1` | A carefully curated set of new parts that fill gaping holes in the stock lineup, adding for… |
 | **ReStock Extra - Rigid Legs** | `RestockRigidLegs` | `1.5.1` | A copy of the redone Restock legs with no suspension included |
 | **Sum Dum Heavy Industries - Service Module System** | `SDHI-ServiceModuleSystem` | `v4.0.4` | Service Module and accessories designed specifically for use with the stock Mk1-2 Command P… |
+| **Kerbal Reusability Expansion** | `SpaceXLegs` | `2.9.3` | KRE - A collection of parts to make your rockets reusable. |
 | **Stockalike Station Parts Expansion Redux** | `StationPartsExpansionRedux` | `2.0.11` | A plethora of new station parts in several size classes. |
 
 ### Career, Gameplay & Life Support
@@ -104,14 +111,17 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 | **Easy Vessel Switch (EVS)** | `EasyVesselSwitch` | `2.3` | The stock game doesn't offer a consistent model of the camera positioning when the active v… |
 | **KSP Community Fixes** | `KSPCommunityFixes` | `1:1.41.1` | Fixes for stock bugs, also provides various QoL/UI improvements |
 | **Kerbal Joint Reinforcement Continued** | `KerbalJointReinforcementContinued` | `v3.8.7.0` | KJR tightens up the joints between parts and adds some physics-adjusting parameters to make… |
+| **Parking Brake** | `ParkingBrake` | `0.5.0.6` | KSP mod for stopping sliding of a vessel on a slope. |
 | **QuickSearch** | `QuickSearch` | `1:3.3.1.3` | QuickSearch is a small plugin which adds an extension to the part search function on the ed… |
+| **SmartStage** | `SmartStage` | `1:2.9.14.2` | SmartStage attempts to find optimal staging in VAB |
+| **Tracking Station Evolved** | `TrackingStationEvolved` | `2:1.0.9.2` | An addon to improve the tracking station vessel selection list. |
 | **VAB Organizer** | `VABOrganizer` | `1.2.0` | Small UI plugin that shows visual size tags on parts in the VAB as well as dividing the par… |
 | **VAB Organizer - Munk's Configs** | `VABOrganizer-Munk` | `1.6` | Have you ever installed a popular mod, such as KAS, KIS, or TAC Life Support, and were frus… |
 
 <details>
-<summary>Auto-installed dependencies (35) &amp; companion sub-packs (10)</summary>
+<summary>Auto-installed dependencies (37) &amp; companion sub-packs (10)</summary>
 
-- **Dependencies:** `AnimatedDecouplers`, `B9PartSwitch`, `ClickThroughBlocker`, `CommunityCategoryKit`, `CommunityResourcePack`, `CommunityTerrainTexturePack`, `ContractConfigurator`, `ContractParser`, `CryoTanks-Core`, `DeployableEngines`, `DistantObject-default`, `DynamicBatteryStorage`, `FireflyAPI`, `Harmony2`, `KSPBurst-Lite`, `KSPTextureLoader`, `KerbalActuators`, `Kopernicus`, `ModularFlightIntegrator`, `ModuleManager`, `NearFutureElectrical-Core`, `NearFutureProps`, `NearFutureSolar-Core`, `OuterParallax`, `ProgressParser`, `RasterPropMonitor-Core`, `RealChute`, `RocketSoundEnhancement-Config-Default`, `SDHI-SharedAssets`, `Shabby`, `SpaceDust`, `SystemHeat`, `ToolbarController`, `VertexHeightOblateAdvanced`, `VertexMitchellNetravaliHeightMap`
+- **Dependencies:** `AnimatedDecouplers`, `B9PartSwitch`, `ClickThroughBlocker`, `CommunityCategoryKit`, `CommunityResourcePack`, `CommunityTerrainTexturePack`, `ContractConfigurator`, `ContractParser`, `CryoTanks-Core`, `DeployableEngines`, `DistantObject-default`, `DynamicBatteryStorage`, `FireflyAPI`, `Harmony2`, `KSPBurst-Lite`, `KSPTextureLoader`, `KerbalActuators`, `Kopernicus`, `ModularFlightIntegrator`, `ModuleManager`, `NearFutureElectrical-Core`, `NearFutureProps`, `NearFutureSolar-Core`, `OuterParallax`, `ProgressParser`, `RasterPropMonitor-Core`, `RealChute`, `RocketSoundEnhancement-Config-Default`, `SDHI-SharedAssets`, `Shabby`, `SpaceDust`, `SpaceTuxLibrary`, `StagedAnimation`, `SystemHeat`, `ToolbarController`, `VertexHeightOblateAdvanced`, `VertexMitchellNetravaliHeightMap`
 - **Companion / DLC packs:** `BreakingGround-DLC`, `HUDReplacer`, `KSPBurst`, `KSPCommunityPartModules`, `MakingHistory-DLC`, `ParallaxContinued-Planet-Textures`, `ParallaxContinued-Scatter-Textures`, `ParallaxContinued-Terrain-Textures`, `StationPartsExpansionRedux-IVAs`, `Toolbar`
 </details>
 <!-- END CKAN -->

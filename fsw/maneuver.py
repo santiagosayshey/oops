@@ -331,6 +331,45 @@ def transfer_to_body(
     return execute_next_node(ctx, wait_comms=wait_comms) if execute else Ok()
 
 
+def interplanetary_transfer_to(
+    ctx: FlightContext,
+    body_name: str,
+    wait_for_phase_angle: bool = True,
+    execute: bool = True,
+    wait_comms: bool = True,
+) -> Outcome:
+    """Plan (and optionally execute) a MechJeb OperationInterplanetaryTransfer burn to `body_name`."""
+    bodies = ctx.sc.bodies
+    if body_name not in bodies:
+        raise ValueError(f"Unknown body '{body_name}'.")
+    target_body = bodies[body_name]
+
+    ctx.sc.target_body = target_body
+    time.sleep(0.2)
+    clear_nodes(ctx)
+    op = ctx.mj.maneuver_planner.operation_interplanetary_transfer
+    op.wait_for_phase_angle = wait_for_phase_angle
+    op.make_nodes()
+
+    nodes = ctx.vessel.control.nodes
+    err = (op.error_message or "").strip()
+    if err:
+        if nodes and err.lower().startswith("warning:"):
+            log.warning("MechJeb interplanetary_transfer_to(%s): %s", body_name, err)
+        else:
+            raise RuntimeError(f"MechJeb interplanetary_transfer_to({body_name}) failed: {err}")
+    if not nodes:
+        raise RuntimeError(f"MechJeb interplanetary_transfer_to({body_name}) created no maneuver node.")
+
+    log.info(
+        "Planned interplanetary transfer to %s (dV=%.1f m/s, T-%.1f Kerbin d).",
+        body_name,
+        nodes[0].delta_v,
+        nodes[0].time_to / 21600.0,
+    )
+    return execute_next_node(ctx, wait_comms=wait_comms) if execute else Ok()
+
+
 def course_correction(
     ctx: FlightContext,
     final_pe_km: float,

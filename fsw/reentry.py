@@ -99,6 +99,19 @@ def _arm_parachute(chute) -> bool:
     return bool(chute.armed or chute.deployed)
 
 
+def arm_parachutes(ctx: FlightContext, *, part_name: str | None = None) -> int:
+    """Arm stock/RealChute parachutes on the active vessel (optionally filtered by `part_name`)."""
+    chutes = [
+        c for c in ctx.vessel.parts.parachutes
+        if part_name is None or c.part.name == part_name
+    ]
+    armed = sum(1 for c in chutes if _arm_parachute(c))
+    if chutes:
+        label = f" ({part_name})" if part_name else ""
+        log.info("Armed %d/%d parachute(s)%s.", armed, len(chutes), label)
+    return armed
+
+
 def reenter_and_land(
     ctx: FlightContext,
     collect_science: bool = True,
@@ -111,7 +124,10 @@ def reenter_and_land(
         log.info("Collecting vessel science into Return/Storage Unit.")
         collect_all_science(ctx.vessel)
 
-    chutes_armed = False
+    chutes_init = list(ctx.vessel.parts.parachutes)
+    chutes_armed = bool(chutes_init) and all(c.armed or c.deployed for c in chutes_init)
+    if chutes_armed:
+        log.info("All %d parachute(s) already armed before reentry.", len(chutes_init))
     last_arm_try = 0.0
     semi_seen_at: float | None = None
     full_seen_at: float | None = None

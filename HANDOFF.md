@@ -1,59 +1,43 @@
 # OOPS Session Handoff
 
 ## Career State
-- **Save rules:** Hardcore — `No Reverts`, `enableGroundStations = False` (KSC L2 50G + Iris relays), `requireSignalForControl = True`, `plasmaBlackout = True`.
-- **Resources (`persistent.sfs`):** `1,425,715` funds | **`2,786.5` science** (`47/145` nodes unlocked; `Hestia 1` `PMA-4 'Nature'` still holds `76.4` Data = `~382` sci slow-cooking → `~3,169` sci total) | `692.0` rep | `97` vessels (`59` Debris — clear in Tracking Station!).
+- **Save rules:** Hardcore — `No Reverts`, `enableGroundStations = False` (KSC L2 50G + Iris relays), `requireSignalForControl = True`, `plasmaBlackout = True`. (`Snacks` `loseFundsWhenHuntry = False` verified; `canStarveToDeath = False`.)
+- **Resources (`persistent.sfs`):** **`$2,978,432` funds** | **`255.8` science** (`57/151` tech nodes unlocked; `Hestia 1` `PMA-4 'Nature'` holds `48.7` Data = `~244` sci still cooking → `~500` sci total) | **`736.6` rep** | `40` vessels (`7` Debris; all `59` old debris cleared!).
 - **Roster (`12` Kerbals):**
-  - **At KSC (`8` Available):** `Jeb` (Pilot), `Val` (Pilot), `Bill` (Engineer), `Bob` (Scientist), `Munbro` (Pilot), `Lagergee` (Engineer), `Leested` (Scientist), `Jouki` (Scientist). *(OG 4 free for Apollo-style `Orion` Minmus.)*
-  - **On `Hestia 1` (`4` Assigned, `SSOneYear` 1-year stay ticking):** `Podrod` (Pilot, `PMA-2`), `Rodbree` (Engineer, `PMA-2`), `Sivey` + `Doodry` (`2/2` Scientists in `PMA-4 'Nature'` lab).
-- **Active contracts (`3`):**
-  - **`Live for One Year in Space` (`SSOneYear`):** `[OK]` new crew delivered to `Hestia 1`; 1-year stay / final crew return (`+$90k`, `+3` sci).
-  - **Duna Probe (`2`, no deadline):** `FlybyDuna` (`+$300k`, `+25` sci) + KARA `Explore Duna (Probe)` (flyby, land, return).
-- **In Orbit (Equatorial LKO):**
-  - **`Hestia 1`** (`151.1 × 145.5 km`, `0.1°`): `3,534/4,320` LF | `4,283/5,280` Ox | `2,217/2,605` MP | `7,934/10,300` EC | `2,527/6,400` Snacks | `120/2,100` Soil | `76.4` Lab Data | `4` relief crew + parked `3`-seat `Mk1-3` lifeboat (`Poodle` safed) + `Pollux 1` tug (`Terrier` safed).
-  - **`Argus 4`** (`230.9 × 230.2 km`, `84.0°` polar, `744 m/s` rem): Kerbin SCANsat mapper (all `5` Kerbin SCANsat contracts done).
-- **In Orbit / Surface (Minmus & Mun):**
-  - **Minmus:** `Iris-Minmus 1/2/3` (`400 km` equilateral `RA-2` relay ring), `Argus-Minmus` (`46.5 km` polar SCANsat mapper), `Vigilance 1` (operational 6-wheel rover on Lesser Flats).
-  - **Mun:** `Iris-Mun 1/2/3` (`800 km` equilateral `RA-2` relay ring), `Iris-Mun Mapper` (`100 km` polar SCANsat), `Selene 6 Rover` (Highlands), `Artemis 2` Landing Site (Lowlands, Breaking Ground 6-unit station + flag).
-- **Completed & Archived (`missions/archive/`):** `Castor 0–8`, `Pollux 1`, `Hestia 1`, `Hestia Crew 1`, `Hestia Exp 1–4`, `Hestia Refit 1`, `Hestia Depot 1`, `Pollux Tug Depot`, `Artemis 1–2`, `Hestia Hab 1`, `Hestia Supply 1`, `Athena FT-1`, `Athena FT-2`, `Hermes 2`, `Hermes 3`, `Iris-Mun`, `Selene 6`, `Argus 4`, `Cadmus-Minmus`, `Vigilance 1`.
+  - **At KSC (`8` Available):** `Jeb` (Pilot), `Val` (Pilot), `Bill` (Engineer), `Bob` (Scientist), `Munbro` (Pilot), `Lagergee` (Engineer), `Leested` (Scientist), `Jouki` (Scientist). *(OG 4 free for Apollo-style `Orion` Minmus!)*
+  - **On `Hestia 1` (`4` Assigned — `SSOneYear` 1-year timer DONE!):** `Podrod` (Pilot), `Rodbree` (Engineer), `Sivey` + `Doodry` (`2/2` Scientists in `PMA-4 'Nature'` lab).
+- **Active contracts (`2`):**
+  - **`Live for One Year in Space` (`SSOneYear`):** `[OK]` 1-year stay completed during `Ares 1` cruise! Bring `Podrod`, `Rodbree`, `Sivey`, `Doodry` home to Kerbin to close (`+$90k`, `+3` sci).
+  - **KARA `Explore Duna (Probe)`:** `[OK]` `Fly By Duna` (`+$562.5k`), `[OK]` `Land on Duna` (`+$718.75k`), remaining: **`Return Home`** (`+$1,218,750`, `+38` sci — open for future Claw rescue of `Ares 1` in solar orbit OR `Ares 2`).
+- **Notable Offered Contracts:** `MinmusOrbit`, KARA `Explore Minmus (Crew)`, `MoonLandingStay`, `SSCrewRotation`, `FlybyEve`, `Explore Eve (Probe)`, `Explore Duna (Crew)`.
+- **In Orbit / Deep Space:**
+  - **`Hestia 1`** (`151.1 × 145.5 km`, `0.1°`): `3,534/4,320` LF | `4,283/5,280` Ox | `2,217/2,605` MP | `10,300/10,300` EC | `2,167/6,400` Snacks | `479/2,100` Soil (`100%` closed-loop `1:1` SSPXr `SoilRecycler` biosphere — verified conserved `2,646` total over `500+` days!) | `48.7` Lab Data | `4` crew + parked `3`-seat `Mk1-3` lifeboat (`Poodle` safed) + `Pollux 1` tug (`Terrier` safed).
+  - **`Ares 1`** (`ESCAPING` Duna → solar orbit): `0 m/s` (`0/90` LF), `1,500/1,500` EC, `200/200` Ablator, `RC.stack` packed, all `25` Duna experiments transmitted home, `Landed on Duna` stamp intact. (`Ares 1 Probe` = spent `Atlas 2` S2 drifting in solar orbit.)
+  - **`Argus 4`** (`230.9 × 230.2 km`, `84.0°` polar, `744 m/s` rem): Kerbin SCANsat mapper.
+  - **Minmus:** `Iris-Minmus 1/2/3` (`400 km` equilateral `RA-2`), `Argus-Minmus` (`46.5 km` polar SCANsat), `Vigilance 1` (operational rover on Lesser Flats).
+  - **Mun:** `Iris-Mun 1/2/3` (`800 km` equilateral `RA-2`), `Iris-Mun Mapper` (`100 km` polar SCANsat), `Selene 6 Rover` (Highlands), `Artemis 2` Landing Site (Lowlands, Breaking Ground 6-unit station + flag).
+- **Completed & Archived (`missions/archive/`):** `Castor 0–8`, `Pollux 1`, `Hestia 1`, `Hestia Crew 1`, `Hestia Exp 1–4`, `Hestia Refit 1`, `Hestia Depot 1`, `Pollux Tug Depot`, `Artemis 1–2`, `Hestia Hab 1`, `Hestia Supply 1`, `Athena FT-1`, `Athena FT-2`, `Hermes 2`, `Hermes 3`, `Iris-Mun`, `Selene 6`, `Argus 4`, `Cadmus-Minmus`, `Vigilance 1`, **`Ares 1`**.
 
-## What Was Built, Fixed & Learned This Session (`8f4e7e6` → current)
-1. **`RealChute` FSW Support & Flight Qualification (`Athena FT-1`, `Athena FT-2`, `Hestia Exp 4`):**
-   - `fsw/reentry.py` now handles both stock `ModuleParachute` and `RealChuteModule` (calls `chute.deploy()` + retry loop, avoids `CheckStock()` crash, resets state across drogue-cut → main-deploy, `3x` warp above `2,850 m` drogue and `4x` once `-vspd < 15 m/s`). Verified `4.7 m/s` (`FT-2`) and `5.6 m/s` (`Hestia Exp 4`) hands-off landings with `Athena 1.25m Combo` preset.
-2. **Mission Control Flavour Pack (`fsw/log.py`, `fsw/photo.py`, `fsw/ascent.py`):**
-   - Custom 10-event polyphonic audio jingle pack (`assets/sounds/*.wav`, chosen via `tools/jingle_showcase.py`).
-   - Automated HUD-free `mission.screenshot()` / `craft.screenshot()` (`sc.ui_visible` + `sc.screenshot` → post-mission lossless WebP archiving in `screenshots/<run_id>/`).
-   - Smooth `20 Hz` monotonic pad hold-down throttle ramp (`10% → 100%` over `~1.4 s` + `0.25 s` thrust check = **`~10–15 m/s`** pad Δv) and automatic `60 km` suborbital LES jettison (`les_alt_km=60.0`).
-3. **Hard LV Payload Ratings & `Atlas 2 Booster` (`AGENTS.md`, `ksp-reference`, `tools/inspect_craft.py`):**
-   - `Hestia Exp 4` Attempt 1 stalled on under-rated `Atlas 1` (`0.58` S2 Vac TWR). Codified exact Gen-2 LKO caps (`Hyperion 1 <= 4.0 t`, `Atlas 1 <= 6.0 t`, `Atlas 2 <= 27.0 t`, `Kronos 1 <= 57.0 t`), elevated `S2 Vac TWR < 0.85` (when `S1 Δv < 2,400 m/s`) to a hard `CRITICAL BLOCKER` (`exit=1`) in `tools/inspect_craft.py`, and built **`Atlas 2 Booster`** (`MR-4 'Iguanodon'` `1,000 kN` S2).
-4. **`Hestia Exp 4` Phasing/Δv Debrief & FSW Safety Fixes (`3516494`, `adbf369`):**
-   - Stacking `0DSLM` (`6.9 Mm`, `15.7°`) + `Hestia 1` on `Athena 2` left only `+40 m/s` margin, and MechJeb's old `max_phasing_orbits=5` burned `~370+ m/s` across two phasing-orbit kicks (resolved via `8`-pass `50 km` aerobrake + `$22k` **`Hermes 3`** `Hyperion 1` tanker refuel).
-   - **Fixes landed:** `fsw/maneuver.py` pre-burn KER total-Δv shortfall guard (aborts & returns control before ignition if `node.delta_v > total_dv + 5 m/s`); `fsw/rendezvous.py` Snacks-aware `_auto_phasing_orbits()` (`[5, 25]` clamp, `min(5% endurance, 2 Kerbin days) / T`, `25` uncrewed); `fsw/connection.py` crewed Pilot local-control bypass in `wait_for_comms()`.
-   - **Root-caused `Snacks v1.29.0` EVA fine bug:** `SnacksUtils.dll` `<runProcessingBatch>d__45` re-queries `FlightGlobals.Vessels` during multi-day warp catch-up and charges newly spawned EVA Kerbals (`1`-meal pack) for pre-EVA warp time.
-5. **Permanent Tooling & Pre-Tool Guard Hook (`adbf369`):**
-   - Upgraded [tools/status.py](file:///home/schau/code/ksp/tools/status.py) (live active vessel orbit, per-part crew roster, KER Δv, engines, resources, `--dv-to`, `--deorbit` + offline sandboxed `--save`, `--vessel`, `--science`), added [tools/krpc_api.py](file:///home/schau/code/ksp/tools/krpc_api.py) (offline schema lookup), added `--parts`/`--list` to [tools/inspect_craft.py](file:///home/schau/code/ksp/tools/inspect_craft.py), added `Mission` validation to [tools/lint.py](file:///home/schau/code/ksp/tools/lint.py), and installed [.agents/hooks.json](file:///home/schau/code/ksp/.agents/hooks.json) + [.agents/hooks/guard_commands.py](file:///home/schau/code/ksp/.agents/hooks/guard_commands.py) to block ad-hoc `python -c` scripts and keep elevated commands single & prefix-matchable.
+## What Was Built, Fixed & Learned This Session (`3dd8cc2` → current)
+1. **10 New CKAN Mods Installed & Audited (`MODS.md` updated to `66` user-selected, `37` deps; `0` MM errors/warnings):**
+   - `FelineUtilityRovers`, `HeatControl`, `KerbalAtomics` (pure `LH2` NTRs; hybrid `900s LH2 / 600s LF` `LV-N`; no `NFE` integration), `MarkIVSpaceplaneSystem`, `ModularLaunchPads`, `ParkingBrake`, `SmartStage` (auto-off), `SpaceXLegs` (KRE), `TrackingStationEvolved`, `Trajectories` (bonus: **`KRPC.Trajectories v0.8.0.0`** auto-activated for live kRPC drag-compensated impact predictions!).
+   - Updated `tools/export_mods.py` categories, rebuilt `tools/parts.py` cache (`1,341` parts across `151` nodes), added `KSC Extended` (post-L3 KSC expansion) to `ROADMAP.md`.
+2. **Save, Subassembly & Science Hygiene:**
+   - Disabled `Snacks` `loseFundsWhenHuntry = False`; cleared all `59` old debris (`97 → 31` pre-Ares); confirmed `Hestia 1`'s `PPD-F412M` + `Coriolis` run a true `1:1` closed-loop SSPXr `SoilRecycler` biosphere (`12+` Soil/day throughput with both running).
+   - Fixed `Subassemblies/Atlas 2 Booster` (`fairingSize2` root, `Iguanodon` in Stage 1, `3,676 m/s @ 27 t`) and swapped `Athena 2` to retractable enclosed `2× SP-10L` solar panels.
+   - Spent `2,755` sci unlocking **10 new tech nodes** (`47 → 57/151`): `Aviation`, `Aerodynamic Systems`, `Supersonic Flight`, `High Altitude Flight`, `Hypersonic Flight` (`Mk2`, `Whiplash`, `Valkyrie`), `Advanced Aerodynamics` (`Delta Wings`, `Elevon 1–5`, `A.I.R.B.R.A.K.E.S`, `KRE Grid Fin S`), `Unmanned Tech` (`RC-001S`, `RC-XS1`), `Automation` (`MK2 Drone Core`), `Nuclear Propulsion` (`LV-N`, `NV-10 'Eel'`), and `Heavy Landing` (`LY-60/99`, `KRE` large legs, `LT-POD`).
+3. **FSW Upgrades & `Ares 1` Duna Lessons (`fsw/`, `tools/`, `ksp-reference`):**
+   - Added `interplanetary_transfer_to()` (`OperationInterplanetaryTransfer` w/ non-fatal `"Warning:"` guard) in `fsw/maneuver.py` & `fsw/craft.py`.
+   - Upgraded `craft.activate_engines(*, stage=None, part_name=None)` for stage-safe arming (never ignites upper-stage engines inside interstages!).
+   - Promoted `arm_parachutes(part_name=...)` in `fsw/reentry.py` & `fsw/craft.py` (pre-arming `RC.stack` before `capsule_sep` while `HG-55` is live survives Kerbin far-side blackout).
+   - **Fixed `fsw/ascent.py` off-Kerbin antenna bug:** `settings.auto_deploy_antennas` now only activates on `Kerbin` or crewed vessels (`vessel.crew_count > 0`) so MechJeb never retracts an uncrewed off-Kerbin probe's dish on liftoff and locks throttle at `0%` CommNet!
+   - Fixed `KeyError: 'decoupler_enabled'` in `tools/inspect_craft.py --parts`.
+   - Recorded `Experiment Storage Unit` (`0.625 m` top → `1.25 m` bottom), Duna `< 400 m/s` chute arming rule, and upfront optional-science automation policy in `.agents/skills/ksp-reference/SKILL.md`.
+4. **`Ares 1` Duna Mission Completed & Reported ([reports/ares_1.md](reports/ares_1.md)):**
+   - First OOPS interplanetary arrival, `75 km` LDO capture, blind volumetric dust-storm propulsive landing on bare `Spark` nozzle (`89.7°` vertical, `0.00 m/s`), and farewell transmission of all `25` Duna experiments (`+$1.45M` net funds, `+140.7` sci, `+42.3` rep).
 
-## Next Session Plan (Exact User-Requested Order)
-
-### 1. Mods First (Install via CKAN, then run `.venv/bin/python tools/export_mods.py` & inspect new parts/tech nodes)
-- **QoL / VAB:** `SmartStage`, `Tracking Station Evolved`
-- **Launch Towers:** `AlphaMensae's Modular Launch Pads (MLP)` (KSP 2-style towers + swing arms, safe for in-progress saves & `Parallax Continued`)
-- **Landing Legs & Grip:** `Kerbal Reusability Expansion (KRE)` + `Parking Brake` (optional small `OOPS_Patches` leg-friction MM patch)
-- **Nertea / Nils277 gaps:** `Kerbal Atomics`, `Heat Control`, `Feline Utility Rovers` *(check new parts & tech nodes with `tools/parts.py` before spending science!)*
-
-### 2. Save & Subassembly Hygiene (Quick)
-- Disable **`Lose Funds When Hungry`** in KSP Difficulty Settings → Snacks Penalties (workaround for `Snacks v1.29.0` warp-backlog EVA fine bug).
-- Terminate **`59` old Debris** objects in Tracking Station (speeds up Snacks catch-up dramatically).
-- Fix `Subassemblies/Atlas 2 Booster` staging (`Iguanodon` in Stage 4, not Stage 5 with `Allosaur`) and swap `Athena 2`'s non-retractable `OX-10L` solar panels to retractable **`SP-W 3x2` / `SP-10L`**.
-
-### 3. Spend Science (`2,786.5` Banked, `~3,169` w/ Lab — AFTER Installing Mods)
-- User priorities (re-check costs after any new mod tech nodes):
-  - **Minmus Ore Mining / ISRU:** `Advanced Science Tech` (`550` sci → `Convert-O-Tron 125`, `Drill-O-Matic Jr`, tanks, surface scanner) or `+ Experimental Science` (`1,550` sci → full `2.5 m` ISRU).
-  - **Remote Guidance Units:** `Unmanned Tech` (`300` sci → `RC-001S` `1.25 m`, `RC-XS1`), `+ Advanced Unmanned Tech` (`850` → `RC-M001`), `+ Large Probes` (`1,550` → `RC-L01`).
-  - **Spaceplanes (`Daedalus`):** `Aerodynamics` → `Supersonic` (`250` → `Mk2`) → `Hypersonic` (`1,100` → `Whiplash`) → `Aerospace Tech` (`2,100` → `CR-7 R.A.P.I.E.R.`).
-  - Also consider `Heavy Landing` (`300` sci → `LT-POD` heavy lander legs, `2.5 m` base cradles).
-
-### 4. Roadmap Discussion & Next Missions
-- **Daylight KSC-Targeted Landings:** Design atmospheric deorbit/reentry targeting (daylight sun-angle + KSC longitude phasing / MechJeb Landing Guidance) for high-recovery capsules (`~95–98%`), reusable boosters, and `Daedalus` SSTOs.
-- **Duna Probe (`FlybyDuna` + `Explore Duna (Probe)`):** Uncrewed probe on `Atlas 1` (`<= 6.0 t`, `~2,300 m/s` spare in LKO).
-- **`Orion` Crewed Minmus Program (Apollo-style LOR):** Separate `Athena`-class CSM + dedicated 2-stage Minmus LEM (`Jeb`, `Val`, `Bill`, `Bob` free at KSC; pair with Minmus ISRU mining rig and `$1.73M+` offered Minmus surface contracts).
+## Next Session Plan
+1. **`Hestia 1` `SSOneYear` Crew Return (`+$90k`, `+3` sci):** Bring `Podrod`, `Rodbree`, `Sivey`, and `Doodry` home from `Hestia 1` — either via `Athena 2` (using our new **Daylight KSC-Targeted Landing** logic with `KRPC.Trajectories`!) or our first **`Daedalus` Mk2 Spaceplane/SSTO**!
+2. **`Orion` — Crewed Minmus Program (Apollo-style LOR):** Accept `MinmusOrbit` + KARA `Explore Minmus (Crew)` (`Jeb`, `Val`, `Bill`, `Bob` free at KSC); build separate `Athena`-class CSM + dedicated 2-stage Minmus LEM (`~1,500–2,500+` Minmus science → unlocks `R.A.P.I.E.R.`, `Mark IV`, `RC-L01`/`RC-M001` inline LV RGUs, and Minmus ISRU for crewed Duna!).
+3. **Daylight KSC-Targeted Landings & `Daedalus` Spaceplanes / SSTOs:** Leverage newly activated **`KRPC.Trajectories v0.8.0.0`** for pinpoint KSC capsule landings, reusable boosters (`KRE`), and `Mk2` (`Whiplash` + `MK2 Drone Core`) SSTOs for cheap `Hestia 1` resupply.
+4. **Duna Follow-Up (Later):** Either mount a nuclear `AGU Jr.` Claw rescue of `Ares 1` in solar orbit or launch **`Ares 2`** on the next Duna window to close out KARA `Explore Duna (Probe)` `Return Home` (`+$1.22M`), plus revisit `KSC Extended` once KSC buildings reach Level 3.

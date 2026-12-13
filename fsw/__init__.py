@@ -13,6 +13,7 @@ from .maneuver import (
     clear_nodes,
     course_correction,
     execute_next_node,
+    interplanetary_transfer_to,
     kill_relative_velocity,
     match_planes,
     moon_return,
@@ -23,7 +24,7 @@ from .maneuver import (
 from .mission import Mission, MissionAbort
 from .outcomes import BurnedOut, Failed, NoSignal, Ok, Outcome, ScienceResult, Tipped
 from .payload import deploy_solar_and_antennas, start_scansat_scanners, stow_solar_and_antennas
-from .reentry import lock_sas_retrograde, reenter_and_land
+from .reentry import arm_parachutes, lock_sas_retrograde, reenter_and_land
 from .rendezvous import dock_with_target, find_vessel_in_soi, relative_state, rendezvous_with_target, undock
 from .science import (
     ALL,
@@ -76,6 +77,7 @@ __all__ = [
     "TRANSMIT",
     "Tipped",
     "airless_liftoff_to_orbit",
+    "arm_parachutes",
     "beep",
     "change_apoapsis",
     "change_inclination",
@@ -92,6 +94,7 @@ __all__ = [
     "find_vessel_in_soi",
     "get_logger",
     "hold_warp",
+    "interplanetary_transfer_to",
     "kill_relative_velocity",
     "land_on_body",
     "launch_to_orbit",

@@ -16,6 +16,7 @@ from .maneuver import (
     circularize as _circularize,
     clear_nodes,
     course_correction as _course_correction,
+    interplanetary_transfer_to as _interplanetary_transfer_to,
     match_planes as _match_planes,
     moon_return as _moon_return,
     resonant_orbit as _resonant_orbit,
@@ -24,7 +25,11 @@ from .maneuver import (
 from .mission import Mission, MissionAbort
 from .outcomes import Failed, Ok, Outcome, ScienceResult
 from .payload import deploy_solar_and_antennas, start_scansat_scanners, stow_solar_and_antennas
-from .reentry import lock_sas_retrograde as _lock_sas_retrograde, reenter_and_land as _reenter_and_land
+from .reentry import (
+    arm_parachutes as _arm_parachutes,
+    lock_sas_retrograde as _lock_sas_retrograde,
+    reenter_and_land as _reenter_and_land,
+)
 from .rendezvous import dock_with_target, find_vessel_in_soi, rendezvous_with_target, undock as _undock
 from .science import ALL, COLLECT, GRAVIOLI, KEEP, run_science, sweep_orbital_science as _sweep_orbital_science
 from . import warp
@@ -145,10 +150,15 @@ class Craft:
             v.parts.controlling = root
         log.info("Control point set to root %s.", root.title)
 
-    def activate_engines(self) -> int:
-        """Activate all inactive engines on the active vessel (useful on detached single-stage craft)."""
+    def activate_engines(self, *, stage: str | int | None = None, part_name: str | None = None) -> int:
+        """Activate inactive engines on the active vessel (optionally filtered by `stage` or `part_name`)."""
+        target_stage = self.stage_number(stage) if stage is not None else None
         count = 0
         for eng in self.vessel.parts.engines:
+            if target_stage is not None and eng.part.stage != target_stage:
+                continue
+            if part_name is not None and eng.part.name != part_name:
+                continue
             if not eng.active:
                 eng.active = True
                 count += 1
@@ -274,6 +284,21 @@ class Craft:
             avoid_obstruction=avoid_obstruction,
         )
 
+    def interplanetary_transfer_to(
+        self,
+        body_name: str,
+        wait_for_phase_angle: bool = True,
+        execute: bool = True,
+    ) -> Outcome:
+        """Plan (and optionally execute) a MechJeb interplanetary Hohmann transfer burn to `body_name`."""
+        return _interplanetary_transfer_to(
+            self.ctx,
+            body_name,
+            wait_for_phase_angle=wait_for_phase_angle,
+            execute=execute,
+            wait_comms=True,
+        )
+
     def match_planes(
         self,
         body_name: str,
@@ -371,6 +396,10 @@ class Craft:
         return _undock(self.ctx, settle_s=settle_s)
 
     # --- Reentry, payload, science & operator controls ---
+
+    def arm_parachutes(self, *, part_name: str | None = None) -> int:
+        """Arm stock/RealChute parachutes on the active vessel (optionally filtered by `part_name`)."""
+        return _arm_parachutes(self.ctx, part_name=part_name)
 
     def lock_sas_retrograde(self, settle_s: float = 4.0, retract_antennas: bool = True) -> None:
         """Lock stock SAS Retrograde (survives plasmaBlackout) and optionally retract antennas/bays."""

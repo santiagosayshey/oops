@@ -43,7 +43,7 @@ COMPANION_OR_LIBRARY_IDS = {
 CATEGORIES: tuple[tuple[str, set[str]], ...] = (
     (
         "Automation, Flight & Telemetry",
-        {"kRPC", "MechJeb2", "KerbalEngineerRedux", "SCANsat", "RasterPropMonitor", "RealChute", "RealChuteForStock"},
+        {"kRPC", "MechJeb2", "KerbalEngineerRedux", "SCANsat", "RasterPropMonitor", "RealChute", "RealChuteForStock", "Trajectories"},
     ),
     (
         "Visuals & Audio",
@@ -94,6 +94,12 @@ CATEGORIES: tuple[tuple[str, set[str]], ...] = (
             "FarFutureTechnologies",
             "StationPartsExpansionRedux",
             "KerbalPlanetaryBaseSystems",
+            "FelineUtilityRovers",
+            "HeatControl",
+            "KerbalAtomics",
+            "MarkIVSpaceplaneSystem",
+            "ModularLaunchPads",
+            "SpaceXLegs",
             "KAS",
             "SDHI-ServiceModuleSystem",
         },
@@ -120,6 +126,9 @@ CATEGORIES: tuple[tuple[str, set[str]], ...] = (
             "VABOrganizer",
             "VABOrganizer-Munk",
             "QuickSearch",
+            "ParkingBrake",
+            "SmartStage",
+            "TrackingStationEvolved",
         },
     ),
 )

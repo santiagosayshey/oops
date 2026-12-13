@@ -156,7 +156,11 @@ def launch_to_orbit(
     # Circularize via pure-prograde Maneuver Planner to avoid Classic Ascent's polar U-turn bug.
     settings.skip_circularization = True
     settings.autodeploy_solar_panels = cfg.deploy_panels
-    settings.auto_deploy_antennas = cfg.deploy_antennas
+    # Never let MechJeb auto-retract deep-space antennas during an uncrewed off-Kerbin atmospheric
+    # ascent (requireSignalForControl=True would drop to 0% signal and freeze throttle at 100%).
+    settings.auto_deploy_antennas = cfg.deploy_antennas and (
+        body.name == "Kerbin" or vessel.crew_count > 0
+    )
 
     thrust.limit_dynamic_pressure = not is_airless
     thrust.max_dynamic_pressure = cfg.max_q

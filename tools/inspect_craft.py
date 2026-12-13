@@ -117,6 +117,7 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
                 "gimbal": float(spec.get("gimbal", 0.0)),
                 "torque": float(spec.get("torque", 0.0)),
                 "is_decoupler": bool(spec.get("is_decoupler", False)) and decoupler_enabled,
+                "decoupler_enabled": decoupler_enabled,
                 "is_engine_plate": is_engine_plate,
                 "decoupled_child": bottom_child if is_engine_plate else None,
                 "is_clamp": bool(spec.get("is_clamp", False)),
