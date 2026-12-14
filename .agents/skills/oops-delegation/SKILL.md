@@ -68,6 +68,7 @@ automatically). Include exact file paths, constraints, and expected return forma
   - Stage list order (`bottom -> top`) vs craft staging & `stop_at`.
   - Control-before-decouple & unconditional post-sep arming (`activate_engines()` outside carrier guards).
   - `require_vessel(...)` guards, `les_alt_km`, fairing altitude, LV payload cap & TWR blockers, zero-debris disposal.
+  - Abort action group (crewed LES rockets): verify `tools/inspect_craft.py` reports `Abort Group (LES): OK` (LES ignition, pod decoupler, welded interstage fairing deploy, booster engine shutdown, zero non-LES engine activations).
   - Return `GO` or a numbered list of `BLOCKERS` / `RISKS` with exact line numbers.
 
 ### 5. `Draft Blueprint Author` (`self`)

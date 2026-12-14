@@ -87,13 +87,27 @@ def pick_craft(query: str | None) -> Path:
     raise FileNotFoundError(f"No craft matching '{query}'. Available: {[c.stem for c in crafts[:10]]}")
 
 
+def _parse_abort_actions(actions_blk: str) -> set[str]:
+    """Return action names inside an ACTIONS { ... } block whose actionGroup includes Abort."""
+    bound: set[str] = set()
+    for m in re.finditer(r"^\s*([A-Za-z0-9_]+)\s*\n\s*\{([^}]*)\}", actions_blk, re.M):
+        act_name, body = m.group(1), m.group(2)
+        m_grp = re.search(r"^\s*actionGroup\s*=\s*(.+)", body, re.M)
+        if not m_grp:
+            continue
+        tokens = {tok.lower() for tok in re.split(r"[,\s]+", m_grp.group(1).strip()) if tok}
+        if "abort" in tokens:
+            bound.add(act_name)
+    return bound
+
+
 def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
     raw_parts = text.split("\nPART\n")[1:]
     parsed: list[dict] = []
     for block in raw_parts:
         lines = block.splitlines()
         uid = next((l.split("=", 1)[1].strip() for l in lines if l.strip().startswith("part =")), "?")
-        base_name = uid.rsplit("_", 1)[0] if "_" in uid else uid
+        base_name, craft_id = uid.rsplit("_", 1) if "_" in uid else (uid, "")
         key = norm_name(base_name)
         pos = next((l.split("=", 1)[1].strip() for l in lines if l.strip().startswith("pos =")), "0,0,0")
         y = float(pos.split(",")[1]) if "," in pos else 0.0
@@ -108,22 +122,41 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
         links = [l.split("=", 1)[1].strip() for l in lines if l.strip().startswith("link =")]
         fsm = sum(1 for l in lines if "XSECTION" in l)
         is_engine_plate = "engineplate" in base_name.lower()
-        bottom_child = None
+        att_nodes: dict[str, str] = {}
         for l in lines:
             ls = l.strip()
-            if ls.startswith("attN = bottom,"):
-                rhs = ls.split("attN = bottom,", 1)[1].strip()
-                if not rhs.startswith("Null"):
-                    # Format: <part_uid>_<x>|<y>|<z>_...
-                    m_att = re.match(r"(.+?_\d+)_", rhs)
-                    if m_att:
-                        bottom_child = m_att.group(1)
+            if ls.startswith("attN = "):
+                rhs_full = ls.split("=", 1)[1].strip()
+                if "," in rhs_full:
+                    node_name, rhs = (s.strip() for s in rhs_full.split(",", 1))
+                    if not rhs.startswith("Null"):
+                        # Format: <part_uid>_<x>|<y>|<z>_...
+                        m_att = re.match(r"(.+?_\d+)_", rhs)
+                        if m_att:
+                            att_nodes[node_name] = m_att.group(1)
+        bottom_child = att_nodes.get("bottom")
         decoupler_enabled = True
+        modules: set[str] = set()
+        abort_actions: dict[str, set[str]] = defaultdict(set)
+        fairing_interstage_id = ""
         for mblk in _extract_subblocks(block, "MODULE"):
-            if re.search(r"^\s*name\s*=\s*ModuleDecouple\b", mblk, re.M):
+            m_name = re.search(r"^\s*name\s*=\s*(\S+)", mblk, re.M)
+            mod_name = m_name.group(1).strip() if m_name else ""
+            if mod_name:
+                modules.add(mod_name)
+            if mod_name == "ModuleDecouple":
                 m_se = re.search(r"^\s*stagingEnabled\s*=\s*(\S+)", mblk, re.M)
                 if m_se and m_se.group(1).lower() == "false":
                     decoupler_enabled = False
+            elif mod_name == "ModuleProceduralFairing":
+                m_ic = re.search(r"^\s*interstageCraftID\s*=\s*(\S+)", mblk, re.M)
+                if m_ic and m_ic.group(1).strip() not in ("", "0"):
+                    fairing_interstage_id = m_ic.group(1).strip()
+            if mod_name:
+                for ablk in _extract_subblocks(mblk, "ACTIONS"):
+                    bound = _parse_abort_actions(ablk)
+                    if bound:
+                        abort_actions[mod_name].update(bound)
 
         resources: dict[str, float] = {}
         for rblk in _extract_subblocks(block, "RESOURCE"):
@@ -136,6 +169,7 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
         parsed.append(
             {
                 "uid": uid,
+                "craft_id": craft_id,
                 "base": base_name,
                 "key": key,
                 "y": y,
@@ -144,7 +178,11 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
                 "thrust_str": thrust_str,
                 "fprio": fprio,
                 "links": links,
+                "att_nodes": att_nodes,
                 "fsm": fsm,
+                "modules": modules,
+                "abort_actions": dict(abort_actions),
+                "fairing_interstage_id": fairing_interstage_id,
                 "resources": resources,
                 "dry_mass": float(spec.get("mass", 0.0)),
                 "engine": spec.get("engine"),
@@ -378,6 +416,241 @@ def _simulate_stages(
     return rows
 
 
+def _engine_abort_actions(part: dict) -> set[str]:
+    acts = part["abort_actions"]
+    return acts.get("ModuleEnginesFX", set()) | acts.get("ModuleEngines", set())
+
+
+def _severed_abort_edges(
+    part: dict,
+    parent_of: dict[str, str],
+    adj: dict[str, set[str]],
+) -> list[frozenset[str]]:
+    """Return undirected vessel-graph edges severed when `part` fires its Abort decoupling action."""
+    uid = part["uid"]
+    neighbors = adj.get(uid, set())
+    if not neighbors:
+        return []
+    att = part["att_nodes"]
+    acts = part["abort_actions"]
+    dec_abort = acts.get("ModuleDecouple", set()) | acts.get("ModuleAnchoredDecoupler", set())
+    dock_abort = acts.get("ModuleDockingNode", set())
+    edges: list[frozenset[str]] = []
+
+    if "DecoupleAction" in dec_abort:
+        if part["key"] == "launchescapesystem":
+            target = att.get("bottom")
+            if target and target in neighbors:
+                edges.append(frozenset((uid, target)))
+            elif parent_of.get(uid) in neighbors:
+                edges.append(frozenset((uid, parent_of[uid])))
+            else:
+                edges.extend(frozenset((uid, nb)) for nb in neighbors)
+        elif part["is_engine_plate"]:
+            target = part["decoupled_child"]
+            if target and target in neighbors:
+                edges.append(frozenset((uid, target)))
+        elif "separator" in part["base"].lower():
+            matched = [att[n] for n in ("top", "bottom") if att.get(n) in neighbors]
+            if matched:
+                edges.extend(frozenset((uid, nb)) for nb in matched)
+            else:
+                edges.extend(frozenset((uid, nb)) for nb in neighbors)
+        elif "ModuleAnchoredDecoupler" in part["modules"] or "radial" in part["base"].lower():
+            children = [ch for ch in part["links"] if ch in neighbors]
+            if children:
+                edges.extend(frozenset((uid, ch)) for ch in children)
+            elif parent_of.get(uid) in neighbors:
+                edges.append(frozenset((uid, parent_of[uid])))
+        else:
+            # Standard stack decoupler / heat shield jettison (KSP explosiveNodeID defaults to `top`).
+            for cand in (att.get("top"), att.get("bottom"), parent_of.get(uid)):
+                if cand and cand in neighbors:
+                    edges.append(frozenset((uid, cand)))
+                    break
+
+    if dock_abort & {"DecoupleAction", "UndockAction"}:
+        # ModuleDockingNode separates at its docking face (`top`).
+        for cand in (att.get("top"), parent_of.get(uid)):
+            if cand and cand in neighbors:
+                edges.append(frozenset((uid, cand)))
+                break
+
+    return edges
+
+
+def _group_engine_labels(eng_parts: list[dict]) -> str:
+    counts: dict[tuple[int, str], int] = defaultdict(int)
+    for p in eng_parts:
+        counts[(p["istg"], p["base"])] += 1
+    items = []
+    for (stg, base), cnt in sorted(counts.items(), key=lambda kv: (-kv[0][0], kv[0][1])):
+        prefix = f"{cnt}x " if cnt > 1 else ""
+        items.append(f"{prefix}{base} (Stage {stg})")
+    return ", ".join(items)
+
+
+def _check_les_abort(
+    parts: list[dict],
+    burn_rows: list[dict],
+    blockers: list[str],
+    warnings: list[str],
+) -> str | None:
+    """Verify Launch Escape System (LES) and Abort action-group safety invariants."""
+    les_parts = [p for p in parts if p["key"] == "launchescapesystem"]
+    if not les_parts:
+        return None
+
+    b0 = len(blockers)
+    w0 = len(warnings)
+
+    by_uid = {p["uid"]: p for p in parts}
+    by_craft_id = {p["craft_id"]: p for p in parts if p["craft_id"]}
+    parent_of: dict[str, str] = {}
+    adj: dict[str, set[str]] = defaultdict(set)
+    for p in parts:
+        for ch in p["links"]:
+            if ch in by_uid:
+                parent_of[ch] = p["uid"]
+                adj[p["uid"]].add(ch)
+                adj[ch].add(p["uid"])
+
+    # 1. LES Ignition & premature LES jettison check.
+    les_self_decoupled = False
+    for les in les_parts:
+        les_eng_abort = _engine_abort_actions(les)
+        if not (les_eng_abort & {"ActivateAction", "OnAction", "ToggleAction"}):
+            blockers.append(
+                f"Abort group missing LES ignition: {les['base']} has no ActivateAction bound to Abort."
+            )
+        if "DecoupleAction" in les["abort_actions"].get("ModuleDecouple", set()):
+            les_self_decoupled = True
+            blockers.append(
+                f"Abort group binds {les['base']} DecoupleAction — LES would jettison before pulling the capsule clear."
+            )
+
+    # 2. Sever Abort-bound decoupler/docking-port edges and trace escaping pod subgraph from LES.
+    severed_edges: set[frozenset[str]] = set()
+    abort_decouplers: list[dict] = []
+    for p in parts:
+        edges = _severed_abort_edges(p, parent_of, adj)
+        if edges:
+            severed_edges.update(edges)
+            if p["key"] != "launchescapesystem":
+                abort_decouplers.append(p)
+
+    pod_uids: set[str] = set()
+    stack = [les["uid"] for les in les_parts]
+    while stack:
+        u = stack.pop()
+        if u in pod_uids:
+            continue
+        pod_uids.add(u)
+        for nb in adj.get(u, ()):
+            if nb not in pod_uids and frozenset((u, nb)) not in severed_edges:
+                stack.append(nb)
+    booster_uids = set(by_uid.keys()) - pod_uids
+
+    if len(pod_uids) <= len(les_parts) and not les_self_decoupled:
+        blockers.append(
+            "Abort group decouples LaunchEscapeSystem from the capsule — LES would fly away without the pod."
+        )
+
+    # Identify Kerbin ascent booster stages (S1 + lower-atmosphere sustainer before 2,400 m/s).
+    ascent_stage_nums: set[int] = set()
+    cum_dv = 0.0
+    for idx_r, r in enumerate(burn_rows):
+        if idx_r == 0 or cum_dv < 2400.0:
+            ascent_stage_nums.add(r["stage"])
+        cum_dv += r["dv_vac"]
+
+    other_engines = [p for p in parts if p["engine"] and p["key"] != "launchescapesystem"]
+    ascent_engines = [p for p in other_engines if p["istg"] in ascent_stage_nums] or other_engines
+
+    # 3. Proper pod detachment from booster stack.
+    if other_engines and not abort_decouplers:
+        blockers.append(
+            "Abort group has no pod-separation decoupler bound to Abort — LES would fire while still bolted to the booster."
+        )
+    elif abort_decouplers:
+        stuck_ascent = [p for p in ascent_engines if p["uid"] in pod_uids]
+        if stuck_ascent:
+            blockers.append(
+                f"Abort decoupler leaves booster engine(s) attached to escaping pod ({_group_engine_labels(stuck_ascent)}) "
+                "— bind the capsule decoupler above the booster."
+            )
+
+    # 4. Accidental activation/toggle of any non-LES engine on Abort.
+    bad_eng_by_act: dict[str, list[dict]] = defaultdict(list)
+    for p in other_engines:
+        bad_acts = sorted(_engine_abort_actions(p) & {"ActivateAction", "ToggleAction", "OnAction"})
+        if bad_acts:
+            bad_eng_by_act["/".join(bad_acts)].append(p)
+    for act_label, bad_parts in bad_eng_by_act.items():
+        blockers.append(
+            f"Abort group binds {act_label} on {_group_engine_labels(bad_parts)} "
+            "— would ignite/toggle a non-LES engine during abort (use ShutdownAction instead)."
+        )
+
+    # 5. Fairing weld clearance (ModuleProceduralFairing interstageCraftID welded to escaping pod).
+    welded_fairings_ok: list[str] = []
+    for fp in parts:
+        if "ModuleProceduralFairing" not in fp["modules"] or fp["fsm"] <= 0:
+            continue
+        ic_id = fp["fairing_interstage_id"]
+        if not ic_id or ic_id not in by_craft_id:
+            continue
+        target = by_craft_id[ic_id]
+        welded_to_pod = target["uid"] in pod_uids and (
+            fp["uid"] not in pod_uids or (not abort_decouplers and fp["y"] < target["y"])
+        )
+        if not welded_to_pod:
+            continue
+        fairing_abort = fp["abort_actions"].get("ModuleProceduralFairing", set())
+        if "DeployFairingAction" in fairing_abort:
+            welded_fairings_ok.append(fp["base"])
+        else:
+            blockers.append(
+                f"Fairing {fp['base']} is welded to escaping pod ({target['base']}, interstageCraftID={ic_id}) "
+                "without DeployFairingAction bound to Abort — capsule cannot clear fairing."
+            )
+
+    # 6. Booster ascent engine shutdown check (WARNING for shutdownable liquid engines).
+    shutdown_pool = (
+        [p for p in ascent_engines if p["uid"] in booster_uids] if abort_decouplers else ascent_engines
+    )
+    liquid_ascent = [p for p in shutdown_pool if not p["engine"].get("is_srb", False)]
+    missing_shutdown = [p for p in liquid_ascent if "ShutdownAction" not in _engine_abort_actions(p)]
+    if missing_shutdown:
+        warnings.append(
+            f"Abort group does not shut down booster ascent engine(s): {_group_engine_labels(missing_shutdown)} "
+            "— bind ShutdownAction to Abort."
+        )
+
+    les_blockers = len(blockers) - b0
+    les_warnings = len(warnings) - w0
+    if les_blockers > 0:
+        warn_part = f", {les_warnings} warning(s)" if les_warnings else ""
+        return f"FAIL ({les_blockers} blocker(s){warn_part}) — see CRITICAL BLOCKERS below"
+
+    details: list[str] = ["LES ignite"]
+    if abort_decouplers:
+        dec_names = ", ".join(sorted({d["base"] for d in abort_decouplers}))
+        details.append(f"decouple={dec_names} ({len(pod_uids)} pod parts)")
+    if welded_fairings_ok:
+        details.append(f"fairing={', '.join(sorted(set(welded_fairings_ok)))} deploy")
+    if liquid_ascent:
+        sd_ok = [p for p in liquid_ascent if p not in missing_shutdown]
+        if sd_ok:
+            details.append(f"shutdown={', '.join(sorted({p['base'] for p in sd_ok}))}")
+    elif shutdown_pool:
+        details.append("shutdown=N/A (SRB)")
+
+    if les_warnings > 0:
+        return f"WARN ({'; '.join(details)}; {les_warnings} warning(s))"
+    return f"OK ({'; '.join(details)})"
+
+
 def _fuel_label(resources: dict[str, float]) -> str:
     if "LqdMethane" in resources and "Oxidizer" in resources:
         return "LCH4/Ox"
@@ -486,6 +759,7 @@ def inspect_craft(path: Path, payload_t: float = 0.0, body: str = "Kerbin") -> i
         for y, uid, extra in sorted(stages[st], reverse=True):
             print(f"    y={y:6.2f}  {uid:38s} {extra}")
 
+    burn_rows: list[dict] = []
     if catalog:
         sim_g = G_MUN if is_kerbin else body_g
         sim_p = 0.0 if is_kerbin else body_p_atm
@@ -582,10 +856,14 @@ def inspect_craft(path: Path, payload_t: float = 0.0, body: str = "Kerbin") -> i
     if not has_antenna:
         warnings.append("No external antenna detected (probe core internal 5k only).")
 
+    les_summary = _check_les_abort(parts, burn_rows, blockers, warnings) if is_kerbin else None
+
     print(
         f"\nSubsystems: Solar={'YES' if has_solar else 'NO'} | Antenna={'YES' if has_antenna else 'NO'} | "
         f"ReturnUnit={'YES' if has_container else 'NO'} | HeatShield={'YES' if has_heatshield else 'NO'}"
     )
+    if les_summary:
+        print(f"Abort Group (LES): {les_summary}")
     if blockers:
         print("\nCRITICAL BLOCKERS (DO NOT LAUNCH):")
         for b in blockers:
