@@ -45,7 +45,7 @@ _CANONICAL_MISSIONS = (
     ("missions/archive/vigilance_1.py", "Atlas 1 Minmus transfer, zero-debris tug impact sep, pinpoint landing, skycrane release, surface science"),
     ("missions/archive/ares_1.py", "Interplanetary Duna probe on Atlas 2, OperationInterplanetaryTransfer, Sun-SOI tug disposal, RealChute arming, off-Kerbin ascent"),
     ("missions/archive/daedalus_1.py", "Autonomous Mk2 jet round-trip (KSC -> Island Airfield -> KSC), deterministic Approach Gates, T/SAS instant takeover, cargo-bay science"),
-    ("missions/archive/orion_1.py", "Apollo 10 Minmus LOR on Kronos 1 S-IVB + Athena 2 + Phoebe 1 (uncrewed landing/ascent/dock, polar dual-copy ScienceBox, Hestia 1 lab drop, S-IVB/LEM impact)"),
+    ("missions/archive/orion_2.py", "Crewed Minmus 2-biome LOR on Kronos 1 S-IVB + Athena 2 + Phoebe 2 (SEQ-24 BG seismic deploy, 20->45 km upward LOR, zero-plane-change ascent, 122 km LKO capture, Hestia 1 lab max-out)"),
     ("missions/archive/helios_ft_1.py", "Orbital Mk2/Big-S/SCIMITAR SSTO ascent (Mach 5.2 -> ClosedCycle), dorsal Hestia 1 hard dock, KRPC.Trajectories lifting reentry & KSC Runway 09 autoland"),
 )
 
