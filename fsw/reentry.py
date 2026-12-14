@@ -281,13 +281,19 @@ def deorbit_to_ksc(
     pe_km: float = 36.0,
     target_lat: float = -0.05,
     target_lon: float = -73.8,
+    sm_sep_bias_deg: float = 9.0,
     daylight: bool = True,
     max_sun_angle_deg: float = 65.0,
     max_wait_orbits: int = 18,
     autowarp: bool = True,
     wait_comms: bool = True,
 ) -> Outcome:
-    """Plan and execute a daylight, KSC-targeted Kerbin deorbit burn via KRPC.Trajectories and MechJeb."""
+    """Plan and execute a daylight, KSC-targeted Kerbin deorbit burn via KRPC.Trajectories and MechJeb.
+
+    `sm_sep_bias_deg` shifts the pre-separation CSM Trajectories aimpoint east (default +9.0 deg,
+    empirically calibrated from Hestia Exp 5: -73.98 -> -82.95 deg after dropping the Service Module
+    at 120 km). Pass `sm_sep_bias_deg=0.0` for single-stage craft that do not shed an SM before entry.
+    """
     ctx.require_flight(require_mechjeb=True)
 
     v = ctx.vessel
@@ -344,9 +350,10 @@ def deorbit_to_ksc(
     sun_lon_now = float(body.longitude_at_position(sun.position(srf_frame), srf_frame))
     lon_now = float(v.flight(srf_frame).longitude)
 
+    aim_lon = _wrap_deg(target_lon + sm_sep_bias_deg)
     dt_burn_s, wait_orbits, est_hour_ang, daylight_ok = _plan_deorbit_window(
         lon_now,
-        target_lon,
+        aim_lon,
         surface_arc_deg,
         flight_time_s,
         orbit_period_s,
@@ -420,7 +427,7 @@ def deorbit_to_ksc(
 
     try:
         if use_traj:
-            _configure_capsule_trajectories(tr, body, target_lat, target_lon, srf_frame)
+            _configure_capsule_trajectories(tr, body, target_lat, aim_lon, srf_frame)
             node_impact = _query_trajectories_impact(
                 tr, body, srf_frame, ref_ut=ut_burn, max_flight_s=max_single_pass_s, settle_s=0.4
             )
@@ -433,7 +440,7 @@ def deorbit_to_ksc(
                 bumped_orbit = False
                 for itr in range(6):
                     imp_lat, imp_lon, imp_ut = node_impact
-                    err_east = _wrap_deg(imp_lon - target_lon)
+                    err_east = _wrap_deg(imp_lon - aim_lon)
                     log.debug(
                         "Trajectories node iter %d: ut=%.1f (T-%.0fs) dV=%.1f m/s -> imp (%+.2f, %+.2f), err_east=%+.2f deg",
                         itr,
@@ -467,15 +474,16 @@ def deorbit_to_ksc(
                     node_impact = refined
 
                 imp_lat, imp_lon, _ = node_impact
-                dist_km = _surface_distance_km(imp_lat, imp_lon, target_lat, target_lon, radius_m)
+                dist_km = _surface_distance_km(imp_lat, imp_lon, target_lat, aim_lon, radius_m)
                 log.info(
-                    "Planned Trajectories deorbit node: dV %.1f m/s at T-%.0f s (Pe %.1f km) | Impact (%+.2f, %+.2f), %.1f km from target.",
+                    "Planned Trajectories deorbit node: dV %.1f m/s at T-%.0f s (Pe %.1f km) | Pre-sep aim (%+.2f, %+.2f), %.1f km from aimpoint (SM bias %+.1f deg).",
                     dv_ms,
                     ut_burn - float(ctx.sc.ut),
                     node.orbit.periapsis_altitude / 1000.0,
                     imp_lat,
                     imp_lon,
                     dist_km,
+                    sm_sep_bias_deg,
                 )
             else:
                 log.info(
@@ -507,7 +515,7 @@ def deorbit_to_ksc(
             alt_now_km = float(v.flight().mean_altitude) / 1000.0
             if post_impact is not None and alt_now_km >= _TRIM_MIN_ALT_KM:
                 imp_lat, imp_lon, imp_ut = post_impact
-                err_east = _wrap_deg(imp_lon - target_lon)
+                err_east = _wrap_deg(imp_lon - aim_lon)
                 if abs(err_east) > _TRIM_ERR_THRESHOLD_DEG and (imp_ut - float(ctx.sc.ut)) > 180.0:
                     trim_pe_min = max(15.0, min(_TRIM_PE_MIN_KM, pe_km - 5.0))
                     trim_pe_max = min(48.0, max(_TRIM_PE_MAX_KM, pe_km + 5.0))
@@ -533,13 +541,13 @@ def deorbit_to_ksc(
                         )
                         if cand_imp is None:
                             break
-                        cand_err = _wrap_deg(cand_imp[1] - target_lon)
+                        cand_err = _wrap_deg(cand_imp[1] - aim_lon)
                         if abs(cand_err - prev_err) < 0.05:
                             break
                         if abs(cand_err) <= _NODE_CONVERGE_DEG:
                             break
                         slope = (cand_err - prev_err) / (trim_dv - prev_dv) if abs(trim_dv - prev_dv) > 1e-3 else 0.0
-                        if abs(slope) < 0.05:
+                        if slope < 0.05:
                             break
                         next_dv = max(-_TRIM_MAX_DV_MS, min(_TRIM_MAX_DV_MS, trim_dv - cand_err / slope))
                         prev_dv, prev_err = trim_dv, cand_err
@@ -589,14 +597,15 @@ def deorbit_to_ksc(
         imp_lat, imp_lon, imp_ut = impact
         dt_to_imp = max(0.0, imp_ut - float(ctx.sc.ut))
         sun_lon_imp = _predict_sun_lon_deg(sun_lon_post, dt_to_imp, solar_day_s)
-        sun_ang = abs(_local_sun_angle_deg(imp_lon, sun_lon_imp))
-        dist_km = _surface_distance_km(imp_lat, imp_lon, target_lat, target_lon, radius_m)
+        sun_ang = abs(_local_sun_angle_deg(target_lon, sun_lon_imp))
+        dist_km = _surface_distance_km(imp_lat, imp_lon, target_lat, aim_lon, radius_m)
         light = "daylight" if sun_ang <= max_sun_angle_deg else ("twilight" if sun_ang <= 90.0 else "night")
         log.info(
-            "Deorbit complete: Pe %.1f km | Impact (lat %+.2f, lon %+.2f), %.1f km from KSC target | Sun angle %.1f deg (%s).",
+            "Deorbit complete: Pe %.1f km | Pre-sep aim (lat %+.2f, lon %+.2f, SM bias %+.1f deg), %.1f km from aimpoint | KSC sun angle %.1f deg (%s).",
             final_pe_km,
             imp_lat,
             imp_lon,
+            sm_sep_bias_deg,
             dist_km,
             sun_ang,
             light,
