@@ -5,6 +5,7 @@
   import { Loader2, Maximize2, PanelLeftOpen } from 'lucide-svelte';
   import { fetchTerrain } from './api';
   import {
+    filterEventsForLabels,
     formatAltCompact,
     formatMissionTime,
     interpolateSample,
@@ -45,11 +46,10 @@
     display: FlightDisplayOptions;
     overlays: FlightOverlayEntry[];
     bodiesCatalog: Record<string, BodyCatalogEntry>;
-    scannedBodies: string[];
     sidebarCollapsed: boolean;
+    showMetricsCard?: boolean;
     loading?: boolean;
     resetCamTrigger?: number;
-    onSelectBody: (body: string) => void;
     onToggleOverlay: (id: string) => void;
     onSeek: (t: number) => void;
     onExpandSidebar: () => void;
@@ -64,11 +64,10 @@
     display,
     overlays,
     bodiesCatalog,
-    scannedBodies,
     sidebarCollapsed,
+    showMetricsCard = false,
     loading = false,
     resetCamTrigger = 0,
-    onSelectBody,
     onToggleOverlay,
     onSeek,
     onExpandSidebar,
@@ -79,6 +78,7 @@
   let containerEl: HTMLDivElement | undefined;
   let canvasEl: HTMLCanvasElement | undefined;
 
+  let sceneReady = $state(false);
   let terrain = $state<TerrainPayload | null>(null);
   let loadingTerrain = $state(false);
   let terrainError = $state<string | null>(null);
@@ -92,6 +92,8 @@
     y: number;
     visible: boolean;
     seekTime?: number;
+    extraCount?: number;
+    tooltip?: string;
   }
 
   let projectedPins = $state<ProjectedPin[]>([]);
@@ -103,26 +105,6 @@
   });
 
   const liveUT = $derived(liveSample?.ut ?? flight?.meta.ut_start ?? 0);
-
-  // Determine the bodies relevant to preview in the quick pill selector
-  const quickBodies = $derived.by((): string[] => {
-    const set = new Set<string>();
-    if (focusBody) set.add(focusBody);
-    for (const b of flight?.bodies ?? []) set.add(b);
-    for (const b of scannedBodies) set.add(b);
-    const ordered = ['Kerbin', 'Mun', 'Minmus', 'Duna', 'Ike', 'Eve', 'Jool'];
-    const out: string[] = [];
-    for (const b of ordered) {
-      if (set.has(b)) {
-        out.push(b);
-        set.delete(b);
-      }
-    }
-    for (const b of set) {
-      if (b !== 'Sun') out.push(b);
-    }
-    return out;
-  });
 
   // Load SCANsat terrain whenever focusBody changes
   $effect(() => {
@@ -164,10 +146,22 @@
     color: string;
     worldPos: THREE.Vector3;
     seekTime?: number;
+    eventTime?: number;
+    kind: 'body' | 'target' | 'overlay' | 'appe' | 'event';
+    priority: number;
+  }
+
+  interface ProgressiveTrackEntry {
+    geom: THREE.BufferGeometry;
+    times: number[];
+    isUT: boolean;
+    vertsPerSeg: number;
   }
 
   let staticAnchors: PinAnchor[] = [];
   let dynamicAnchors: PinAnchor[] = [];
+  let progressiveTracks: ProgressiveTrackEntry[] = [];
+  let eventDotMeshes: Array<{ mesh: THREE.Object3D; eventTime: number }> = [];
 
   let craftMarker: THREE.Group | null = null;
   let velArrow: THREE.ArrowHelper | null = null;
@@ -330,7 +324,9 @@
     if (bodySamples.length < 2) return grp;
 
     const normalPts: number[] = [];
+    const normalTimes: number[] = [];
     const burnPts: number[] = [];
+    const burnTimes: number[] = [];
 
     for (let i = 0; i < bodySamples.length - 1; i++) {
       const a = bodySamples[i];
@@ -348,6 +344,10 @@
       }
 
       const target = isBurn ? burnPts : normalPts;
+      const tArr = isBurn ? burnTimes : normalTimes;
+      const t0 = isOverlay ? a.ut : a.t;
+      const t1 = isOverlay ? b.ut : b.t;
+      const segCount = Math.max(1, segPts.length - 1);
       for (let k = 0; k < segPts.length - 1; k++) {
         const p0 = segPts[k];
         const p1 = segPts[k + 1];
@@ -359,6 +359,7 @@
           p1[1] * scale,
           p1[2] * scale,
         );
+        tArr.push(t0 + ((k + 1) / segCount) * (t1 - t0));
       }
     }
 
@@ -371,6 +372,7 @@
         opacity: isOverlay ? 0.85 : 0.92,
       });
       grp.add(new THREE.LineSegments(g, mat));
+      progressiveTracks.push({ geom: g, times: normalTimes, isUT: isOverlay, vertsPerSeg: 2 });
     }
 
     if (burnPts.length > 0) {
@@ -380,6 +382,7 @@
         color: 0xfde68a,
       });
       grp.add(new THREE.LineSegments(bg, bmat));
+      progressiveTracks.push({ geom: bg, times: burnTimes, isUT: isOverlay, vertsPerSeg: 2 });
     }
 
     return grp;
@@ -412,6 +415,8 @@
     clearGroup(dynamicGroup);
     staticAnchors = [];
     dynamicAnchors = [];
+    progressiveTracks = [];
+    eventDotMeshes = [];
     craftMarker = null;
     velArrow = null;
     burnArrow = null;
@@ -561,16 +566,18 @@
         rootGroup.add(buildTrackLinesForBody(bodySamples, tData.radius_m, scale, '#fafafa', false));
       }
 
-      // Event pins on this body
-      if (display.showEventMarkers) {
-        const phaseStart = activePhase ? activePhase.t_start : -Infinity;
-        const phaseEnd = activePhase ? activePhase.t_end : Infinity;
-        let shown = 0;
-        for (const ev of flight.events) {
-          if (ev.category === 'biome') continue;
-          if (ev.t < phaseStart || ev.t > phaseEnd) continue;
+      // Event pins on this body (filtered by display.labelMode)
+      if (display.labelMode !== 'off') {
+        const phaseStart = activePhase ? activePhase.t_start - 2.0 : -Infinity;
+        const phaseEnd = activePhase ? activePhase.t_end + 2.5 : Infinity;
+        const bodyEvents = flight.events.filter((ev) => {
+          if (ev.t < phaseStart || ev.t > phaseEnd) return false;
           const evBody = (ev.body || flight.meta.body || 'Kerbin').toLowerCase();
-          if (evBody !== tData.body.toLowerCase()) continue;
+          return evBody === tData.body.toLowerCase();
+        });
+        const filteredEvents = filterEventsForLabels(bodyEvents, display.labelMode, false);
+        let shown = 0;
+        for (const ev of filteredEvents) {
           if (shown >= 18) break;
           shown++;
           const [mx, my, mz] = geodeticToBodyMeters(ev.lat, ev.lon, ev.alt, tData.radius_m);
@@ -581,6 +588,7 @@
           );
           dot.position.copy(pos);
           rootGroup.add(dot);
+          eventDotMeshes.push({ mesh: dot, eventTime: ev.t });
           staticAnchors.push({
             id: `ev-${ev.t}-${shown}`,
             label: ev.label,
@@ -588,6 +596,9 @@
             color: '#fafafa',
             worldPos: pos,
             seekTime: ev.t,
+            eventTime: ev.t,
+            kind: 'event',
+            priority: 10,
           });
         }
       }
@@ -762,6 +773,8 @@
       sublabel: symbolic ? 'Symbolic' : '1:1',
       color: parentInfo.color,
       worldPos: new THREE.Vector3(0, parentR + 0.5, 0),
+      kind: 'body',
+      priority: 100,
     });
 
     // Child body orbit rings + dynamic UT-positioned body nodes
@@ -892,7 +905,9 @@
   ): void {
     if (!rootGroup || pool.length < 2) return;
     const normalPts: number[] = [];
+    const normalTimes: number[] = [];
     const burnPts: number[] = [];
+    const burnTimes: number[] = [];
 
     for (let i = 0; i < pool.length - 1; i++) {
       const a = pool[i];
@@ -902,6 +917,7 @@
       const p0 = sampleInSystemMeters(a, parentInfo);
       const p1 = sampleInSystemMeters(b, parentInfo);
       const target = isBurn ? burnPts : normalPts;
+      const tArr = isBurn ? burnTimes : normalTimes;
       target.push(
         p0[0] * scale,
         p0[1] * scale,
@@ -910,6 +926,7 @@
         p1[1] * scale,
         p1[2] * scale,
       );
+      tArr.push(isOverlay ? b.ut : b.t);
     }
 
     if (normalPts.length > 0) {
@@ -925,11 +942,13 @@
           }),
         ),
       );
+      progressiveTracks.push({ geom: g, times: normalTimes, isUT: isOverlay, vertsPerSeg: 2 });
     }
     if (burnPts.length > 0) {
       const bg = new THREE.BufferGeometry();
       bg.setAttribute('position', new THREE.Float32BufferAttribute(burnPts, 3));
       rootGroup.add(new THREE.LineSegments(bg, new THREE.LineBasicMaterial({ color: 0xfde68a })));
+      progressiveTracks.push({ geom: bg, times: burnTimes, isUT: isOverlay, vertsPerSeg: 2 });
     }
   }
 
@@ -1053,8 +1072,11 @@
     // Plot landing / hop trajectory + altitude drop curtain
     if (activePool.length >= 2) {
       const normalPts: number[] = [];
+      const normalTimes: number[] = [];
       const burnPts: number[] = [];
+      const burnTimes: number[] = [];
       const curtainPts: number[] = [];
+      const curtainTimes: number[] = [];
 
       for (let i = 0; i < activePool.length - 1; i++) {
         const a = activePool[i];
@@ -1063,13 +1085,16 @@
         const p1 = latLonAltToLocalKm(b.lat, b.lon, b.alt, landingCenterLat, landingCenterLon, radiusM);
         const isBurn = display.showBurnSegments && (a.thr > 0.02 || (a.thrust_kn ?? 0) > 0.1);
         const dst = isBurn ? burnPts : normalPts;
+        const tArr = isBurn ? burnTimes : normalTimes;
         dst.push(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2]);
+        tArr.push(b.t);
 
         if (i % 2 === 0) {
           const groundY = useScansat
             ? (sampleTerrainAltM(tData, a.lat, a.lon) * display.reliefScale) / 1000
             : Math.max(0, (a.alt - a.agl) / 1000);
           curtainPts.push(p0[0], p0[1], p0[2], p0[0], groundY, p0[2]);
+          curtainTimes.push(a.t);
         }
       }
 
@@ -1077,11 +1102,13 @@
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(normalPts, 3));
         rootGroup.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xfafafa })));
+        progressiveTracks.push({ geom: g, times: normalTimes, isUT: false, vertsPerSeg: 2 });
       }
       if (burnPts.length > 0) {
         const bg = new THREE.BufferGeometry();
         bg.setAttribute('position', new THREE.Float32BufferAttribute(burnPts, 3));
         rootGroup.add(new THREE.LineSegments(bg, new THREE.LineBasicMaterial({ color: 0xfde68a })));
+        progressiveTracks.push({ geom: bg, times: burnTimes, isUT: false, vertsPerSeg: 2 });
       }
       if (curtainPts.length > 0) {
         const cg = new THREE.BufferGeometry();
@@ -1092,14 +1119,17 @@
             new THREE.LineBasicMaterial({ color: 0x71717a, transparent: true, opacity: 0.35 }),
           ),
         );
+        progressiveTracks.push({ geom: cg, times: curtainTimes, isUT: false, vertsPerSeg: 2 });
       }
 
       // Touchdown / event pins
-      if (display.showEventMarkers && flight) {
+      if (display.labelMode !== 'off' && flight) {
+        const bodyEvents = flight.events.filter(
+          (ev) => (ev.body || flight.meta.body || 'Kerbin').toLowerCase() === bodyName.toLowerCase(),
+        );
+        const filteredEvents = filterEventsForLabels(bodyEvents, display.labelMode, false);
         let count = 0;
-        for (const ev of flight.events) {
-          if (ev.category === 'biome') continue;
-          if ((ev.body || flight.meta.body || 'Kerbin').toLowerCase() !== bodyName.toLowerCase()) continue;
+        for (const ev of filteredEvents) {
           if (count >= 16) break;
           count++;
           const [ex, ey, ez] = latLonAltToLocalKm(
@@ -1117,6 +1147,7 @@
           );
           pin.position.copy(pos);
           rootGroup.add(pin);
+          eventDotMeshes.push({ mesh: pin, eventTime: ev.t });
           staticAnchors.push({
             id: `lz-ev-${ev.t}-${count}`,
             label: ev.label,
@@ -1124,6 +1155,9 @@
             color: '#86efac',
             worldPos: pos,
             seekTime: ev.t,
+            eventTime: ev.t,
+            kind: 'event',
+            priority: 10,
           });
         }
       }
@@ -1136,6 +1170,7 @@
         const ovPts = getBodySamples(ov.doc, bodyName);
         if (ovPts.length >= 2) {
           const verts: number[] = [];
+          const ovTimes: number[] = [];
           for (let i = 0; i < ovPts.length - 1; i++) {
             const p0 = latLonAltToLocalKm(
               ovPts[i].lat,
@@ -1154,6 +1189,7 @@
               radiusM,
             );
             verts.push(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2]);
+            ovTimes.push(ovPts[i + 1].ut);
           }
           const g = new THREE.BufferGeometry();
           g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
@@ -1163,6 +1199,7 @@
               new THREE.LineBasicMaterial({ color: ov.color, transparent: true, opacity: 0.85 }),
             ),
           );
+          progressiveTracks.push({ geom: g, times: ovTimes, isUT: true, vertsPerSeg: 2 });
         }
         const m = new THREE.Mesh(
           new THREE.OctahedronGeometry(0.32, 0),
@@ -1263,6 +1300,8 @@
                   label: `Pe ${s.pe_km.toFixed(1)} km`,
                   color: '#86efac',
                   worldPos: new THREE.Vector3(pe[0] * scale, pe[1] * scale, pe[2] * scale),
+                  kind: 'appe',
+                  priority: 40,
                 });
                 if (ap) {
                   dynamicAnchors.push({
@@ -1270,6 +1309,8 @@
                     label: `Ap ${s.ap_km.toFixed(1)} km`,
                     color: '#fde68a',
                     worldPos: new THREE.Vector3(ap[0] * scale, ap[1] * scale, ap[2] * scale),
+                    kind: 'appe',
+                    priority: 45,
                   });
                 }
               }
@@ -1315,6 +1356,8 @@
                 sublabel: tgt.dist_m != null ? `${(tgt.dist_m / 1000).toFixed(1)} km` : undefined,
                 color: '#67e8f9',
                 worldPos: targetMarker.position.clone(),
+                kind: 'target',
+                priority: 80,
               });
             } else {
               targetRingLine.visible = false;
@@ -1350,6 +1393,8 @@
             sublabel: formatAltCompact(ovS.alt),
             color: ov.color,
             worldPos: marker.position.clone(),
+            kind: 'overlay',
+            priority: 70,
           });
         } else {
           marker.visible = false;
@@ -1367,6 +1412,8 @@
             label: bName.toUpperCase(),
             color: rec.entry.color,
             worldPos: new THREE.Vector3(bx * scale, by * scale + 0.9, bz * scale),
+            kind: 'body',
+            priority: 95,
           });
         }
         if (craftMarker) {
@@ -1391,6 +1438,8 @@
               label: ov.vessel,
               color: ov.color,
               worldPos: marker.position.clone(),
+              kind: 'overlay',
+              priority: 70,
             });
           } else {
             marker.visible = false;
@@ -1465,11 +1514,51 @@
             sublabel: formatAltCompact(ovS.agl),
             color: ov.color,
             worldPos: marker.position.clone(),
+            kind: 'overlay',
+            priority: 70,
           });
         } else {
           marker.visible = false;
         }
       }
+    }
+
+    updateProgressiveReveal(currentTime, ut);
+  }
+
+  function updateProgressiveReveal(t: number, ut: number): void {
+    const isFull = display.revealMode === 'full';
+    for (let i = 0; i < progressiveTracks.length; i++) {
+      const tr = progressiveTracks[i];
+      if (isFull) {
+        tr.geom.setDrawRange(0, Infinity);
+        continue;
+      }
+      const limit = tr.isUT ? ut + 0.5 : t + 0.05;
+      const times = tr.times;
+      const n = times.length;
+      if (n === 0 || limit < times[0] - 0.05) {
+        tr.geom.setDrawRange(0, 0);
+        continue;
+      }
+      let lo = 0;
+      let hi = n - 1;
+      let last = -1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (times[mid] <= limit) {
+          last = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      tr.geom.setDrawRange(0, Math.max(0, last + 1) * tr.vertsPerSeg);
+    }
+
+    for (let i = 0; i < eventDotMeshes.length; i++) {
+      const d = eventDotMeshes[i];
+      d.mesh.visible = isFull || d.eventTime <= t + 0.5;
     }
   }
 
@@ -1479,37 +1568,118 @@
     const h = containerEl.clientHeight;
     if (w <= 0 || h <= 0) return;
 
-    const all = [...staticAnchors, ...dynamicAnchors];
+    const isProg = display.revealMode === 'progressive';
+    const curT = currentTime;
+    const all = [...staticAnchors, ...dynamicAnchors].filter((a) => {
+      if (a.kind === 'event' && display.labelMode === 'off') return false;
+      if (isProg && a.eventTime !== undefined && a.eventTime > curT + 0.5) return false;
+      return true;
+    });
+
+    // Prioritize bodies/targets/overlays, then Ap/Pe, then events (most recent first so fresh milestones stand out)
+    all.sort((a, b) => {
+      if (b.priority !== a.priority) return b.priority - a.priority;
+      if (a.eventTime !== undefined && b.eventTime !== undefined) return b.eventTime - a.eventTime;
+      return 0;
+    });
+
     const tmp = new THREE.Vector3();
-    const out: ProjectedPin[] = [];
+    interface PlacedBox {
+      pin: ProjectedPin;
+      kind: PinAnchor['kind'];
+      cx: number;
+      cy: number;
+      halfW: number;
+      halfH: number;
+      collapsedLabels: string[];
+    }
+    const placed: PlacedBox[] = [];
+    const padX = 8;
+    const padY = 5;
+
+    const overlaps = (cx: number, cy: number, hw: number, hh: number, other: PlacedBox): boolean =>
+      Math.abs(cx - other.cx) < hw + other.halfW + padX &&
+      Math.abs(cy - other.cy) < hh + other.halfH + padY;
 
     for (const a of all) {
       tmp.copy(a.worldPos).project(camera);
-      const visible = tmp.z > -1 && tmp.z < 1 && Math.abs(tmp.x) <= 1.05 && Math.abs(tmp.y) <= 1.05;
-      out.push({
+      if (!(tmp.z > -1 && tmp.z < 1 && Math.abs(tmp.x) <= 1.02 && Math.abs(tmp.y) <= 1.02)) {
+        continue;
+      }
+      const px = (tmp.x * 0.5 + 0.5) * w;
+      const py = (-tmp.y * 0.5 + 0.5) * h;
+      const textLen = a.label.length + (a.sublabel ? a.sublabel.length + 1 : 0);
+      const halfW = Math.max(30, Math.min(130, textLen * 3.1 + 12));
+      const halfH = 10;
+
+      // For event pins, collapse close overlapping events into a clean +N badge on the higher-priority pin
+      if (a.kind === 'event') {
+        const nearbyEvent = placed.find(
+          (p) => p.kind === 'event' && Math.abs(px - p.cx) < 62 && Math.abs(py - p.cy) < 24,
+        );
+        if (nearbyEvent) {
+          nearbyEvent.collapsedLabels.push(a.label);
+          nearbyEvent.pin.extraCount = nearbyEvent.collapsedLabels.length;
+          nearbyEvent.pin.tooltip = [nearbyEvent.pin.label, ...nearbyEvent.collapsedLabels].join(' · ');
+          continue;
+        }
+      }
+
+      // Try original position, then subtle vertical offsets to avoid colliding with higher-priority labels
+      const candidateYs = [py, py - 22, py + 22, py - 42];
+      let chosenY: number | null = null;
+      for (const cy of candidateYs) {
+        if (cy < 28 || cy > h - 22) continue;
+        let hit = false;
+        for (const p of placed) {
+          if (overlaps(px, cy, halfW, halfH, p)) {
+            hit = true;
+            break;
+          }
+        }
+        if (!hit) {
+          chosenY = cy;
+          break;
+        }
+      }
+      if (chosenY === null) continue;
+
+      const pin: ProjectedPin = {
         id: a.id,
         label: a.label,
         sublabel: a.sublabel,
         color: a.color,
-        x: (tmp.x * 0.5 + 0.5) * w,
-        y: (-tmp.y * 0.5 + 0.5) * h,
-        visible,
+        x: Math.max(halfW + 6, Math.min(w - halfW - 6, px)),
+        y: chosenY,
+        visible: true,
         seekTime: a.seekTime,
+        tooltip: a.label,
+      };
+      placed.push({
+        pin,
+        kind: a.kind,
+        cx: pin.x,
+        cy: pin.y,
+        halfW,
+        halfH,
+        collapsedLabels: [],
       });
     }
-    projectedPins = out;
+
+    projectedPins = placed.map((p) => p.pin);
   }
 
   // Trigger camera reset when parent increments resetCamTrigger
   $effect(() => {
     const _trig = resetCamTrigger;
-    if (_trig > 0) {
+    if (_trig > 0 && sceneReady) {
       untrack(() => resetCameraForMode());
     }
   });
 
   // Rebuild static scene whenever mode, terrain, flight, phase, overlays, or display options change
   $effect(() => {
+    const ready = sceneReady;
     void viewMode;
     void focusBody;
     void terrain;
@@ -1525,18 +1695,24 @@
     void display.showBurnSegments;
     void display.showApPePins;
     void display.showEventMarkers;
+    void display.labelMode;
+    void display.revealMode;
     void display.showTargetOrbit;
     void display.showVectors;
     void display.multiCraftUtSync;
     // Track overlay visibility + ids
     void overlays.map((o) => `${o.id}:${o.visible}`).join(',');
 
+    if (!ready) return;
     untrack(() => rebuildScene());
   });
 
-  // Fast 60fps dynamic marker updates when scrubbing currentTime
+  // Fast 60fps dynamic marker & progressive reveal updates when scrubbing currentTime
   $effect(() => {
+    const ready = sceneReady;
     void currentTime;
+    void display.revealMode;
+    if (!ready) return;
     untrack(() => updateDynamicFrame());
   });
 
@@ -1576,6 +1752,8 @@
     scene.add(rootGroup);
     scene.add(dynamicGroup);
 
+    lastCameraKey = '';
+    sceneReady = true;
     rebuildScene();
 
     let pinFrame = 0;
@@ -1593,21 +1771,25 @@
     rafId = requestAnimationFrame(animate);
 
     const ro = new ResizeObserver(() => {
-      if (!containerEl || !renderer || !camera) return;
+      if (!containerEl || !renderer || !camera || !scene) return;
       const rw = Math.max(120, Math.floor(containerEl.clientWidth));
       const rh = Math.max(120, Math.floor(containerEl.clientHeight));
       camera.aspect = rw / rh;
       camera.updateProjectionMatrix();
       renderer.setSize(rw, rh, false);
+      renderer.render(scene, camera);
     });
     ro.observe(containerEl);
 
     return () => {
+      sceneReady = false;
       cancelAnimationFrame(rafId);
       ro.disconnect();
       controls?.dispose();
       clearGroup(rootGroup);
       clearGroup(dynamicGroup);
+      progressiveTracks = [];
+      eventDotMeshes = [];
       renderer?.dispose();
       renderer = null;
       scene = null;
@@ -1627,14 +1809,14 @@
   <div bind:this={containerEl} class="flex-1 relative min-h-0 overflow-hidden">
     <canvas bind:this={canvasEl} class="block w-full h-full outline-none"></canvas>
 
-    <!-- Top-Left Orbital / Terrain HUD Bar -->
+    <!-- Top-Left Orbital / Terrain HUD Bar (slim, no body preview clutter) -->
     <div
-      class="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5 max-w-[calc(100%-260px)]"
+      class="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5 max-w-[calc(100%-240px)]"
     >
       {#if sidebarCollapsed}
         <button
           type="button"
-          class="h-7 px-2 rounded-sm border border-border bg-card/92 hover:bg-secondary text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-[11px] cursor-pointer transition-colors"
+          class="h-7 px-2 rounded-sm border border-border bg-card/90 hover:bg-secondary text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-[11px] cursor-pointer transition-colors"
           title="Expand sidebar (B)"
           onclick={onExpandSidebar}
         >
@@ -1643,71 +1825,35 @@
       {/if}
 
       <div
-        class="h-7 px-2.5 rounded-sm border border-border bg-card/92 backdrop-blur-sm inline-flex items-center gap-2 text-[11px] tabular-mono text-foreground"
+        class="h-7 px-2.5 rounded-sm border border-border bg-card/88 backdrop-blur-sm inline-flex items-center gap-2 text-[10.5px] tabular-mono text-foreground"
       >
         <span class="text-muted-foreground uppercase">
-          {viewMode === 'transfer' ? 'SYSTEM' : 'BODY'}
+          {viewMode === 'transfer' ? 'Transfer' : viewMode === 'landing' ? 'Landing' : 'Orbit'}
         </span>
         <span class="font-semibold uppercase">
-          {viewMode === 'transfer' ? `${transferParentBody} SYSTEM` : focusBody}
+          {viewMode === 'transfer' ? `${transferParentBody} System` : focusBody}
         </span>
         {#if viewMode !== 'transfer'}
           <span class="text-zinc-600">·</span>
           <span class="text-muted-foreground">R={bodyRadiusKm} km</span>
           {#if terrain?.source === 'scansat' && display.terrainMode === 'scansat'}
             <span
-              class="px-1 py-0.5 rounded-xs bg-secondary border border-border text-[9.5px] text-zinc-300"
+              class="px-1 py-px rounded-xs bg-secondary border border-border text-[9px] text-zinc-300"
               title="Real SCANsat elevation map ({terrain.decoded_min_alt_m.toFixed(0)}..{terrain.decoded_max_alt_m.toFixed(0)} m)"
             >
               SCANSAT {display.reliefScale}×
             </span>
-          {:else}
-            <span
-              class="px-1 py-0.5 rounded-xs bg-secondary border border-border text-[9.5px] text-zinc-500"
-            >
-              SMOOTH
-            </span>
           {/if}
         {/if}
-      </div>
-
-      {#if viewMode === 'orbital' || viewMode === 'landing'}
-        <!-- Quick Body Switcher (lets operator inspect SCANsat Kerbin/Mun/Minmus immediately) -->
-        <div
-          class="inline-flex items-center p-0.5 rounded-sm border border-border bg-card/92 backdrop-blur-sm"
-          role="group"
-          aria-label="Inspect celestial body"
-        >
-          {#each quickBodies as b (b)}
-            {@const isSel = b.toLowerCase() === focusBody.toLowerCase()}
-            {@const isScanned = scannedBodies.includes(b)}
-            <button
-              type="button"
-              class="h-6 px-2 rounded-xs text-[10.5px] tabular-mono cursor-pointer transition-colors {isSel
-                ? 'bg-primary text-primary-foreground font-medium'
-                : 'text-muted-foreground hover:text-foreground'}"
-              title={isScanned ? `${b} (SCANsat 3D terrain available)` : `${b} (smooth sphere)`}
-              onclick={() => onSelectBody(b)}
-            >
-              {b}
-            </button>
-          {/each}
-        </div>
-      {/if}
-
-      <div
-        class="h-7 px-2 rounded-sm border border-border bg-card/92 backdrop-blur-sm inline-flex items-center gap-1.5 text-[10.5px] tabular-mono text-muted-foreground"
-      >
-        <span>{display.planetRender === 'xray' ? 'X-RAY ON' : 'SOLID'}</span>
         {#if activeTargetName}
           <span class="text-zinc-600">·</span>
-          <span class="text-cyan-300">TGT: {activeTargetName}</span>
+          <span class="text-cyan-300">TGT {activeTargetName}</span>
         {/if}
       </div>
 
       <button
         type="button"
-        class="h-7 px-2 rounded-sm border border-border bg-card/92 hover:bg-secondary text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[10.5px] tabular-mono cursor-pointer transition-colors"
+        class="h-7 px-2 rounded-sm border border-border bg-card/88 hover:bg-secondary text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[10.5px] tabular-mono cursor-pointer transition-colors"
         title="Reset camera (R)"
         onclick={resetCameraForMode}
       >
@@ -1716,7 +1862,7 @@
       </button>
     </div>
 
-    <!-- Projected 3D Callout Pins (Ap/Pe, Events, Bodies, Overlays) -->
+    <!-- Projected 3D Callout Pins (Ap/Pe, Events, Bodies, Overlays) — de-overlapped & compact -->
     <div class="pointer-events-none absolute inset-0 overflow-hidden z-10">
       {#each projectedPins as pin (pin.id)}
         {#if pin.visible}
@@ -1727,7 +1873,8 @@
             {#if pin.seekTime !== undefined}
               <button
                 type="button"
-                class="pointer-events-auto inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-xs border border-border bg-card/92 hover:border-zinc-400 text-[10px] tabular-mono text-foreground whitespace-nowrap shadow-md cursor-pointer transition-colors"
+                title={pin.tooltip ?? pin.label}
+                class="pointer-events-auto inline-flex items-center gap-1 px-1.5 py-px rounded-xs border border-border/75 bg-card/82 hover:bg-popover hover:border-zinc-400 backdrop-blur-[2px] text-[9.5px] leading-tight tabular-mono text-foreground/95 whitespace-nowrap shadow-sm cursor-pointer transition-colors"
                 onclick={() => {
                   if (pin.seekTime !== undefined) onSeek(pin.seekTime);
                 }}
@@ -1735,17 +1882,25 @@
                 <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: {pin.color};"></span>
                 <span>{pin.label}</span>
                 {#if pin.sublabel}
-                  <span class="text-muted-foreground">{pin.sublabel}</span>
+                  <span class="text-muted-foreground text-[9px]">{pin.sublabel}</span>
+                {/if}
+                {#if pin.extraCount && pin.extraCount > 0}
+                  <span
+                    class="px-1 rounded-xs bg-secondary/90 border border-border/70 text-[8.5px] leading-[12px] text-muted-foreground"
+                  >
+                    +{pin.extraCount}
+                  </span>
                 {/if}
               </button>
             {:else}
               <div
-                class="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-xs border border-border/90 bg-card/88 text-[10px] tabular-mono text-foreground whitespace-nowrap shadow-sm"
+                title={pin.tooltip ?? pin.label}
+                class="inline-flex items-center gap-1 px-1.5 py-px rounded-xs border border-border/70 bg-card/78 backdrop-blur-[2px] text-[9.5px] leading-tight tabular-mono text-foreground/90 whitespace-nowrap shadow-sm"
               >
                 <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: {pin.color};"></span>
                 <span>{pin.label}</span>
                 {#if pin.sublabel}
-                  <span class="text-muted-foreground">{pin.sublabel}</span>
+                  <span class="text-muted-foreground text-[9px]">{pin.sublabel}</span>
                 {/if}
               </div>
             {/if}
@@ -1754,118 +1909,92 @@
       {/each}
     </div>
 
-    <!-- Right-Side Translucent Phase Metrics & Overlays Card (Wireframe Match) -->
-    <aside
-      class="absolute top-3 right-3 z-20 w-[216px] rounded-sm border border-border bg-card/90 backdrop-blur-sm text-[11px] shadow-xl overflow-hidden"
-      aria-label="Phase metrics and overlays"
-    >
-      <div class="px-2.5 py-1.5 border-b border-border flex items-center justify-between">
-        <span class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Phase Metrics
-        </span>
-        {#if liveSample}
-          <span class="tabular-mono text-[10px] text-zinc-400">
-            {formatMissionTime(liveSample.t, false)}
-          </span>
+    <!-- Right-Side Translucent Phase Metrics Card (only when right Charts sidebar is hidden, or when overlays active) -->
+    {#if showMetricsCard || overlays.length > 0}
+      <aside
+        class="absolute top-3 right-3 z-20 w-[204px] rounded-sm border border-border bg-card/88 backdrop-blur-sm text-[10.5px] shadow-xl overflow-hidden"
+        aria-label="Phase metrics and overlays"
+      >
+        {#if showMetricsCard}
+          <div class="px-2.5 py-1.5 border-b border-border flex items-center justify-between">
+            <span class="text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Telemetry
+            </span>
+            {#if liveSample}
+              <span class="tabular-mono text-[10px] text-zinc-400">
+                {formatMissionTime(liveSample.t, false)}
+              </span>
+            {/if}
+          </div>
+
+          <div class="px-2.5 py-1.5 space-y-0.5 tabular-mono">
+            <div class="flex justify-between gap-2">
+              <span class="text-muted-foreground">Alt</span>
+              <span class="text-foreground">
+                {liveSample ? formatAltCompact(liveSample.alt) : '—'}
+              </span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-muted-foreground">Ap / Pe</span>
+              <span class="text-foreground">
+                {liveSample
+                  ? `${liveSample.ap_km.toFixed(1)} / ${liveSample.pe_km.toFixed(1)} km`
+                  : '—'}
+              </span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-muted-foreground">Vel</span>
+              <span class="text-foreground">
+                {liveSample ? `${(liveSample.ospd ?? liveSample.spd).toFixed(1)} m/s` : '—'}
+              </span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-muted-foreground">Stage dV</span>
+              <span class="text-foreground">
+                {liveSample?.dv != null ? `${Math.round(liveSample.dv).toLocaleString()} m/s` : '—'}
+              </span>
+            </div>
+          </div>
         {/if}
-      </div>
 
-      <div class="px-2.5 py-2 space-y-1 tabular-mono">
-        <div class="flex justify-between gap-2">
-          <span class="text-muted-foreground">Body</span>
-          <span class="text-foreground font-medium truncate">
-            {liveSample?.body || flight?.meta.body || focusBody}
-          </span>
-        </div>
-        <div class="flex justify-between gap-2">
-          <span class="text-muted-foreground">Phase</span>
-          <span class="text-foreground truncate">
-            {activePhase?.short_label || liveSample?.phase || '—'}
-          </span>
-        </div>
-        <div class="flex justify-between gap-2">
-          <span class="text-muted-foreground">Alt</span>
-          <span class="text-foreground">
-            {liveSample ? formatAltCompact(liveSample.alt) : '—'}
-          </span>
-        </div>
-        <div class="flex justify-between gap-2">
-          <span class="text-muted-foreground">Ap / Pe</span>
-          <span class="text-foreground">
-            {liveSample
-              ? `${liveSample.ap_km.toFixed(1)} / ${liveSample.pe_km.toFixed(1)} km`
-              : '—'}
-          </span>
-        </div>
-        <div class="flex justify-between gap-2">
-          <span class="text-muted-foreground">Inc</span>
-          <span class="text-foreground">
-            {liveSample?.inc != null ? `${liveSample.inc.toFixed(1)}°` : '—'}
-          </span>
-        </div>
-        <div class="flex justify-between gap-2">
-          <span class="text-muted-foreground">Vel</span>
-          <span class="text-foreground">
-            {liveSample ? `${(liveSample.ospd ?? liveSample.spd).toFixed(1)} m/s` : '—'}
-          </span>
-        </div>
-        <div class="flex justify-between gap-2">
-          <span class="text-muted-foreground">Stage dV</span>
-          <span class="text-foreground">
-            {liveSample?.dv != null ? `${Math.round(liveSample.dv).toLocaleString()} m/s` : '—'}
-          </span>
-        </div>
-        <div class="flex justify-between gap-2">
-          <span class="text-muted-foreground">Fuel</span>
-          <span class="text-foreground">
-            {#if liveSample?.fuel_pct != null}
-              {Math.round(liveSample.fuel_pct)}%
-            {:else if liveSample}
-              {Math.round(liveSample.fuel).toLocaleString()} u
-            {:else}
-              —
-            {/if}
-          </span>
-        </div>
-      </div>
-
-      {#if overlays.length > 0}
-        <div class="px-2.5 py-1.5 border-t border-border">
-          <div class="text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
-            Overlays (UT Sync)
+        {#if overlays.length > 0}
+          <div class="px-2.5 py-1.5 {showMetricsCard ? 'border-t border-border' : ''}">
+            <div class="text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+              Overlays (UT Sync)
+            </div>
+            <div class="space-y-1 max-h-28 overflow-y-auto">
+              {#if flight}
+                <div class="flex items-center justify-between gap-1.5 text-[10px] text-foreground">
+                  <span class="inline-flex items-center gap-1.5 truncate">
+                    <span class="w-2 h-2 rounded-full bg-foreground shrink-0"></span>
+                    <span class="truncate">{flight.meta.vessel}</span>
+                  </span>
+                  <span class="text-[9px] text-zinc-500">primary</span>
+                </div>
+              {/if}
+              {#each overlays as ov (ov.id)}
+                <label
+                  class="flex items-center justify-between gap-1.5 text-[10px] cursor-pointer hover:text-foreground {ov.visible
+                    ? 'text-foreground'
+                    : 'text-muted-foreground'}"
+                >
+                  <span class="inline-flex items-center gap-1.5 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={ov.visible}
+                      onchange={() => onToggleOverlay(ov.id)}
+                      class="accent-zinc-200 cursor-pointer"
+                    />
+                    <span class="w-2 h-2 rounded-full shrink-0" style="background: {ov.color};"></span>
+                    <span class="truncate">{ov.vessel}</span>
+                  </span>
+                </label>
+              {/each}
+            </div>
           </div>
-          <div class="space-y-1 max-h-28 overflow-y-auto">
-            {#if flight}
-              <div class="flex items-center justify-between gap-1.5 text-[10.5px] text-foreground">
-                <span class="inline-flex items-center gap-1.5 truncate">
-                  <span class="w-2 h-2 rounded-full bg-foreground shrink-0"></span>
-                  <span class="truncate">{flight.meta.vessel}</span>
-                </span>
-                <span class="text-[9.5px] text-zinc-500">primary</span>
-              </div>
-            {/if}
-            {#each overlays as ov (ov.id)}
-              <label
-                class="flex items-center justify-between gap-1.5 text-[10.5px] cursor-pointer hover:text-foreground {ov.visible
-                  ? 'text-foreground'
-                  : 'text-muted-foreground'}"
-              >
-                <span class="inline-flex items-center gap-1.5 min-w-0">
-                  <input
-                    type="checkbox"
-                    checked={ov.visible}
-                    onchange={() => onToggleOverlay(ov.id)}
-                    class="accent-zinc-200 cursor-pointer"
-                  />
-                  <span class="w-2 h-2 rounded-full shrink-0" style="background: {ov.color};"></span>
-                  <span class="truncate">{ov.vessel}</span>
-                </span>
-              </label>
-            {/each}
-          </div>
-        </div>
-      {/if}
-    </aside>
+        {/if}
+      </aside>
+    {/if}
 
     <!-- Bottom-Left Orbit Controls Hint -->
     <div

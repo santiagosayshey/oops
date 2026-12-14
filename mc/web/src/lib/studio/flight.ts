@@ -1,4 +1,57 @@
-import type { FlightColorMode, FlightSample } from './types';
+import type { FlightColorMode, FlightEvent, FlightLabelMode, FlightSample } from './types';
+
+const NOISY_EVENT_PREFIXES = [
+  'step:',
+  'biome:',
+  'burn start',
+  'burn complete',
+  'rendezvous start',
+  'docking start',
+  'chutes armed',
+  'warp ',
+];
+
+/**
+ * Return true if an event is a high-signal flight milestone (Liftoff, Fairing/LES Drop,
+ * MECO, Circularization/Orbit, Rendezvous Complete, Hard Dock, Undocked, Deorbit Complete,
+ * Chutes Deployed, Touchdown, SOI transitions, Staging, Takeoff/Landing).
+ */
+export function isMilestoneEvent(ev: FlightEvent): boolean {
+  const cat = (ev.category || '').toLowerCase().trim();
+  if (cat === 'biome' || cat === 'step') return false;
+  const low = (ev.label || '').toLowerCase().trim();
+  if (!low) return false;
+  for (const prefix of NOISY_EVENT_PREFIXES) {
+    if (low.startsWith(prefix)) return false;
+  }
+  return true;
+}
+
+/**
+ * Filter flight events according to `labelMode` ('off' | 'milestones' | 'all') and
+ * optionally deduplicate repeated identical labels within 120s in 'milestones' mode.
+ */
+export function filterEventsForLabels(
+  events: FlightEvent[],
+  labelMode: FlightLabelMode,
+  showBiomeEvents = false,
+): FlightEvent[] {
+  if (labelMode === 'off' || events.length === 0) return [];
+  if (labelMode === 'all') {
+    return showBiomeEvents ? events : events.filter((ev) => ev.category !== 'biome');
+  }
+  const out: FlightEvent[] = [];
+  const lastSeenByLabel = new Map<string, number>();
+  for (const ev of events) {
+    if (!isMilestoneEvent(ev)) continue;
+    const key = ev.label.toLowerCase().trim();
+    const prevT = lastSeenByLabel.get(key);
+    if (prevT !== undefined && Math.abs(ev.t - prevT) < 120) continue;
+    lastSeenByLabel.set(key, ev.t);
+    out.push(ev);
+  }
+  return out;
+}
 
 const PHASE_PALETTE: Record<string, string> = {
   takeoff: '#86efac',

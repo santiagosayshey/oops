@@ -26,6 +26,8 @@ export const DEFAULT_DISPLAY_OPTIONS = {
   showBurnSegments: true,
   showApPePins: true,
   showEventMarkers: true,
+  labelMode: 'milestones' as const,
+  revealMode: 'progressive' as const,
   showTargetOrbit: true,
   showVectors: true,
   multiCraftUtSync: true,

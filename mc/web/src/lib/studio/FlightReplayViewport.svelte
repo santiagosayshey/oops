@@ -10,6 +10,7 @@
     PanelLeftOpen,
   } from 'lucide-svelte';
   import {
+    filterEventsForLabels,
     formatAltCompact,
     formatMissionTime,
     interpolateSample,
@@ -18,20 +19,28 @@
     warpColor,
   } from './flight';
   import type {
+    FlightBounds,
     FlightCameraMode,
     FlightColorMode,
     FlightDocument,
     FlightEvent,
+    FlightLabelMode,
+    FlightPhase,
+    FlightRevealMode,
     FlightSample,
     RunwayLandmark,
   } from './types';
 
   interface Props {
     flight: FlightDocument | null;
+    activePhase?: FlightPhase | null;
     currentTime: number;
     showBiomeEvents: boolean;
+    labelMode?: FlightLabelMode;
+    revealMode?: FlightRevealMode;
     sidebarCollapsed: boolean;
     loading?: boolean;
+    resetCamTrigger?: number;
     onSeek: (t: number) => void;
     onToggleBiomeEvents: () => void;
     onExpandSidebar: () => void;
@@ -39,10 +48,14 @@
 
   let {
     flight,
+    activePhase = null,
     currentTime,
     showBiomeEvents,
+    labelMode = 'milestones',
+    revealMode = 'progressive',
     sidebarCollapsed,
     loading = false,
+    resetCamTrigger = 0,
     onSeek,
     onToggleBiomeEvents,
     onExpandSidebar,
@@ -72,6 +85,56 @@
   let overlaysWrapEl = $state<HTMLDivElement | undefined>();
 
   const samples = $derived(flight?.samples ?? []);
+  const scopedSamples = $derived.by((): FlightSample[] => {
+    if (samples.length === 0) return [];
+    if (!activePhase) return samples;
+    const i0 = Math.max(0, activePhase.sample_start);
+    const i1 = Math.min(samples.length - 1, activePhase.sample_end);
+    if (i1 - i0 + 1 >= 2) {
+      return samples.slice(i0, i1 + 1);
+    }
+    return samples;
+  });
+
+  const scopedBounds = $derived.by((): FlightBounds => {
+    if (scopedSamples.length > 0) {
+      let minX = Infinity;
+      let minY = Infinity;
+      let minZ = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      let maxZ = -Infinity;
+      for (let i = 0; i < scopedSamples.length; i++) {
+        const s = scopedSamples[i];
+        if (s.x < minX) minX = s.x;
+        if (s.x > maxX) maxX = s.x;
+        if (s.y < minY) minY = s.y;
+        if (s.y > maxY) maxY = s.y;
+        if (s.z < minZ) minZ = s.z;
+        if (s.z > maxZ) maxZ = s.z;
+      }
+      const sx = maxX - minX;
+      const sy = maxY - minY;
+      const sz = maxZ - minZ;
+      return {
+        min: [minX, minY, minZ],
+        max: [maxX, maxY, maxZ],
+        center: [(minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5],
+        span_m: Math.max(sx, sy, sz, 100),
+        horiz_span_m: Math.max(Math.hypot(sx, sz), 100),
+      };
+    }
+    return (
+      flight?.bounds ?? {
+        min: [0, 0, 0],
+        max: [100, 100, 100],
+        center: [50, 50, 50],
+        span_m: 100,
+        horiz_span_m: 100,
+      }
+    );
+  });
+
   const allEvents = $derived(flight?.events ?? []);
   const biomeEventCount = $derived(allEvents.filter((ev) => ev.category === 'biome').length);
   const flightLandmarks = $derived(flight?.landmarks ?? []);
@@ -82,6 +145,9 @@
     if (samples.length === 0) return null;
     return interpolateSample(samples, currentTime);
   });
+
+  // Reactive mount flag so Svelte 5 $effect always runs after onMount initializes Three.js
+  let sceneReady = $state(false);
 
   // Three.js runtime state (imperative)
   let renderer: THREE.WebGLRenderer | null = null;
@@ -105,13 +171,17 @@
   let landmarkEntries = new Map<string, LandmarkRenderEntry>();
 
   let trackLineGeom: THREE.BufferGeometry | null = null;
+  let groundGeom: THREE.BufferGeometry | null = null;
   let ribbonGeom: THREE.BufferGeometry | null = null;
   let curtainGeom: THREE.BufferGeometry | null = null;
   let curtainRibsGeom: THREE.BufferGeometry | null = null;
+  let curtainRibStep = 1;
+  let tipLine: THREE.Line | null = null;
   let renderedSamples: FlightSample[] = [];
 
   let prevCraftPos: THREE.Vector3 | null = null;
   let lastBuiltFlightId: string | null = null;
+  let lastBuiltScopeKey: string | null = null;
 
   interface FlightEventCluster {
     id: string;
@@ -202,9 +272,11 @@
 
   const eventClusters = $derived.by((): FlightEventCluster[] => {
     const doc = flight;
-    if (!doc || doc.events.length === 0) return [];
-    const includeBiomes = showBiomeEvents;
-    const visible = doc.events.filter((ev) => includeBiomes || ev.category !== 'biome');
+    if (!doc || doc.events.length === 0 || labelMode === 'off') return [];
+    const tMin = activePhase ? activePhase.t_start - 2.0 : -Infinity;
+    const tMax = activePhase ? activePhase.t_end + 2.5 : Infinity;
+    const inPhase = doc.events.filter((ev) => ev.t >= tMin && ev.t <= tMax);
+    const visible = filterEventsForLabels(inPhase, labelMode, showBiomeEvents);
     if (visible.length === 0) return [];
 
     const sorted = [...visible].sort((a, b) => a.t - b.t);
@@ -537,14 +609,14 @@
     return root;
   }
 
-  function rebuildGridAndCompass(doc: FlightDocument): void {
+  function rebuildGridAndCompass(bounds: FlightBounds): void {
     if (!envGroup) return;
     disposeGroup(envGroup);
 
-    const b = doc.bounds;
+    const b = bounds;
     const spanKm = Math.max(12, b.horiz_span_m * M_TO_KM * 1.8 + 14);
     const stepKm =
-      spanKm > 300 ? 25 : spanKm > 140 ? 10 : spanKm > 55 ? 5 : spanKm > 20 ? 2 : 1;
+      spanKm > 600 ? 50 : spanKm > 300 ? 25 : spanKm > 140 ? 10 : spanKm > 55 ? 5 : spanKm > 20 ? 2 : 1;
     const gridSize = Math.ceil(spanKm / stepKm) * stepKm;
     const divisions = Math.max(8, Math.round(gridSize / stepKm));
 
@@ -767,16 +839,18 @@
     }
   }
 
-  function rebuildTrackAndCurtain(doc: FlightDocument): void {
+  function rebuildTrackAndCurtain(doc: FlightDocument, phaseSamples: FlightSample[], bounds: FlightBounds): void {
     if (!trackGroup || !curtainGroup) return;
     disposeGroup(trackGroup);
     disposeGroup(curtainGroup);
     trackLineGeom = null;
+    groundGeom = null;
     ribbonGeom = null;
     curtainGeom = null;
     curtainRibsGeom = null;
+    tipLine = null;
 
-    const pts = decimateSamples(doc.samples);
+    const pts = decimateSamples(phaseSamples);
     renderedSamples = pts;
     const n = pts.length;
     if (n < 2) return;
@@ -785,7 +859,7 @@
     const lineCol = new Float32Array(n * 3);
     const groundPos = new Float32Array(n * 3);
 
-    const ribbonHalfW = Math.max(0.018, Math.min(0.65, doc.bounds.span_m * M_TO_KM * 0.0022));
+    const ribbonHalfW = Math.max(0.018, Math.min(0.65, bounds.span_m * M_TO_KM * 0.0022));
     const ribPos = new Float32Array(n * 2 * 3);
     const ribCol = new Float32Array(n * 2 * 3);
     const ribIdx: number[] = [];
@@ -892,7 +966,7 @@
       ),
     );
 
-    const groundGeom = new THREE.BufferGeometry();
+    groundGeom = new THREE.BufferGeometry();
     groundGeom.setAttribute('position', new THREE.BufferAttribute(groundPos, 3));
     trackGroup.add(
       new THREE.Line(
@@ -904,6 +978,15 @@
         }),
       ),
     );
+
+    const tipGeom = new THREE.BufferGeometry();
+    tipGeom.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(6), 3));
+    tipLine = new THREE.Line(
+      tipGeom,
+      new THREE.LineBasicMaterial({ color: 0xfafafa, transparent: true, opacity: 0.9 }),
+    );
+    tipLine.visible = false;
+    trackGroup.add(tipLine);
 
     curtainGeom = new THREE.BufferGeometry();
     curtainGeom.setAttribute('position', new THREE.BufferAttribute(curtPos, 3));
@@ -923,6 +1006,7 @@
     );
 
     const ribStep = Math.max(1, Math.floor(n / 90));
+    curtainRibStep = ribStep;
     const ribDropPos: number[] = [];
     const ribDropCol: number[] = [];
     for (let i = 0; i < n; i += ribStep) {
@@ -952,7 +1036,7 @@
   }
 
   function rebuildEventPins(
-    doc: FlightDocument,
+    bounds: FlightBounds,
     clusters: FlightEventCluster[],
     vs = vScale,
   ): void {
@@ -960,7 +1044,7 @@
     disposeGroup(pinGroup);
     if (clusters.length === 0) return;
 
-    const pinRadius = Math.max(0.055, Math.min(0.9, doc.bounds.span_m * M_TO_KM * 0.005));
+    const pinRadius = Math.max(0.055, Math.min(0.9, bounds.span_m * M_TO_KM * 0.005));
     const behaviorGeom = new THREE.OctahedronGeometry(pinRadius, 0);
     const biomeGeom = new THREE.OctahedronGeometry(pinRadius * 0.62, 0);
     for (const cluster of clusters) {
@@ -969,6 +1053,7 @@
       const isBiome = cluster.isBiomeOnly;
       const colHex = isBiome ? '#a1a1aa' : phaseColor(ev.phase);
       const evGrp = new THREE.Group();
+      evGrp.userData.eventTime = cluster.events[0]?.t ?? ev.t;
       const pinMesh = new THREE.Mesh(
         (isBiome ? biomeGeom : behaviorGeom).clone(),
         new THREE.MeshBasicMaterial({
@@ -999,7 +1084,71 @@
     }
     behaviorGeom.dispose();
     biomeGeom.dispose();
-    pinGroup.visible = showPins;
+    pinGroup.visible = showPins && labelMode !== 'off';
+    updateProgressiveReveal(currentTime);
+  }
+
+  function updateProgressiveReveal(t: number): void {
+    const n = renderedSamples.length;
+    if (revealMode === 'full') {
+      trackLineGeom?.setDrawRange(0, Infinity);
+      groundGeom?.setDrawRange(0, Infinity);
+      ribbonGeom?.setDrawRange(0, Infinity);
+      curtainGeom?.setDrawRange(0, Infinity);
+      curtainRibsGeom?.setDrawRange(0, Infinity);
+      if (tipLine) tipLine.visible = false;
+      if (pinGroup) {
+        for (const child of pinGroup.children) child.visible = true;
+      }
+      return;
+    }
+
+    if (n >= 2) {
+      let idx = -1;
+      if (t >= renderedSamples[0].t - 0.05) {
+        let lo = 0;
+        let hi = n - 1;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          if (renderedSamples[mid].t <= t + 0.05) {
+            idx = mid;
+            lo = mid + 1;
+          } else {
+            hi = mid - 1;
+          }
+        }
+      }
+      const visCount = Math.max(0, Math.min(n, idx + 1));
+      trackLineGeom?.setDrawRange(0, visCount);
+      groundGeom?.setDrawRange(0, visCount);
+      ribbonGeom?.setDrawRange(0, Math.max(0, visCount - 1) * 6);
+      curtainGeom?.setDrawRange(0, Math.max(0, visCount - 1) * 6);
+      if (curtainRibsGeom) {
+        const ribCount = visCount > 0 ? Math.floor((visCount - 1) / Math.max(1, curtainRibStep)) + 1 : 0;
+        curtainRibsGeom.setDrawRange(0, ribCount * 2);
+      }
+
+      if (tipLine) {
+        const cur = liveSample;
+        if (idx >= 0 && cur && cur.t > renderedSamples[idx].t + 0.01) {
+          const prev = renderedSamples[idx];
+          const posAttr = tipLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+          posAttr.setXYZ(0, prev.x * M_TO_KM, prev.y * M_TO_KM * vScale, prev.z * M_TO_KM);
+          posAttr.setXYZ(1, cur.x * M_TO_KM, cur.y * M_TO_KM * vScale, cur.z * M_TO_KM);
+          posAttr.needsUpdate = true;
+          tipLine.visible = true;
+        } else {
+          tipLine.visible = false;
+        }
+      }
+    }
+
+    if (pinGroup) {
+      for (const child of pinGroup.children) {
+        const evT = typeof child.userData.eventTime === 'number' ? child.userData.eventTime : -Infinity;
+        child.visible = evT <= t + 0.5;
+      }
+    }
   }
 
   function recolorTrackOnly(): void {
@@ -1062,12 +1211,21 @@
 
   function fitTrackCamera(): void {
     if (!camera || !controls || !flight) return;
-    const b = flight.bounds;
+    const b = scopedBounds;
     const minV = toSceneVec(b.min[0], b.min[1], b.min[2]);
     const maxV = toSceneVec(b.max[0], b.max[1], b.max[2]);
     const center = minV.clone().add(maxV).multiplyScalar(0.5);
     const size = maxV.clone().sub(minV);
     const radius = Math.max(1.2, size.length() * 0.55);
+
+    camera.near = Math.max(0.02, Math.min(0.5, radius * 0.0005));
+    camera.far = Math.max(8000, radius * 16);
+    camera.updateProjectionMatrix();
+    controls.maxDistance = Math.max(4000, radius * 8);
+    if (scene) {
+      const fogDensity = Math.min(0.00035, 0.16 / Math.max(40, radius * 2.5));
+      scene.fog = new THREE.FogExp2(0x09090b, fogDensity);
+    }
 
     cameraMode = 'free';
     controls.target.copy(center);
@@ -1083,7 +1241,7 @@
     if (!camera || !controls || !liveSample) return;
     const pos = toSceneVec(liveSample.x, liveSample.y, liveSample.z);
     const hdgRad = (liveSample.hdg * Math.PI) / 180;
-    const dist = Math.max(1.2, Math.min(28, (flight?.bounds.span_m ?? 20000) * M_TO_KM * 0.08));
+    const dist = Math.max(1.2, Math.min(28, scopedBounds.span_m * M_TO_KM * 0.08));
     const backX = -Math.sin(hdgRad) * dist;
     const backZ = Math.cos(hdgRad) * dist;
     controls.target.copy(pos);
@@ -1223,7 +1381,7 @@
     let trackCx = width * 0.5;
     let trackCy = height * 0.55;
     if (flight) {
-      const c = flight.bounds.center;
+      const c = scopedBounds.center;
       trackCenterVec.set(c[0] * M_TO_KM, c[1] * M_TO_KM * vScale, c[2] * M_TO_KM);
       projVec.copy(trackCenterVec).project(cam);
       if (projVec.z >= -1 && projVec.z <= 1) {
@@ -1252,10 +1410,15 @@
       const dom = calloutDomMap.get(item.id);
       if (!dom) continue;
 
+      const revealed =
+        item.kind === 'landmark' ||
+        revealMode === 'full' ||
+        item.eventTime === undefined ||
+        item.eventTime <= currentTime + 0.5;
       const enabled =
         item.kind === 'landmark'
           ? showLandmarksMaster && Boolean(item.landmarkId && visibleLandmarks[item.landmarkId])
-          : showPins;
+          : showPins && labelMode !== 'off' && revealed;
       if (!enabled) {
         dom.wrap.style.display = 'none';
         continue;
@@ -1509,9 +1672,21 @@
   }
 
   $effect(() => {
+    const _trig = resetCamTrigger;
+    if (_trig > 0 && sceneReady) {
+      untrack(() => fitTrackCamera());
+    }
+  });
+
+  $effect(() => {
+    const ready = sceneReady;
     const doc = flight;
+    const phase = activePhase;
+    const phaseSamples = scopedSamples;
+    const bounds = scopedBounds;
     const _vs = vScale;
     void _vs;
+    if (!ready) return;
     untrack(() => {
       if (!scene || !craftGroup) return;
 
@@ -1533,11 +1708,14 @@
           lp.dot.style.display = 'none';
         }
         lastBuiltFlightId = null;
+        lastBuiltScopeKey = null;
         prevCraftPos = null;
         return;
       }
 
       const isNewFlight = lastBuiltFlightId !== doc.id;
+      const scopeKey = `${doc.id}:${phase?.id ?? 'all'}`;
+      const isNewScope = lastBuiltScopeKey !== scopeKey;
       if (isNewFlight) {
         const nextVis: Record<string, boolean> = {};
         for (const lm of doc.landmarks) {
@@ -1548,46 +1726,52 @@
         hoveredCalloutId = null;
       }
 
-      rebuildGridAndCompass(doc);
+      rebuildGridAndCompass(bounds);
       rebuildLandmarks(doc);
-      rebuildTrackAndCurtain(doc);
-      rebuildEventPins(doc, eventClusters, _vs);
+      rebuildTrackAndCurtain(doc, phaseSamples, bounds);
+      rebuildEventPins(bounds, eventClusters, _vs);
 
       disposeGroup(craftGroup);
       craftGroup.add(buildCraftMarker(doc.meta.kind === 'aircraft' ? 'aircraft' : 'rocket'));
       prevCraftPos = null;
 
-      if (isNewFlight) {
+      if (isNewFlight || isNewScope) {
         lastBuiltFlightId = doc.id;
+        lastBuiltScopeKey = scopeKey;
         fitTrackCamera();
       }
       syncCraftPose(interpolateSample(doc.samples, currentTime));
+      updateProgressiveReveal(currentTime);
     });
   });
 
   $effect(() => {
     const _mode = colorMode;
     void _mode;
-    recolorTrackOnly();
+    if (sceneReady) recolorTrackOnly();
   });
 
   $effect(() => {
+    const ready = sceneReady;
     const doc = flight;
+    const bounds = scopedBounds;
     const clusters = eventClusters;
     const vs = vScale;
+    if (!ready) return;
     untrack(() => {
       if (!scene || !pinGroup) return;
       if (!doc) {
         disposeGroup(pinGroup);
         return;
       }
-      rebuildEventPins(doc, clusters, vs);
+      rebuildEventPins(bounds, clusters, vs);
     });
   });
 
   $effect(() => {
+    if (!sceneReady) return;
     if (curtainGroup) curtainGroup.visible = showCurtain;
-    if (pinGroup) pinGroup.visible = showPins;
+    if (pinGroup) pinGroup.visible = showPins && labelMode !== 'off';
     for (const [id, entry] of landmarkEntries) {
       entry.root.visible = showLandmarksMaster && Boolean(visibleLandmarks[id]);
       if (entry.glideslope) entry.glideslope.visible = showGlideslope;
@@ -1595,7 +1779,12 @@
   });
 
   $effect(() => {
+    const t = currentTime;
+    const _rm = revealMode;
+    void _rm;
+    if (!sceneReady) return;
     syncCraftPose(liveSample);
+    updateProgressiveReveal(t);
   });
 
   onMount(() => {
@@ -1603,10 +1792,10 @@
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x09090b);
-    scene.fog = new THREE.FogExp2(0x09090b, 0.00042);
+    scene.fog = new THREE.FogExp2(0x09090b, 0.00035);
 
-    const w = Math.max(1, containerEl.clientWidth);
-    const h = Math.max(1, containerEl.clientHeight);
+    const w = Math.max(120, containerEl.clientWidth);
+    const h = Math.max(120, containerEl.clientHeight);
     camera = new THREE.PerspectiveCamera(48, w / h, 0.02, 8000);
     camera.position.set(-20, 14, 24);
 
@@ -1643,13 +1832,19 @@
     scene.add(pinGroup);
     scene.add(craftGroup);
 
+    // Signal reactive scene readiness so build $effects run immediately even on remount
+    lastBuiltFlightId = null;
+    lastBuiltScopeKey = null;
+    sceneReady = true;
+
     const ro = new ResizeObserver(() => {
-      if (!containerEl || !renderer || !camera) return;
-      const rw = Math.max(1, containerEl.clientWidth);
-      const rh = Math.max(1, containerEl.clientHeight);
+      if (!containerEl || !renderer || !camera || !scene) return;
+      const rw = Math.max(120, Math.floor(containerEl.clientWidth));
+      const rh = Math.max(120, Math.floor(containerEl.clientHeight));
       camera.aspect = rw / rh;
       camera.updateProjectionMatrix();
       renderer.setSize(rw, rh, false);
+      renderer.render(scene, camera);
     });
     ro.observe(containerEl);
 
@@ -1677,6 +1872,7 @@
     rafId = requestAnimationFrame(animate);
 
     return () => {
+      sceneReady = false;
       window.removeEventListener('pointerdown', onDocClick);
       cancelAnimationFrame(rafId);
       ro.disconnect();
@@ -1689,6 +1885,8 @@
       disposeGroup(craftGroup);
       landmarkEntries.clear();
       leaderPool = [];
+      lastBuiltFlightId = null;
+      lastBuiltScopeKey = null;
       renderer?.dispose();
       renderer = null;
       scene = null;
@@ -1703,50 +1901,46 @@
 </script>
 
 <div class="flex flex-col w-full h-full min-h-0 bg-background relative select-none">
-  <!-- Decluttered Viewport Topbar (48px) -->
-  <div
-    class="h-12 px-4 shrink-0 border-b border-border/80 bg-background/85 backdrop-blur-sm flex items-center justify-between gap-3 z-20"
-  >
-    <div class="flex items-center gap-2.5 min-w-0">
+  <!-- 3D Canvas Stage (Full-Height) -->
+  <div bind:this={containerEl} class="flex-1 relative min-h-0 overflow-hidden">
+    <canvas bind:this={canvasEl} class="block w-full h-full outline-none"></canvas>
+
+    <!-- Floating Top-Left View Badge -->
+    <div class="absolute top-3 left-3 z-25 flex items-center gap-1.5 pointer-events-auto">
       {#if sidebarCollapsed}
         <button
           type="button"
-          class="w-7 h-7 rounded-sm border border-transparent hover:border-border hover:bg-secondary text-muted-foreground hover:text-foreground inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
+          class="h-7 px-2 rounded-sm border border-border bg-card/90 hover:bg-secondary text-muted-foreground hover:text-foreground inline-flex items-center justify-center cursor-pointer transition-colors"
           title="Expand sidebar (B)"
           aria-label="Expand sidebar"
           onclick={onExpandSidebar}
         >
-          <PanelLeftOpen class="w-4 h-4" />
+          <PanelLeftOpen class="w-3.5 h-3.5" />
         </button>
       {/if}
       {#if flight}
-        <span class="text-[13.5px] font-semibold text-foreground truncate">
-          {flight.meta.mission}
-          <span class="font-normal text-muted-foreground">· {flight.meta.vessel}</span>
-        </span>
-        {#if liveSample?.phase}
-          <span class="text-zinc-700 hidden sm:inline">·</span>
-          <span class="text-xs tabular-mono uppercase text-muted-foreground hidden sm:inline shrink-0">
-            {liveSample.phase}
+        <div
+          class="h-7 px-2.5 rounded-sm border border-border bg-card/88 backdrop-blur-sm inline-flex items-center gap-2 text-[10.5px] tabular-mono text-foreground"
+        >
+          <span class="text-muted-foreground uppercase">Surface</span>
+          <span class="font-semibold uppercase">
+            {activePhase?.short_label || liveSample?.phase || flight.meta.body}
           </span>
-        {/if}
-      {:else}
-        <span class="text-[13.5px] font-medium text-muted-foreground">3D Flight Track</span>
+        </div>
       {/if}
     </div>
 
+    <!-- Floating Top-Right Camera & Overlays Controls -->
     {#if flight}
-      <div class="flex items-center gap-2.5 shrink-0">
-        <!-- Camera Switcher: Chase | Free | Runway -->
-        <span class="text-[11.5px] text-muted-foreground hidden md:inline">Camera</span>
+      <div class="absolute top-3 right-3 z-25 flex items-center gap-1.5 pointer-events-auto">
         <div
-          class="inline-flex items-center p-0.5 rounded-md bg-secondary border border-border"
+          class="inline-flex items-center p-0.5 rounded-sm bg-card/90 backdrop-blur-sm border border-border"
           role="group"
           aria-label="Camera perspective"
         >
           <button
             type="button"
-            class="h-6 px-2.5 rounded-sm text-xs font-medium cursor-pointer transition-colors {cameraMode === 'chase'
+            class="h-6 px-2 rounded-xs text-[10.5px] font-medium cursor-pointer transition-colors {cameraMode === 'chase'
               ? 'bg-primary text-primary-foreground'
               : 'text-muted-foreground hover:text-foreground'}"
             onclick={() => setCameraMode('chase')}
@@ -1755,40 +1949,41 @@
           </button>
           <button
             type="button"
-            class="h-6 px-2.5 rounded-sm text-xs font-medium cursor-pointer transition-colors {cameraMode === 'free'
+            class="h-6 px-2 rounded-xs text-[10.5px] font-medium cursor-pointer transition-colors {cameraMode === 'free'
               ? 'bg-primary text-primary-foreground'
               : 'text-muted-foreground hover:text-foreground'}"
             onclick={() => setCameraMode('free')}
           >
             Free
           </button>
-          <button
-            type="button"
-            class="h-6 px-2.5 rounded-sm text-xs font-medium cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed {cameraMode === 'runway'
-              ? 'bg-primary text-primary-foreground'
-              : 'text-muted-foreground hover:text-foreground'}"
-            disabled={!hasRunwayLandmark}
-            title={hasRunwayLandmark ? 'Frame runway ILS approach view' : 'No runway landmark for this flight'}
-            onclick={() => setCameraMode('runway')}
-          >
-            Runway
-          </button>
+          {#if hasRunwayLandmark}
+            <button
+              type="button"
+              class="h-6 px-2 rounded-xs text-[10.5px] font-medium cursor-pointer transition-colors {cameraMode === 'runway'
+                ? 'bg-primary text-primary-foreground'
+                : 'text-muted-foreground hover:text-foreground'}"
+              title="Frame runway ILS approach view"
+              onclick={() => setCameraMode('runway')}
+            >
+              Runway
+            </button>
+          {/if}
         </div>
 
         <!-- Consolidated Overlays Popover -->
         <div class="relative" bind:this={overlaysWrapEl}>
           <button
             type="button"
-            class="h-7 px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors {overlaysOpen
+            class="h-7 px-2 rounded-sm border text-[10.5px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors backdrop-blur-sm {overlaysOpen
               ? 'bg-secondary border-zinc-500 text-foreground'
-              : 'border-border bg-transparent text-foreground hover:bg-secondary'}"
+              : 'border-border bg-card/90 text-muted-foreground hover:text-foreground hover:bg-secondary'}"
             aria-expanded={overlaysOpen}
             aria-haspopup="true"
             onclick={() => (overlaysOpen = !overlaysOpen)}
           >
-            <span>Overlays</span>
+            <span>Track</span>
             <ChevronDown
-              class="w-3.5 h-3.5 text-muted-foreground transition-transform {overlaysOpen
+              class="w-3 h-3 text-muted-foreground transition-transform {overlaysOpen
                 ? 'rotate-180'
                 : ''}"
             />
@@ -1796,12 +1991,12 @@
 
           {#if overlaysOpen}
             <div
-              class="absolute right-0 top-[calc(100%+8px)] w-64 rounded-md bg-popover border border-border shadow-2xl p-3.5 space-y-3 z-40"
+              class="absolute right-0 top-[calc(100%+6px)] w-64 rounded-sm bg-popover border border-border shadow-2xl p-3 space-y-2.5 z-40"
               role="dialog"
               aria-label="Track overlays"
             >
-              <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Track Overlays
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Surface Track Options
               </div>
 
               <div class="space-y-2">
@@ -1958,7 +2153,7 @@
                   }}
                 >
                   <Maximize2 class="w-3 h-3" />
-                  <span>Fit Full Track</span>
+                  <span>Fit Track</span>
                 </button>
               </div>
             </div>
@@ -1966,11 +2161,6 @@
         </div>
       </div>
     {/if}
-  </div>
-
-  <!-- 3D Canvas Stage -->
-  <div bind:this={containerEl} class="flex-1 relative min-h-0 overflow-hidden">
-    <canvas bind:this={canvasEl} class="block w-full h-full outline-none"></canvas>
 
     <!-- Leader Lines & Projected Exploded Callouts -->
     <svg
@@ -2003,11 +2193,11 @@
             <button
               type="button"
               data-callout-pill
-              class="relative z-10 inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-sm border text-[10px] tabular-mono whitespace-nowrap shadow-md cursor-pointer transition-colors {isHovered
+              class="relative z-10 inline-flex items-center gap-1 px-1.5 py-px rounded-xs border text-[9.5px] leading-tight tabular-mono whitespace-nowrap shadow-sm cursor-pointer transition-colors {isHovered
                 ? 'bg-popover border-zinc-400 text-foreground'
                 : isBiome
-                  ? 'bg-card/88 border-border text-muted-foreground'
-                  : 'bg-card/94 border-border text-foreground'}"
+                  ? 'bg-card/78 border-border/70 text-muted-foreground'
+                  : 'bg-card/84 border-border/80 text-foreground/95'}"
               onclick={() => {
                 if (item.eventTime !== undefined) onSeek(item.eventTime);
               }}
@@ -2016,7 +2206,7 @@
               <span>{item.title}</span>
               {#if extraCount > 0}
                 <span
-                  class="px-1 rounded-sm bg-secondary/90 border border-border/80 text-[9px] leading-[13px] font-medium text-muted-foreground"
+                  class="px-1 rounded-xs bg-secondary/90 border border-border/70 text-[8.5px] leading-[12px] font-medium text-muted-foreground"
                 >
                   +{extraCount}
                 </span>
@@ -2025,9 +2215,9 @@
           {:else}
             <div
               data-callout-pill
-              class="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-sm border text-[10px] tabular-mono font-medium whitespace-nowrap shadow-md cursor-default transition-colors {isHovered
+              class="inline-flex items-center gap-1 px-1.5 py-px rounded-xs border text-[9.5px] leading-tight tabular-mono font-medium whitespace-nowrap shadow-sm cursor-default transition-colors {isHovered
                 ? 'bg-popover border-zinc-400 text-foreground'
-                : 'bg-card/94 border-border text-foreground'}"
+                : 'bg-card/84 border-border/80 text-foreground/95'}"
             >
               <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: {item.color};"></span>
               <span>{item.title}</span>

@@ -523,6 +523,8 @@ export type FlightKind = 'aircraft' | 'rocket' | 'mission';
 export type FlightColorMode = 'phase' | 'speed' | 'warp';
 export type FlightCameraMode = 'chase' | 'free' | 'runway';
 export type FlightViewMode = 'tactical' | 'orbital' | 'transfer' | 'landing';
+export type FlightLabelMode = 'off' | 'milestones' | 'all';
+export type FlightRevealMode = 'progressive' | 'full';
 
 export interface FlightPhase {
   id: string;
@@ -784,6 +786,8 @@ export interface FlightDisplayOptions {
   showBurnSegments: boolean;
   showApPePins: boolean;
   showEventMarkers: boolean;
+  labelMode: FlightLabelMode;
+  revealMode: FlightRevealMode;
   showTargetOrbit: boolean;
   showVectors: boolean;
   multiCraftUtSync: boolean;

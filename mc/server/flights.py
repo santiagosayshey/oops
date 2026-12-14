@@ -144,8 +144,12 @@ def _classify_sample(
     # 3. Atmospheric body: tactical surface vs orbital
     reentry_words = ("reentry", "re-entry", "chute", "parachute", "deorbit", "return_atmo")
     if any(w in phase_low for w in reentry_words):
+        # While still in vacuum above atmospheric entry interface after reaching orbit,
+        # keep the craft in the orbital globe view (avoids ±180° ENU wrap-around).
+        if seen_orbit and alt > atmo_m * 1.05:
+            return (f"orbital:{body}", f"{body} Orbit", "orbital", body)
         if alt > atmo_m * 1.15 and "deorbit" in phase_low:
-            return (f"orbital:{body}:deorbit", f"{body} Deorbit", "orbital", body)
+            return (f"orbital:{body}", f"{body} Orbit", "orbital", body)
         return (f"tactical:{body}:reentry", "Reentry", "tactical", body)
 
     if kind == "aircraft":
@@ -156,20 +160,30 @@ def _classify_sample(
         return (f"tactical:{body}:flight", "Flight", "tactical", body)
 
     # Rocket / full mission on atmospheric body
-    orbit_words = ("orbit", "circulariz", "rendezvous", "dock", "station", "phasing", "coast_orbit")
-    if (
-        alt >= atmo_m * 1.05
-        or sit_low == "orbiting"
+    is_burning = phase_low == "burn" or sample["thr"] > 0.02 or (sample.get("thrust_kn") or 0.0) > 0.5
+    orbit_words = ("orbit", "rendezvous", "dock", "station", "phasing", "coast_orbit")
+    in_orbit_now = (
+        (sit_low == "orbiting" and not is_burning)
         or any(w in phase_low for w in orbit_words)
-    ):
+    )
+    if not seen_orbit:
+        # Stay in tactical Ascent through atmospheric climb, suborbital coast, and circularization burn;
+        # cut cleanly into Orbital view the moment circularization finishes and orbit is established.
+        if in_orbit_now:
+            label = f"{body} Orbit"
+            if "rendezvous" in phase_low or "dock" in phase_low:
+                label = f"{body} Rendezvous"
+            return (f"orbital:{body}", label, "orbital", body)
+        return (f"tactical:{body}:ascent", "Ascent", "tactical", body)
+
+    # Already achieved orbit on this body: stay orbital until dropping below atmospheric entry interface
+    if alt > atmo_m * 1.05 or sit_low == "orbiting" or any(w in phase_low for w in orbit_words):
         label = f"{body} Orbit"
         if "rendezvous" in phase_low or "dock" in phase_low:
             label = f"{body} Rendezvous"
         return (f"orbital:{body}", label, "orbital", body)
 
-    if seen_orbit:
-        return (f"tactical:{body}:reentry", "Reentry", "tactical", body)
-    return (f"tactical:{body}:ascent", "Ascent", "tactical", body)
+    return (f"tactical:{body}:reentry", "Reentry", "tactical", body)
 
 
 def segment_flight_phases(samples: list[dict[str, Any]], kind: str) -> list[dict[str, Any]]:
@@ -182,7 +196,7 @@ def segment_flight_phases(samples: list[dict[str, Any]], kind: str) -> list[dict
 
     for idx, smp in enumerate(samples):
         seg_key, short_label, view_mode, body = _classify_sample(smp, kind, seen_orbit)
-        if view_mode in ("orbital", "transfer") or smp["sit"].lower() == "orbiting":
+        if view_mode in ("orbital", "transfer"):
             seen_orbit = True
 
         if raw_runs and raw_runs[-1]["seg_key"] == seg_key:

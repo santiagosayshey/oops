@@ -9,6 +9,7 @@
     currentTime: number;
     viewMode?: FlightViewMode;
     phaseWindow?: { tStart: number; tEnd: number } | null;
+    layout?: 'sidebar' | 'grid';
     onScrub: (t: number, pauseIfPlaying: boolean) => void;
   }
 
@@ -17,6 +18,7 @@
     currentTime,
     viewMode = 'tactical',
     phaseWindow = null,
+    layout = 'sidebar',
     onScrub,
   }: Props = $props();
 
@@ -224,11 +226,12 @@
     ): uPlot.Options => {
       const w = Math.max(120, Math.floor(el.clientWidth));
       const h = Math.max(60, Math.floor(el.clientHeight));
+      const compact = layout === 'sidebar';
 
       return {
         width: w,
         height: h,
-        padding: [6, 10, 0, 4],
+        padding: compact ? [4, 8, 0, 2] : [6, 10, 0, 4],
         legend: { show: false },
         cursor: {
           drag: { x: false, y: false },
@@ -246,18 +249,18 @@
         axes: [
           {
             stroke: '#71717a',
-            font: '10px "JetBrains Mono", monospace',
-            size: 20,
-            gap: 4,
+            font: compact ? '9.5px "JetBrains Mono", monospace' : '10px "JetBrains Mono", monospace',
+            size: compact ? 17 : 20,
+            gap: 3,
             grid: { stroke: '#27272a', width: 1 },
-            ticks: { stroke: '#27272a', width: 1, size: 4 },
+            ticks: { stroke: '#27272a', width: 1, size: 3 },
             values: (_u, splits) => splits.map((v) => formatAxisTime(v)),
           },
           {
             stroke: '#71717a',
-            font: '10px "JetBrains Mono", monospace',
-            size: 46,
-            gap: 4,
+            font: compact ? '9.5px "JetBrains Mono", monospace' : '10px "JetBrains Mono", monospace',
+            size: compact ? 40 : 46,
+            gap: 3,
             grid: { stroke: '#27272a', width: 1 },
             ticks: { show: false },
             values: (_u, splits) => splits.map((v) => yFormatter(v)),
@@ -519,24 +522,30 @@
 </script>
 
 <section
-  class="w-full h-full min-h-0 grid grid-cols-2 grid-rows-2 gap-px bg-border overflow-hidden select-none"
+  class={layout === 'sidebar'
+    ? 'w-full h-full min-h-0 flex flex-col divide-y divide-border overflow-y-auto select-none bg-background'
+    : 'w-full h-full min-h-0 grid grid-cols-2 grid-rows-2 gap-px bg-border overflow-hidden select-none'}
   aria-label="Synchronized telemetry charts"
 >
   <!-- Panel 1 -->
-  <div class="bg-background flex flex-col min-w-0 min-h-0 px-3.5 pt-2 pb-1">
+  <div
+    class="bg-background flex flex-col min-w-0 {layout === 'sidebar'
+      ? 'flex-1 min-h-[112px] px-2.5 pt-1.5 pb-1'
+      : 'min-h-0 px-3.5 pt-2 pb-1'}"
+  >
     <div class="flex items-baseline justify-between gap-2 mb-0.5 shrink-0">
-      <span class="text-xs font-medium text-muted-foreground">
+      <span class="text-[11px] font-medium text-muted-foreground truncate">
         {#if viewMode === 'orbital'}
-          Apoapsis / Periapsis (km)
+          Ap / Pe (km)
         {:else if viewMode === 'transfer'}
-          Altitude / Distance (km)
+          Altitude (km)
         {:else if viewMode === 'landing'}
           Radar AGL (m)
         {:else}
           Altitude (m)
         {/if}
       </span>
-      <span class="text-xs tabular-mono font-medium text-foreground">
+      <span class="text-[11px] tabular-mono font-medium text-foreground shrink-0">
         {#if liveSample}
           {#if viewMode === 'orbital'}
             <span class="text-amber-200">{liveSample.ap_km.toFixed(1)}</span>
@@ -558,32 +567,36 @@
   </div>
 
   <!-- Panel 2 -->
-  <div class="bg-background flex flex-col min-w-0 min-h-0 px-3.5 pt-2 pb-1">
+  <div
+    class="bg-background flex flex-col min-w-0 {layout === 'sidebar'
+      ? 'flex-1 min-h-[112px] px-2.5 pt-1.5 pb-1'
+      : 'min-h-0 px-3.5 pt-2 pb-1'}"
+  >
     <div class="flex items-baseline justify-between gap-2 mb-0.5 shrink-0">
-      <span class="text-xs font-medium text-muted-foreground">
+      <span class="text-[11px] font-medium text-muted-foreground truncate">
         {#if viewMode === 'orbital'}
-          Orbital Speed (m/s)
+          Orbital Speed
         {:else if viewMode === 'transfer'}
-          Velocity (m/s)
+          Velocity
         {:else if viewMode === 'landing'}
-          Vspd &amp; Hspd (m/s)
+          Vspd / Hspd
         {:else}
-          {isRocket ? 'Surface Speed (m/s)' : 'Airspeed (m/s)'}
+          {isRocket ? 'Surface Speed' : 'Airspeed'}
         {/if}
       </span>
-      <span class="text-xs tabular-mono font-medium text-foreground">
+      <span class="text-[11px] tabular-mono font-medium text-foreground shrink-0">
         {#if liveSample}
           {#if viewMode === 'orbital' || viewMode === 'transfer'}
-            {(liveSample.ospd ?? liveSample.spd).toFixed(1)} m/s
+            {(liveSample.ospd ?? liveSample.spd).toFixed(0)} m/s
           {:else if viewMode === 'landing'}
             {formatSigned(liveSample.vs, 1)}
-            <span class="text-muted-foreground font-normal ml-1.5">
-              H {liveSample.hspd.toFixed(1)} m/s
+            <span class="text-muted-foreground font-normal ml-1">
+              H {liveSample.hspd.toFixed(0)}
             </span>
           {:else}
-            {liveSample.spd.toFixed(1)} m/s
-            <span class="text-muted-foreground font-normal ml-1.5">
-              M{liveSample.mach.toFixed(2)} · {(liveSample.q_pa / 1000).toFixed(1)} kPa
+            {liveSample.spd.toFixed(0)} m/s
+            <span class="text-muted-foreground font-normal ml-1">
+              M{liveSample.mach.toFixed(2)}
             </span>
           {/if}
         {:else}
@@ -595,14 +608,18 @@
   </div>
 
   <!-- Panel 3 -->
-  <div class="bg-background flex flex-col min-w-0 min-h-0 px-3.5 pt-2 pb-1">
+  <div
+    class="bg-background flex flex-col min-w-0 {layout === 'sidebar'
+      ? 'flex-1 min-h-[112px] px-2.5 pt-1.5 pb-1'
+      : 'min-h-0 px-3.5 pt-2 pb-1'}"
+  >
     <div class="flex items-baseline justify-between gap-2 mb-0.5 shrink-0">
       <div class="flex items-center gap-2 min-w-0">
-        <span class="text-xs font-medium text-muted-foreground truncate">
+        <span class="text-[11px] font-medium text-muted-foreground truncate">
           {#if viewMode === 'orbital'}
-            {hasKepler ? 'Inclination / Ecc (%)' : 'Altitude (km)'}
+            {hasKepler ? 'Inc / Ecc (%)' : 'Altitude (km)'}
           {:else if viewMode === 'transfer'}
-            {hasDv ? 'Remaining dV (m/s)' : 'Fuel'}
+            {hasDv ? 'Remaining dV' : 'Fuel'}
           {:else if viewMode === 'landing'}
             Throttle (%)
           {:else}
@@ -610,12 +627,12 @@
           {/if}
         </span>
       </div>
-      <span class="text-xs tabular-mono font-medium text-foreground shrink-0">
+      <span class="text-[11px] tabular-mono font-medium text-foreground shrink-0">
         {#if liveSample}
           {#if viewMode === 'orbital'}
             {#if hasKepler}
               {(liveSample.inc ?? 0).toFixed(1)}°
-              <span class="text-muted-foreground font-normal ml-1.5">
+              <span class="text-muted-foreground font-normal ml-1">
                 e={(liveSample.ecc ?? 0).toFixed(3)}
               </span>
             {:else}
@@ -631,7 +648,7 @@
             {Math.round(liveSample.thr * 100)}%
           {:else}
             {formatSigned(liveSample.pitch, 1)}°
-            <span class="text-muted-foreground font-normal ml-1.5">
+            <span class="text-muted-foreground font-normal ml-1">
               AoA {formatSigned(liveSample.aoa, 1)}°
             </span>
           {/if}
@@ -644,20 +661,24 @@
   </div>
 
   <!-- Panel 4 -->
-  <div class="bg-background flex flex-col min-w-0 min-h-0 px-3.5 pt-2 pb-1">
+  <div
+    class="bg-background flex flex-col min-w-0 {layout === 'sidebar'
+      ? 'flex-1 min-h-[112px] px-2.5 pt-1.5 pb-1'
+      : 'min-h-0 px-3.5 pt-2 pb-1'}"
+  >
     <div class="flex items-baseline justify-between gap-2 mb-0.5 shrink-0">
-      <span class="text-xs font-medium text-muted-foreground">
+      <span class="text-[11px] font-medium text-muted-foreground truncate">
         {#if viewMode === 'orbital'}
-          {hasDv ? 'Stage dV (m/s)' : 'Fuel'}
+          {hasDv ? 'Stage dV' : 'Fuel'}
         {:else if viewMode === 'transfer'}
           {hasThrust ? 'Thrust (kN)' : 'Throttle (%)'}
         {:else if viewMode === 'landing'}
           Pitch (°)
         {:else}
-          {hasG ? 'G-Force (G)' : 'Vertical Speed (m/s)'}
+          {hasG ? 'G-Force' : 'Vertical Speed'}
         {/if}
       </span>
-      <span class="text-xs tabular-mono font-medium text-foreground">
+      <span class="text-[11px] tabular-mono font-medium text-foreground shrink-0">
         {#if liveSample}
           {#if viewMode === 'orbital'}
             {hasDv && liveSample.dv != null
@@ -673,7 +694,7 @@
             {formatSigned(liveSample.pitch, 1)}°
           {:else if hasG && liveSample.g != null}
             {liveSample.g.toFixed(2)} G
-            <span class="text-muted-foreground font-normal ml-1.5">
+            <span class="text-muted-foreground font-normal ml-1">
               THR {Math.round(liveSample.thr * 100)}%
             </span>
           {:else}
