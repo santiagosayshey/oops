@@ -27,6 +27,15 @@ const MAX_LOGS_PER_RUN = 5000;
 const INITIAL_BACKOFF_MS = 800;
 const MAX_BACKOFF_MS = 10_000;
 const DISPLAY_TELEMETRY_INTERVAL_MS = 300;
+// eslint-disable-next-line no-control-regex
+const ANSI_ESCAPE_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+
+function sanitizeRun(run: RunInfo): RunInfo {
+  if (typeof run.handover_prompt !== "string") return run;
+  const clean = run.handover_prompt.replace(ANSI_ESCAPE_RE, "").trim();
+  if (clean === run.handover_prompt) return run;
+  return { ...run, handover_prompt: clean || null };
+}
 
 function emptyTelemetry(): TelemetryMessage {
   return {
@@ -326,6 +335,20 @@ class MissionControlStore {
     }
   }
 
+  async syncRuns(): Promise<void> {
+    try {
+      const res = await fetch("/api/runs", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await parseJsonSafe(res);
+      if (Array.isArray(data)) {
+        this.runs = (data as RunInfo[]).map((r) => sanitizeRun(r));
+        this.ensureValidActiveRun();
+      }
+    } catch {
+      // Ignore transient refresh failure
+    }
+  }
+
   private async postRunAction(
     id: string,
     action: string,
@@ -341,6 +364,9 @@ class MissionControlStore {
       });
       const payload = await parseJsonSafe(res);
       if (!res.ok) {
+        if (res.status === 409 && action === "continue") {
+          void this.syncRuns();
+        }
         const detail = extractDetail(payload, `Action ${action} failed (HTTP ${res.status}).`);
         this.pushToast(detail, "danger");
         return { ok: false, status: res.status, detail };
@@ -488,7 +514,7 @@ class MissionControlStore {
 
     switch (event.type) {
       case "runs_snapshot": {
-        this.runs = event.runs ?? [];
+        this.runs = (event.runs ?? []).map((r) => sanitizeRun(r));
         this.ensureValidActiveRun();
         break;
       }
@@ -529,7 +555,8 @@ class MissionControlStore {
     }
   }
 
-  private upsertRun(run: RunInfo): void {
+  private upsertRun(rawRun: RunInfo): void {
+    const run = sanitizeRun(rawRun);
     const idx = this.runs.findIndex((r) => r.run_id === run.run_id);
     if (idx === -1) {
       this.runs = [...this.runs, run];

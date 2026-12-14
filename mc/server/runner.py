@@ -40,6 +40,8 @@ CONSOLE_LOG_RE = re.compile(
     r"^\d{2}:\d{2}:\d{2}\s+(DEBUG|INFO|WARNING|WARN|ERROR|CRITICAL|CRIT)\s+"
 )
 STEP_RE = re.compile(r"^===\s+(.+?)\s+===$")
+ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+HANDOVER_COMPANION_DEDUP_S = 15.0
 
 _LEVEL_ORDER: dict[str, int] = {
     "DEBUG": 10,
@@ -98,20 +100,35 @@ def _now_ts() -> str:
     return datetime.now().strftime("%H:%M:%S")
 
 
+def _strip_ansi(text: str) -> str:
+    return ANSI_ESCAPE_RE.sub("", text)
+
+
+def _handover_dedup_key(prompt: str) -> str:
+    """Normalize handover prompt to stripped lowercase first non-empty line for cross-stream dedup."""
+    cleaned = _strip_ansi(prompt)
+    for part in cleaned.splitlines():
+        norm = " ".join(part.split()).strip().lower()
+        if norm:
+            return norm
+    return ""
+
+
 def _extract_handover_prompt(line: str) -> str:
+    clean = _strip_ansi(line)
     marker = "PLAYER ACTION REQUIRED:"
-    idx = line.find(marker)
+    idx = clean.find(marker)
     if idx != -1:
-        text = line[idx + len(marker) :].strip()
+        text = clean[idx + len(marker) :].strip()
         if text:
             return text
     marker2 = "PLAYER ACTION REQUIRED"
-    idx2 = line.find(marker2)
+    idx2 = clean.find(marker2)
     if idx2 != -1:
-        text = line[idx2 + len(marker2) :].lstrip(":- ").strip()
+        text = clean[idx2 + len(marker2) :].lstrip(":- ").strip()
         if text:
             return text
-    cleaned = line.strip()
+    cleaned = clean.strip()
     return cleaned or "Operator action required. Click Continue when ready."
 
 
@@ -130,7 +147,9 @@ class _ManagedRun:
     abort_requested: bool = False
     last_step: str | None = None
     last_continue_at: float = 0.0
-    last_handover_prompt: str | None = None
+    last_handover_key: str | None = None
+    last_handover_at: float = 0.0
+    handover_sources_seen: set[str] = field(default_factory=set)
 
 
 class RunManager:
@@ -298,16 +317,41 @@ class RunManager:
             entries = [e for e in entries if _LEVEL_ORDER.get(e.level, 20) >= min_ord]
         return entries
 
-    def _enter_handover_locked(self, mr: _ManagedRun, prompt: str) -> bool:
+    def _enter_handover_locked(
+        self,
+        mr: _ManagedRun,
+        prompt: str,
+        *,
+        source: str = "logfile",
+    ) -> bool:
         """Transition RUNNING -> HANDOVER while deduplicating companion stdout/log-file echoes."""
+        clean_prompt = _strip_ansi(prompt).strip() or "Operator action required. Click Continue when ready."
+        key = _handover_dedup_key(clean_prompt)
+        now = time.monotonic()
+
+        if mr.info.status == "HANDOVER":
+            if key and key == mr.last_handover_key:
+                mr.handover_sources_seen.add(source)
+            return False
         if mr.info.status != "RUNNING":
             return False
-        now = time.monotonic()
-        if mr.last_handover_prompt == prompt and (now - mr.last_continue_at) < HANDOVER_DEDUP_S:
-            return False
+
+        if key and key == mr.last_handover_key:
+            if (now - mr.last_continue_at) < HANDOVER_DEDUP_S:
+                mr.handover_sources_seen.add(source)
+                return False
+            if source not in mr.handover_sources_seen and (
+                (now - mr.last_continue_at) < HANDOVER_COMPANION_DEDUP_S
+                or (now - mr.last_handover_at) < HANDOVER_DEDUP_S
+            ):
+                mr.handover_sources_seen.add(source)
+                return False
+
         mr.info.status = "HANDOVER"
-        mr.info.handover_prompt = prompt
-        mr.last_handover_prompt = prompt
+        mr.info.handover_prompt = clean_prompt
+        mr.last_handover_key = key
+        mr.last_handover_at = now
+        mr.handover_sources_seen = {source}
         return True
 
     def _append_log_locked(
@@ -320,18 +364,19 @@ class RunManager:
         ts: str | None = None,
     ) -> tuple[LogEntry, bool]:
         """Append a single LogEntry under self._lock; returns (entry, run_info_changed)."""
+        clean_msg = _strip_ansi(message)
         mr.log_seq += 1
         entry = LogEntry(
             seq=mr.log_seq,
             ts=ts or _now_ts(),
             level=level,
             source=source,
-            message=message,
+            message=clean_msg,
         )
         mr.logs.append(entry)
 
         changed = False
-        sm = STEP_RE.match(message.strip())
+        sm = STEP_RE.match(clean_msg.strip())
         if sm:
             raw_step = sm.group(1).strip()
             canon_step = next(
@@ -345,8 +390,8 @@ class RunManager:
             mr.last_step = canon_step
             changed = True
 
-        if "PLAYER ACTION REQUIRED" in message:
-            if self._enter_handover_locked(mr, _extract_handover_prompt(message)):
+        if "PLAYER ACTION REQUIRED" in clean_msg:
+            if self._enter_handover_locked(mr, _extract_handover_prompt(clean_msg), source="logfile"):
                 changed = True
 
         return entry, changed
@@ -378,7 +423,9 @@ class RunManager:
         mr.manual_stop_requested = False
         mr.abort_requested = False
         mr.last_continue_at = 0.0
-        mr.last_handover_prompt = None
+        mr.last_handover_key = None
+        mr.last_handover_at = 0.0
+        mr.handover_sources_seen = set()
 
         rel_script = str(mr.script_abs_path.relative_to(ROOT))
         cmd = [PYTHON, "-u", rel_script, *flags]
@@ -430,7 +477,7 @@ class RunManager:
                     if cur is None or cur.generation != gen:
                         return
                     for raw in raw_lines:
-                        line = raw.rstrip("\r\n")
+                        line = _strip_ansi(raw.rstrip("\r\n"))
                         if not line:
                             continue
                         m = LOG_LINE_RE.match(line)
@@ -454,11 +501,10 @@ class RunManager:
                         batch.append(entry)
                         if changed:
                             updated_info = cur.info.model_copy(deep=True)
-
-            if batch:
-                self._emit_log_batch(mr.info.run_id, batch)
-            if updated_info is not None:
-                self._emit_run_updated(updated_info)
+                    if batch:
+                        self._emit_log_batch(mr.info.run_id, batch)
+                    if updated_info is not None:
+                        self._emit_run_updated(updated_info)
 
         tail_thread = threading.Thread(
             target=self._tail_log_file,
@@ -568,20 +614,21 @@ class RunManager:
         assert proc.stdout is not None
         try:
             for raw in proc.stdout:
-                line = raw.rstrip("\r\n")
+                line = _strip_ansi(raw.rstrip("\r\n"))
                 if not line:
                     continue
                 if "PLAYER ACTION REQUIRED" in line:
                     # Flush any preceding step/log lines from OOPS_LOG_PATH before emitting HANDOVER
                     drain_once()
                     prompt = _extract_handover_prompt(line)
-                    updated: RunInfo | None = None
                     with self._lock:
                         mr = self._runs.get(run_id)
-                        if mr is not None and mr.generation == gen and self._enter_handover_locked(mr, prompt):
-                            updated = mr.info.model_copy(deep=True)
-                    if updated is not None:
-                        self._emit_run_updated(updated)
+                        if (
+                            mr is not None
+                            and mr.generation == gen
+                            and self._enter_handover_locked(mr, prompt, source="stdout")
+                        ):
+                            self._emit_run_updated(mr.info.model_copy(deep=True))
                 elif not CONSOLE_LOG_RE.match(line) and "Press ENTER" not in line:
                     # Capture startup tracebacks / unlogged stderr lines not written to OOPS_LOG_PATH
                     lvl: Literal["WARN", "ERROR"] = (
@@ -695,7 +742,7 @@ class RunManager:
 
             mr.last_continue_at = now
             if mr.info.handover_prompt:
-                mr.last_handover_prompt = mr.info.handover_prompt
+                mr.last_handover_key = _handover_dedup_key(mr.info.handover_prompt)
             mr.info.status = "RUNNING"
             mr.info.handover_prompt = None
             entry, _ = self._append_log_locked(
@@ -705,9 +752,9 @@ class RunManager:
                 message="Operator confirmed handover — continuing mission.",
             )
             snap = mr.info.model_copy(deep=True)
+            self._emit_log_batch(run_id, [entry])
+            self._emit_run_updated(snap)
 
-        self._emit_log_batch(run_id, [entry])
-        self._emit_run_updated(snap)
         return snap
 
     def take_control(self, run_id: str) -> RunInfo:

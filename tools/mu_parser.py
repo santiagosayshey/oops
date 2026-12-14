@@ -36,7 +36,7 @@ from tools.parts import KSP_ROOT, MM_CACHE, RESOURCE_DENSITY, _extract_subblocks
 GAMEDATA_DIR = KSP_ROOT / "GameData"
 PART_DATABASE = KSP_ROOT / "PartDatabase.cfg"
 STUDIO_INDEX_CACHE = ROOT / "logs/studio_part_index.json"
-STUDIO_INDEX_SCHEMA = 9
+STUDIO_INDEX_SCHEMA = 10
 
 MU_MAGIC = 76543
 
@@ -852,14 +852,62 @@ def _strip_subblocks(text: str) -> str:
     return "".join(out)
 
 
-def _parse_variant_and_switch_defs(part_block: str) -> tuple[dict[str, Any] | None, list[dict[str, Any]], list[str], set[str]]:
-    """Parse ModulePartVariants, ModuleB9PartSwitch, and ModuleDynamicNodes definitions.
+def _select_flag_mesh_name(
+    flag_meshes: dict[str, Any],
+    *,
+    flag_size: int | None = None,
+    flag_portrait: bool | None = None,
+    variant_name: str | None = None,
+) -> str | None:
+    """Resolve the single active FlagDecalBackground meshName for a part instance."""
+    meshes: list[dict[str, Any]] = flag_meshes.get("meshes") or []
+    if not meshes:
+        return None
+    sizes: list[str] = flag_meshes.get("sizes") or []
+    if sizes:
+        idx = flag_size if flag_size is not None else 0
+        idx = max(0, min(len(sizes) - 1, idx))
+        want_size = sizes[idx].lower()
+    else:
+        want_size = ""
 
-    Returns (part_variants_dict, b9_switches_list, dynamic_node_transforms, default_hidden_set).
+    want_orient = "PORTRAIT" if flag_portrait else "LANDSCAPE"
+    want_var = (variant_name or "").strip().lower()
+    want_panel = "panel" in want_var
+
+    def _matches_var(m: dict[str, Any]) -> bool:
+        vlist = m.get("variants") or []
+        if not want_var:
+            return int(m.get("index_offset", 0)) == 0
+        if vlist:
+            return want_var in (v.lower() for v in vlist)
+        return (int(m.get("index_offset", 0)) >= 1000) == want_panel
+
+    # Priority: exact (size + orient + variant) -> (size + variant) -> (size + orient) -> (size) -> first
+    for predicate in (
+        lambda m: (not want_size or m["size"] == want_size) and m["orientation"] == want_orient and _matches_var(m),
+        lambda m: (not want_size or m["size"] == want_size) and _matches_var(m),
+        lambda m: (not want_size or m["size"] == want_size) and m["orientation"] == want_orient and ((int(m.get("index_offset", 0)) >= 1000) == want_panel),
+        lambda m: (not want_size or m["size"] == want_size) and m["orientation"] == want_orient,
+        lambda m: (not want_size or m["size"] == want_size),
+    ):
+        for m in meshes:
+            if predicate(m):
+                return str(m["mesh_name"])
+    return str(meshes[0]["mesh_name"])
+
+
+def _parse_variant_and_switch_defs(
+    part_block: str,
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]], list[str], dict[str, Any] | None, set[str]]:
+    """Parse ModulePartVariants, ModuleB9PartSwitch, ModuleDynamicNodes, and FlagDecalBackground.
+
+    Returns (part_variants_dict, b9_switches_list, dynamic_node_transforms, flag_meshes_dict, default_hidden_set).
     """
     part_variants: dict[str, Any] | None = None
     b9_switches: list[dict[str, Any]] = []
     dynamic_nodes: list[str] = []
+    flag_meshes: dict[str, Any] | None = None
     default_hidden: set[str] = set()
 
     for mod in _extract_subblocks(part_block, "MODULE"):
@@ -985,7 +1033,59 @@ def _parse_variant_and_switch_defs(part_block: str) -> tuple[dict[str, Any] | No
             if len(dynamic_nodes) > 1:
                 default_hidden.update(dn for dn in dynamic_nodes[1:] if dn)
 
-    return part_variants, b9_switches, dynamic_nodes, default_hidden
+        elif mname == "FlagDecalBackground":
+            f_sizes: list[str] = []
+            f_sizes_seen: set[str] = set()
+            f_entries: list[dict[str, Any]] = []
+            f_all_meshes: set[str] = set()
+            for mb in _extract_subblocks(mod, "MESH"):
+                mn = re.search(r"^\s*name\s*=\s*(.+)", mb, re.M)
+                mmesh = re.search(r"^\s*meshName\s*=\s*(.+)", mb, re.M)
+                if not mmesh:
+                    continue
+                mesh_name = mmesh.group(1).strip()
+                if not mesh_name:
+                    continue
+                sname = mn.group(1).strip().lower() if mn else "small"
+                if sname not in f_sizes_seen:
+                    f_sizes_seen.add(sname)
+                    f_sizes.append(sname)
+                mori = re.search(r"^\s*orientation\s*=\s*(\S+)", mb, re.M)
+                orient = mori.group(1).strip().upper() if mori else "LANDSCAPE"
+                mvars = re.search(r"^\s*variantNames\s*=\s*(.+)", mb, re.M)
+                vlist = [v.strip() for v in mvars.group(1).split(",") if v.strip()] if mvars else []
+                midx = re.search(r"^\s*indexOffset\s*=\s*([0-9+-]+)", mb, re.M)
+                idx_off = int(midx.group(1)) if midx else 0
+                f_all_meshes.add(mesh_name)
+                f_entries.append(
+                    {
+                        "size": sname,
+                        "mesh_name": mesh_name,
+                        "orientation": orient,
+                        "variants": vlist,
+                        "index_offset": idx_off,
+                    }
+                )
+            if f_entries:
+                flag_meshes = {
+                    "sizes": f_sizes,
+                    "meshes": f_entries,
+                    "all_meshes": sorted(f_all_meshes),
+                }
+
+    if flag_meshes is not None:
+        base_var_name = part_variants.get("base_variant") if part_variants else None
+        active_flag_mesh = _select_flag_mesh_name(
+            flag_meshes,
+            flag_size=0,
+            flag_portrait=False,
+            variant_name=base_var_name,
+        )
+        for mname_f in flag_meshes["all_meshes"]:
+            if not active_flag_mesh or mname_f.lower() != active_flag_mesh.lower():
+                default_hidden.add(mname_f)
+
+    return part_variants, b9_switches, dynamic_nodes, flag_meshes, default_hidden
 
 
 def _classify_anim_specs(
@@ -1033,6 +1133,11 @@ def _classify_anim_specs(
         elif mod in ("SCANsat", "ModuleSCANresourceScanner"):
             category = "science"
             label = "Deploy Scanner"
+        elif mod == "RetractableLadder":
+            category = "other"
+            label = "Extend Ladder"
+            default_t = 0.0
+            reverse = True
         elif mod == "ModuleDeployablePart":
             category = "science" if (has_science or "magnet" in low_meta or "science" in low_meta) else "other"
             label = "Deploy Boom" if "magnet" in low_meta else "Deploy"
@@ -1298,6 +1403,7 @@ def _parse_config_cache_parts(
         truss_nodes: list[dict[str, Any]] = []
         linked_mesh: dict[str, str] | None = None
         fairing_cfg: dict[str, Any] | None = None
+        light_mount: dict[str, Any] | None = None
         raw_anims: list[dict[str, Any]] = []
         is_cargo_bay = False
         is_fairing = False
@@ -1515,6 +1621,37 @@ def _parse_config_cache_parts(
                 man = re.search(r"^\s*animationName\s*=\s*(.+)", mod, re.M)
                 if man:
                     raw_anims.append({"module": "ModuleAnimateGeneric", "clip_name": man.group(1).strip()})
+            elif mname == "RetractableLadder":
+                man = re.search(r"^\s*ladderRetractAnimationName\s*=\s*(.+)", mod, re.M)
+                if man:
+                    raw_anims.append(
+                        {
+                            "module": mname,
+                            "clip_name": man.group(1).strip(),
+                            "reverse": True,
+                        }
+                    )
+            elif mname == "ModuleLight":
+                m_mv_all = re.findall(r"^\s*movementTransformName\s*=\s*(.+)", mod, re.M)
+                m_cp_all = re.findall(r"^\s*canPitch\s*=\s*(\S+)", mod, re.M)
+                m_cr_all = re.findall(r"^\s*canRotate\s*=\s*(\S+)", mod, re.M)
+                mv_name = m_mv_all[-1].strip() if m_mv_all else ""
+                can_pitch = bool(m_cp_all and m_cp_all[-1].strip().lower() == "true")
+                can_rotate = bool(m_cr_all and m_cr_all[-1].strip().lower() == "true")
+                if mv_name and (can_pitch or can_rotate):
+                    m_pa_all = re.findall(r"^\s*pitchAxisName\s*=\s*(\S+)", mod, re.M)
+                    m_ra_all = re.findall(r"^\s*rotateAxisName\s*=\s*(\S+)", mod, re.M)
+                    m_pd_all = re.findall(r"^\s*pitchAngle\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                    m_rd_all = re.findall(r"^\s*rotationAngle\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                    light_mount = {
+                        "transform_name": mv_name,
+                        "can_pitch": can_pitch,
+                        "can_rotate": can_rotate,
+                        "pitch_axis": m_pa_all[-1].strip() if m_pa_all else "X",
+                        "rotate_axis": m_ra_all[-1].strip() if m_ra_all else "Y",
+                        "pitch_default": float(m_pd_all[-1]) if m_pd_all else 0.0,
+                        "rotate_default": float(m_rd_all[-1]) if m_rd_all else 0.0,
+                    }
             elif mname in ("ModuleDeployableSolarPanel", "ModuleDeployableAntenna", "ModuleDeployablePart"):
                 man = re.search(r"^\s*animationName\s*=\s*(.+)", mod, re.M)
                 if man:
@@ -1601,7 +1738,7 @@ def _parse_config_cache_parts(
                 "modes": engine_modes,
             }
 
-        part_variants, b9_switches, dynamic_nodes, variant_hidden = _parse_variant_and_switch_defs(pb)
+        part_variants, b9_switches, dynamic_nodes, flag_meshes, variant_hidden = _parse_variant_and_switch_defs(pb)
         anim_specs = _classify_anim_specs(
             raw_anims,
             raw_name=raw_name,
@@ -1643,6 +1780,8 @@ def _parse_config_cache_parts(
                 "part_variants": part_variants,
                 "b9_switches": b9_switches,
                 "dynamic_nodes": dynamic_nodes,
+                "flag_meshes": flag_meshes,
+                "light_mount": light_mount,
                 "jettison_modules": jettison_modules,
                 "truss_nodes": truss_nodes,
                 "linked_mesh": linked_mesh,
@@ -2017,6 +2156,42 @@ def _collect_mu_clips(root: MuNode) -> list[tuple[MuNode, MuAnimClip]]:
     return found
 
 
+def _parse_axis_vec(axis_name: str, default: Vec3) -> Vec3:
+    tok = (axis_name or "").strip().upper()
+    if tok in ("X", "+X"):
+        return (1.0, 0.0, 0.0)
+    if tok in ("-X", "X-"):
+        return (-1.0, 0.0, 0.0)
+    if tok in ("Y", "+Y"):
+        return (0.0, 1.0, 0.0)
+    if tok in ("-Y", "Y-"):
+        return (0.0, -1.0, 0.0)
+    if tok in ("Z", "+Z"):
+        return (0.0, 0.0, 1.0)
+    if tok in ("-Z", "Z-"):
+        return (0.0, 0.0, -1.0)
+    return default
+
+
+def _light_mount_rot_override(light_mount: dict[str, Any] | None) -> tuple[str, Quat] | None:
+    """Compute KSP ModuleLight.OnStart() movementTransform.localRotation override (replaces .mu rot)."""
+    if not light_mount:
+        return None
+    mv_name = str(light_mount.get("transform_name") or "").strip().lower()
+    if not mv_name:
+        return None
+    q: Quat = (0.0, 0.0, 0.0, 1.0)
+    if light_mount.get("can_rotate"):
+        rot_deg = float(light_mount.get("rotate_default", 0.0))
+        if abs(rot_deg) > 1e-6:
+            q = quat_mul(q, quat_from_axis_angle(_parse_axis_vec(str(light_mount.get("rotate_axis", "Y")), (0.0, 1.0, 0.0)), rot_deg))
+    if light_mount.get("can_pitch"):
+        pitch_deg = float(light_mount.get("pitch_default", 0.0))
+        if abs(pitch_deg) > 1e-6:
+            q = quat_mul(q, quat_from_axis_angle(_parse_axis_vec(str(light_mount.get("pitch_axis", "X")), (1.0, 0.0, 0.0)), pitch_deg))
+    return (mv_name, quat_normalize(q))
+
+
 def _evaluate_clip_poses(
     mu_root: MuNode,
     model_mat: Mat4,
@@ -2025,6 +2200,7 @@ def _evaluate_clip_poses(
     *,
     reverse: bool = False,
     n_samples: int = ANIM_SAMPLE_COUNT,
+    rot_override: tuple[str, Quat] | None = None,
 ) -> tuple[list[dict[int, Mat4]], list[dict[str, Mat4]]] | None:
     """Evaluate world-space Unity LH transforms across n_samples for one MuAnimClip."""
     curves_by_path: dict[str, list[MuAnimCurve]] = {}
@@ -2079,7 +2255,12 @@ def _evaluate_clip_poses(
                 local_mat = MAT4_IDENTITY
             else:
                 px, py, pz = (0.0, 0.0, 0.0) if is_root else n.local_pos
-                rx, ry, rz, rw = (0.0, 0.0, 0.0, 1.0) if is_root else n.local_rot
+                if is_root:
+                    rx, ry, rz, rw = (0.0, 0.0, 0.0, 1.0)
+                elif rot_override is not None and n.name.lower() == rot_override[0]:
+                    rx, ry, rz, rw = rot_override[1]
+                else:
+                    rx, ry, rz, rw = n.local_rot
                 sx, sy, sz = (1.0, 1.0, 1.0) if is_root else n.local_scale
 
                 if cvs:
@@ -2343,6 +2524,7 @@ def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str
     is_cargo_bay = bool(hints.get("is_cargo_bay", False))
     is_fairing = bool(hints.get("is_fairing", False))
     anim_specs: list[dict[str, Any]] = list(hints.get("anim_specs") or [])
+    light_rot_override = _light_mount_rot_override(hints.get("light_mount"))
     aero_spec: dict[str, Any] | None = spec.get("aero")
     gimbal_spec: dict[str, Any] | None = spec.get("gimbal")
     constrain_links: list[list[str]] = list(hints.get("constrain_links") or [])
@@ -2394,6 +2576,7 @@ def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str
                         matched[0],
                         matched[1],
                         reverse=bool(aspec.get("reverse", False)),
+                        rot_override=light_rot_override,
                     )
 
             if poses_res is not None:
@@ -2418,9 +2601,13 @@ def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str
         desc_ids_by_low: dict[str, set[int]] = {}
 
         def _index_rest(n: MuNode, pmat: Mat4, is_root: bool = False) -> tuple[set[str], set[int]]:
-            lmat = MAT4_IDENTITY if is_root else mat4_from_trs(n.local_pos, n.local_rot, n.local_scale)
-            wmat = mat4_mul(pmat, lmat)
             nlow = n.name.lower() if n.name else ""
+            if is_root:
+                lmat = MAT4_IDENTITY
+            else:
+                lrot = light_rot_override[1] if (light_rot_override is not None and nlow == light_rot_override[0]) else n.local_rot
+                lmat = mat4_from_trs(n.local_pos, lrot, n.local_scale)
+            wmat = mat4_mul(pmat, lmat)
             if n.name and (not is_root or n.name not in rest_by_name):
                 rest_by_name[n.name] = wmat
             if nlow and (not is_root or nlow not in rest_by_name_low):
@@ -2534,12 +2721,19 @@ def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str
             is_root: bool = False,
         ) -> None:
             nonlocal total_verts, total_tris
-            local_mat = MAT4_IDENTITY if is_root else mat4_from_trs(node.local_pos, node.local_rot, node.local_scale)
-            world_mat = mat4_mul(parent_mat, local_mat)
-
             node_name = node.name or "mesh"
             cur_path = f"{path_prefix}/{node_name}" if path_prefix else node_name
             name_low = node_name.lower()
+            if is_root:
+                local_mat = MAT4_IDENTITY
+            else:
+                lrot = (
+                    light_rot_override[1]
+                    if (light_rot_override is not None and name_low == light_rot_override[0])
+                    else node.local_rot
+                )
+                local_mat = mat4_from_trs(node.local_pos, lrot, node.local_scale)
+            world_mat = mat4_mul(parent_mat, local_mat)
 
             cur_gimbal_pivot = active_gimbal_pivot
             if matched_g_key is not None and name_low == matched_g_key:
@@ -2955,6 +3149,8 @@ def compute_instance_visibility(
     dynamic_node_idx: int | None = None,
     show_truss: bool = False,
     active_truss_roots: set[str] | None = None,
+    flag_size: int | None = None,
+    flag_portrait: bool | None = None,
 ) -> tuple[str | None, list[str], list[str]]:
     """Compute (resolved_variant_name, hidden_submeshes, visible_submeshes) for a part instance."""
     if not spec:
@@ -3029,6 +3225,20 @@ def compute_instance_visibility(
                 visible.add(ro)
             else:
                 hidden.add(ro)
+
+    flag_meshes = hints.get("flag_meshes")
+    if flag_meshes and flag_meshes.get("all_meshes"):
+        active_flag = _select_flag_mesh_name(
+            flag_meshes,
+            flag_size=flag_size,
+            flag_portrait=flag_portrait,
+            variant_name=resolved_variant or selected_variant,
+        )
+        for mname_f in flag_meshes["all_meshes"]:
+            if active_flag and mname_f.lower() == active_flag.lower():
+                visible.add(mname_f)
+            else:
+                hidden.add(mname_f)
 
     hidden_low = {h.lower() for h in hidden}
     visible_clean = sorted(v for v in visible if v.lower() not in hidden_low)
@@ -3295,9 +3505,13 @@ def main() -> int:
         def _dump(n: MuNode, depth: int = 0) -> None:
             tris = sum(len(sm) // 3 for sm in n.mesh.submeshes) if n.mesh else 0
             verts = len(n.mesh.verts) // 3 if n.mesh else 0
+            clips = [f"{c.name}({len(c.curves)})" for a in n.animations for c in a.clips]
+            clip_s = f" anims={clips}" if clips else ""
             print(
                 f"{'  ' * depth}- {n.name!r} rend={n.has_renderer} v={verts} t={tris} "
-                f"pos={tuple(round(v, 3) for v in n.local_pos)} scl={tuple(round(v, 3) for v in n.local_scale)}"
+                f"pos={tuple(round(v, 3) for v in n.local_pos)} "
+                f"rot={tuple(round(v, 4) for v in n.local_rot)} "
+                f"scl={tuple(round(v, 3) for v in n.local_scale)}{clip_s}"
             )
             for ch in n.children:
                 _dump(ch, depth + 1)
@@ -3320,6 +3534,16 @@ def main() -> int:
                         {
                             "name": s["name"],
                             "tris": len(s["indices"]) // 3,
+                            "min": [
+                                round(min(s["positions"][0::3]), 4),
+                                round(min(s["positions"][1::3]), 4),
+                                round(min(s["positions"][2::3]), 4),
+                            ] if s["positions"] else None,
+                            "max": [
+                                round(max(s["positions"][0::3]), 4),
+                                round(max(s["positions"][1::3]), 4),
+                                round(max(s["positions"][2::3]), 4),
+                            ] if s["positions"] else None,
                             "is_cover": s["is_cover"],
                             "is_shroud": s["is_shroud"],
                             "ctrl_hinge": s.get("ctrl_hinge"),

@@ -13,6 +13,9 @@ from .outcomes import BurnedOut, Failed, Ok, Outcome, Tipped
 log = get_logger("landing")
 
 
+_RELIEF_SCORE_PER_M = 0.002  # 1.0 deg slope-equivalent penalty per 500 m of surrounding terrain rise.
+
+
 def site_slope_deg(body, lat: float, lon: float) -> float:
     """Estimate local surface slope (degrees) around (lat, lon) on any celestial body."""
     r = body.equatorial_radius
@@ -24,6 +27,27 @@ def site_slope_deg(body, lat: float, lon: float) -> float:
     return math.degrees(math.atan(math.sqrt(dh_lat ** 2 + dh_lon ** 2)))
 
 
+def site_relief_m(body, lat: float, lon: float, ring_deg: float = 3.0) -> float:
+    """Return max positive terrain rise (m) above (lat, lon) across an 8-point ±ring_deg stencil."""
+    if ring_deg <= 0.0:
+        return 0.0
+    h_site = float(body.surface_height(lat, lon))
+    cos_lat = max(0.15, math.cos(math.radians(lat)))
+    d_lat = float(ring_deg)
+    d_lon = d_lat / cos_lat
+    max_rise = 0.0
+    for s_lat in (-1.0, 0.0, 1.0):
+        for s_lon in (-1.0, 0.0, 1.0):
+            if s_lat == 0.0 and s_lon == 0.0:
+                continue
+            n_lat = max(-89.9, min(89.9, lat + s_lat * d_lat))
+            n_lon = ((lon + s_lon * d_lon + 180.0) % 360.0) - 180.0
+            rise = float(body.surface_height(n_lat, n_lon)) - h_site
+            if rise > max_rise:
+                max_rise = rise
+    return max_rise
+
+
 def pick_flat_site(
     ctx: FlightContext,
     biome: str | None = None,
@@ -33,8 +57,9 @@ def pick_flat_site(
     daylight: str = "prefer",
     max_slope_deg: float = 5.0,
     max_lat: float = 12.0,
+    relief_ring_deg: float = 3.0,
 ) -> tuple[float, float]:
-    """Pick a verified-flat landing site with geometric comms and daylight policy."""
+    """Pick a verified-flat, rim-clear landing site with geometric comms and daylight policy."""
     body = ctx.vessel.orbit.body
     parent = body.orbit.body
     sun = ctx.sc.bodies["Sun"]
@@ -51,8 +76,8 @@ def pick_flat_site(
     lats = [round(-max_lat + i * (max_lat / 4.0), 1) for i in range(9)]
     half_lon = max(10, min(85, int(round(90.0 - min_parent_elevation_deg))))
 
-    def search(require_sun: bool, exact_biome: bool) -> tuple[float, float, float, float, str] | None:
-        best: tuple[float, float, float, float, str] | None = None
+    def search(require_sun: bool, exact_biome: bool) -> tuple[bool, float, float, float, float, float, str] | None:
+        best: tuple[bool, float, float, float, float, float, str] | None = None
         lon_offsets = range(-half_lon, half_lon + 1, 3) if prefer_parent_facing else range(-180, 180, 6)
         for lat in lats:
             for offset in lon_offsets:
@@ -76,9 +101,18 @@ def pick_flat_site(
                     site_slope_deg(body, lat, lon + 0.1),
                     site_slope_deg(body, lat, lon - 0.1),
                 )
-                score = max_slope + 0.04 * abs(lat)
-                if best is None or score < best[0]:
-                    best = (score, max_slope, lat, lon, bname)
+                over_slope = max_slope > max_slope_deg
+                base_score = max_slope + 0.04 * abs(lat)
+                if best is not None:
+                    if over_slope and not best[0]:
+                        continue
+                    if over_slope == best[0] and base_score >= best[1]:
+                        continue
+                relief_m = 0.0 if over_slope else site_relief_m(body, lat, lon, ring_deg=relief_ring_deg)
+                score = base_score + _RELIEF_SCORE_PER_M * relief_m
+                cand = (over_slope, score, max_slope, relief_m, lat, lon, bname)
+                if best is None or cand[:2] < best[:2]:
+                    best = cand
         return best
 
     def search_best(require_sun: bool):
@@ -97,23 +131,32 @@ def pick_flat_site(
     else:
         picked = search_best(require_sun=True)
         if mode == "require":
-            if picked is None or picked[1] > max_slope_deg:
+            if picked is None or picked[0]:
                 raise RuntimeError(
                     f"No sunlit site on {body.name} (biome={biome or 'any'}) with slope <= {max_slope_deg:.1f} deg."
                 )
-        elif picked is None or picked[1] > max_slope_deg:
+        elif picked is None or picked[0]:
             night_pick = search_best(require_sun=False)
-            if picked is None or (night_pick is not None and night_pick[1] < picked[1]):
+            if picked is None or (night_pick is not None and night_pick[2] < picked[2]):
                 log.warning("No sunlit site on %s <= %.1f deg slope — using night site.", body.name, max_slope_deg)
                 picked = night_pick
 
     if picked is None:
         raise RuntimeError(f"No matching landing site found on {body.name} (biome={biome}, exclude={exclude_biomes}).")
 
-    _, max_slope, lat, lon, bname = picked
+    _, _, max_slope, relief_m, lat, lon, bname = picked
     sun_ang = abs(((lon - s_lon + 180.0) % 360.0) - 180.0)
     light = "sunlit" if sun_ang <= 75.0 else "night"
-    log.info("Selected '%s' on %s (lat=%+.1f, lon=%+.1f, slope=%.1f deg, %s).", bname, body.name, lat, lon, max_slope, light)
+    log.info(
+        "Selected '%s' on %s (lat=%+.1f, lon=%+.1f, slope=%.1f deg, relief=+%.0f m, %s).",
+        bname,
+        body.name,
+        lat,
+        lon,
+        max_slope,
+        relief_m,
+        light,
+    )
     return lat, lon
 
 

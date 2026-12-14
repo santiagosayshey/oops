@@ -844,6 +844,8 @@ def parse_saved_craft(
         selected_variant: str | None = None
         b9_subtypes: dict[str, str] = {}
         dynamic_node_idx: int | None = None
+        flag_size: int | None = None
+        flag_portrait: bool | None = None
         craft_jettison_mods: list[dict[str, Any]] = []
         truss_show_mesh = True
         truss_any_spawned = False
@@ -965,6 +967,21 @@ def parse_saved_craft(
                 mi = re.search(r"^\s*(?:setIndex|NodeSetIdx)\s*=\s*(\d+)", mblk, re.M)
                 if mi:
                     dynamic_node_idx = _safe_int(mi.group(1), 0)
+            elif mname == "FlagDecalBackground":
+                mfs = re.search(r"^\s*flagSize\s*=\s*(\d+)", mblk, re.M)
+                mdp = re.search(r"^\s*displayingPortrait\s*=\s*(\S+)", mblk, re.M)
+                if mfs:
+                    flag_size = _safe_int(mfs.group(1), 0)
+                if mdp:
+                    flag_portrait = mdp.group(1).strip().lower() == "true"
+            elif mname == "RetractableLadder":
+                msn = re.search(r"^\s*StateName\s*=\s*(\S+)", mblk, re.M)
+                if msn:
+                    st_low = msn.group(1).strip().lower()
+                    if st_low == "extended":
+                        anim_defaults["other"] = 1.0
+                    elif st_low == "retracted":
+                        anim_defaults["other"] = 0.0
             elif mname == "ModuleJettison":
                 mh = re.search(r"^\s*shroudHideOverride\s*=\s*(\S+)", mblk, re.M)
                 mj = re.search(r"^\s*isJettisoned\s*=\s*(\S+)", mblk, re.M)
@@ -1099,6 +1116,8 @@ def parse_saved_craft(
             dynamic_node_idx=dynamic_node_idx,
             show_truss=show_truss,
             active_truss_roots=active_truss_roots,
+            flag_size=flag_size,
+            flag_portrait=flag_portrait,
         )
         if inactive_jettison_transforms:
             active_jet_low = {t.lower() for t in active_jettison_transforms}

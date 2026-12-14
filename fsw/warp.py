@@ -10,6 +10,23 @@ from .log import get_logger, play_jingle
 
 log = get_logger("warp")
 
+# Recommended parking/phasing altitudes (km) cleanly above KSP's fast rails-warp floors
+# (Kerbin >= 120 km -> 100x, Mun >= 60 km -> 100x, Minmus >= 30 km -> 50x, Duna >= 100 km -> 100x).
+SAFE_WARP_ALTITUDE_KM: dict[str, float] = {
+    "kerbin": 122.0,
+    "mun": 62.0,
+    "minmus": 31.0,
+    "duna": 102.0,
+    "ike": 52.0,
+    "eve": 182.0,
+    "gilly": 12.0,
+}
+
+
+def safe_warp_altitude_km(body_name: str, default_km: float = 100.0) -> float:
+    """Return a body's recommended orbital altitude (km) cleanly above KSP's fast rails-warp floor."""
+    return SAFE_WARP_ALTITUDE_KM.get(body_name.strip().lower(), float(default_km))
+
 
 def stop(ctx: FlightContext) -> None:
     """Zero both rails and physics warp cleanly."""
@@ -46,8 +63,9 @@ def hold(ctx: FlightContext, rails: int = 0, physics: int = 0) -> None:
         elif physics > 0:
             if ctx.sc.rails_warp_factor != 0:
                 ctx.sc.rails_warp_factor = 0
-            if ctx.sc.physics_warp_factor != physics:
-                ctx.sc.physics_warp_factor = physics
+            target_physics = min(physics, 3)
+            if ctx.sc.physics_warp_factor != target_physics:
+                ctx.sc.physics_warp_factor = target_physics
         else:
             stop(ctx)
     except Exception:
@@ -74,7 +92,7 @@ def warp_to(ctx: FlightContext, target_ut: float, lead_s: float = 0.0, *, label:
 
 
 def warp_to_soi(ctx: FlightContext, target_body: str, lead_s: float = 30.0) -> None:
-    """Warp across an SOI boundary into target_body."""
+    """Warp across an SOI boundary into target_body (steps down to 5x then 1x for the final 5 s)."""
     v = ctx.vessel
     if v.orbit.body.name == target_body:
         return
@@ -87,13 +105,22 @@ def warp_to_soi(ctx: FlightContext, target_body: str, lead_s: float = 30.0) -> N
         )
 
     t_soi = v.orbit.time_to_soi_change
-    if t_soi > lead_s + 15.0:
+    if t_soi > lead_s + 5.0:
         warp_to(ctx, ctx.sc.ut + t_soi, lead_s=lead_s, label=f"{target_body} SOI")
 
-    while ctx.vessel.orbit.body.name != target_body:
-        time.sleep(0.5)
+    try:
+        while ctx.vessel.orbit.body.name != target_body:
+            orb = ctx.vessel.orbit
+            nxt_now = orb.next_orbit
+            t_rem = orb.time_to_soi_change if (nxt_now is not None and nxt_now.body.name == target_body) else 0.0
+            if t_rem > 5.0:
+                hold(ctx, rails=1)
+            else:
+                stop(ctx)
+            time.sleep(0.5)
+    finally:
+        stop(ctx)
 
-    stop(ctx)
     play_jingle("soi_entry")
     log.info("Entered %s SOI -> %s", target_body, ctx.status_line())
 
@@ -101,7 +128,8 @@ def warp_to_soi(ctx: FlightContext, target_body: str, lead_s: float = 30.0) -> N
 def warp_to_altitude(ctx: FlightContext, alt_km: float, falling: bool = True, lead_s: float = 10.0) -> None:
     """Warp to a target altitude on the current orbit (e.g. 150 km reentry interface)."""
     target_m = alt_km * 1000.0
-    if falling and ctx.vessel.flight().mean_altitude <= target_m + 5_000.0:
+    alt_now = ctx.vessel.flight().mean_altitude
+    if (falling and alt_now <= target_m + 5_000.0) or (not falling and alt_now >= target_m - 5_000.0):
         stop(ctx)
         return
 
@@ -116,7 +144,7 @@ def warp_to_altitude(ctx: FlightContext, alt_km: float, falling: bool = True, le
             candidates = (-nu, 2.0 * math.pi - nu) if falling else (nu, 2.0 * math.pi + nu)
             for cand_nu in candidates:
                 ut_cand = orbit.ut_at_true_anomaly(cand_nu)
-                if ut_cand <= ut_now + 30.0:
+                if ut_cand <= ut_now + lead_s + 5.0:
                     continue
                 if abs(orbit.radius_at(ut_cand) - target_radius) >= 15_000.0:
                     continue
@@ -127,6 +155,9 @@ def warp_to_altitude(ctx: FlightContext, alt_km: float, falling: bool = True, le
         except Exception as exc:
             log.debug("Analytic altitude warp skipped (%s); waiting at 1x.", exc)
 
-    while ctx.vessel.flight().mean_altitude > target_m + 5_000.0:
+    while True:
+        alt_now = ctx.vessel.flight().mean_altitude
+        if (falling and alt_now <= target_m + 5_000.0) or (not falling and alt_now >= target_m - 5_000.0):
+            break
         time.sleep(0.5)
     stop(ctx)
