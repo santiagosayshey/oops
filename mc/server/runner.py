@@ -30,6 +30,8 @@ MISSIONS_DIR = ROOT / "missions"
 RUN_LOGS_DIR = ROOT / "logs" / "runs"
 
 MAX_LOGS_PER_RUN = 4000
+CONTINUE_DEBOUNCE_S = 1.0
+HANDOVER_DEDUP_S = 3.0
 
 LOG_LINE_RE = re.compile(
     r"^(?:\d{4}-\d{2}-\d{2}\s+)?(\d{2}:\d{2}:\d{2})\s+(DEBUG|INFO|WARNING|WARN|ERROR|CRITICAL|CRIT)\s+\[([^\]]+)\]\s*(.*)$"
@@ -127,6 +129,8 @@ class _ManagedRun:
     manual_stop_requested: bool = False
     abort_requested: bool = False
     last_step: str | None = None
+    last_continue_at: float = 0.0
+    last_handover_prompt: str | None = None
 
 
 class RunManager:
@@ -294,6 +298,18 @@ class RunManager:
             entries = [e for e in entries if _LEVEL_ORDER.get(e.level, 20) >= min_ord]
         return entries
 
+    def _enter_handover_locked(self, mr: _ManagedRun, prompt: str) -> bool:
+        """Transition RUNNING -> HANDOVER while deduplicating companion stdout/log-file echoes."""
+        if mr.info.status != "RUNNING":
+            return False
+        now = time.monotonic()
+        if mr.last_handover_prompt == prompt and (now - mr.last_continue_at) < HANDOVER_DEDUP_S:
+            return False
+        mr.info.status = "HANDOVER"
+        mr.info.handover_prompt = prompt
+        mr.last_handover_prompt = prompt
+        return True
+
     def _append_log_locked(
         self,
         mr: _ManagedRun,
@@ -329,10 +345,9 @@ class RunManager:
             mr.last_step = canon_step
             changed = True
 
-        if ("PLAYER ACTION REQUIRED" in message) and mr.info.status == "RUNNING":
-            mr.info.status = "HANDOVER"
-            mr.info.handover_prompt = _extract_handover_prompt(message)
-            changed = True
+        if "PLAYER ACTION REQUIRED" in message:
+            if self._enter_handover_locked(mr, _extract_handover_prompt(message)):
+                changed = True
 
         return entry, changed
 
@@ -362,6 +377,8 @@ class RunManager:
         gen = mr.generation
         mr.manual_stop_requested = False
         mr.abort_requested = False
+        mr.last_continue_at = 0.0
+        mr.last_handover_prompt = None
 
         rel_script = str(mr.script_abs_path.relative_to(ROOT))
         cmd = [PYTHON, "-u", rel_script, *flags]
@@ -554,16 +571,14 @@ class RunManager:
                 line = raw.rstrip("\r\n")
                 if not line:
                     continue
-                if "PLAYER ACTION REQUIRED" in line or "Press ENTER" in line:
+                if "PLAYER ACTION REQUIRED" in line:
                     # Flush any preceding step/log lines from OOPS_LOG_PATH before emitting HANDOVER
                     drain_once()
                     prompt = _extract_handover_prompt(line)
                     updated: RunInfo | None = None
                     with self._lock:
                         mr = self._runs.get(run_id)
-                        if mr is not None and mr.generation == gen and mr.info.status == "RUNNING":
-                            mr.info.status = "HANDOVER"
-                            mr.info.handover_prompt = prompt
+                        if mr is not None and mr.generation == gen and self._enter_handover_locked(mr, prompt):
                             updated = mr.info.model_copy(deep=True)
                     if updated is not None:
                         self._emit_run_updated(updated)
@@ -666,6 +681,9 @@ class RunManager:
                 raise RunNotFoundError(run_id)
             if mr.info.status != "HANDOVER":
                 raise InvalidRunStateError(f"Run '{run_id}' is not awaiting handover (status={mr.info.status}).")
+            now = time.monotonic()
+            if (now - mr.last_continue_at) < CONTINUE_DEBOUNCE_S:
+                raise InvalidRunStateError(f"Run '{run_id}' handover continuation already sent; debouncing duplicate input.")
             proc = mr.proc
             if proc is None or proc.poll() is not None or proc.stdin is None:
                 raise InvalidRunStateError(f"Run '{run_id}' subprocess stdin is unavailable.")
@@ -675,6 +693,9 @@ class RunManager:
             except OSError as exc:
                 raise InvalidRunStateError(f"Failed to signal handover continuation: {exc}") from exc
 
+            mr.last_continue_at = now
+            if mr.info.handover_prompt:
+                mr.last_handover_prompt = mr.info.handover_prompt
             mr.info.status = "RUNNING"
             mr.info.handover_prompt = None
             entry, _ = self._append_log_locked(

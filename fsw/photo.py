@@ -19,6 +19,63 @@ KSP_SCREENSHOTS_WIN = (
     "C:/Program Files (x86)/Steam/steamapps/common/Kerbal Space Program/Screenshots"
 )
 ARCHIVE_SCREENSHOTS_DIR = ROOT_DIR / "screenshots"
+_PNG_IEND = b"\x00\x00\x00\x00IEND\xaeB`\x82"
+
+
+def _is_png_complete(path: Path) -> bool:
+    """Return True when `path` exists and ends with a complete PNG IEND chunk."""
+    try:
+        if path.stat().st_size < 64:
+            return False
+        with path.open("rb") as fh:
+            fh.seek(-len(_PNG_IEND), 2)
+            return fh.read(len(_PNG_IEND)) == _PNG_IEND
+    except OSError:
+        return False
+
+
+def _wait_for_pngs_ready(
+    raw_pngs: list[Path],
+    *,
+    timeout_s: float = 2.5,
+    settle_s: float = 0.35,
+) -> list[Path]:
+    """Wait briefly for KSP/WSL to finish flushing end-of-mission PNGs before archiving."""
+    if not raw_pngs:
+        return []
+
+    deadline = time.monotonic() + max(0.0, timeout_s)
+    last_sizes: dict[Path, tuple[int, float]] = {}
+
+    while True:
+        now = time.monotonic()
+        all_ready = True
+        for p in raw_pngs:
+            if _is_png_complete(p):
+                continue
+            try:
+                size = p.stat().st_size if p.is_file() else 0
+            except OSError:
+                size = 0
+            if size > 0:
+                prev = last_sizes.get(p)
+                if prev is not None and prev[0] == size and (now - prev[1]) >= settle_s:
+                    continue
+                if prev is None or prev[0] != size:
+                    last_sizes[p] = (size, now)
+            all_ready = False
+
+        if all_ready or now >= deadline:
+            break
+        time.sleep(0.10)
+
+    ready: list[Path] = []
+    for p in raw_pngs:
+        if p.is_file():
+            ready.append(p)
+        else:
+            log.warning("Screenshot not found on disk after %.1fs flush wait: %s", timeout_s, p.name)
+    return ready
 
 
 def _slug(text: str) -> str:
@@ -70,7 +127,7 @@ def take_screenshot(
 
 def convert_mission_screenshots(raw_pngs: list[Path], run_id: str) -> Path | None:
     """Convert raw mission PNGs to lossless WebP after mission exit and clean up temp PNGs."""
-    existing = [p for p in raw_pngs if p.is_file()]
+    existing = _wait_for_pngs_ready(raw_pngs)
     if not existing:
         return None
 

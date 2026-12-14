@@ -444,13 +444,40 @@ def check_pilot_takeover(
     return True
 
 
+def _clear_aircraft_thrust_limiters(ctx: FlightContext) -> None:
+    """Clear sticky MechJeb thrust limiters (e.g. Limit Q from rocket ascents) for aircraft/SSTO flight."""
+    try:
+        thrust = ctx.mj.utilities.thrust
+    except Exception:
+        return
+    cleared: list[str] = []
+    for attr in (
+        "limit_dynamic_pressure",
+        "limit_acceleration",
+        "limit_throttle",
+        "limiter_min_throttle",
+        "limit_to_prevent_overheats",
+    ):
+        try:
+            if getattr(thrust, attr):
+                setattr(thrust, attr, False)
+                cleared.append(attr)
+        except Exception:
+            pass
+    if cleared:
+        log.info("Cleared sticky MechJeb thrust limiter(s): %s.", ", ".join(cleared))
+
+
 def _engage_ground_roll(ctx: FlightContext, target_hdg: float, pitch_deg: float = 0.5) -> None:
-    """Hold runway centerline with Smart A.S.S. Surface at full throttle (AircraftAutopilot disabled)."""
+    """Hold runway heading & pitch with Smart A.S.S. Surface at full throttle (AircraftAutopilot disabled)."""
     ctx.mj.aircraft_autopilot.enabled = False
     sa = ctx.mj.smart_ass
+    sa.interface_mode = ctx.mj.SmartASSInterfaceMode.surface
     sa.surface_heading = target_hdg % 360.0
     sa.surface_pitch = max(0.5, float(pitch_deg))
     sa.surface_roll = 0.0
+    sa.force_pitch = True
+    sa.force_yaw = True
     sa.force_roll = True
     sa.autopilot_mode = ctx.mj.SmartASSAutopilotMode.surface
     sa.update(False)
@@ -576,6 +603,7 @@ def takeoff_runway(
     att = v.flight()
 
     disarm_aircraft(ctx, cut_throttle=False)
+    _clear_aircraft_thrust_limiters(ctx)
     v.control.thrust_reversers = False
     # Give Wheesley thrust-reverser door time to stow cleanly before spooling takeoff thrust.
     time.sleep(0.25)
@@ -587,6 +615,8 @@ def takeoff_runway(
     if activated:
         log.info("Activated %d engine(s) for takeoff.", activated)
 
+    rotate_pitch_deg = max(1.0, min(10.0, float(pitch_up_limit)))
+    liftoff_agl_m = 10.0
     already_flying = v.situation.name == "flying" and fl.horizontal_speed >= rotate_speed_ms
     rotated = already_flying
     limits_restored = v.situation.name == "flying" and fl.surface_altitude > 15.0
@@ -596,7 +626,13 @@ def takeoff_runway(
     if ground_roll_smart_ass and not rotated and v.situation.name in ("landed", "pre_launch"):
         _engage_ground_roll(ctx, target_hdg, pitch_deg=max(0.5, att.pitch))
         using_smart_ass = True
-        log.info("Rolling on heading %.1f deg via Smart A.S.S. Surface (holding level until %.0f m/s).", target_hdg, rotate_speed_ms)
+        log.info(
+            "Rolling on heading %.1f deg via Smart A.S.S. Surface (rotate at %.0f m/s -> +%.1f deg until AGL > %.0f m).",
+            target_hdg,
+            rotate_speed_ms,
+            rotate_pitch_deg,
+            liftoff_agl_m,
+        )
     else:
         set_smart_ass(ctx, "off")
         _configure_autopilot(
@@ -650,10 +686,13 @@ def takeoff_runway(
                     v.control.brakes = False
                 v.control.sas = False
                 v.control.abort = False
-                rotated = rotated or (v.situation.name == "flying" and fl.horizontal_speed >= rotate_speed_ms)
+                _clear_aircraft_thrust_limiters(ctx)
+                airborne_clear = v.situation.name == "flying" and fl.surface_altitude > liftoff_agl_m
+                rotated = rotated or airborne_clear or (v.situation.name == "flying" and fl.horizontal_speed >= rotate_speed_ms)
                 limits_restored = v.situation.name == "flying" and fl.surface_altitude > 15.0
-                if ground_roll_smart_ass and not rotated and v.situation.name in ("landed", "pre_launch"):
-                    _engage_ground_roll(ctx, target_hdg, pitch_deg=max(0.5, att.pitch))
+                if ground_roll_smart_ass and not airborne_clear:
+                    cmd_pitch = rotate_pitch_deg if (rotated or fl.horizontal_speed >= rotate_speed_ms) else max(0.5, att.pitch)
+                    _engage_ground_roll(ctx, target_hdg, pitch_deg=cmd_pitch)
                     using_smart_ass = True
                 else:
                     set_smart_ass(ctx, "off")
@@ -684,27 +723,47 @@ def takeoff_runway(
             if not rotated and hspd >= rotate_speed_ms:
                 warp_gov.force_drop(ctx, reason="rotate", now=now)
                 if using_smart_ass:
-                    set_smart_ass(ctx, "off")
-                    using_smart_ass = False
-                    _configure_autopilot(
-                        ctx,
-                        heading_deg=target_hdg,
-                        speed_ms=cruise_speed_ms,
-                        alt_m=climb_alt_m,
-                        vert_speed_ms=climb_vs_ms,
-                        pitch_up_limit=pitch_up_limit,
-                        pitch_down_limit=pitch_down_limit if limits_restored else 0.0,
-                        roll_limit=roll_limit if limits_restored else 2.0,
-                        bank_angle=min(roll_limit, 25.0) if limits_restored else 0.0,
+                    _engage_ground_roll(ctx, target_hdg, pitch_deg=rotate_pitch_deg)
+                    log.info(
+                        "Rotate at %.1f m/s via Smart A.S.S. Surface (hdg %.1f deg, pitch +%.1f deg until AGL > %.0f m).",
+                        hspd,
+                        target_hdg,
+                        rotate_pitch_deg,
+                        liftoff_agl_m,
                     )
                 else:
                     ap.vert_speed_target = climb_vs_ms
                     ap.altitude_target = climb_alt_m
                     ap.altitude_hold_enabled = True
                     ap.vert_speed_hold_enabled = True
+                    log.info("Rotate at %.1f m/s -> climbing to %.0f m (+%.0f m/s VS).", hspd, climb_alt_m, climb_vs_ms)
                 rotated = True
                 record_event(ctx, "climb", "Rotate", kind="aircraft", srf_frame=srf_frame)
-                log.info("Rotate at %.1f m/s -> climbing to %.0f m (+%.0f m/s VS).", hspd, climb_alt_m, climb_vs_ms)
+
+            if using_smart_ass and sit == "flying" and agl_m > liftoff_agl_m:
+                if not rotated:
+                    rotated = True
+                    record_event(ctx, "climb", "Rotate", kind="aircraft", srf_frame=srf_frame)
+                set_smart_ass(ctx, "off")
+                using_smart_ass = False
+                _configure_autopilot(
+                    ctx,
+                    heading_deg=target_hdg,
+                    speed_ms=cruise_speed_ms,
+                    alt_m=climb_alt_m,
+                    vert_speed_ms=climb_vs_ms,
+                    pitch_up_limit=pitch_up_limit,
+                    pitch_down_limit=pitch_down_limit if limits_restored else 0.0,
+                    roll_limit=roll_limit if limits_restored else 2.0,
+                    bank_angle=min(roll_limit, 25.0) if limits_restored else 0.0,
+                )
+                log.info(
+                    "Airborne (AGL %.1f m, %.1f m/s) — handing off Smart A.S.S. -> Aircraft Autopilot (climb %.0f m, +%.0f m/s VS).",
+                    agl_m,
+                    hspd,
+                    climb_alt_m,
+                    climb_vs_ms,
+                )
 
             if not limits_restored and not using_smart_ass and sit == "flying" and agl_m > 15.0:
                 ap.pitch_down_limit = pitch_down_limit
@@ -737,6 +796,7 @@ def takeoff_runway(
 
             climb_warp_ok = (
                 rotated
+                and not using_smart_ass
                 and gear_retracted
                 and sit == "flying"
                 and climb_alt_m >= 2500.0
@@ -829,6 +889,7 @@ def cruise_to_coords(
 
     v.control.sas = False
     v.control.abort = False
+    _clear_aircraft_thrust_limiters(ctx)
     set_smart_ass(ctx, "off")
     _configure_autopilot(
         ctx,
@@ -1287,6 +1348,7 @@ def autoland_runway(
         ctrl = ctx.vessel.control
         ctrl.sas = False
         ctrl.abort = False
+        _clear_aircraft_thrust_limiters(ctx)
         set_smart_ass(ctx, "off")
         ctx.mj.aircraft_autopilot.enabled = False
         approach.runway = matched

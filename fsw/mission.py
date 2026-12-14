@@ -4,14 +4,61 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime
+import os
 from pathlib import Path
+import select
 import sys
+try:
+    import termios
+except ImportError:  # pragma: no cover - non-POSIX fallback
+    termios = None  # type: ignore[assignment]
 
 from .connection import FlightContext, connect
 from .log import countdown as _countdown, get_logger, play_jingle, setup_logging, teardown_logging
 from .photo import convert_mission_screenshots, take_screenshot
 from .recorder import FlightRecorder
 from . import warp
+
+
+def _drain_stdin() -> None:
+    """Discard any stale buffered stdin bytes before blocking on a handover prompt."""
+    try:
+        fd = sys.stdin.fileno()
+    except (AttributeError, OSError, ValueError):
+        return
+    try:
+        if sys.stdin.isatty():
+            if termios is not None:
+                termios.tcflush(fd, termios.TCIFLUSH)
+            return
+        while select.select([fd], [], [], 0.0)[0]:
+            chunk = os.read(fd, 4096)
+            if not chunk:
+                break
+    except (OSError, ValueError):
+        pass
+
+
+def _wait_for_enter() -> None:
+    """Block until a fresh newline arrives (uses raw fd reads on pipes so BufferedReader never hoards stale bytes)."""
+    prompt = "Press ENTER when ready to continue... "
+    try:
+        fd = sys.stdin.fileno()
+        is_tty = sys.stdin.isatty()
+    except (AttributeError, OSError, ValueError):
+        input(prompt)
+        return
+    if is_tty:
+        input(prompt)
+        return
+    sys.stdout.write(prompt)
+    sys.stdout.flush()
+    while True:
+        ch = os.read(fd, 1)
+        if not ch:
+            raise EOFError("EOF when waiting for operator handover")
+        if ch == b"\n":
+            return
 
 
 class MissionAbort(RuntimeError):
@@ -240,7 +287,8 @@ class Mission:
         """Stop warp, play handover jingle, and block until operator presses ENTER."""
         if self.ctx is not None:
             warp.stop(self.ctx)
+        _drain_stdin()
         play_jingle("handover")
         self.log.info("PLAYER ACTION REQUIRED: %s", prompt)
         sys.stdout.flush()
-        input("Press ENTER when ready to continue... ")
+        _wait_for_enter()
