@@ -1,0 +1,1261 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "phoebe_1",
+  "name": "Phoebe 1 — 2-Stage Apollo Minmus Lander",
+  "designation": "OOPS-PHOEBE-01",
+  "subtitle": "2-Stage Apollo-Style Mk2 Lander Can Minmus Excursion Module • 3.75m AE-FF3 Interstage Fit",
+  "program": "Orion",
+  "facility": "VAB",
+  "gravity_ms2": 0.491,
+  "dimensions": {
+    "length_m": 4.911,
+    "standing_height_m": 5.658,
+    "stowed_diameter_m": 3.296,
+    "deployed_stance_m": 5.876,
+    "nozzle_clearance_m": 0.770,
+    "fairing_bay_id_m": 3.350,
+    "tip_over_half_angle_deg": 48.0
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "Ascent Stage (Minmus Liftoff & LOR Redocking)",
+      "engine": "48-7S \"Spark\" (20 kN, 320 s vac, 3° gimbal)",
+      "propellant": "90 LF / 110 Ox (1.000 t) + 40 MP (0.160 t RCS)",
+      "wet_mass_t": 3.250,
+      "burnout_mass_t": 2.250,
+      "dry_mass_t": 2.090,
+      "vac_dv_ms": 1154,
+      "rcs_dv_ms": 166,
+      "minmus_twr": 12.53
+    },
+    {
+      "stage": 1,
+      "name": "Descent Stage (Deorbit, Landing & 1–2 Biome Hops)",
+      "engine": "LV-909 \"Terrier\" (60 kN, 345 s vac, 4° gimbal)",
+      "propellant": "180 LF / 220 Ox (2.000 t, Rockomax X200-8 @ 50%)",
+      "wet_mass_t": 7.040,
+      "burnout_mass_t": 5.040,
+      "stage_dry_mass_t": 1.790,
+      "vac_dv_ms": 1131,
+      "minmus_twr": 17.36
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "PHOEBE 1 — VERTICAL ELEVATION (DEPLOYED STANCE)",
+      "subtitle": "5.88 m Boulder-Proof Stance • +0.77 m Nozzle Clearance • 3.30 m Stowed Dia (Fits 3.75m AE-FF3)",
+      "y_min": -3.6,
+      "y_max": 3.6,
+      "z_min": -0.5,
+      "z_max": 6.4
+    }
+  },
+  "parts": [
+    {
+      "id": "docking_port",
+      "callout": 1,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "Specialized Construction",
+      "symmetry": "1× (Top Axial)",
+      "count": 1,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 5.510,
+      "resources": {},
+      "fuel_config": "1.25m Axial Port — Matches Athena 2 Nose Port",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 5.3751, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-0.62, 5.375], [-0.56, 5.658], [0.56, 5.658], [0.62, 5.375]],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "rect",
+            "x": -0.45,
+            "y": 5.58,
+            "w": 0.90,
+            "h": 0.08,
+            "fill": "#38bdf8",
+            "stroke": "#bae6fd",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly atop Probodobodyne OKTO2 (1.25m axial port faces +Y up)",
+        "Use 'Control From Here' on this port for MechJeb LOR Docking Autopilot",
+        "Mates directly with Athena 2 CSM nose Clamp-O-Tron in LKO Transposition & Docking"
+      ],
+      "why": "Standard 1.25m axial docking ring matching Athena 2's nose port for both LKO Apollo Transposition & Docking and Minmus-orbit LOR redocking."
+    },
+    {
+      "id": "probe_core",
+      "callout": 2,
+      "part_name": "probeCoreOcto2_v2",
+      "title": "Probodobodyne OKTO2",
+      "category": "Pods",
+      "tech_node": "Precision Engineering",
+      "symmetry": "1× (Inline)",
+      "count": 1,
+      "dry_mass_t": 0.040,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1480,
+      "z_com_m": 5.314,
+      "resources": { "ElectricCharge": 500.0 },
+      "fuel_config": "EC 500 | Full SAS (Prograde/Retro/Target) | Uncrewed Orion 1",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 5.3141, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.29,
+            "y": 5.253,
+            "w": 0.58,
+            "h": 0.122,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fef3c7",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap inline between Mk2 Lander Can top node and Clamp-O-Tron Docking Port",
+        "Enables full uncrewed autonomous landing, liftoff, and LOR redocking on Orion 1",
+        "Adds 500 EC core avionics buffer and Prograde/Retrograde/Target SAS hold modes"
+      ],
+      "why": "Ultra-light 0.04 t probe core gives full autonomous flight capability for Orion 1's uncrewed qualification landing and acts as a zero-pilot backup for Orion 2 (Bob + Bill)."
+    },
+    {
+      "id": "lander_can",
+      "callout": 3,
+      "part_name": "mk2LanderCabin_v2",
+      "title": "Mk2 Lander Can",
+      "category": "Pods",
+      "tech_node": "Heavy Command Modules",
+      "symmetry": "1× (ROOT — Ascent Cabin)",
+      "count": 1,
+      "dry_mass_t": 1.355,
+      "fuel_mass_t": 0.160,
+      "thrust_kn": 0.0,
+      "cost": 4000,
+      "z_com_m": 4.501,
+      "resources": { "ElectricCharge": 250.0, "MonoPropellant": 40.0 },
+      "fuel_config": "40 MP (0.160 t, ~166 m/s RCS) | EC 250 | RW 15 kNm | 2 Crew",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Lander",
+      "pos3d": [0.0, 4.5011, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-1.25, 4.098], [-1.25, 5.08], [-1.05, 5.253], [1.05, 5.253], [1.25, 5.08], [1.25, 4.098]],
+            "fill": "url(#vab-mk2-top)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.4
+          },
+          {
+            "type": "rect",
+            "x": -0.34,
+            "y": 4.32,
+            "w": 0.68,
+            "h": 0.66,
+            "rx": 2,
+            "fill": "#1e293b",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.1
+          },
+          {
+            "type": "rect",
+            "x": -0.22,
+            "y": 4.66,
+            "w": 0.44,
+            "h": 0.22,
+            "rx": 1.5,
+            "fill": "#0c243d",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set as ROOT part of the LEM subassembly; Variant: Lander (NOT Rover)",
+        "Keep MonoPropellant FULL (40/40 MP = 0.160 t -> ~166 m/s Ascent LOR docking budget)",
+        "Orion 1: clear both crew seats (fly uncrewed via OKTO2); Orion 2: board Bob + Bill in Minmus orbit",
+        "Built-in crew inventory holds EVA jetpacks, surface experiments, and repair kits"
+      ],
+      "why": "2-seat Apollo-class cabin with 15 kNm reaction wheel torque, 40 MP built-in RCS tankage, and twin crew inventory slots for Breaking Ground surface deployments on Orion 2."
+    },
+    {
+      "id": "solar_arrays",
+      "callout": 4,
+      "part_name": "solarPanels1",
+      "title": "SP-W 3x2 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "2× Mirror (Ascent Flanks)",
+      "count": 2,
+      "dry_mass_t": 0.025,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 440,
+      "z_com_m": 4.780,
+      "resources": {},
+      "fuel_config": "Shrouded Sun-Tracking 3x2 • 3.28 EC/s Combined",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.250, 4.780, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "rot3d_deg_r": [0.0, 180.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.40,
+            "y": 4.53,
+            "w": 0.16,
+            "h": 0.50,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 1.24,
+            "y": 4.53,
+            "w": 0.16,
+            "h": 0.50,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 2× symmetry on upper port/starboard (-X/+X) walls of Mk2 Lander Can",
+        "Stowed radius 1.39 m (clears 3.75m AE-FF3 fairing by >28 cm); deploy via craft.deploy_payload() after fairing sep",
+        "Shrouded casing prevents accidental damage during EVA or docking approach"
+      ],
+      "why": "Shrouded sun-tracking arrays keep the Ascent Stage powered indefinitely across Minmus surface stays and multi-orbit LOR phasing."
+    },
+    {
+      "id": "rcs_fwd",
+      "callout": 5,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Specialized Control",
+      "symmetry": "2× of 4× Radial (Front ±45° @ Ascent CoM)",
+      "count": 2,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 4.380,
+      "resources": {},
+      "fuel_config": "5-Way 6-DOF Translation • Aligned w/ Ascent Docking CoM (Y=4.38m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.905, 4.380, 0.905],
+      "rot3d_deg": [0.0, -45.0, 0.0],
+      "rot3d_deg_r": [0.0, -135.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.02,
+            "y": 4.24,
+            "w": 0.18,
+            "h": 0.28,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#f8fafc",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 0.84,
+            "y": 4.24,
+            "w": 0.18,
+            "h": 0.28,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#f8fafc",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Place 4× Radial on Mk2 Lander Can at 45°/135°/225°/315° diagonals at Y=4.38 m (exact Ascent docking CoM)",
+        "Keep ALL 6 axes enabled (Fore/Aft/Up/Down/Left/Right) for MechJeb Docking Autopilot",
+        "Diagonal placement keeps +Z EVA hatch and -Z cockpit windows 100% unobstructed"
+      ],
+      "why": "Front pair of the 4× 5-way RCS quad centered directly on Ascent Stage burnout CoM eliminates pitch/yaw cross-coupling during autonomous LOR docking."
+    },
+    {
+      "id": "rcs_aft",
+      "callout": 5,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Specialized Control",
+      "symmetry": "2× of 4× Radial (Aft ±45° @ Ascent CoM)",
+      "count": 2,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 4.380,
+      "resources": {},
+      "fuel_config": "5-Way 6-DOF Translation • Aligned w/ Ascent Docking CoM (Y=4.38m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.905, 4.380, -0.905],
+      "rot3d_deg": [0.0, 45.0, 0.0],
+      "rot3d_deg_r": [0.0, 135.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "circle",
+            "cx": -0.91,
+            "cy": 4.38,
+            "r": 0.08,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "circle",
+            "cx": 0.91,
+            "cy": 4.38,
+            "r": 0.08,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Aft diagonal pair completing the 4× Radial symmetry quad with rcs_fwd",
+        "Zero torque offset when translating with depleted FL-T200 during Minmus-orbit docking"
+      ],
+      "why": "Completes the 4× 5-way RCS quad at exact Ascent Stage docking CoM."
+    },
+    {
+      "id": "ascent_tank",
+      "callout": 6,
+      "part_name": "fuelTankSmall",
+      "title": "FL-T200 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "General Rocketry",
+      "symmetry": "1× (Ascent Propellant Core)",
+      "count": 1,
+      "dry_mass_t": 0.125,
+      "fuel_mass_t": 1.000,
+      "thrust_kn": 0.0,
+      "cost": 275,
+      "z_com_m": 3.542,
+      "resources": { "LiquidFuel": 90.0, "Oxidizer": 110.0 },
+      "fuel_config": "100% FULL — 90 LF / 110 Ox (1.000 t -> 1,154 m/s Ascent Δv)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "cylinder_tank",
+      "pos3d": [0.0, 3.54225, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "z0": 2.987,
+        "z1": 4.098,
+        "radius": 0.625
+      },
+      "paw_tweaks": [
+        "Snap directly beneath Mk2 Lander Can bottom node (100% FULL: 90 LF / 110 Ox — no fuel trim needed)",
+        "1.25m waist diameter creates a 0.625m annular equipment shelf on top of the Descent Stage for SC-9001R",
+        "Check fuel flow priority: Descent tank drains first; TD-12 crossfeed stays DISABLED"
+      ],
+      "why": "Full 1.00 t LF/Ox load gives 1,154 m/s Ascent vac Δv (nearly 4× Minmus liftoff + LOR budget) while its slim 1.25m waist tucks ScienceBox, DTS-M1, and Z-400 batteries strictly inside the fairing."
+    },
+    {
+      "id": "science_box",
+      "callout": 7,
+      "part_name": "ScienceBox",
+      "title": "Experiment Storage Unit",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "1× (Ascent Port -X)",
+      "count": 1,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 3.550,
+      "resources": {},
+      "fuel_config": "Collect All Science Before Liftoff (Mass-Balanced vs DTS-M1)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.880, 3.550, 0.0],
+      "rot3d_deg": [0.0, 90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.13,
+            "y": 3.15,
+            "w": 0.50,
+            "h": 0.80,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach flush to port (-X) side of FL-T200 Ascent Tank (0.050 t balances DTS-M1 0.050 t on +X)",
+        "CRITICAL: Trigger 'Collect All' (or craft.do_science(..., on_data=COLLECT)) BEFORE staging off the Descent Stage!",
+        "Rides home to Minmus orbit and transfers science to Athena 2 CSM after LOR redocking"
+      ],
+      "why": "Retains 100% of surface science collected from the jettisoned Descent Stage experiments (Science Jr., Goo, Gravioli, Seismic, Temp, Baro) with exact 0.05 t lateral balance opposite the DTS-M1."
+    },
+    {
+      "id": "comms_dish",
+      "callout": 8,
+      "part_name": "mediumDishAntenna",
+      "title": "Communotron DTS-M1",
+      "category": "Communication",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "1× (Ascent Starboard +X)",
+      "count": 1,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 900,
+      "z_com_m": 3.550,
+      "resources": {},
+      "fuel_config": "5.0G Direct Dish — Reaches Kerbin L3 DSN & Iris-Minmus Relays",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.650, 3.550, 0.0],
+      "rot3d_deg": [90.0, 0.0, -90.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.63,
+            "y": 3.12,
+            "w": 0.24,
+            "h": 0.90,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach vertically on starboard (+X) side of FL-T200 Ascent Tank (balances ScienceBox 0.050 t on -X)",
+        "Extend after fairing separation (craft.deploy_payload()); folds flush to R=0.89 m inside AE-FF3",
+        "5.0G direct link guarantees full uncrewed control on Orion 1 via Iris-Minmus relays or direct Kerbin L3 DSN"
+      ],
+      "why": "5.0G folding dish gives rock-solid CommNet signal from the Minmus surface and orbit for uncrewed Orion 1 ops while exactly counterbalancing the Experiment Storage Unit on the opposite side."
+    },
+    {
+      "id": "batteries",
+      "callout": 9,
+      "part_name": "ksp_r_largeBatteryPack",
+      "title": "Z-400 Rechargeable Battery",
+      "category": "Electrical",
+      "tech_node": "Electrics",
+      "symmetry": "2× Mirror (Ascent Waist ±45°)",
+      "count": 2,
+      "dry_mass_t": 0.020,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 550,
+      "z_com_m": 3.770,
+      "resources": { "ElectricCharge": 400.0 },
+      "fuel_config": "800 EC Pair (1,550 EC Total Ascent Bank w/ OKTO2 + Mk2 Can)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.455, 3.770, 0.455],
+      "rot3d_deg": [0.0, 45.0, 0.0],
+      "rot3d_deg_r": [0.0, -45.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.78,
+            "y": 3.44,
+            "w": 0.20,
+            "h": 0.65,
+            "fill": "#0f172a",
+            "stroke": "#22c55e",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 0.58,
+            "y": 3.44,
+            "w": 0.20,
+            "h": 0.65,
+            "fill": "#0f172a",
+            "stroke": "#22c55e",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 2× symmetry on front-diagonal (+45°/-45°) faces of FL-T200 Ascent Tank",
+        "Combined Ascent EC bank = 1,550 EC (2×400 Z-400 + 500 OKTO2 + 250 Mk2 Lander Can)",
+        "Tucked inside R=0.88 m waist — zero conflict with solar panels, ScienceBox, or retracted legs"
+      ],
+      "why": "Provides 1,550 EC total Ascent Stage reserve to power OKTO2 avionics, 15 kNm reaction wheels, and DTS-M1 science transmission through Minmus nightside passes."
+    },
+    {
+      "id": "ascent_engine",
+      "callout": 10,
+      "part_name": "liquidEngineMini_v2",
+      "title": "48-7S \"Spark\" Liquid Fuel Engine",
+      "category": "Engine",
+      "tech_node": "Propulsion Systems",
+      "symmetry": "1× (Stage 0 Ascent Engine)",
+      "count": 1,
+      "dry_mass_t": 0.130,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 240,
+      "z_com_m": 2.830,
+      "resources": {},
+      "fuel_config": "STAGE 0: 20 kN Vac | 320 s Isp | 3° Gimbal | Minmus TWR 12.53",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "rocket_engine",
+      "pos3d": [0.0, 2.987, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "z0": 2.667,
+        "z1": 2.987,
+        "r_throat": 0.18,
+        "r_bell": 0.30
+      },
+      "paw_tweaks": [
+        "Snap under FL-T200 bottom node; Stage 0 fires simultaneously with TD-12 Decoupler separation",
+        "Gimbal: ENABLED (3°); thrust_kn listed as 0 in combined-stage sum so TWR reflects active Descent Terrier",
+        "Ascent Stage performance: 20 kN / 3.250 t = 12.53 Minmus TWR, 1,154 m/s vac Δv"
+      ],
+      "why": "Lightweight 0.13 t gimbaled 320 s vac engine beats Terrier on the Ascent Stage by +0.37 t mass saved and +0.43 m height reduction while still delivering 12.53 Minmus TWR."
+    },
+    {
+      "id": "stage_decoupler",
+      "callout": 11,
+      "part_name": "Decoupler_1",
+      "title": "TD-12 Decoupler",
+      "category": "Coupling",
+      "tech_node": "Engineering 101",
+      "symmetry": "1× (Stage 0/1 Separator)",
+      "count": 1,
+      "dry_mass_t": 0.040,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 2.537,
+      "resources": {},
+      "fuel_config": "Arrow UP (+Y) • Crossfeed OFF • Stays on Descent Monument",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 2.537, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 2.487,
+            "w": 1.25,
+            "h": 0.10,
+            "fill": "#f59e0b",
+            "stroke": "#fef3c7",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap between 48-7S Spark bottom node and Rockomax X200-8 top node with arrow pointing UP (+Y)",
+        "Crossfeed: DISABLED (prevents Descent Terrier from draining Ascent FL-T200!)",
+        "Ejection Force: 25–50% (clean vertical release off Minmus surface without tumbling Ascent Stage)",
+        "Stage 0: pair TD-12 + 48-7S Spark ignition for Apollo 'fire-in-the-hole' liftoff"
+      ],
+      "why": "Compact 0.04 t separator keeps crossfeed isolated and remains bolted to the Descent Stage monument on liftoff without fouling the Spark nozzle."
+    },
+    {
+      "id": "descent_tank",
+      "callout": 12,
+      "part_name": "Rockomax8BW",
+      "title": "Rockomax X200-8 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Heavy Rocketry",
+      "symmetry": "1× (Descent Stage Core — 2.5m)",
+      "count": 1,
+      "dry_mass_t": 0.500,
+      "fuel_mass_t": 2.000,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 2.032,
+      "resources": { "LiquidFuel": 180.0, "Oxidizer": 220.0 },
+      "fuel_config": "50% TRIM — 180 LF / 220 Ox (2.000 t -> 1,131 m/s Descent Δv)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Orange",
+      "pos3d": [0.0, 2.032, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 1.577,
+            "w": 2.50,
+            "h": 0.910,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.4
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "CRITICAL: Trim fuel to exact 50% (180 LF / 220 Ox = 2.000 t prop) to hit 7.040 t LEM wet mass target",
+        "Variant: Orange (classic Apollo Kapton gold-foil Descent Stage look)",
+        "Flat 2.5m top deck hosts SC-9001R Radial Science Jr. cleanly inside the fairing envelope",
+        "Optional Orion 2 extra-hop margin: adding +10% (216/264) is still <= 7.44 t wet (< 7.5 t cap)"
+      ],
+      "why": "Wide 2.5m cylindrical hull gives the LT-2 struts a 5.88 m boulder-proof stance while 50% fill delivers 1,131 m/s Descent vac Δv (deorbit + landing + 2 Minmus biome hops) under the 7.5 t cap."
+    },
+    {
+      "id": "descent_engine",
+      "callout": 13,
+      "part_name": "liquidEngine3_v2",
+      "title": "LV-909 \"Terrier\" Liquid Fuel Engine",
+      "category": "Engine",
+      "tech_node": "Advanced Rocketry",
+      "symmetry": "1× (Stage 1 Descent Engine)",
+      "count": 1,
+      "dry_mass_t": 0.500,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 60.0,
+      "cost": 390,
+      "z_com_m": 1.230,
+      "resources": {},
+      "fuel_config": "STAGE 1: 60 kN Vac | 345 s Isp | 4° Gimbal | Minmus TWR 17.36",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "rocket_engine",
+      "variant_name": "Compact",
+      "pos3d": [0.0, 1.577, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "z0": 0.770,
+        "z1": 1.577,
+        "r_throat": 0.32,
+        "r_bell": 0.60
+      },
+      "paw_tweaks": [
+        "Variant: Compact (clean exposed bell; shroud auto-attaches to Kronos 1 S2 interstage decoupler)",
+        "Nozzle exit sits at Y=+0.770 m above deployed LT-2 footpads (+0.77 m Parallax boulder clearance!)",
+        "Gimbal: ENABLED (4°); Thrust Limiter: 100% (or 40% during delicate manual hover hops)",
+        "Attach Kronos 1 S2 TD-25 decoupler (arrow UP, stays on S2) beneath Terrier inside the 3.75m AE-FF3 interstage"
+      ],
+      "why": "345 s vacuum Isp and 4° gimbal make Terrier the gold-standard Descent Engine; 60 kN gives 17.36 Minmus TWR and crisp MechJeb Landing Guidance suicide burns."
+    },
+    {
+      "id": "legs_fwd",
+      "callout": 14,
+      "part_name": "landingLeg1-2",
+      "title": "LT-2 Landing Strut",
+      "category": "Ground",
+      "tech_node": "Advanced Landing",
+      "symmetry": "2× of 4× Radial (Front ±45° — Boulder-Proof)",
+      "count": 2,
+      "dry_mass_t": 0.100,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 340,
+      "z_com_m": 1.699,
+      "resources": {},
+      "fuel_config": "Stowed Dia 3.30 m (<=3.35 m) | Deployed Dia 5.88 m | +0.77 m Nozzle Clear",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.0405, 1.6993, 1.0405],
+      "rot3d_deg": [-35.0, -135.0, 0.0],
+      "rot3d_deg_r": [-35.0, 135.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-1.18, 2.24], [-1.32, 2.12], [-2.88, 0.08], [-2.74, 0.02]],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "rect",
+            "x": -3.02,
+            "y": 0.0,
+            "w": 0.44,
+            "h": 0.10,
+            "fill": "#f59e0b",
+            "stroke": "#fef3c7",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "polygon",
+            "points": [[1.18, 2.24], [1.32, 2.12], [2.88, 0.08], [2.74, 0.02]],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "rect",
+            "x": 2.58,
+            "y": 0.0,
+            "w": 0.44,
+            "h": 0.10,
+            "fill": "#f59e0b",
+            "stroke": "#fef3c7",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4× Radial at 45°/135°/225°/315° on Rockomax X200-8 wall at Y=+0.15 m above tank center (tuck 2 cm into wall)",
+        "Start RETRACTED in VAB for fairing packing: stowed dia = 3.296 m (fits 3.75m AE-FF3 with 5.4 cm margin)",
+        "Deployed stance = 5.88 m wide (48° tip-over cone), footpads sit +0.77 m strictly below Terrier nozzle!",
+        "Spring/Damper: Override -> Spring 0.8, Damper 1.8 (zero Minmus 0.05g bounce on touchdown!)"
+      ],
+      "why": "Front pair of the 4× LT-2 quad provides a 5.88 m wide boulder-proof stance with +0.77 m nozzle clearance while folding neatly into the Ascent waist inside the 3.75m AE-FF3 fairing."
+    },
+    {
+      "id": "legs_aft",
+      "callout": 14,
+      "part_name": "landingLeg1-2",
+      "title": "LT-2 Landing Strut",
+      "category": "Ground",
+      "tech_node": "Advanced Landing",
+      "symmetry": "2× of 4× Radial (Aft ±45° — Boulder-Proof)",
+      "count": 2,
+      "dry_mass_t": 0.100,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 340,
+      "z_com_m": 1.699,
+      "resources": {},
+      "fuel_config": "Aft Pair of 4× LT-2 Quad • Spring 0.8 / Damper 1.8",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.0405, 1.6993, -1.0405],
+      "rot3d_deg": [-35.0, -45.0, 0.0],
+      "rot3d_deg_r": [-35.0, 45.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-0.95, 2.18], [-1.06, 2.08], [-2.12, 0.06], [-2.00, 0.02]],
+            "fill": "#475569",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.9,
+            "opacity": 0.7
+          },
+          {
+            "type": "polygon",
+            "points": [[0.95, 2.18], [1.06, 2.08], [2.12, 0.06], [2.00, 0.02]],
+            "fill": "#475569",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.9,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Aft diagonal pair completing the 4× LT-2 quad with legs_fwd",
+        "Retracted struts clear SC-9001R on rear deck by 17 cm and stop 69 cm below Mk2 Lander Can"
+      ],
+      "why": "Completes the 4× LT-2 boulder-proof landing undercarriage."
+    },
+    {
+      "id": "science_jr",
+      "callout": 15,
+      "part_name": "restock-materialbay-radial-1",
+      "title": "SC-9001R Radial Science Jr.",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "1× (Descent Rear -Z Deck)",
+      "count": 1,
+      "dry_mass_t": 0.200,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1800,
+      "z_com_m": 3.194,
+      "resources": {},
+      "fuel_config": "Variant: Compact | Rotated 90° Vertical on X200-8 Rear Deck",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Compact",
+      "pos3d": [0.0, 3.194, -1.004],
+      "rot3d_deg": [0.0, 180.0, 90.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.49,
+            "y": 2.487,
+            "w": 0.98,
+            "h": 1.414,
+            "fill": "#1e293b",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.1,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Compact (hides bulky truss bracket so R_max stays 1.558 m <= 1.675 m!)",
+        "Surface-attach to Rockomax X200-8 rear (-Z) top deck, rotate 90° so narrow 0.98 m face spans X=[-0.49,+0.49]",
+        "Offset inward so back plate sits at Z=-0.66 m (3.5 cm clear of TD-12 & FL-T200; 17 cm clear of retracted aft LT-2!)",
+        "On Orion 2, Bob resets SC-9001R on EVA between biome hops; Collect All into Ascent ScienceBox before liftoff!"
+      ],
+      "why": "Mounting Compact SC-9001R on the Descent Stage's rear annular deck keeps stowed diameter at 3.12 m (well inside 3.35 m) while leaving the heavy 0.20 t canister behind on Minmus."
+    },
+    {
+      "id": "mystery_goo",
+      "callout": 16,
+      "part_name": "GooExperiment",
+      "title": "Mystery Goo™ Containment Unit",
+      "category": "Science",
+      "tech_node": "Start",
+      "symmetry": "2× Mirror (Descent Front Flanks)",
+      "count": 2,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 2.050,
+      "resources": {},
+      "fuel_config": "Dual Canisters (Orion 1 Dual Biome / Orion 2 Bob Resettable)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.430, 2.050, 1.175],
+      "rot3d_deg": [0.0, 18.0, 0.0],
+      "rot3d_deg_r": [0.0, -18.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.56,
+            "y": 1.73,
+            "w": 0.24,
+            "h": 0.64,
+            "fill": "#334155",
+            "stroke": "#a855f7",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 0.32,
+            "y": 1.73,
+            "w": 0.24,
+            "h": 0.64,
+            "fill": "#334155",
+            "stroke": "#a855f7",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 2× symmetry flanking the +Z front ladder on Rockomax X200-8 wall (±18° off +Z)",
+        "0.100 t front mass counterbalances SC-9001R on rear (-Z) deck",
+        "Collect All into Ascent ScienceBox before staging; on Orion 2 Bob resets both canisters on EVA"
+      ],
+      "why": "Dual Goo canisters allow Orion 1 to sample both low-space and surface uncrewed while counterbalancing the rear-mounted SC-9001R."
+    },
+    {
+      "id": "gravimax",
+      "callout": 17,
+      "part_name": "sensorGravimeter",
+      "title": "GRAVMAX Negative Gravioli Detector",
+      "category": "Science",
+      "tech_node": "Electronics",
+      "symmetry": "1× (Descent Port -X Science Panel)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 8800,
+      "z_com_m": 2.220,
+      "resources": {},
+      "fuel_config": "Biome-Specific Surface & Low-Orbit Gravity Scan",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.250, 2.220, -0.140],
+      "rot3d_deg": [0.0, 90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.39,
+            "y": 2.10,
+            "w": 0.14,
+            "h": 0.24,
+            "fill": "#0ea5e9",
+            "stroke": "#e0f2fe",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on port (-X) science panel of Rockomax X200-8 (4-sensor cluster = 0.020 t balances SEQ-3C on +X!)",
+        "High-yield biome-specific sensor — run at every Minmus biome hop and collect into ScienceBox"
+      ],
+      "why": "Highest-value repeatable biome science instrument on Minmus."
+    },
+    {
+      "id": "seismic",
+      "callout": 18,
+      "part_name": "sensorAccelerometer",
+      "title": "Double-C Seismic Accelerometer",
+      "category": "Science",
+      "tech_node": "Landing",
+      "symmetry": "1× (Descent Port -X Science Panel)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6000,
+      "z_com_m": 2.220,
+      "resources": {},
+      "fuel_config": "Surface-Only Biome-Specific Seismic Scan",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.250, 2.220, 0.140],
+      "rot3d_deg": [0.0, 90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.42,
+            "y": 1.84,
+            "w": 0.17,
+            "h": 0.22,
+            "fill": "#f97316",
+            "stroke": "#ffedd5",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount beside GRAVMAX on port (-X) science panel of Rockomax X200-8",
+        "Run on surface at every biome hop (landed-only experiment) and collect into ScienceBox"
+      ],
+      "why": "High-yield surface-only seismic experiment across Minmus flats, midlands, and highlands."
+    },
+    {
+      "id": "thermometer",
+      "callout": 19,
+      "part_name": "sensorThermometer",
+      "title": "2HOT Thermometer",
+      "category": "Science",
+      "tech_node": "Start",
+      "symmetry": "1× (Descent Port -X Science Panel)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 900,
+      "z_com_m": 1.880,
+      "resources": {},
+      "fuel_config": "Repeatable Surface & Low-Space Temperature Scan",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.250, 1.880, -0.140],
+      "rot3d_deg": [0.0, 90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.36,
+            "y": 1.66,
+            "w": 0.11,
+            "h": 0.16,
+            "fill": "#ef4444",
+            "stroke": "#fecaca",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on lower port (-X) science panel of Rockomax X200-8",
+        "Collect into Ascent ScienceBox before liftoff"
+      ],
+      "why": "Completes the full repeatable surface science instrument cluster."
+    },
+    {
+      "id": "barometer",
+      "callout": 20,
+      "part_name": "sensorBarometer",
+      "title": "PresMat Barometer",
+      "category": "Science",
+      "tech_node": "Stability",
+      "symmetry": "1× (Descent Port -X Science Panel)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 880,
+      "z_com_m": 1.880,
+      "resources": {},
+      "fuel_config": "Standard Science Package Sensor",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.250, 1.880, 0.140],
+      "rot3d_deg": [0.0, 90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.38,
+            "y": 1.48,
+            "w": 0.13,
+            "h": 0.16,
+            "fill": "#22c55e",
+            "stroke": "#dcfce7",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount beside 2HOT Thermometer on lower port (-X) science panel of Rockomax X200-8",
+        "Completes exact 0.020 t port sensor panel balancing 0.020 t SEQ-3C on starboard (+X)"
+      ],
+      "why": "Standard OOPS science sensor rounding out the balanced 4-sensor port instrument panel."
+    },
+    {
+      "id": "ladder_bay",
+      "callout": 21,
+      "part_name": "telescopicLadderBay",
+      "title": "Kelus-LV Bay Mobility Enhancer",
+      "category": "Utility",
+      "tech_node": "Advanced Exploration",
+      "symmetry": "1× (Descent Front +Z Hatch Axis)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 440,
+      "z_com_m": 2.400,
+      "resources": {},
+      "fuel_config": "2.70 m Retractable EVA Ladder -> Reaches Minmus Ground (Y=0.00m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 2.700, 1.180],
+      "rot3d_deg": [0.0, 90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.18,
+            "y": 0.02,
+            "w": 0.36,
+            "h": 2.68,
+            "fill": "none",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.3,
+            "stroke_dasharray": "3,3"
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount centered on +Z hatch axis at upper lip of Rockomax X200-8 (recessed 7 cm so shroud R_max = 1.648 m <= 1.675 m!)",
+        "Start RETRACTED in VAB; extends 2.70 m straight down to Y=+0.005 m Minmus regolith",
+        "Bind 'Toggle Ladder' to Action Group 2 for one-key Orion 2 EVA egress"
+      ],
+      "why": "Gives Bob and Bill a clean full-length EVA ladder all the way to the Minmus surface directly under the Mk2 Lander Can hatch."
+    },
+    {
+      "id": "ladder_bridge",
+      "callout": 22,
+      "part_name": "ladder1",
+      "title": "Pegasus I Mobility Enhancer",
+      "category": "Utility",
+      "tech_node": "Simple Command Modules",
+      "symmetry": "1× (Hatch Bridge +Z)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 100,
+      "z_com_m": 4.220,
+      "resources": {},
+      "fuel_config": "Fixed Rung Bridge from Mk2 Hatch Sill to Kelus-LV Ladder",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 4.220, 1.270],
+      "rot3d_deg": [0.0, -90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.14,
+            "y": 4.07,
+            "w": 0.28,
+            "h": 0.30,
+            "fill": "#cbd5e1",
+            "stroke": "#f8fafc",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount directly beneath the Mk2 Lander Can +Z EVA hatch sill (bridges hatch to Kelus-LV ladder below)",
+        "Note: On Minmus (0.05 g), Kerbals can also hop/jetpack effortlessly between hatch and surface"
+      ],
+      "why": "Bridges the vertical gap between the Mk2 Lander Can hatch sill and the retractable Kelus-LV ladder on the Descent Stage."
+    },
+    {
+      "id": "seq_cargo",
+      "callout": 23,
+      "part_name": "ConformalStorageUnit",
+      "title": "SEQ-3C Conformal Storage Unit",
+      "category": "Cargo",
+      "tech_node": "Space Exploration",
+      "symmetry": "1× (Descent Starboard +X)",
+      "count": 1,
+      "dry_mass_t": 0.020,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 100,
+      "z_com_m": 2.050,
+      "resources": {},
+      "fuel_config": "3 Inventory Slots (200 L) • Breaking Ground Surface Station Gear",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [1.280, 2.050, 0.0],
+      "rot3d_deg": [0.0, -90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.25,
+            "y": 1.53,
+            "w": 0.20,
+            "h": 1.04,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#f59e0b",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount flush on starboard (+X) wall of Rockomax X200-8 (0.020 t exactly balances 4× sensors 0.020 t on -X!)",
+        "Orion 1: leave empty (zero dead cargo mass); Orion 2: load Breaking Ground Control Station, OX-Stat-PD, Go-ob ED Monitor (plus Mk2 Lander Can's built-in 2-seat inventory!)"
+      ],
+      "why": "Ultra-light 0.02 t conformal Breaking Ground cargo locker at Kerbal shoulder height on the Descent Stage (left behind after deployment) that balances the 4-sensor port cluster."
+    }
+  ],
+  "checklist": [
+    {
+      "id": "ascent_core",
+      "title": "Assemble Ascent Stage Inline Stack (Top -> Bottom)",
+      "detail": "Start with Mk2 Lander Can (ROOT, Variant: Lander, keep 40/40 MP FULL). On TOP node: Probodobodyne OKTO2 -> Clamp-O-Tron Docking Port. On BOTTOM node: FL-T200 Fuel Tank (100% FULL: 90 LF / 110 Ox) -> 48-7S \"Spark\" Liquid Fuel Engine."
+    },
+    {
+      "id": "ascent_avionics",
+      "title": "Mount Ascent Stage RCS, Solar, Comms, Storage & Batteries",
+      "detail": "On Mk2 Lander Can: 4× Radial RV-105x5 RCS at 45°/135°/225°/315° diagonals at Y=4.38 m (exact Ascent burnout CoM), 2× Mirror SP-W 3x2 solar panels on ±X upper flanks, 1× Pegasus I ladder rung under the +Z EVA hatch. On FL-T200 waist: 1× Experiment Storage Unit (-X) balanced by 1× Communotron DTS-M1 vertical (+X), plus 2× Mirror Z-400 batteries on front diagonals (+45°/-45°)."
+    },
+    {
+      "id": "descent_core",
+      "title": "Attach Stage Separator & Descent Stage Core",
+      "detail": "Beneath 48-7S \"Spark\": TD-12 Decoupler (arrow pointing UP, Crossfeed DISABLED, Ejection Force 35%) -> Rockomax X200-8 Fuel Tank (Variant: Orange, TRIM TO EXACT 50%: 180 LF / 220 Ox = 2.000 t) -> LV-909 \"Terrier\" (Variant: Compact)."
+    },
+    {
+      "id": "undercarriage_fit",
+      "title": "Install 4× LT-2 Legs & Verify 3.30 m Stowed Fairing Fit",
+      "detail": "Mount 4× Radial LT-2 Landing Struts at 45°/135°/225°/315° on Rockomax X200-8 wall (+0.15 m above tank center, tucked 2 cm inward). Set Spring 0.8 / Damper 1.8 (zero Minmus bounce). Verify retracted diameter = 3.296 m (fits cleanly inside Kronos 1's 3.75m AE-FF3 bay) and deployed footpads sit +0.77 m strictly below the Terrier nozzle."
+    },
+    {
+      "id": "descent_science_ladder",
+      "title": "Mount Descent Science Suite, Ladder & Breaking Ground Cargo",
+      "detail": "On Rockomax X200-8 rear (-Z) top deck: 1× SC-9001R Radial Science Jr. (Variant: Compact, rotated 90° horizontal-width, offset to Z=-0.66 m back face so it clears TD-12/FL-T200 and retracted aft legs). On +Z hatch axis: 1× Kelus-LV Bay Mobility Enhancer (recessed 7 cm flush, retracted) flanked by 2× Mirror Mystery Goo (±18°). On -X wall: GRAVMAX + Double-C Seismic + 2HOT + PresMat (0.020 t). On +X wall: 1× SEQ-3C Conformal Storage Unit (0.020 t)."
+    },
+    {
+      "id": "staging_interstage",
+      "title": "Verify Staging, Action Groups & Kronos 1 TD-25 Interstage Mount",
+      "detail": "Confirm 32 parts total, 7.040 t Wet / 3.880 t Dry, $34,105 cost. Stage 1 = LV-909 Terrier (1,131 m/s vac, 17.36 Minmus TWR). Stage 0 = TD-12 Decoupler + 48-7S Spark (1,154 m/s vac, 12.53 Minmus TWR). Action Group 2 = Toggle Kelus-LV ladder. Save as 'Phoebe 1' subassembly. Both the Athena 2-to-interstage and Phoebe 1-to-Kronos 1 interfaces use standard TD-25 decouplers (arrow UP, staying attached to Kronos 1 Stage 2 for zero floating ring debris)."
+    }
+  ]
+}

@@ -3,11 +3,13 @@
 ## Career State
 - **Save rules:** Hardcore — `No Reverts`, `enableGroundStations = False` (**KSC L3 `250G` DSN** + Iris relays), `requireSignalForControl = True`, `plasmaBlackout = True`. (`Snacks` `loseFundsWhenHuntry = False` verified; `canStarveToDeath = False`.)
 - **KSC Facilities:** Runway / Tracking Station / Launch Pad / R&D / Mission Control / Astronaut Complex Level 3; VAB / SPH Level 2 (`255` parts).
-- **Resources (`persistent.sfs`):** **`$2,083,809` funds** | **`822.4` science** (`57/151` tech nodes unlocked; `Hestia 1` `PMA-4 'Nature'` holds `48.7` Data = `~244` sci still cooking -> **`~1,066.4` sci total**; `Aerospace Tech` `1,000` + `Heavy Aerodynamics` `300` + `Experimental Aerodynamics` `550` = `1,850` sci for full `Mk3` + `Big-S` + `R.A.P.I.E.R.`/`S.C.I.M.I.T.A.R.` stack) | **`737.0` rep** | `72` vessels (`7` Debris).
+- **Resources (`persistent.sfs`):** **`$2,923,809` funds** (after `MinmusOrbit` + `Explore Minmus (Crew)` advances) | **`822.4` science** (`57/151` tech nodes unlocked; `Hestia 1` `PMA-4 'Nature'` holds `48.7` Data = `~244` sci still cooking -> **`~1,066.4` sci total**; `Aerospace Tech` `1,000` + `Heavy Aerodynamics` `300` + `Experimental Aerodynamics` `550` = `1,850` sci for full `Mk3` + `Big-S` + `R.A.P.I.E.R.`/`S.C.I.M.I.T.A.R.` stack) | **`737.0` rep** | `72` vessels (`7` Debris).
 - **Roster (`12` Kerbals):**
-  - **At KSC (`8` Available):** `Jeb` (Pilot), `Val` (Pilot), `Bill` (Engineer), `Bob` (Scientist), `Munbro` (Pilot), `Lagergee` (Engineer), `Leested` (Scientist), `Jouki` (Scientist). *(OG 4 free for Apollo-style `Orion 1` Minmus LOR.)*
+  - **At KSC (`8` Available):** `Jeb` (Pilot), `Val` (Pilot), `Bill` (Engineer), `Bob` (Scientist), `Munbro` (Pilot), `Lagergee` (Engineer), `Leested` (Scientist), `Jouki` (Scientist). *(OG 4 free for Apollo-style `Orion` Minmus program.)*
   - **On `Hestia 1` (`4` Assigned — `SSOneYear` 1-year timer DONE):** `Podrod` (Pilot), `Rodbree` (Engineer), `Sivey` + `Doodry` (`2/2` Scientists in `PMA-4 'Nature'` lab).
-- **Active contracts (`2`):**
+- **Active contracts (`4`):**
+  - **`First Crewed Orbit of Minmus`** (`+$90k` adv / `+$90k` comp / `+15` sci) — `Orion 1` closes this completely.
+  - **KARA `Explore Minmus (Crew)`** (`+$750k` adv; `Crew >= 2`, `Fly By Minmus`, `Land on Minmus`, `Return Home`) — `Orion 1` tests full stack (`>= 2` crew in `Athena 2`, uncrewed `Phoebe 1` test landing); `Orion 2` (`Bob` + `Bill` in `Phoebe 1`) finishes crewed landing + return.
   - **`Live for One Year in Space` (`SSOneYear`):** `[OK]` 1-year stay completed; bring `Podrod`, `Rodbree`, `Sivey`, `Doodry` home to Kerbin to close (`+$90k`, `+3` sci).
   - **KARA `Explore Duna (Probe)`:** `[OK]` `Fly By Duna`, `[OK]` `Land on Duna`, remaining: **`Return Home`** (`+$1,218,750`, `+38` sci — open for future Claw rescue of `Ares 1` in solar orbit OR `Ares 2`).
 - **Notable Offered Contracts:** `MinmusOrbit`, KARA `Explore Minmus (Crew)`, `MoonLandingStay`, `SSCrewRotation`, `FlybyEve`, `Explore Eve (Probe)`, `Explore Duna (Crew)`.
@@ -32,9 +34,17 @@
    - Burned only `87.4 / 560` LF (`472.6` LF left -> `~1,800 km` high-cruise range), `$70` net flight cost (`100%` recovery), **`+44.8` sci (`822.4` banked)**, recorded `logs/flights/daedalus_2_20261214_091841.jsonl` (`1,824` samples).
 
 ## Next Session Plan
-1. **`Orion 1` — Crewed Minmus LOR Program (Apollo-style, OG 4):**
-   - Accept `MinmusOrbit` + KARA `Explore Minmus (Crew)` (`Jeb`, `Val`, `Bill`, `Bob` free at KSC); draft & fly `Athena` CSM + 2-stage Minmus LEM (`~1,500–2,500+` sci across 2–3 Minmus biomes with Bob resetting experiments -> unlocks `Aerospace Tech` (`R.A.P.I.E.R.` + `AE-2B S.C.I.M.I.T.A.R.`), `Heavy Aerodynamics` (`Mk3`), and `Experimental Aerodynamics` (`Big-S` wet wings + `Mk3 Passenger` / `Mk4`) all in one shot). Launch automatically records into Craft Studio V4's Rocket Replay mode.
-2. **First `Daedalus` Orbital SSTO (`Mk3`/`Mk2` + `Big-S` + `S.C.I.M.I.T.A.R.`) & `Hestia 1` `SSOneYear` Crew Return (`+$90k`, `+3` sci):**
-   - Design in Craft Studio Wind Tunnel, fly to dock with `Hestia 1`, bring `Podrod`, `Rodbree`, `Sivey`, and `Doodry` home, and prove `KRPC.Trajectories` orbital-to-runway `ksc_09` eastbound reentry.
-3. **Optional Atmospheric Flight:**
-   - Test `ksc_09` Grasslands straight-in gate + V4.1 `4x` high cruise / `2x–3x` climb-descent warp on `Daedalus 1` or build `Daedalus X-16 "Viper"` (`docs/blueprints/viper_f16.json`, Mach `2.8` Desert Airfield sprint).
+1. **`Orion 1` — Apollo 10 Style Crewed Minmus Orbit + Uncrewed `Phoebe 1` LOR Test (READY FOR SCRIPTS & LAUNCH):**
+   - **Vehicles built & verified in VAB:**
+     - **`VAB/Phoebe 1`** (reusable 2-stage `Mk2 Lander Can` lander, `45` parts, `9.58 t` wet, `$44,248`, `OKTO2` + `20 kNm` RW + `1,550 EC` + `40 MP` + `DTS-M1` + `2× ScienceBox` in `Mk2` side slots; `1,329 m/s` Descent `Terrier` + `1,089 m/s` Ascent `Spark`/`FL-TX220`, pad separation & crew ladder clearance verified; reference draft `docs/blueprints/phoebe_1.json`).
+     - **`VAB/Orion 1`** (`121` parts, `273.6 t` wet, `$199,732`, `Kronos 1` S1 `1.53` SL TWR `2,326 m/s` + S2 `1.06` Vac TWR `2,436 m/s` = `4,762 m/s` vac -> `~1,360 m/s` spare in LKO for full Minmus TMI; `Athena 2` mounted above `Phoebe 1` on single `AE-FF3` interstage node with `1.23 m` clear gap above `Phoebe 1`'s `Clamp-O-Tron`). **Pre-launch VAB check:** Re-Root (`4`) `Orion 1` onto `Athena 2`'s `Mk3B 'Pandora'` pod (`command-25-1`), ensure `>= 2` crew in `Athena 2` and `0` crew in `Phoebe 1`.
+   - **Mission profile (multi-script single-vessel per `AGENTS.md` Rule 4; pass `Artemis 1` commit + `missions/archive/artemis_1.py` directly to `Mission Author` subagent):**
+     1. Launch `Orion 1` on `Kronos 1` to `100 km` LKO (`ascent.py` records 3D rocket flight into Craft Studio V4, drops `AE-FF3` fairing at `55 km` & `LES` at `60 km`), then `Kronos 1` S2 (`S-IVB`) flies plane match + Minmus TMI.
+     2. Post-TMI **Transposition & Docking** (`Athena 2` Stage 6 `TD-25` -> flip `180°` -> dock nose-to-nose with `Phoebe 1` -> Stage 5 `EP-25` extracts `Phoebe 1` -> `Kronos 1` S2 child script trims onto Minmus impact for zero debris).
+     3. `Athena 2 + Phoebe 1` captures into **`85°` polar Minmus orbit**: sweep **all 9 biomes `GRAVMAX`** in Space Low (`20 km`) and Space High (`45 km`, `~800–935` sci).
+     4. Undock **uncrewed `Phoebe 1`** (`OKTO2`), execute autonomous Minmus landing (`Terrier`), collect surface science (`SC-9001R`, `Goo`, `GRAVMAX`, `Seismic`, `Thermometer` into `2× ScienceBox`), stage Ascent (`EP-18` + `Spark`), liftoff & LOR rendezvous/dock back to `Athena 2`, transfer science (`Collect All`), undock `Phoebe 1` Ascent Stage onto Minmus impact (zero debris).
+     5. `Athena 2` (`~2,100 m/s` remaining) returns **propulsively to `Hestia 1` (`150 km` LKO)** to drop off duplicate `ScienceBox #2` into `PMA-4 'Nature'` `5×` lab, then deorbits for Kerbin RealChute splashdown (`~1,050–1,250+` sci -> unlocks full `1,850` sci `R.A.P.I.E.R.`/`S.C.I.M.I.T.A.R.` + `Mk3` + `Big-S` stack right after `Orion 1`).
+2. **`Orion 2` — Crewed Minmus Landing (`Bob` + `Bill` in `Phoebe 1`):**
+   - Repeat proven `Orion 1` stack with `Bob` + `Bill` landing in `Phoebe 1` (1–2 biome hops + Breaking Ground gear) to close KARA `Explore Minmus (Crew)`.
+3. **First `Daedalus` Orbital SSTO (`Mk3`/`Mk2` + `Big-S` + `S.C.I.M.I.T.A.R.`) & `Hestia 1` `SSOneYear` Crew Return (`+$90k`, `+3` sci):**
+   - Design in Craft Studio Wind Tunnel, dock with `Hestia 1`, bring `Podrod`, `Rodbree`, `Sivey`, and `Doodry` home, and prove `KRPC.Trajectories` eastbound `ksc_09` runway reentry.
