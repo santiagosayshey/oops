@@ -26,7 +26,7 @@ All local fixes live in `GameData/OOPS_Patches/` so original mod files remain un
 <!-- BEGIN CKAN -->
 ## 3. CKAN-Managed Mods (66 User-Selected)
 
-Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` (excluding `37` auto-installed dependencies and `10` DLC/texture/config sub-packs).
+Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` (excluding `41` auto-installed dependencies and `10` DLC/texture/config sub-packs).
 
 ### Automation, Flight & Telemetry
 | Mod | CKAN ID | Version | Summary |
@@ -77,7 +77,6 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 | **Kerbal Atomics** | `KerbalAtomics` | `1:1.3.4` | Provides several new and exciting nuclear engines to use in your game in many size classes… |
 | **Kerbal Planetary Base Systems** | `KerbalPlanetaryBaseSystems` | `v1.6.16` | KPBS adds multiple parts for bases on other planets including Habitats, Greenhouses, Labora… |
 | **Mark IV Spaceplane System** | `MarkIVSpaceplaneSystem` | `3.2.1` | Large fuselage system for spaceplanes. |
-| **AlphaMensae's Modular Launch Pads** | `ModularLaunchPads` | `2.9.1` | Beyond launch clamps: Mix-and-match components to build all kinds of launch infrastructure |
 | **Near Future Aeronautics** | `NearFutureAeronautics` | `2.1.2` | Advanced aerospace parts including intakes, propellers, jet/multimode/nuclear engines for g… |
 | **Near Future Construction** | `NearFutureConstruction` | `1.3.3` | Structural components and truss segments for building deep space vessels and bases. |
 | **Near Future Electrical** | `NearFutureElectrical` | `2.0.1` | Nuclear reactors, capacitors and more batteries that fit right in with stock |
@@ -118,10 +117,15 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 | **VAB Organizer** | `VABOrganizer` | `1.2.0` | Small UI plugin that shows visual size tags on parts in the VAB as well as dividing the par… |
 | **VAB Organizer - Munk's Configs** | `VABOrganizer-Munk` | `1.6` | Have you ever installed a popular mod, such as KAS, KIS, or TAC Life Support, and were frus… |
 
-<details>
-<summary>Auto-installed dependencies (37) &amp; companion sub-packs (10)</summary>
+### Other User-Installed Mods
+| Mod | CKAN ID | Version | Summary |
+|---|---|---|---|
+| **KSC Enhanced** | `KSCEnhanced` | `2.0.0` | An enhancement of the stock KSC |
 
-- **Dependencies:** `AnimatedDecouplers`, `B9PartSwitch`, `ClickThroughBlocker`, `CommunityCategoryKit`, `CommunityResourcePack`, `CommunityTerrainTexturePack`, `ContractConfigurator`, `ContractParser`, `CryoTanks-Core`, `DeployableEngines`, `DistantObject-default`, `DynamicBatteryStorage`, `FireflyAPI`, `Harmony2`, `KSPBurst-Lite`, `KSPTextureLoader`, `KerbalActuators`, `Kopernicus`, `ModularFlightIntegrator`, `ModuleManager`, `NearFutureElectrical-Core`, `NearFutureProps`, `NearFutureSolar-Core`, `OuterParallax`, `ProgressParser`, `RasterPropMonitor-Core`, `RealChute`, `RocketSoundEnhancement-Config-Default`, `SDHI-SharedAssets`, `Shabby`, `SpaceDust`, `SpaceTuxLibrary`, `StagedAnimation`, `SystemHeat`, `ToolbarController`, `VertexHeightOblateAdvanced`, `VertexMitchellNetravaliHeightMap`
+<details>
+<summary>Auto-installed dependencies (41) &amp; companion sub-packs (10)</summary>
+
+- **Dependencies:** `AnimatedDecouplers`, `B9PartSwitch`, `ClickThroughBlocker`, `CommunityCategoryKit`, `CommunityResourcePack`, `CommunityTerrainTexturePack`, `ContractConfigurator`, `ContractParser`, `CryoTanks-Core`, `CustomPreLaunchChecks`, `DeployableEngines`, `DistantObject-default`, `DynamicBatteryStorage`, `FireflyAPI`, `Harmony2`, `KSPBurst-Lite`, `KSPTextureLoader`, `KerbalActuators`, `KerbalKonstructs`, `Kopernicus`, `ModularFlightIntegrator`, `ModuleManager`, `NearFutureElectrical-Core`, `NearFutureProps`, `NearFutureSolar-Core`, `OrdinaryKonstruction`, `OuterParallax`, `ProgressParser`, `RasterPropMonitor-Core`, `RealChute`, `RocketSoundEnhancement-Config-Default`, `SDHI-SharedAssets`, `Shabby`, `SpaceDust`, `SpaceTuxLibrary`, `StockalikeStructures`, `SystemHeat`, `ToolbarController`, `TundraSpaceCenter`, `VertexHeightOblateAdvanced`, `VertexMitchellNetravaliHeightMap`
 - **Companion / DLC packs:** `BreakingGround-DLC`, `HUDReplacer`, `KSPBurst`, `KSPCommunityPartModules`, `MakingHistory-DLC`, `ParallaxContinued-Planet-Textures`, `ParallaxContinued-Scatter-Textures`, `ParallaxContinued-Terrain-Textures`, `StationPartsExpansionRedux-IVAs`, `Toolbar`
 </details>
 <!-- END CKAN -->
