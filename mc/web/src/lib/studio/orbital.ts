@@ -289,40 +289,172 @@ export function sampleKeplerConicMeters(
   return pts;
 }
 
+export function trueAnomalyToMeanAnomaly(taRad: number, ecc: number): number {
+  if (!Number.isFinite(taRad) || !Number.isFinite(ecc)) return 0;
+  if (ecc < 1e-6) return taRad;
+  if (ecc < 1.0) {
+    const halfTa = taRad * 0.5;
+    const E = 2 * Math.atan2(Math.sqrt(1 - ecc) * Math.sin(halfTa), Math.sqrt(1 + ecc) * Math.cos(halfTa));
+    return E - ecc * Math.sin(E);
+  }
+  const halfTa = taRad * 0.5;
+  const t = Math.sqrt((ecc - 1) / (ecc + 1)) * Math.tan(halfTa);
+  const clamped = Math.max(-0.999999, Math.min(0.999999, t));
+  const H = 2 * Math.atanh(clamped);
+  return ecc * Math.sinh(H) - H;
+}
+
 /**
- * Sample an analytical Keplerian arc between two consecutive orbital samples.
+ * Propagate an orbital sample strictly forward/backward in time using exact Keplerian mean motion.
+ */
+export function propagateSampleToUT(
+  s: FlightSample,
+  ut: number,
+  radiusM: number,
+  mu: number,
+): [number, number, number] {
+  if (!hasValidKepler(s) || mu <= 0 || !Number.isFinite(ut) || !Number.isFinite(s.ut)) {
+    return sampleToBodyMeters(s, radiusM);
+  }
+  const ecc = s.ecc!;
+  const sma = s.sma!;
+  const dt = ut - s.ut;
+  if (Math.abs(dt) < 1e-4) {
+    return sampleToBodyMeters(s, radiusM);
+  }
+  if (ecc < 0.995 && sma > 1000) {
+    const n = Math.sqrt(mu / (sma * sma * sma));
+    const m0 =
+      s.ta != null && Number.isFinite(s.ta)
+        ? trueAnomalyToMeanAnomaly(s.ta, ecc)
+        : (s.ma ?? 0);
+    const m = m0 + n * dt;
+    const ta = meanAnomalyToTrueAnomaly(m, ecc);
+    return keplerToBodyMeters(sma, ecc, s.inc!, s.lan!, s.argp!, ta);
+  }
+  if (ecc > 1.005 && Math.abs(sma) > 1000) {
+    const a = Math.abs(sma);
+    const n = Math.sqrt(mu / (a * a * a));
+    const m0 =
+      s.ta != null && Number.isFinite(s.ta)
+        ? trueAnomalyToMeanAnomaly(s.ta, ecc)
+        : (s.ma ?? 0);
+    const m = m0 + n * dt;
+    const ta = meanAnomalyToTrueAnomaly(m, ecc);
+    return keplerToBodyMeters(sma, ecc, s.inc!, s.lan!, s.argp!, ta);
+  }
+  return sampleToBodyMeters(s, radiusM);
+}
+
+/**
+ * Interpolate a vessel's body-centered 3D position between two bracket samples (a, b)
+ * using dual-endpoint Keplerian propagation so circular-orbit argp/lan wobble and +-pi
+ * true-anomaly seams never cause backward orbital reversals.
+ */
+export function interpolateKeplerPosition(
+  a: FlightSample,
+  b: FlightSample,
+  u: number,
+  radiusM: number,
+  mu: number,
+): [number, number, number] {
+  const frac = Math.max(0, Math.min(1, u));
+  if (frac <= 1e-6) return sampleToBodyMeters(a, radiusM);
+  if (frac >= 1 - 1e-6) return sampleToBodyMeters(b, radiusM);
+
+  const sameBody = (a.body || 'Kerbin').toLowerCase() === (b.body || 'Kerbin').toLowerCase();
+  const dtUt = b.ut - a.ut;
+  if (sameBody && mu > 0 && dtUt > 0 && hasValidKepler(a) && hasValidKepler(b)) {
+    const ut = a.ut + dtUt * frac;
+    const pA = propagateSampleToUT(a, ut, radiusM, mu);
+    const pB = propagateSampleToUT(b, ut, radiusM, mu);
+    // Guard against degenerate propagation (e.g. near parabolic asymptote)
+    const rA = pA[0] * pA[0] + pA[1] * pA[1] + pA[2] * pA[2];
+    const rB = pB[0] * pB[0] + pB[1] * pB[1] + pB[2] * pB[2];
+    if (rA > 1e6 && rB > 1e6) {
+      return [
+        pA[0] + (pB[0] - pA[0]) * frac,
+        pA[1] + (pB[1] - pA[1]) * frac,
+        pA[2] + (pB[2] - pA[2]) * frac,
+      ];
+    }
+  }
+  const p0 = sampleToBodyMeters(a, radiusM);
+  const p1 = sampleToBodyMeters(b, radiusM);
+  return [
+    p0[0] + (p1[0] - p0[0]) * frac,
+    p0[1] + (p1[1] - p0[1]) * frac,
+    p0[2] + (p1[2] - p0[2]) * frac,
+  ];
+}
+
+/**
+ * Binary-search samples by mission time `t` (or KSP `ut`) and return exact Kepler-propagated
+ * 3D body-centered meters (eliminating linear ta/argp/lan wraparound artifacts).
+ */
+export function sampleBodyMetersAtTime(
+  samples: FlightSample[],
+  queryTime: number,
+  radiusM: number,
+  mu: number,
+  byUT = false,
+): { pos: [number, number, number]; sample: FlightSample } | null {
+  if (samples.length === 0) return null;
+  const key = (s: FlightSample) => (byUT ? s.ut : s.t);
+  if (queryTime <= key(samples[0])) {
+    return { pos: sampleToBodyMeters(samples[0], radiusM), sample: samples[0] };
+  }
+  const last = samples[samples.length - 1];
+  if (queryTime >= key(last)) {
+    return { pos: sampleToBodyMeters(last, radiusM), sample: last };
+  }
+  let lo = 0;
+  let hi = samples.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (key(samples[mid]) <= queryTime) lo = mid;
+    else hi = mid;
+  }
+  const a = samples[lo];
+  const b = samples[hi];
+  const span = key(b) - key(a);
+  const u = span > 1e-6 ? Math.max(0, Math.min(1, (queryTime - key(a)) / span)) : 0;
+  return {
+    pos: interpolateKeplerPosition(a, b, u, radiusM, mu),
+    sample: u < 0.5 ? a : b,
+  };
+}
+
+/**
+ * Sample an analytical Keplerian arc between two consecutive orbital samples using
+ * forward/backward Keplerian mean-motion propagation (strictly prograde, immune to
+ * circular-orbit argp/lan jitter and +-pi true-anomaly wraps).
  */
 export function sampleKeplerArcBetween(
   a: FlightSample,
   b: FlightSample,
   steps = 24,
+  mu = 0,
+  radiusM = 600_000,
 ): Array<[number, number, number]> {
   if (!hasValidKepler(a)) return [];
   const ecc = a.ecc!;
-  const taA = a.ta != null ? a.ta : meanAnomalyToTrueAnomaly(a.ma ?? 0, ecc);
-  const taB =
-    hasValidKepler(b) && b.body === a.body
-      ? b.ta != null
-        ? b.ta
-        : meanAnomalyToTrueAnomaly(b.ma ?? 0, b.ecc!)
-      : taA;
-
-  let dTa = taB - taA;
-  if (ecc < 1.0) {
-    // Advance prograde along shortest forward arc when ut advances
-    while (dTa < 0) dTa += TWO_PI;
-    if (dTa > TWO_PI * 0.95 && b.ut - a.ut < 600) {
-      dTa -= TWO_PI;
+  const dtUt = b.ut - a.ut;
+  if (mu > 0 && dtUt > 0 && hasValidKepler(b) && (a.body || 'Kerbin').toLowerCase() === (b.body || 'Kerbin').toLowerCase()) {
+    const sma = Math.abs(a.sma!);
+    const nMotion = sma > 1000 ? Math.sqrt(mu / (sma * sma * sma)) : 0;
+    const sweepRad = Math.max(0.01, nMotion * dtUt);
+    // Cap multi-revolution warp draws at 96 points so long coasts render smoothly without blowing up vertices
+    const nPts = Math.max(2, Math.min(Math.max(steps, 96), Math.ceil(sweepRad / 0.08)));
+    const out: Array<[number, number, number]> = [];
+    for (let i = 0; i <= nPts; i++) {
+      out.push(interpolateKeplerPosition(a, b, i / nPts, radiusM, mu));
     }
+    return out;
   }
-  const n = Math.max(2, Math.min(steps, Math.ceil(Math.abs(dTa) / 0.06)));
-  const out: Array<[number, number, number]> = [];
-  for (let i = 0; i <= n; i++) {
-    const u = i / n;
-    const ta = taA + dTa * u;
-    out.push(keplerToBodyMeters(a.sma!, ecc, a.inc!, a.lan!, a.argp!, ta));
-  }
-  return out;
+
+  // Fallback when mu is unavailable: Cartesian chord between exact endpoints
+  return [sampleToBodyMeters(a, radiusM), sampleToBodyMeters(b, radiusM)];
 }
 
 /**

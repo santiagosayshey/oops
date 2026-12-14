@@ -21,6 +21,7 @@
     keplerToBodyMeters,
     latLonAltToLocalKm,
     meanAnomalyToTrueAnomaly,
+    sampleBodyMetersAtTime,
     sampleKeplerArcBetween,
     sampleKeplerConicMeters,
     sampleTerrainAltM,
@@ -316,6 +317,7 @@
   function buildTrackLinesForBody(
     bodySamples: FlightSample[],
     radiusM: number,
+    mu: number,
     scale: number,
     baseColor: string,
     isOverlay: boolean,
@@ -337,8 +339,8 @@
         (a.thr > 0.02 || (a.thrust_kn ?? 0) > 0.1);
 
       let segPts: Array<[number, number, number]>;
-      if (hasValidKepler(a) && !isBurn && Math.abs(b.t - a.t) > 3) {
-        segPts = sampleKeplerArcBetween(a, b, 24);
+      if (hasValidKepler(a) && hasValidKepler(b) && !isBurn && Math.abs(b.ut - a.ut) > 1.5) {
+        segPts = sampleKeplerArcBetween(a, b, 32, mu, radiusM);
       } else {
         segPts = [sampleToBodyMeters(a, radiusM), sampleToBodyMeters(b, radiusM)];
       }
@@ -563,7 +565,7 @@
     if (flight) {
       const bodySamples = getBodySamples(flight, tData.body);
       if (bodySamples.length >= 2) {
-        rootGroup.add(buildTrackLinesForBody(bodySamples, tData.radius_m, scale, '#fafafa', false));
+        rootGroup.add(buildTrackLinesForBody(bodySamples, tData.radius_m, tData.mu, scale, '#fafafa', false));
       }
 
       // Event pins on this body (filtered by display.labelMode)
@@ -610,7 +612,7 @@
         if (!ov.visible) continue;
         const ovSamples = getBodySamples(ov.doc, tData.body);
         if (ovSamples.length >= 2) {
-          rootGroup.add(buildTrackLinesForBody(ovSamples, tData.radius_m, scale, ov.color, true));
+          rootGroup.add(buildTrackLinesForBody(ovSamples, tData.radius_m, tData.mu, scale, ov.color, true));
         }
         const marker = new THREE.Mesh(
           new THREE.OctahedronGeometry(0.28, 0),
@@ -1235,21 +1237,23 @@
     if (viewMode === 'orbital') {
       const targetBody = (terrain?.body ?? focusBody ?? 'Kerbin').toLowerCase();
       const radiusM = terrain?.radius_m ?? bodiesCatalog[focusBody]?.radius_m ?? 600_000;
+      const bodyMu = terrain?.mu ?? bodiesCatalog[focusBody]?.mu ?? 3.5316e12;
       const scale = sceneScaleFactor;
 
       const onThisBody = s && (s.body || flight?.meta.body || 'Kerbin').toLowerCase() === targetBody;
       if (craftMarker) {
         if (s && onThisBody) {
-          const [mx, my, mz] = sampleToBodyMeters(s, radiusM);
+          const propNow = sampleBodyMetersAtTime(samples, currentTime, radiusM, bodyMu, false);
+          const [mx, my, mz] = propNow ? propNow.pos : sampleToBodyMeters(s, radiusM);
           craftMarker.position.set(mx * scale, my * scale, mz * scale);
           craftMarker.visible = true;
 
           // Velocity / burn vectors
           if (velArrow && burnArrow) {
             if (display.showVectors && samples.length >= 2) {
-              const sNext = interpolateSample(samples, s.t + 1.0);
-              if (sNext) {
-                const [nx, ny, nz] = sampleToBodyMeters(sNext, radiusM);
+              const propNext = sampleBodyMetersAtTime(samples, currentTime + 1.0, radiusM, bodyMu, false);
+              if (propNext) {
+                const [nx, ny, nz] = propNext.pos;
                 const dir = new THREE.Vector3(nx - mx, ny - my, nz - mz);
                 if (dir.lengthSq() > 1e-6) {
                   dir.normalize();
@@ -1346,8 +1350,22 @@
               targetRingLine.computeLineDistances();
               targetRingLine.visible = true;
 
-              const ta = meanAnomalyToTrueAnomaly(tgt.ma ?? 0, tgt.ecc);
-              const [tx, ty, tz] = keplerToBodyMeters(tgt.sma, tgt.ecc, tgt.inc, tgt.lan, tgt.argp, ta);
+              const tgtSrc = propNow?.sample?.tgt ?? tgt;
+              const tgtBaseUt = propNow?.sample?.ut ?? s.ut;
+              const nTgt =
+                tgtSrc.ecc != null && tgtSrc.ecc < 0.995 && tgtSrc.sma != null && tgtSrc.sma > 1000 && bodyMu > 0
+                  ? Math.sqrt(bodyMu / (tgtSrc.sma * tgtSrc.sma * tgtSrc.sma))
+                  : 0;
+              const tgtMa = (tgtSrc.ma ?? 0) + nTgt * (ut - tgtBaseUt);
+              const ta = meanAnomalyToTrueAnomaly(tgtMa, tgtSrc.ecc ?? tgt.ecc);
+              const [tx, ty, tz] = keplerToBodyMeters(
+                tgtSrc.sma ?? tgt.sma,
+                tgtSrc.ecc ?? tgt.ecc,
+                tgtSrc.inc ?? tgt.inc,
+                tgtSrc.lan ?? tgt.lan,
+                tgtSrc.argp ?? tgt.argp,
+                ta,
+              );
               targetMarker.position.set(tx * scale, ty * scale, tz * scale);
               targetMarker.visible = true;
               dynamicAnchors.push({
@@ -1382,15 +1400,15 @@
           marker.visible = false;
           continue;
         }
-        const ovS = interpolateSampleByUT(ov.doc.samples, ut);
-        if (ovS && (ovS.body || ov.doc.meta.body || 'Kerbin').toLowerCase() === targetBody) {
-          const [ox, oy, oz] = sampleToBodyMeters(ovS, radiusM);
+        const ovProp = sampleBodyMetersAtTime(ov.doc.samples, ut, radiusM, bodyMu, true);
+        if (ovProp && (ovProp.sample.body || ov.doc.meta.body || 'Kerbin').toLowerCase() === targetBody) {
+          const [ox, oy, oz] = ovProp.pos;
           marker.position.set(ox * scale, oy * scale, oz * scale);
           marker.visible = true;
           dynamicAnchors.push({
             id: `ov-${ov.id}`,
             label: ov.vessel,
-            sublabel: formatAltCompact(ovS.alt),
+            sublabel: formatAltCompact(ovProp.sample.alt),
             color: ov.color,
             worldPos: marker.position.clone(),
             kind: 'overlay',
