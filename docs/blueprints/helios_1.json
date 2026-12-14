@@ -1,0 +1,1209 @@
+{
+  "schema_version": 1,
+  "mode": "sph",
+  "id": "helios_1",
+  "name": "Helios 1",
+  "designation": "OOPS-HELIOS-01",
+  "subtitle": "6-Seat SR-71 Twin-Tail SCIMITAR Mk2/Big-S Orbital Crew SSTO (Hestia 1 Shuttle)",
+  "program": "Helios",
+  "facility": "SPH",
+  "gravity_ms2": 9.80665,
+  "dimensions": {
+    "length_m": 15.977,
+    "span_m": 12.31,
+    "height_m": 4.96,
+    "wheelbase_m": 6.97,
+    "track_m": 4.5,
+    "ground_clearance_m": 1.77,
+    "fuselage_x_ref_m": 7.99,
+    "fuselage_z_ref_m": 2.52,
+    "stance_deg": 0.0,
+    "tail_strike_deg": 18.4
+  },
+  "aerodynamics": {
+    "stall_speed_ms": 39,
+    "cruise_speed_ms": 1336,
+    "cruise_alt_km": 22.0,
+    "range_km": 4000
+  },
+  "parts": [
+    {
+      "id": "cockpit",
+      "part_name": "mk2Cockpit_Standard",
+      "title": "Mk2 Cockpit",
+      "category": "Pods",
+      "tech_node": "Supersonic Flight",
+      "symmetry": "1\u00d7 (2 Crew)",
+      "count": 1,
+      "dry_mass_t": 2.0,
+      "fuel_mass_t": 0.06,
+      "thrust_kn": 0.0,
+      "cost": 3500,
+      "x_com_m": 3.2818,
+      "z_com_m": 2.52,
+      "resources": {
+        "ElectricCharge": 200.0,
+        "MonoPropellant": 15.0
+      },
+      "fuel_config": "2 Seats | 15 MP (0.06 t) | 200 EC | RW 15 kNm | 2500 K skin",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "pod",
+      "pos3d": [
+        0.0,
+        2.52,
+        -4.70671
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "x0": 0.0,
+        "x1": 4.5318
+      },
+      "paw_tweaks": [
+        "Keep 15/15 MonoPropellant (pairs with Mk2 Clamp-O-Tron 75 MP + CRG-04 50 MP = 140 MP total)",
+        "Provides local Pilot control immune to Hardcore plasmaBlackout during Kerbin reentry"
+      ],
+      "why": "Sleek supersonic pointed nose cockpit with 2500 K thermal skin, 15 kNm reaction wheel, and 2 Pilot/Engineer seats.",
+      "callout": 1
+    },
+    {
+      "id": "drone_core",
+      "part_name": "mk2DroneCore",
+      "title": "MK2 Drone Core",
+      "category": "Pods",
+      "tech_node": "Automation",
+      "symmetry": "1\u00d7 (ROOT)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2700,
+      "x_com_m": 4.6568,
+      "z_com_m": 2.52,
+      "resources": {
+        "ElectricCharge": 800.0
+      },
+      "fuel_config": "EC 800 | RW 3.0 kNm | Uncrewed Capable | 2500 K",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "mk2_drone_core",
+      "pos3d": [
+        0.0,
+        2.52,
+        -3.33171
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "x0": 4.5318,
+        "x1": 4.7818
+      },
+      "paw_tweaks": [
+        "Set as ROOT part (enables zero-risk uncrewed Helios FT-1 maiden orbital shakedown)",
+        "Control Point: Forward (verify 090 deg runway heading on navball)"
+      ],
+      "why": "2500 K flush Mk2 probe core with 800 EC and full SAS enables uncrewed Hardcore shakedowns and empty crew-return launches to Hestia 1.",
+      "callout": 2
+    },
+    {
+      "id": "crew_cabin",
+      "part_name": "mk2CrewCabin",
+      "title": "MK2 Crew Cabin",
+      "category": "Utility",
+      "tech_node": "High Altitude Flight",
+      "symmetry": "1\u00d7 (4 Crew)",
+      "count": 1,
+      "dry_mass_t": 2.03,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 4200,
+      "x_com_m": 5.7193,
+      "z_com_m": 2.52,
+      "resources": {},
+      "fuel_config": "4 Seats | Built-in SoilRecycler (6 Seats Total) | 2500 K skin",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "mk2_fuselage",
+      "pos3d": [
+        0.0,
+        2.52,
+        -2.26921
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "x0": 4.7818,
+        "x1": 6.6568
+      },
+      "paw_tweaks": [
+        "Keep empty on launch to bring all 4 Hestia 1 SSOneYear crew (Podrod, Rodbree, Sivey, Doodry) home in one flight",
+        "Built-in SoilRecycler stretches onboard Snacks during multi-day orbital phasing"
+      ],
+      "why": "Brings total capacity to 6 Kerbals (2 cockpit + 4 cabin) inside a 2500 K flush Mk2 lifting-body hull.",
+      "callout": 3
+    },
+    {
+      "id": "docking_port",
+      "part_name": "mk2DockingPort",
+      "title": "Mk2 Clamp-O-Tron",
+      "category": "Coupling",
+      "tech_node": "High Altitude Flight",
+      "symmetry": "1\u00d7 (Flush Dorsal)",
+      "count": 1,
+      "dry_mass_t": 0.3,
+      "fuel_mass_t": 0.3,
+      "thrust_kn": 0.0,
+      "cost": 850,
+      "x_com_m": 7.2818,
+      "z_com_m": 2.52,
+      "resources": {
+        "MonoPropellant": 75.0
+      },
+      "fuel_config": "Flush Dorsal 1.25m Port | 75 MP (0.30 t) | 2500 K",
+      "control_axis": null,
+      "is_cargo_door": true,
+      "is_internal": false,
+      "shape": "mk2_fuselage",
+      "pos3d": [
+        0.0,
+        2.52,
+        -0.70671
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "x0": 6.6568,
+        "x1": 7.9068
+      },
+      "paw_tweaks": [
+        "Verify dorsal bay doors face UP (+Y skyward) matching Mk2 Cockpit canopy",
+        "Keep bay doors CLOSED during ascent and reentry (zero drag + 2500 K hull)",
+        "In orbit: Open Shield & click 'Control From Here' for MechJeb dorsal docking to Hestia 1"
+      ],
+      "why": "Space Shuttle-style flush dorsal 1.25m docking port with 75 MP built in preserves the pointed Mk2 Cockpit nose while docking cleanly with Hestia 1.",
+      "callout": 4
+    },
+    {
+      "id": "lfo_tank_1",
+      "part_name": "mk2FuselageLongLFO",
+      "title": "Mk2 Rocket Fuel Fuselage",
+      "category": "Propulsion",
+      "tech_node": "High Altitude Flight",
+      "symmetry": "1\u00d7",
+      "count": 1,
+      "dry_mass_t": 0.57,
+      "fuel_mass_t": 4.0,
+      "thrust_kn": 0.0,
+      "cost": 1450,
+      "x_com_m": 9.7818,
+      "z_com_m": 2.52,
+      "resources": {
+        "LiquidFuel": 360.0,
+        "Oxidizer": 440.0
+      },
+      "fuel_config": "360 LF / 440 Ox (4.00 t \u2014 CoM-Centered Core)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "mk2_fuselage",
+      "pos3d": [
+        0.0,
+        2.52,
+        1.79329
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "x0": 7.9068,
+        "x1": 11.6568
+      },
+      "paw_tweaks": [
+        "Keep 360 LF / 440 Ox 100% full",
+        "Fuel Flow Priority: 10 (burns evenly with nacelle FL-T800 & FL-T200 tanks)"
+      ],
+      "why": "Primary 2500 K closed-cycle LFO core tank seated directly on aircraft CoM so Wet->Dry CoM shift stays ultra-small.",
+      "callout": 5
+    },
+    {
+      "id": "cargo_bay",
+      "part_name": "mk2CargoBayS",
+      "title": "Mk2 Cargo Bay CRG-04",
+      "category": "Payload",
+      "tech_node": "Supersonic Flight",
+      "symmetry": "1\u00d7",
+      "count": 1,
+      "dry_mass_t": 0.25,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 320,
+      "x_com_m": 12.5943,
+      "z_com_m": 2.52,
+      "resources": {},
+      "fuel_config": "2500 K Shielded Bay (Solar, 50 MP, Snacks, Comms, EC)",
+      "control_axis": null,
+      "is_cargo_door": true,
+      "is_internal": false,
+      "shape": "mk2_cargo_bay",
+      "pos3d": [
+        0.0,
+        2.52,
+        4.60579
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "x0": 11.6568,
+        "x1": 13.5318
+      },
+      "paw_tweaks": [
+        "Keep bay doors CLOSED during ascent and reentry (zero drag + 2500 K thermal shielding)",
+        "Bind 'Toggle Bay Doors' + SP-W solar extend/retract to Action Group 2 for orbital charging"
+      ],
+      "why": "Aft-midship bay anchors dry utility mass cleanly behind the LFO core so Dry CoM stays aft alongside Wet CoM.",
+      "callout": 6
+    },
+    {
+      "id": "aft_adapter",
+      "part_name": "mk2SpacePlaneAdapter",
+      "title": "Mk2 to 1.25m Adapter",
+      "category": "Propulsion",
+      "tech_node": "Supersonic Flight",
+      "symmetry": "1\u00d7 (Aft Taper)",
+      "count": 1,
+      "dry_mass_t": 0.29,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 550,
+      "x_com_m": 14.4693,
+      "z_com_m": 2.52,
+      "resources": {
+        "LiquidFuel": 0.0,
+        "Oxidizer": 0.0
+      },
+      "fuel_config": "0 LF / 0 Ox (DRAINED \u2014 Locks Wet->Dry CoM Shift < 15 cm!)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "mk2_adapter",
+      "pos3d": [
+        0.0,
+        2.52,
+        6.48079
+      ],
+      "rot3d_deg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "x0": 13.5318,
+        "x1": 15.4068,
+        "r_front": 1.25,
+        "r_rear": 0.625
+      },
+      "paw_tweaks": [
+        "Rotate 180 deg so Mk2 end attaches forward and 1.25m end tapers aft",
+        "CRITICAL: Drain LiquidFuel 180 -> 0 and Oxidizer 220 -> 0 (eliminates tail-fuel CoM drift; LFO carried forward in twin FL-T200s instead!)",
+        "Mount dorsal A.I.R.B.R.A.K.E.S and aft RV-105x5 RCS quads cleanly on shoulders"
+      ],
+      "why": "Compact 2500 K boat-tail taper closes the Mk2 spine flush between the twin SCIMITAR nozzles; flying it dry keeps Wet->Dry CoM rock-steady.",
+      "callout": 7
+    },
+    {
+      "id": "aft_tailcone",
+      "part_name": "mk4nose",
+      "title": "Mk4 'Snoopy' Nosecone",
+      "category": "Aero",
+      "tech_node": "Experimental Aerodynamics",
+      "symmetry": "1\u00d7 (Aft Tailcone)",
+      "count": 1,
+      "dry_mass_t": 0.028,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 360,
+      "x_com_m": 15.5017,
+      "z_com_m": 2.52,
+      "resources": {},
+      "fuel_config": "2600 K Compact Boat-Tail Cap (0.57 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "cone",
+      "pos3d": [
+        0.0,
+        2.52,
+        7.51321
+      ],
+      "rot3d_deg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "x0": 15.4068,
+        "x1": 15.977
+      },
+      "paw_tweaks": [
+        "Rotate 180 deg aft onto rear 1.25m stack node of Aft Mk2 Adapter",
+        "Occludes rear stack node cleanly at 0.028 t and 0.57 m length"
+      ],
+      "why": "Ultra-short 0.57 m / 2600 K boat-tail cap eliminates transonic base drag while keeping >= 19 deg tail-strike clearance.",
+      "callout": 8
+    },
+    {
+      "id": "shock_cones",
+      "part_name": "shockConeIntake",
+      "title": "Shock Cone Intake",
+      "category": "Aero",
+      "tech_node": "Hypersonic Flight",
+      "symmetry": "2\u00d7 Mirror (Nacelles)",
+      "count": 2,
+      "dry_mass_t": 0.12,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 3050,
+      "x_com_m": 6.058,
+      "z_com_m": 2.56,
+      "resources": {
+        "IntakeAir": 2.0
+      },
+      "fuel_config": "2400 K Hypersonic Spike Intake (2.0 IntakeAir ea)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "shock_cone",
+      "pos3d": [
+        -2.25,
+        2.56,
+        -1.93053
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Attach to front 1.25m node of each side nacelle in 2\u00d7 Mirror symmetry",
+        "Keep Intake Open (feeds S.C.I.M.I.T.A.R. cleanly to Mach 5.5 / 25 km)"
+      ],
+      "why": "Lowest-drag 2400 K hypersonic shock intake; shields the nacelle fuel tanks and Pre-cooler behind it.",
+      "callout": 9
+    },
+    {
+      "id": "nacelle_tanks_fwd",
+      "part_name": "fuelTankSmall",
+      "title": "FL-T200 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "General Rocketry",
+      "symmetry": "2\u00d7 Mirror (Nacelles Fwd)",
+      "count": 2,
+      "dry_mass_t": 0.125,
+      "fuel_mass_t": 1.0,
+      "thrust_kn": 0.0,
+      "cost": 275,
+      "x_com_m": 7.2382,
+      "z_com_m": 2.56,
+      "resources": {
+        "LiquidFuel": 90.0,
+        "Oxidizer": 110.0
+      },
+      "fuel_config": "90 LF / 110 Ox each (2.00 t pair \u2014 Forward CoM Counterbalance)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "tank",
+      "pos3d": [
+        -2.25,
+        2.56,
+        -0.75028
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Snap inline between Shock Cone Intake and FL-T800 Fuel Tank",
+        "Keep 90 LF / 110 Ox 100% full (balances Big-S Delta Wing fuel across CoM!)"
+      ],
+      "why": "Moves 2.00 t of closed-cycle LFO forward of CoM inside the SR-71 nacelles instead of the aft tail adapter, cutting Wet->Dry CoM shift to ~10 cm.",
+      "callout": 10
+    },
+    {
+      "id": "nacelle_tanks",
+      "part_name": "fuelTank_long",
+      "title": "FL-T800 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Fuel Systems",
+      "symmetry": "2\u00d7 Mirror (Nacelles Main)",
+      "count": 2,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 4.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "x_com_m": 9.6685,
+      "z_com_m": 2.56,
+      "resources": {
+        "LiquidFuel": 360.0,
+        "Oxidizer": 440.0
+      },
+      "fuel_config": "360 LF / 440 Ox each (8.00 t pair \u2014 CoM-Centered Nacelles)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "tank",
+      "pos3d": [
+        -2.25,
+        2.56,
+        1.67997
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Surface-attach in 2\u00d7 Mirror symmetry and offset to |X| = 2.25 m astride the Big-S Delta Wing",
+        "Keep 360 LF / 440 Ox 100% full; encloses the LY-60 Main Landing Gear cleanly"
+      ],
+      "why": "Carries 8.00 t of closed-cycle LFO centered dead-on aircraft CoM inside sleek SR-71 wing nacelles while housing the LY-60 main gear.",
+      "callout": 11
+    },
+    {
+      "id": "precoolers",
+      "part_name": "radialEngineBody",
+      "title": "Engine Pre-cooler",
+      "category": "Aero",
+      "tech_node": "Hypersonic Flight",
+      "symmetry": "2\u00d7 Mirror (Nacelles)",
+      "count": 2,
+      "dry_mass_t": 0.15,
+      "fuel_mass_t": 0.2,
+      "thrust_kn": 0.0,
+      "cost": 1650,
+      "x_com_m": 12.4935,
+      "z_com_m": 2.56,
+      "resources": {
+        "LiquidFuel": 40.0,
+        "IntakeAir": 5.0
+      },
+      "fuel_config": "40 LF (0.20 t) + 5.0 IntakeAir each",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "tank",
+      "pos3d": [
+        -2.25,
+        2.56,
+        4.50497
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Snap inline directly ahead of each AE-2B S.C.I.M.I.T.A.R. engine",
+        "Mount the SR-71 inward-canted (15 deg) twin Tail Fins atop the Engine Pre-coolers"
+      ],
+      "why": "Annular supersonic air feed, 80 LF combined air-breathing fuel, thermal heatsink, and structural mount for the SR-71 twin tails.",
+      "callout": 12
+    },
+    {
+      "id": "scimitars",
+      "part_name": "nfa-multimodal-125-1",
+      "title": "AE-2B S.C.I.M.I.T.A.R. Engine",
+      "category": "Propulsion",
+      "tech_node": "Aerospace Tech",
+      "symmetry": "2\u00d7 Mirror (Nacelles)",
+      "count": 2,
+      "dry_mass_t": 2.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 200.0,
+      "cost": 9250,
+      "x_com_m": 12.0385,
+      "z_com_m": 2.56,
+      "resources": {},
+      "fuel_config": "Air 105 kN (6\u00d7 @ M5.5, 3200s) | Rocket 200 kN (310s vac) ea",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "engine",
+      "pos3d": [
+        -2.25,
+        2.56,
+        6.35
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Bind 'Toggle Mode' (AirBreathing / ClosedCycle) to Action Group 1 (switch at ~Mach 5.2 / 24 km)",
+        "Gimbal Limit: 100% (3 deg vectoring for hypersonic & orbital attitude authority)",
+        "Real +2.30 m forward CoMOffset places engine mass inside the Pre-cooler/FL-T800 nacelle"
+      ],
+      "why": "Twin 200 kN / 310 s vac multimodal engines seated flush at the tail deliver 6.0\u00d7 air-breathing thrust to Mach 5.5 and 1.33 closed-cycle TWR into 150 km Hestia 1 orbit.",
+      "callout": 13
+    },
+    {
+      "id": "main_wings",
+      "part_name": "wingShuttleDelta",
+      "title": "Big-S Delta Wing",
+      "category": "Aero",
+      "tech_node": "Experimental Aerodynamics",
+      "symmetry": "2\u00d7 Mirror",
+      "count": 2,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 1.5,
+      "thrust_kn": 0.0,
+      "cost": 3000,
+      "x_com_m": 10.7885,
+      "z_com_m": 2.47,
+      "resources": {
+        "LiquidFuel": 300.0
+      },
+      "fuel_config": "300 LF (1.50 t) each | 5.0 Lift Rating ea | 2400 K",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "swept_wing",
+      "pos3d": [
+        -1.18,
+        2.47,
+        2.4
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Attach in 2\u00d7 Mirror symmetry seated cleanly aft along the Mk2 fuselage",
+        "Keep 300/300 LF full (600 LF air-breathing climb fuel right over aft CoM)",
+        "Verify Blue CoL sits ~0.6\u20130.8 m behind Yellow CoM both 100% Wet and 0% Dry"
+      ],
+      "why": "Aft-mounted 2400 K Shuttle wet delta wings create a sleek SR-71/Concorde tailless delta planform with 600 LF over CoM and ~39 m/s dry stall speed.",
+      "callout": 14
+    },
+    {
+      "id": "wing_strakes",
+      "part_name": "wingShuttleStrake",
+      "title": "Big-S Wing Strake",
+      "category": "Aero",
+      "tech_node": "Experimental Aerodynamics",
+      "symmetry": "2\u00d7 Mirror (LERX)",
+      "count": 2,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.5,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "x_com_m": 6.7385,
+      "z_com_m": 2.47,
+      "resources": {
+        "LiquidFuel": 100.0
+      },
+      "fuel_config": "100 LF (0.50 t) each | 1.0 Lift Rating ea | 2400 K",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "swept_wing",
+      "pos3d": [
+        -1.18,
+        2.47,
+        -1.05
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Attach in 2\u00d7 Mirror symmetry blending forward Mk2 Crew Cabin / Clamp-O-Tron chines into Big-S Delta Wing LE",
+        "Keep 100/100 LF full (200 LF forward climb fuel counterbalancing aft wing LF)"
+      ],
+      "why": "2400 K wet LERX strakes carry 200 LF ahead of CoM (locking Wet->Dry shift near zero) while sweeping cleanly into the aft Big-S Delta Wing.",
+      "callout": 15
+    },
+    {
+      "id": "elevons_pitch",
+      "part_name": "wingShuttleElevon1",
+      "title": "Big-S Elevon 1",
+      "category": "Aero",
+      "tech_node": "Experimental Aerodynamics",
+      "symmetry": "2\u00d7 Mirror (Pitch Elevons)",
+      "count": 2,
+      "dry_mass_t": 0.15,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 950,
+      "x_com_m": 13.1655,
+      "z_com_m": 2.47,
+      "resources": {},
+      "fuel_config": "Pitch Elevons ONLY (100% auth) \u2022 2400 K",
+      "control_axis": "pitch",
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "elevon",
+      "pos3d": [
+        -3.68,
+        2.47,
+        4.587
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Pitch: ACTIVE (Authority Limiter: 100%) | Roll: INACTIVE | Yaw: INACTIVE",
+        "Mount flush along mid-wing trailing edge of Big-S Delta Wing just outboard of SCIMITAR nacelles (|X| = 3.03\u20134.98 m)"
+      ],
+      "why": "2400 K Shuttle elevons dedicated strictly to Pitch sit cleanly aft of CoM along the delta trailing edge \u2014 zero separate horizontal tail needed.",
+      "callout": 16
+    },
+    {
+      "id": "elevons_roll",
+      "part_name": "smallCtrlSrf",
+      "title": "Elevon 4",
+      "category": "Aero",
+      "tech_node": "Advanced Aerodynamics",
+      "symmetry": "2\u00d7 Mirror (Roll Ailerons)",
+      "count": 2,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 350,
+      "x_com_m": 12.9255,
+      "z_com_m": 2.47,
+      "resources": {},
+      "fuel_config": "Roll Ailerons ONLY (100% auth) \u2022 2400 K",
+      "control_axis": "roll",
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "elevon",
+      "pos3d": [
+        -5.54,
+        2.47,
+        4.587
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Pitch: INACTIVE | Yaw: INACTIVE | Roll: ACTIVE (Authority Limiter: 100%)",
+        "Mount flush along outer wingtip trailing edge of Big-S Delta Wing (|X| = 5.10\u20135.98 m)"
+      ],
+      "why": "2400 K outboard tip ailerons at a 5.54 m roll moment arm isolate Roll cleanly from Pitch with zero SAS cross-coupling.",
+      "callout": 17
+    },
+    {
+      "id": "v_fins",
+      "part_name": "tailfin",
+      "title": "Tail Fin",
+      "category": "Aero",
+      "tech_node": "Aviation",
+      "symmetry": "2\u00d7 Mirror (SR-71 Twin Tails)",
+      "count": 2,
+      "dry_mass_t": 0.125,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "x_com_m": 13.8935,
+      "z_com_m": 3.8600000000000003,
+      "resources": {},
+      "fuel_config": "SR-71 Inward-Canted Twin Rudders (Yaw ONLY, 100% auth) \u2022 2400 K",
+      "control_axis": "yaw",
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "tail_fin",
+      "pos3d": [
+        -2.25,
+        3.12,
+        5.40497
+      ],
+      "rot3d_deg": [
+        15.0,
+        90.0,
+        90.0
+      ],
+      "rot3d_deg_r": [
+        -15.0,
+        90.0,
+        90.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Pitch: INACTIVE | Roll: INACTIVE | Yaw: ACTIVE (Authority Limiter: 100%)",
+        "Mount in 2\u00d7 Mirror symmetry atop the Engine Pre-coolers and tilt 15 deg INWARD (3 fine Shift+Q/E snaps) SR-71 style",
+        "Verify leading edge sweeps cleanly backward (+Z) and trailing-edge rudder faces aft (+Z)"
+      ],
+      "why": "Sleek 2400 K SR-71 inward-canted twin tails sit aft on the nacelles with long yaw lever arm, zero dorsal docking obstruction, and crisp Mach 5 stability.",
+      "callout": 18
+    },
+    {
+      "id": "airbrakes",
+      "part_name": "airbrake1",
+      "title": "A.I.R.B.R.A.K.E.S",
+      "category": "Aero",
+      "tech_node": "Advanced Aerodynamics",
+      "symmetry": "2\u00d7 Mirror",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "x_com_m": 14.6193,
+      "z_com_m": 3.1,
+      "resources": {},
+      "fuel_config": "Brakes Action Group ONLY (Pitch/Yaw OFF) \u2022 2400 K",
+      "control_axis": "brakes",
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "airbrake",
+      "pos3d": [
+        -0.55,
+        3.06,
+        6.03079
+      ],
+      "rot3d_deg": [
+        22.0,
+        90.0,
+        90.0
+      ],
+      "rot3d_deg_r": [
+        22.0,
+        -90.0,
+        -90.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Pitch: INACTIVE | Yaw: INACTIVE (Brakes ONLY)",
+        "Brakes Action Group: INCLUDED (also bind Toggle to Action Group 3 for reentry crossrange modulation)",
+        "Mount symmetrically on dorsal aft Mk2 shoulders cleanly ahead of tailcone and aft of CRG-04 doors"
+      ],
+      "why": "2400 K aft speedbrakes sit flush along the unobstructed Mk2 spine to modulate reentry crossrange and bleed approach speed without nose-up pitch.",
+      "callout": 19
+    },
+    {
+      "id": "nose_gear",
+      "part_name": "GearSmall",
+      "title": "LY-35 Medium Landing Gear",
+      "category": "Ground",
+      "tech_node": "Advanced Landing",
+      "symmetry": "1\u00d7 (Nose)",
+      "count": 1,
+      "dry_mass_t": 0.25,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 700,
+      "x_com_m": 3.304,
+      "z_com_m": 0.85,
+      "resources": {},
+      "fuel_config": "Steering ON \u2022 Brakes 0% \u2022 Friction 0.5 \u2022 2600 K",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "landing_gear",
+      "pos3d": [
+        0.0,
+        1.7813,
+        -5.1
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": false,
+      "paw_tweaks": [
+        "Rotate Tool -> press F (ABSOLUTE mode) -> snap dead vertical (0 deg tilt/toe)!",
+        "Mount centered under Mk2 Cockpit belly (aft of nose taper)",
+        "Steering: ENABLED | Brakes: 0% | Friction Control: Override -> 0.5 | Spring 1.5 / Damper 1.5"
+      ],
+      "why": "2600 K twin-wheel nose gear sits flush in the Mk2 Cockpit belly with zero braking and 0.5 friction for arrow-straight heavy SSTO rollouts.",
+      "callout": 20
+    },
+    {
+      "id": "main_gear",
+      "part_name": "GearMedium",
+      "title": "LY-60 Large Landing Gear",
+      "category": "Ground",
+      "tech_node": "Heavy Landing",
+      "symmetry": "2\u00d7 Mirror (Main)",
+      "count": 2,
+      "dry_mass_t": 0.4,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1200,
+      "x_com_m": 10.275,
+      "z_com_m": 1.15,
+      "resources": {},
+      "fuel_config": "Steering OFF \u2022 Brakes 150% \u2022 Friction 1.2 \u2022 2700 K",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "landing_gear",
+      "pos3d": [
+        -2.25,
+        2.575,
+        2.15
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Mount in 2\u00d7 Mirror symmetry inside the aft-seated twin FL-T800/Pre-cooler nacelles (4.50 m wide track, |X| = 2.25 m)",
+        "Offset cleanly up into nacelle belly so all 3 tire bottoms touch exact Y = 0.000 (0 deg level stance)",
+        "Rotate Tool -> press F (ABSOLUTE mode) -> snap dead vertical (0 deg camber, 0 deg toe)!",
+        "Steering: DISABLED | Brakes: 150% | Friction Control: Override -> 1.2 | Spring 1.6 / Damper 1.8"
+      ],
+      "why": "2700 K 4-wheel bogie mains sit aft right behind the aft CoM inside the nacelles, delivering >= 19 deg tail-strike clearance to both tailcone and SCIMITAR nozzles.",
+      "callout": 21
+    },
+    {
+      "id": "rcs_fwd",
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Specialized Control",
+      "symmetry": "2\u00d7 Mirror (Forward)",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "x_com_m": 4.0018,
+      "z_com_m": 2.52,
+      "resources": {},
+      "fuel_config": "5-Way Aero RCS (Fore/Aft/Up/Down/Port-Stbd) \u2022 2300 K",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "rcs",
+      "pos3d": [
+        -1.22,
+        2.52,
+        -3.98671
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Mount in 2\u00d7 Mirror symmetry on forward MK2 Crew Cabin / Drone Core chines",
+        "Keep Fore/Aft + Up/Down + Left/Right enabled for crisp dorsal MechJeb docking translation"
+      ],
+      "why": "2300 K low-drag 5-way aero RCS pods paired fore and aft of orbital CoM provide pure decoupled 6-DOF dorsal docking translation at Hestia 1.",
+      "callout": 22
+    },
+    {
+      "id": "rcs_aft",
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Specialized Control",
+      "symmetry": "2\u00d7 Mirror (Aft)",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "x_com_m": 14.3193,
+      "z_com_m": 2.52,
+      "resources": {},
+      "fuel_config": "5-Way Aero RCS (Balanced Aft Pair) \u2022 2300 K",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "rcs",
+      "pos3d": [
+        -1.08,
+        2.52,
+        6.33079
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Mount in 2\u00d7 Mirror symmetry on Aft Mk2 Adapter shoulders",
+        "Balanced equidistant with Forward RV-105x5 pair across dry orbital CoM"
+      ],
+      "why": "Mirrors the forward RV-105x5 moment arm across the dry orbital CoM so dorsal docking translations introduce zero pitch/yaw coupling.",
+      "callout": 23
+    },
+    {
+      "id": "mp_tank",
+      "part_name": "rcsTankRadialLong",
+      "title": "Stratus-V Cylindrified Monopropellant Tank",
+      "category": "FuelTank",
+      "tech_node": "Specialized Control",
+      "symmetry": "1\u00d7 (Internal Bay Centerline)",
+      "count": 1,
+      "dry_mass_t": 0.03,
+      "fuel_mass_t": 0.2,
+      "thrust_kn": 0.0,
+      "cost": 250,
+      "x_com_m": 12.5943,
+      "z_com_m": 2.42,
+      "resources": {
+        "MonoPropellant": 50.0
+      },
+      "fuel_config": "50 MP (140 MP Total w/ Clamp-O-Tron 75 + Cockpit 15)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "shape": "tank",
+      "pos3d": [
+        0.0,
+        2.08,
+        4.60579
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": false,
+      "paw_tweaks": [
+        "Mount on centerline floor inside CRG-04 Cargo Bay (keeps lateral CoM dead zero)",
+        "Keep 50/50 MP full (brings total RCS propellant to 140 MP -> ~81 m/s RCS dV)"
+      ],
+      "why": "Tops up the built-in 90 MP (Clamp-O-Tron + Cockpit) to 140 MP total inside the shielded bay at just 0.03 t dry mass.",
+      "callout": 24
+    },
+    {
+      "id": "snack_tin",
+      "part_name": "radialSnackTin",
+      "title": "Radial Snack Tin",
+      "category": "Payload",
+      "tech_node": "Basic Rocketry",
+      "symmetry": "1\u00d7 (Internal Bay Centerline)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.225,
+      "thrust_kn": 0.0,
+      "cost": 450,
+      "x_com_m": 12.2443,
+      "z_com_m": 2.62,
+      "resources": {
+        "Snacks": 225.0
+      },
+      "fuel_config": "225 Snacks (37+ Kerbal-days for 6 Crew)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "shape": "tank",
+      "pos3d": [
+        0.0,
+        2.6,
+        4.25579
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": false,
+      "paw_tweaks": [
+        "Mount on forward centerline inside CRG-04 Cargo Bay (keeps lateral CoM X = 0.000)",
+        "Shielded from 2000 K thermal limit during reentry by closed 2500 K bay doors"
+      ],
+      "why": "Provides generous 225-Snack life-support margin for a full 6-Kerbal crew rotation while thermally shielded and laterally centered inside CRG-04.",
+      "callout": 25
+    },
+    {
+      "id": "solar_panels",
+      "part_name": "solarPanels1",
+      "title": "SP-W 3x2 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "2\u00d7 Mirror (Internal Bay)",
+      "count": 2,
+      "dry_mass_t": 0.025,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 440,
+      "x_com_m": 12.7443,
+      "z_com_m": 2.67,
+      "resources": {},
+      "fuel_config": "1.64 EC/s each (Armored Retractable \u2014 Open Bay in Orbit)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "shape": "solar_panel",
+      "pos3d": [
+        -0.52,
+        2.68,
+        4.75579
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Mount inside upper CRG-04 bay side rails so panels extend cleanly when bay doors open in orbit",
+        "CRITICAL: Retract panels and close CRG-04 doors before Kerbin deorbit burn"
+      ],
+      "why": "2000 K armored retractable panels avoid the 1200 K thermal limit of OX-STATs and deliver 3.28 EC/s on orbit while stowed drag-free inside CRG-04.",
+      "callout": 26
+    },
+    {
+      "id": "battery",
+      "part_name": "ksp_r_largeBatteryPack",
+      "title": "Z-400 Rechargeable Battery",
+      "category": "Electrical",
+      "tech_node": "Electrics",
+      "symmetry": "1\u00d7 (Internal Bay)",
+      "count": 1,
+      "dry_mass_t": 0.02,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 550,
+      "x_com_m": 12.9443,
+      "z_com_m": 2.34,
+      "resources": {
+        "ElectricCharge": 400.0
+      },
+      "fuel_config": "400 EC (1,400 EC Total w/ Drone Core + Cockpit)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "shape": "battery",
+      "pos3d": [
+        -0.52,
+        2.3,
+        4.90579
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": false,
+      "paw_tweaks": [
+        "Mount on port lower rail inside CRG-04 Cargo Bay (balances Comm 16-S on starboard rail)",
+        "Provides 1,400 EC total buffer for dark-side orbital phasing and reentry SAS"
+      ],
+      "why": "Lightweight 0.02 t buffer brings total avionics energy to 1,400 EC inside the shielded bay.",
+      "callout": 27
+    },
+    {
+      "id": "comm_16s",
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "Start",
+      "symmetry": "1\u00d7 (Internal Bay)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "x_com_m": 12.5943,
+      "z_com_m": 1.96,
+      "resources": {},
+      "fuel_config": "DIRECT 250k (Unbreakable Fixed Omni)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "shape": "comm_16s",
+      "pos3d": [
+        0.52,
+        1.96,
+        4.60579
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "mirror_x": false,
+      "paw_tweaks": [
+        "Mount flush along starboard floor rail inside CRG-04 Cargo Bay",
+        "Always active \u2014 links to KSC L3 250G DSN and Iris relays even with bay doors closed"
+      ],
+      "why": "Zero-drag, always-on armored omni maintains continuous Hardcore CommNet link for uncrewed Helios FT-1 flights.",
+      "callout": 28
+    }
+  ]
+}
