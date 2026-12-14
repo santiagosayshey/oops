@@ -36,7 +36,7 @@ from tools.parts import KSP_ROOT, MM_CACHE, RESOURCE_DENSITY, _extract_subblocks
 GAMEDATA_DIR = KSP_ROOT / "GameData"
 PART_DATABASE = KSP_ROOT / "PartDatabase.cfg"
 STUDIO_INDEX_CACHE = ROOT / "logs/studio_part_index.json"
-STUDIO_INDEX_SCHEMA = 7
+STUDIO_INDEX_SCHEMA = 9
 
 MU_MAGIC = 76543
 
@@ -97,9 +97,10 @@ _MAT_V3_LAYOUTS: dict[int, tuple[str, ...]] = {
 }
 
 _SKIP_NAME_RE = re.compile(
-    r"(?:^|_)(?:col|coll|collider|collision|trigger|depthmask|mask|flag|flagtransform|"
+    r"(?:^|_)(?:col|coll|collider|collision|trigger|depthmask|mask|flag|flags|flagtransform|"
     r"flagquad|flagdecal|flagmesh|decal|fx|exhaust|smoke|flame|thrusttransform|"
-    r"wheelcollider|bounds|dragcube|busted|wheelbusted|icondummy|fairingicondummy)(?:$|_|\d)|"
+    r"wheelcollider|bounds|dragcube|busted|wheelbusted|icondummy|fairingicondummy|"
+    r"flare|halo|lightcone|lightbeam|spotlightcone|glare)(?:$|_|\d)|"
     r"collider|depthmask|flagtransform|flagquad|wheelbusted|icondummy",
     re.I,
 )
@@ -1295,6 +1296,7 @@ def _parse_config_cache_parts(
         shrouds: set[str] = set()
         jettison_modules: list[dict[str, Any]] = []
         truss_nodes: list[dict[str, Any]] = []
+        linked_mesh: dict[str, str] | None = None
         fairing_cfg: dict[str, Any] | None = None
         raw_anims: list[dict[str, Any]] = []
         is_cargo_bay = False
@@ -1328,6 +1330,21 @@ def _parse_config_cache_parts(
             elif mname == "ModuleWheelDamage":
                 for mt in re.finditer(r"^\s*damagedTransformName\s*=\s*(.+)", mod, re.M):
                     depth_masks.add(mt.group(1).strip())
+            elif mname in ("CModuleLinkedMesh", "ModuleRestockLinkedMesh"):
+                lm: dict[str, str] = {}
+                for cfg_k, out_k in (
+                    ("lineObjName", "line"),
+                    ("mainAnchorName", "main_anchor"),
+                    ("targetAnchorName", "target_anchor"),
+                    ("anchorCapName", "anchor_cap"),
+                    ("targetCapName", "target_cap"),
+                    ("targetColliderName", "target_collider"),
+                ):
+                    m_lm = re.search(rf"^\s*{cfg_k}\s*=\s*(.+)", mod, re.M)
+                    if m_lm:
+                        lm[out_k] = m_lm.group(1).strip()
+                if lm:
+                    linked_mesh = lm
             elif mname == "ModuleJettison":
                 j_names: list[str] = []
                 for mj in re.finditer(r"^\s*jettisonName\s*=\s*(.+)", mod, re.M):
@@ -1424,28 +1441,40 @@ def _parse_config_cache_parts(
                         }
                     )
             elif mname == "ModuleLiftingSurface":
-                is_lifting_surface = True
-                ml = re.search(r"^\s*deflectionLiftCoeff\s*=\s*([0-9.eE+-]+)", mod, re.M)
-                lc = float(ml.group(1)) if ml else 0.0
-                if lc > 0:
-                    lift_rating = max(lift_rating, lc)
-                muid = re.search(r"^\s*useInternalDragModel\s*=\s*(\S+)", mod, re.M)
-                mdmax = re.search(r"^\s*dragAtMaxAoA\s*=\s*([0-9.eE+-]+)", mod, re.M)
-                mdmin = re.search(r"^\s*dragAtMinAoA\s*=\s*([0-9.eE+-]+)", mod, re.M)
-                uidrag = (muid.group(1).strip().lower() == "true") if muid else True
-                dmax = float(mdmax.group(1)) if mdmax else 0.5
-                dmin = float(mdmin.group(1)) if mdmin else 0.0
-                if aero_spec is None or aero_spec["type"] == "lifting":
-                    aero_spec = {
-                        "type": "lifting",
-                        "lift_coeff": round(lc, 4),
-                        "ctrl_area": 0.0,
-                        "ctrl_range_deg": 0.0,
-                        "transform_name": "",
-                        "use_internal_drag": uidrag,
-                        "drag_max": round(dmax, 4),
-                        "drag_min": round(dmin, 4),
-                    }
+                mlsc = re.search(r"^\s*liftingSurfaceCurve\s*=\s*(\S+)", mod, re.M)
+                mperp = re.search(r"^\s*perpendicularOnly\s*=\s*(\S+)", mod, re.M)
+                lsc_low = mlsc.group(1).strip().lower() if mlsc else ""
+                perp_only = bool(mperp and mperp.group(1).strip().lower() == "true")
+                is_blunt_body = (
+                    "capsule" in lsc_low
+                    or perp_only
+                    or category.lower() == "thermal"
+                    or "Ablator" in resources
+                    or "heatshield" in raw_name.lower()
+                )
+                if not is_blunt_body:
+                    is_lifting_surface = True
+                    ml = re.search(r"^\s*deflectionLiftCoeff\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                    lc = float(ml.group(1)) if ml else 0.0
+                    if lc > 0:
+                        lift_rating = max(lift_rating, lc)
+                    muid = re.search(r"^\s*useInternalDragModel\s*=\s*(\S+)", mod, re.M)
+                    mdmax = re.search(r"^\s*dragAtMaxAoA\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                    mdmin = re.search(r"^\s*dragAtMinAoA\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                    uidrag = (muid.group(1).strip().lower() == "true") if muid else True
+                    dmax = float(mdmax.group(1)) if mdmax else 0.5
+                    dmin = float(mdmin.group(1)) if mdmin else 0.0
+                    if aero_spec is None or aero_spec["type"] == "lifting":
+                        aero_spec = {
+                            "type": "lifting",
+                            "lift_coeff": round(lc, 4),
+                            "ctrl_area": 0.0,
+                            "ctrl_range_deg": 0.0,
+                            "transform_name": "",
+                            "use_internal_drag": uidrag,
+                            "drag_max": round(dmax, 4),
+                            "drag_min": round(dmin, 4),
+                        }
             elif mname == "ModuleGimbal":
                 mgr = re.search(r"^\s*gimbalRange\s*=\s*([0-9.eE+-]+)", mod, re.M)
                 mgt = re.search(r"^\s*gimbalTransformName\s*=\s*(.+)", mod, re.M)
@@ -1616,6 +1645,7 @@ def _parse_config_cache_parts(
                 "dynamic_nodes": dynamic_nodes,
                 "jettison_modules": jettison_modules,
                 "truss_nodes": truss_nodes,
+                "linked_mesh": linked_mesh,
                 "fairing_cfg": fairing_cfg,
                 "anim_specs": anim_specs,
                 "constrain_links": constrain_links,
@@ -1900,14 +1930,20 @@ def _should_skip_node(node: MuNode, hard_skip_names: set[str], materials: list[M
     # Icon_Only = VAB part-picker dummy (e.g. FairingIconDummy); note Icon_Hidden IS shown in flight!
     if node.tag and node.tag.lower() in ("airlock", "ladder", "icon_only"):
         return True
-    # Check material shaders if available
+    # Check material shaders/names if available (skip invisible depth masks, particles, and volumetric flares/glows)
     if node.material_indices and materials:
-        shaders = [
-            materials[idx].shader.lower()
-            for idx in node.material_indices
-            if 0 <= idx < len(materials)
-        ]
-        if shaders and all(("depthmask" in sh or "particle" in sh) for sh in shaders):
+        used_mats = [materials[idx] for idx in node.material_indices if 0 <= idx < len(materials)]
+        if used_mats and all(
+            (
+                "depthmask" in m.shader.lower()
+                or "particle" in m.shader.lower()
+                or "additive" in m.shader.lower()
+                or "unlit transparent" in m.shader.lower()
+                or m.shader.lower() in ("legacy_12", "legacy_14", "legacy_15")
+                or any(tok in m.name.lower() for tok in ("flare", "lightcone", "lightbeam", "spotlightcone", "glare"))
+            )
+            for m in used_mats
+        ):
             return True
     return False
 
@@ -2294,6 +2330,12 @@ def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str
 
     hints = spec.get("module_hints", {})
     hard_skip_names = {n for n in hints.get("depth_masks", [])} | {n.lower() for n in hints.get("depth_masks", [])}
+    linked_mesh = hints.get("linked_mesh") or {}
+    for lm_key in ("line", "target_anchor", "target_cap", "target_collider"):
+        lm_name = linked_mesh.get(lm_key)
+        if lm_name:
+            hard_skip_names.add(lm_name)
+            hard_skip_names.add(lm_name.lower())
     default_hidden_names = {n.lower() for n in hints.get("variant_hidden", [])}
     shroud_names = {n.lower() for n in hints.get("shrouds", [])}
     has_jettison = bool(hints.get("jettison_modules") or shroud_names)

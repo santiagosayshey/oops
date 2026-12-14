@@ -510,6 +510,39 @@ def _is_les_engine(part: dict[str, Any]) -> bool:
     return "launchescape" in pn or "launch escape" in tl
 
 
+def _is_blunt_reentry_part(part: dict[str, Any], spec: dict[str, Any] | None) -> bool:
+    """Return True for blunt-body heat shields & reentry capsules whose ModuleLiftingSurface is not a wing."""
+    pn = str(part.get("part_name", "")).lower()
+    cat = str((spec or {}).get("category", "")).lower()
+    res = (spec or {}).get("resources") or {}
+    hints = (spec or {}).get("module_hints") or {}
+    aero = (spec or {}).get("aero") or {}
+    if "heatshield" in pn or cat == "thermal" or ("Ablator" in res and not hints.get("has_command")):
+        return True
+    if hints.get("has_command") and not aero.get("use_internal_drag", True):
+        if not any(k in pn for k in ("cockpit", "mk2", "mk3", "mk4")):
+            return True
+    return False
+
+
+def _has_real_wings(aero_model: dict[str, Any]) -> bool:
+    """Return True when the craft has meaningful aerodynamic lifting surfaces for static-margin stability."""
+    wing_lc = 0.0
+    total_lc = 0.0
+    for s in aero_model.get("surfaces", []):
+        if s.get("type") == "airbrake":
+            continue
+        lc = float(s.get("lift_coeff", 0.0))
+        if lc <= 1e-6:
+            continue
+        total_lc += lc
+        if s.get("use_internal_drag", True):
+            wing_lc += lc
+    if str(aero_model.get("mode", "sph")).lower() == "vab":
+        return wing_lc >= 0.05
+    return total_lc >= 0.05
+
+
 def build_aero_model(
     parts_3d: list[dict[str, Any]],
     index: PartConfigIndex,
@@ -605,10 +638,10 @@ def build_aero_model(
             rw_total[1] += float(rwt[1])
             rw_total[2] += float(rwt[2])
 
-        # 3. Lifting / Control / Airbrake surfaces (external only)
+        # 3. Lifting / Control / Airbrake surfaces (external only, excluding blunt-body reentry capsules/heat shields)
         aero = (spec or {}).get("aero")
         uses_internal_drag = False
-        if aero and not is_internal:
+        if aero and not is_internal and not _is_blunt_reentry_part(p, spec):
             uses_internal_drag = bool(aero.get("use_internal_drag", True))
             col_off = (spec or {}).get("col_offset_rh") or (0.0, 0.0, 0.0)
             if col_off[0] or col_off[1] or col_off[2]:
@@ -1354,7 +1387,7 @@ def evaluate_aero(
     static_margin_m: float | None = None
     col_world: list[float] | None = None
     cm_alpha_knm_deg = 0.0
-    if atmo["in_atmosphere"]:
+    if atmo["in_atmosphere"] and _has_real_wings(aero_model):
         q_stab = max(q_kpa, 1.0)
         da = 1.0
         l_p, _, _, _, _, tau_p, _ = _eval_aero_forces_and_moments(

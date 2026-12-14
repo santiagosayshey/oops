@@ -24,7 +24,7 @@ large part tables, and full-file implementation reads evaporate when the subagen
 | Surveying `>= 3` archived missions or deep codebase research | **Delegate** | `research` — `Codebase Researcher` |
 | New full mission script (`missions/*.py`) or multi-file `fsw/`/`tools/` work | **Delegate** | `self` — `Mission Author` / `FSW Implementer` |
 | Pre-launch audit of a Hardcore crewed/interplanetary/aircraft mission | **Delegate** | `research` — `Pre-Flight Auditor` |
-| New Craft Studio 2D/3D draft blueprint (`docs/blueprints/*.json`) | **Delegate** | `self` — `Draft Blueprint Author` |
+| New Craft Studio 3D draft blueprint (`docs/blueprints/*.json`) | **Delegate** | `self` — `Draft Blueprint Author` |
 | Single `status.py` (`--save`/`--log 20`/`--events`), `inspect_craft.py`, small edits, live flight ops, `HANDOFF.md`, git | **Direct** | Main orchestrator |
 
 > **Enforcement:** `.agents/hooks/compaction_alert.py` monitors single-turn context growth.
@@ -74,7 +74,6 @@ automatically). Include exact file paths, constraints, and expected return forma
 - **Pass:** Target vehicle role/constraints (`sph` aircraft/SSTO or `vab` rocket), unlocked tech/part preferences, and reference draft (`docs/blueprints/daedalus_1.json` or `viper_f16.json`).
 - **Ask for:**
   1. Verify every part is `UNLOCKED` via `.venv/bin/python tools/parts.py` (exact VAB/SPH titles, wet/dry mass, fuel, real KSP `CoMOffset` from `logs/studio_part_index.json`).
-  2. Author `docs/blueprints/<id>.json` with clean inline stack snapping, explicit `pos3d`/`rot3d_deg`/`rot3d_deg_r`/`mirror_x` for radial/asymmetric parts, PAW tweaks, and SPH/VAB build checklist.
-  3. Generate & verify 2D SVG via `.venv/bin/python tools/blueprint.py docs/blueprints/<id>.json --verify`.
-  4. Verify `0` `.mu` fallbacks via `.venv/bin/python tools/mu_parser.py --test-draft docs/blueprints/<id>.json` and empirically audit 3D clearances (all tires `Y = 0.000`, zero self-intersection/overhang, tail-strike angle, Wet->Dry CoM shift, and Kerbin Wind Tunnel stability) via `.venv/bin/python tools/studio_server.py --inspect-draft <id>`.
-  5. Return created file paths, mass/TWR/CoM/static-margin summary, and verification results.
+  2. Author `docs/blueprints/<id>.json` with clean inline stack snapping, explicit `pos3d`/`rot3d_deg`/`rot3d_deg_r`/`mirror_x` for radial/asymmetric parts, and PAW tweaks (no 2D SVG blueprint generation needed — Craft Studio V5 renders real 3D `.mu` meshes directly).
+  3. Verify `0` `.mu` fallbacks via `.venv/bin/python tools/mu_parser.py --test-draft docs/blueprints/<id>.json` and empirically audit 3D clearances (all tires `Y = 0.000`, zero self-intersection/overhang, tail-strike angle, Wet->Dry CoM shift, and Kerbin Wind Tunnel stability) via `.venv/bin/python tools/studio_server.py --inspect-draft <id>`.
+  4. Return created file paths, mass/TWR/CoM/static-margin summary, and verification results.

@@ -1,0 +1,849 @@
+"""Multi-tab concurrent mission subprocess manager for OOPS Mission Control V5."""
+
+from __future__ import annotations
+
+import ast
+import asyncio
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import datetime
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+from typing import Any, Literal
+import uuid
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from .models import LogEntry, MissionScriptInfo, RunInfo, RunStatus, StartRunRequest
+from .telemetry import TelemetryBroker
+
+PYTHON = str(ROOT / ".venv" / "bin" / "python")
+MISSIONS_DIR = ROOT / "missions"
+RUN_LOGS_DIR = ROOT / "logs" / "runs"
+
+MAX_LOGS_PER_RUN = 4000
+
+LOG_LINE_RE = re.compile(
+    r"^(?:\d{4}-\d{2}-\d{2}\s+)?(\d{2}:\d{2}:\d{2})\s+(DEBUG|INFO|WARNING|WARN|ERROR|CRITICAL|CRIT)\s+\[([^\]]+)\]\s*(.*)$"
+)
+CONSOLE_LOG_RE = re.compile(
+    r"^\d{2}:\d{2}:\d{2}\s+(DEBUG|INFO|WARNING|WARN|ERROR|CRITICAL|CRIT)\s+"
+)
+STEP_RE = re.compile(r"^===\s+(.+?)\s+===$")
+
+_LEVEL_ORDER: dict[str, int] = {
+    "DEBUG": 10,
+    "INFO": 20,
+    "WARN": 30,
+    "ERROR": 40,
+}
+
+
+class ConcurrencyConflictError(ValueError):
+    """Raised when launching a second RUNNING mission without force_concurrent=True."""
+
+
+class RunNotFoundError(KeyError):
+    """Raised when a run_id does not exist."""
+
+
+class InvalidRunStateError(ValueError):
+    """Raised when an action is invalid for the run's current state."""
+
+
+def extract_mission_metadata(path: Path) -> tuple[list[str], str]:
+    """Parse `*.step("name")` calls in source order and module docstring via AST (zero execution)."""
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8", errors="ignore"))
+    except (OSError, SyntaxError):
+        return [], ""
+
+    doc = (ast.get_docstring(tree) or "").strip()
+    ordered: list[tuple[int, str]] = []
+    seen: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "step":
+            if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+                name = node.args[0].value.strip()
+                key = name.lower()
+                if name and key not in seen:
+                    seen.add(key)
+                    ordered.append((getattr(node, "lineno", 0), name))
+    ordered.sort(key=lambda x: x[0])
+    return [name for _, name in ordered], doc
+
+
+def _normalize_level(raw: str) -> Literal["DEBUG", "INFO", "WARN", "ERROR"]:
+    up = raw.strip().upper()
+    if up == "DEBUG":
+        return "DEBUG"
+    if up in ("WARN", "WARNING"):
+        return "WARN"
+    if up in ("ERROR", "CRITICAL", "CRIT"):
+        return "ERROR"
+    return "INFO"
+
+
+def _now_ts() -> str:
+    return datetime.now().strftime("%H:%M:%S")
+
+
+def _extract_handover_prompt(line: str) -> str:
+    marker = "PLAYER ACTION REQUIRED:"
+    idx = line.find(marker)
+    if idx != -1:
+        text = line[idx + len(marker) :].strip()
+        if text:
+            return text
+    marker2 = "PLAYER ACTION REQUIRED"
+    idx2 = line.find(marker2)
+    if idx2 != -1:
+        text = line[idx2 + len(marker2) :].lstrip(":- ").strip()
+        if text:
+            return text
+    cleaned = line.strip()
+    return cleaned or "Operator action required. Click Continue when ready."
+
+
+@dataclass
+class _ManagedRun:
+    info: RunInfo
+    script_abs_path: Path
+    base_no_warp: bool
+    base_verbose: bool
+    base_dry_run: bool
+    proc: subprocess.Popen[str] | None = None
+    generation: int = 0
+    log_seq: int = 0
+    logs: deque[LogEntry] = field(default_factory=lambda: deque(maxlen=MAX_LOGS_PER_RUN))
+    manual_stop_requested: bool = False
+    abort_requested: bool = False
+    last_step: str | None = None
+
+
+class RunManager:
+    """Manages concurrent mission subprocess tabs, isolated log tailing, and WS fan-out."""
+
+    def __init__(self, telemetry: TelemetryBroker) -> None:
+        self._telemetry = telemetry
+        self._lock = threading.RLock()
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
+        self._runs: dict[str, _ManagedRun] = {}
+        self._run_order: list[str] = []
+
+    def set_loop(self, loop: asyncio.AbstractEventLoop) -> None:
+        with self._lock:
+            self._loop = loop
+
+    def subscribe_with_snapshot(
+        self,
+    ) -> tuple[asyncio.Queue[dict[str, Any]], list[RunInfo], dict[str, list[LogEntry]]]:
+        """Atomically register a WS subscriber and capture open runs + buffered logs."""
+        q: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=256)
+        with self._lock:
+            self._subscribers.add(q)
+            open_runs: list[RunInfo] = []
+            logs_by_run: dict[str, list[LogEntry]] = {}
+            for rid in self._run_order:
+                mr = self._runs.get(rid)
+                if mr is None or mr.info.closed:
+                    continue
+                open_runs.append(mr.info.model_copy(deep=True))
+                logs_by_run[rid] = list(mr.logs)
+        return q, open_runs, logs_by_run
+
+    def unsubscribe(self, q: asyncio.Queue[dict[str, Any]]) -> None:
+        with self._lock:
+            self._subscribers.discard(q)
+
+    def _emit_event(self, payload: dict[str, Any]) -> None:
+        with self._lock:
+            loop = self._loop
+            subs = list(self._subscribers)
+        if loop is None or loop.is_closed() or not subs:
+            return
+
+        def _deliver() -> None:
+            for q in subs:
+                if q.full():
+                    try:
+                        q.get_nowait()
+                    except asyncio.QueueEmpty:
+                        pass
+                try:
+                    q.put_nowait(payload)
+                except asyncio.QueueFull:
+                    pass
+
+        try:
+            loop.call_soon_threadsafe(_deliver)
+        except RuntimeError:
+            pass
+
+    def _emit_run_updated(self, run: RunInfo) -> None:
+        self._emit_event({"type": "run_updated", "run": run.model_dump()})
+
+    def _emit_run_removed(self, run_id: str) -> None:
+        self._emit_event({"type": "run_removed", "run_id": run_id})
+
+    def _emit_log_batch(self, run_id: str, entries: list[LogEntry]) -> None:
+        if not entries:
+            return
+        self._emit_event(
+            {
+                "type": "log_batch",
+                "run_id": run_id,
+                "entries": [e.model_dump() for e in entries],
+            }
+        )
+
+    def list_missions(self) -> list[MissionScriptInfo]:
+        """Scan missions/*.py (excluding _*), newest first, with AST steps and docstrings."""
+        if not MISSIONS_DIR.is_dir():
+            return []
+        found: list[MissionScriptInfo] = []
+        for path in MISSIONS_DIR.glob("*.py"):
+            if path.name.startswith("_") or not path.is_file():
+                continue
+            try:
+                mtime = path.stat().st_mtime
+            except OSError:
+                continue
+            steps, doc = extract_mission_metadata(path)
+            rel_path = str(path.relative_to(ROOT))
+            found.append(
+                MissionScriptInfo(
+                    name=path.stem,
+                    path=rel_path,
+                    steps=steps,
+                    mtime=mtime,
+                    docstring=doc,
+                )
+            )
+        found.sort(key=lambda m: m.mtime, reverse=True)
+        return found
+
+    def _resolve_mission_path(self, script_ref: str) -> Path:
+        raw = script_ref.strip()
+        if not raw or "\x00" in raw:
+            raise FileNotFoundError(f"Invalid mission script reference: '{script_ref}'")
+        # Accept stem ("orion_1"), filename ("orion_1.py"), or "missions/orion_1.py"
+        if raw.startswith("missions/"):
+            raw = raw[len("missions/") :]
+        if "/" in raw or "\\" in raw or ".." in raw:
+            raise FileNotFoundError(f"Mission script must reside directly in missions/: '{script_ref}'")
+        if not raw.endswith(".py"):
+            raw = f"{raw}.py"
+        if raw.startswith("_"):
+            raise FileNotFoundError(f"Hidden script cannot be launched: '{script_ref}'")
+
+        missions_resolved = MISSIONS_DIR.resolve()
+        candidate = (MISSIONS_DIR / raw).resolve()
+        if not candidate.is_relative_to(missions_resolved) or not candidate.is_file():
+            raise FileNotFoundError(f"Mission script '{script_ref}' not found in missions/")
+        return candidate
+
+    def list_runs(self, *, include_closed: bool = False) -> list[RunInfo]:
+        with self._lock:
+            out: list[RunInfo] = []
+            for rid in self._run_order:
+                mr = self._runs.get(rid)
+                if mr is None:
+                    continue
+                if not include_closed and mr.info.closed:
+                    continue
+                out.append(mr.info.model_copy(deep=True))
+            return out
+
+    def get_run(self, run_id: str) -> RunInfo | None:
+        with self._lock:
+            mr = self._runs.get(run_id)
+            return mr.info.model_copy(deep=True) if mr is not None else None
+
+    def active_running_count(self) -> int:
+        with self._lock:
+            return sum(
+                1
+                for mr in self._runs.values()
+                if not mr.info.closed and mr.info.status in ("RUNNING", "HANDOVER")
+            )
+
+    def get_logs(
+        self,
+        run_id: str,
+        *,
+        since_seq: int = 0,
+        level: str | None = None,
+    ) -> list[LogEntry]:
+        with self._lock:
+            mr = self._runs.get(run_id)
+            if mr is None:
+                raise RunNotFoundError(run_id)
+            entries = [e for e in mr.logs if e.seq > since_seq]
+        if level:
+            min_ord = _LEVEL_ORDER.get(_normalize_level(level), 10)
+            entries = [e for e in entries if _LEVEL_ORDER.get(e.level, 20) >= min_ord]
+        return entries
+
+    def _append_log_locked(
+        self,
+        mr: _ManagedRun,
+        *,
+        level: Literal["DEBUG", "INFO", "WARN", "ERROR"],
+        source: str,
+        message: str,
+        ts: str | None = None,
+    ) -> tuple[LogEntry, bool]:
+        """Append a single LogEntry under self._lock; returns (entry, run_info_changed)."""
+        mr.log_seq += 1
+        entry = LogEntry(
+            seq=mr.log_seq,
+            ts=ts or _now_ts(),
+            level=level,
+            source=source,
+            message=message,
+        )
+        mr.logs.append(entry)
+
+        changed = False
+        sm = STEP_RE.match(message.strip())
+        if sm:
+            raw_step = sm.group(1).strip()
+            canon_step = next(
+                (s for s in mr.info.steps if s.lower() == raw_step.lower()),
+                raw_step,
+            )
+            if not mr.info.steps_seen or mr.info.steps_seen[-1].lower() != canon_step.lower():
+                mr.info.steps_seen.append(canon_step)
+            if mr.info.current_step != canon_step:
+                mr.info.current_step = canon_step
+            mr.last_step = canon_step
+            changed = True
+
+        if ("PLAYER ACTION REQUIRED" in message) and mr.info.status == "RUNNING":
+            mr.info.status = "HANDOVER"
+            mr.info.handover_prompt = _extract_handover_prompt(message)
+            changed = True
+
+        return entry, changed
+
+    def _build_flags(
+        self,
+        *,
+        from_step: str | None,
+        no_warp: bool,
+        verbose: bool,
+        dry_run: bool,
+    ) -> list[str]:
+        flags: list[str] = []
+        if from_step:
+            flags.extend(["--from", from_step])
+        if no_warp:
+            flags.append("--no-warp")
+        if verbose:
+            flags.append("-v")
+        if dry_run:
+            flags.append("--dry-run")
+        return flags
+
+    def _spawn_process_locked(self, mr: _ManagedRun, log_path: Path, flags: list[str]) -> None:
+        """Spawn a mission subprocess for `mr` and start its stdout + log-file watcher threads."""
+        RUN_LOGS_DIR.mkdir(parents=True, exist_ok=True)
+        mr.generation += 1
+        gen = mr.generation
+        mr.manual_stop_requested = False
+        mr.abort_requested = False
+
+        rel_script = str(mr.script_abs_path.relative_to(ROOT))
+        cmd = [PYTHON, "-u", rel_script, *flags]
+        env = dict(os.environ)
+        env["OOPS_LOG_PATH"] = str(log_path)
+        env["NO_COLOR"] = "1"
+
+        proc = subprocess.Popen(
+            cmd,
+            cwd=str(ROOT),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+            env=env,
+        )
+        mr.proc = proc
+        mr.info.pid = proc.pid
+        mr.info.status = "RUNNING"
+        mr.info.ended_at = None
+        mr.info.return_code = None
+        mr.info.handover_prompt = None
+        mr.info.flags = list(flags)
+        mr.info.log_path = str(log_path.relative_to(ROOT))
+
+        stop_tail = threading.Event()
+        drain_lock = threading.Lock()
+        tail_offset = [0]
+
+        def _drain_once() -> None:
+            with drain_lock:
+                if not log_path.is_file():
+                    return
+                try:
+                    with log_path.open("r", encoding="utf-8", errors="replace") as fh:
+                        fh.seek(tail_offset[0])
+                        raw_lines = fh.readlines()
+                        tail_offset[0] = fh.tell()
+                except OSError:
+                    return
+                if not raw_lines:
+                    return
+
+                batch: list[LogEntry] = []
+                updated_info: RunInfo | None = None
+                with self._lock:
+                    cur = self._runs.get(mr.info.run_id)
+                    if cur is None or cur.generation != gen:
+                        return
+                    for raw in raw_lines:
+                        line = raw.rstrip("\r\n")
+                        if not line:
+                            continue
+                        m = LOG_LINE_RE.match(line)
+                        if m:
+                            ts, lvl, name, msg = m.groups()
+                            short = name[5:] if name.startswith("oops.") else name
+                            entry, changed = self._append_log_locked(
+                                cur,
+                                level=_normalize_level(lvl),
+                                source=short,
+                                message=msg,
+                                ts=ts,
+                            )
+                        else:
+                            entry, changed = self._append_log_locked(
+                                cur,
+                                level="INFO",
+                                source="log",
+                                message=line,
+                            )
+                        batch.append(entry)
+                        if changed:
+                            updated_info = cur.info.model_copy(deep=True)
+
+            if batch:
+                self._emit_log_batch(mr.info.run_id, batch)
+            if updated_info is not None:
+                self._emit_run_updated(updated_info)
+
+        tail_thread = threading.Thread(
+            target=self._tail_log_file,
+            args=(_drain_once, stop_tail),
+            daemon=True,
+            name=f"run-tail-{mr.info.run_id}-{gen}",
+        )
+        tail_thread.start()
+
+        stdout_thread = threading.Thread(
+            target=self._watch_subprocess,
+            args=(mr.info.run_id, gen, proc, _drain_once, stop_tail, tail_thread),
+            daemon=True,
+            name=f"run-proc-{mr.info.run_id}-{gen}",
+        )
+        stdout_thread.start()
+
+    def start_run(self, req: StartRunRequest) -> RunInfo:
+        script_abs = self._resolve_mission_path(req.script)
+        steps, _ = extract_mission_metadata(script_abs)
+
+        with self._lock:
+            running_tabs = [
+                mr.info.script
+                for mr in self._runs.values()
+                if not mr.info.closed and mr.info.status == "RUNNING"
+            ]
+            if running_tabs and not req.force_concurrent:
+                active_names = ", ".join(running_tabs)
+                raise ConcurrencyConflictError(
+                    f"Mission already RUNNING ({active_names}). Confirm force_concurrent=true to run concurrently."
+                )
+
+            run_id = uuid.uuid4().hex[:8]
+            stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            log_path = RUN_LOGS_DIR / f"{stamp}_{script_abs.stem}_{run_id}.log"
+            flags = self._build_flags(
+                from_step=req.from_step,
+                no_warp=req.no_warp,
+                verbose=req.verbose,
+                dry_run=req.dry_run,
+            )
+
+            info = RunInfo(
+                run_id=run_id,
+                script=script_abs.stem,
+                script_path=str(script_abs.relative_to(ROOT)),
+                status="RUNNING",
+                pid=None,
+                started_at=time.time(),
+                ended_at=None,
+                return_code=None,
+                log_path=str(log_path.relative_to(ROOT)),
+                steps=steps,
+                steps_seen=[],
+                current_step=req.from_step,
+                from_step=req.from_step,
+                flags=flags,
+                handover_prompt=None,
+                closed=False,
+            )
+            mr = _ManagedRun(
+                info=info,
+                script_abs_path=script_abs,
+                base_no_warp=req.no_warp,
+                base_verbose=req.verbose,
+                base_dry_run=req.dry_run,
+                last_step=req.from_step,
+            )
+            self._runs[run_id] = mr
+            self._run_order.append(run_id)
+
+            flag_note = f" ({' '.join(flags)})" if flags else ""
+            start_entry, _ = self._append_log_locked(
+                mr,
+                level="INFO",
+                source="mc",
+                message=f"Starting {script_abs.stem}{flag_note}...",
+            )
+            self._spawn_process_locked(mr, log_path, flags)
+            snap = mr.info.model_copy(deep=True)
+
+        self._emit_run_updated(snap)
+        self._emit_log_batch(run_id, [start_entry])
+        return snap
+
+    def _tail_log_file(
+        self,
+        drain_once: Any,
+        stop_event: threading.Event,
+    ) -> None:
+        while not stop_event.is_set():
+            drain_once()
+            stop_event.wait(0.08)
+        # Final drain after process exits so tail lines are never lost
+        drain_once()
+
+    def _watch_subprocess(
+        self,
+        run_id: str,
+        gen: int,
+        proc: subprocess.Popen[str],
+        drain_once: Any,
+        stop_tail: threading.Event,
+        tail_thread: threading.Thread,
+    ) -> None:
+        assert proc.stdout is not None
+        try:
+            for raw in proc.stdout:
+                line = raw.rstrip("\r\n")
+                if not line:
+                    continue
+                if "PLAYER ACTION REQUIRED" in line or "Press ENTER" in line:
+                    # Flush any preceding step/log lines from OOPS_LOG_PATH before emitting HANDOVER
+                    drain_once()
+                    prompt = _extract_handover_prompt(line)
+                    updated: RunInfo | None = None
+                    with self._lock:
+                        mr = self._runs.get(run_id)
+                        if mr is not None and mr.generation == gen and mr.info.status == "RUNNING":
+                            mr.info.status = "HANDOVER"
+                            mr.info.handover_prompt = prompt
+                            updated = mr.info.model_copy(deep=True)
+                    if updated is not None:
+                        self._emit_run_updated(updated)
+                elif not CONSOLE_LOG_RE.match(line) and "Press ENTER" not in line:
+                    # Capture startup tracebacks / unlogged stderr lines not written to OOPS_LOG_PATH
+                    lvl: Literal["WARN", "ERROR"] = (
+                        "ERROR"
+                        if ("Traceback" in line or "Error:" in line or "Exception" in line)
+                        else "WARN"
+                    )
+                    entry: LogEntry | None = None
+                    with self._lock:
+                        mr = self._runs.get(run_id)
+                        if mr is not None and mr.generation == gen:
+                            entry, _ = self._append_log_locked(
+                                mr,
+                                level=lvl,
+                                source="stderr",
+                                message=line,
+                            )
+                    if entry is not None:
+                        self._emit_log_batch(run_id, [entry])
+        except Exception:
+            pass
+
+        rc = proc.wait()
+        stop_tail.set()
+        tail_thread.join(timeout=1.5)
+
+        updated_snap: RunInfo | None = None
+        exit_entry: LogEntry | None = None
+        with self._lock:
+            mr = self._runs.get(run_id)
+            if mr is None or mr.generation != gen:
+                return
+            mr.proc = None
+            mr.info.pid = None
+            mr.info.handover_prompt = None
+            mr.info.return_code = rc
+
+            if mr.manual_stop_requested:
+                mr.info.status = "MANUAL"
+                exit_entry, _ = self._append_log_locked(
+                    mr,
+                    level="WARN",
+                    source="mc",
+                    message=(
+                        f"Manual control active (paused at '{mr.last_step or 'start'}'). "
+                        "Click Give Back to resume."
+                    ),
+                )
+            elif mr.abort_requested:
+                mr.info.status = "ABORTED"
+                mr.info.ended_at = time.time()
+            elif rc == 0:
+                mr.info.status = "DONE"
+                mr.info.ended_at = time.time()
+                exit_entry, _ = self._append_log_locked(
+                    mr,
+                    level="INFO",
+                    source="mc",
+                    message=f"{mr.info.script} finished cleanly (exit 0).",
+                )
+            else:
+                mr.info.status = "ERROR"
+                mr.info.ended_at = time.time()
+                exit_entry, _ = self._append_log_locked(
+                    mr,
+                    level="ERROR",
+                    source="mc",
+                    message=f"{mr.info.script} exited with code {rc}.",
+                )
+            updated_snap = mr.info.model_copy(deep=True)
+
+        if exit_entry is not None:
+            self._emit_log_batch(run_id, [exit_entry])
+        if updated_snap is not None:
+            self._emit_run_updated(updated_snap)
+
+    @staticmethod
+    def _terminate_proc(proc: subprocess.Popen[str] | None) -> None:
+        if proc is None or proc.poll() is not None:
+            return
+        try:
+            proc.send_signal(signal.SIGINT)
+            proc.wait(timeout=3.0)
+            return
+        except Exception:
+            pass
+        try:
+            proc.kill()
+            proc.wait(timeout=1.5)
+        except Exception:
+            pass
+
+    def continue_run(self, run_id: str) -> RunInfo:
+        with self._lock:
+            mr = self._runs.get(run_id)
+            if mr is None:
+                raise RunNotFoundError(run_id)
+            if mr.info.status != "HANDOVER":
+                raise InvalidRunStateError(f"Run '{run_id}' is not awaiting handover (status={mr.info.status}).")
+            proc = mr.proc
+            if proc is None or proc.poll() is not None or proc.stdin is None:
+                raise InvalidRunStateError(f"Run '{run_id}' subprocess stdin is unavailable.")
+            try:
+                proc.stdin.write("\n")
+                proc.stdin.flush()
+            except OSError as exc:
+                raise InvalidRunStateError(f"Failed to signal handover continuation: {exc}") from exc
+
+            mr.info.status = "RUNNING"
+            mr.info.handover_prompt = None
+            entry, _ = self._append_log_locked(
+                mr,
+                level="INFO",
+                source="mc",
+                message="Operator confirmed handover — continuing mission.",
+            )
+            snap = mr.info.model_copy(deep=True)
+
+        self._emit_log_batch(run_id, [entry])
+        self._emit_run_updated(snap)
+        return snap
+
+    def take_control(self, run_id: str) -> RunInfo:
+        with self._lock:
+            mr = self._runs.get(run_id)
+            if mr is None:
+                raise RunNotFoundError(run_id)
+            if mr.info.status not in ("RUNNING", "HANDOVER"):
+                raise InvalidRunStateError(f"Run '{run_id}' is not active (status={mr.info.status}).")
+            mr.manual_stop_requested = True
+            if mr.info.steps_seen:
+                mr.last_step = mr.info.steps_seen[-1]
+            elif mr.info.current_step:
+                mr.last_step = mr.info.current_step
+            proc = mr.proc
+            entry, _ = self._append_log_locked(
+                mr,
+                level="WARN",
+                source="mc",
+                message=f"Taking manual control (disarming FSW at step '{mr.last_step or 'start'}')...",
+            )
+
+        self._emit_log_batch(run_id, [entry])
+        self._terminate_proc(proc)
+
+        with self._lock:
+            mr = self._runs.get(run_id)
+            if mr is None:
+                raise RunNotFoundError(run_id)
+            mr.proc = None
+            mr.info.pid = None
+            mr.info.status = "MANUAL"
+            mr.info.handover_prompt = None
+            snap = mr.info.model_copy(deep=True)
+
+        self._emit_run_updated(snap)
+        return snap
+
+    def give_back(self, run_id: str, from_step: str | None = None) -> RunInfo:
+        with self._lock:
+            mr = self._runs.get(run_id)
+            if mr is None:
+                raise RunNotFoundError(run_id)
+            if mr.info.status != "MANUAL":
+                raise InvalidRunStateError(f"Run '{run_id}' is not in MANUAL mode (status={mr.info.status}).")
+
+            resume_step = (from_step or "").strip() or mr.last_step or mr.info.from_step
+            if resume_step and mr.info.steps:
+                resume_step = next(
+                    (s for s in mr.info.steps if s.lower() == resume_step.lower()),
+                    resume_step,
+                )
+
+            stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            next_gen = mr.generation + 1
+            log_path = RUN_LOGS_DIR / f"{stamp}_{mr.info.script}_{run_id}_r{next_gen}.log"
+            flags = self._build_flags(
+                from_step=resume_step,
+                no_warp=mr.base_no_warp,
+                verbose=mr.base_verbose,
+                dry_run=mr.base_dry_run,
+            )
+
+            mr.info.from_step = resume_step
+            if resume_step:
+                mr.info.current_step = resume_step
+                mr.last_step = resume_step
+
+            sep_msg = (
+                f"─── Handing control back to FSW (--from {resume_step}) ───"
+                if resume_step
+                else "─── Handing control back to FSW ───"
+            )
+            sep_entry, _ = self._append_log_locked(
+                mr,
+                level="INFO",
+                source="mc",
+                message=sep_msg,
+            )
+            self._spawn_process_locked(mr, log_path, flags)
+            snap = mr.info.model_copy(deep=True)
+
+        self._emit_log_batch(run_id, [sep_entry])
+        self._emit_run_updated(snap)
+        return snap
+
+    def abort_run(self, run_id: str) -> tuple[RunInfo, bool, str]:
+        with self._lock:
+            mr = self._runs.get(run_id)
+            if mr is None:
+                raise RunNotFoundError(run_id)
+            mr.abort_requested = True
+            mr.manual_stop_requested = False
+            proc = mr.proc
+            abort_entry, _ = self._append_log_locked(
+                mr,
+                level="ERROR",
+                source="mc",
+                message="ABORT & SAFE triggered — stopping mission and disarming vessel...",
+            )
+
+        self._emit_log_batch(run_id, [abort_entry])
+        self._terminate_proc(proc)
+        disarm_ok, disarm_msg = self._telemetry.disarm_vessel_krpc()
+
+        with self._lock:
+            mr = self._runs.get(run_id)
+            if mr is None:
+                raise RunNotFoundError(run_id)
+            mr.proc = None
+            mr.info.pid = None
+            mr.info.status = "ABORTED"
+            mr.info.ended_at = mr.info.ended_at or time.time()
+            mr.info.handover_prompt = None
+            disarm_entry, _ = self._append_log_locked(
+                mr,
+                level="WARN" if disarm_ok else "ERROR",
+                source="mc",
+                message=disarm_msg,
+            )
+            snap = mr.info.model_copy(deep=True)
+
+        self._emit_log_batch(run_id, [disarm_entry])
+        self._emit_run_updated(snap)
+        return snap, disarm_ok, disarm_msg
+
+    def close_run(self, run_id: str, *, force: bool = False) -> RunInfo:
+        with self._lock:
+            mr = self._runs.get(run_id)
+            if mr is None:
+                raise RunNotFoundError(run_id)
+            is_active = mr.info.status in ("RUNNING", "HANDOVER", "MANUAL")
+            if is_active and not force:
+                raise InvalidRunStateError(
+                    f"Cannot close active run '{run_id}' (status={mr.info.status}) without force=true."
+                )
+
+        if is_active and force:
+            self.abort_run(run_id)
+
+        with self._lock:
+            mr = self._runs.get(run_id)
+            if mr is None:
+                raise RunNotFoundError(run_id)
+            mr.info.closed = True
+            snap = mr.info.model_copy(deep=True)
+
+        self._emit_run_removed(run_id)
+        return snap
+
+    def shutdown(self) -> None:
+        """Terminate all running mission subprocesses on server exit."""
+        with self._lock:
+            procs = []
+            for mr in self._runs.values():
+                if mr.proc is not None and mr.proc.poll() is None:
+                    mr.abort_requested = True
+                    procs.append(mr.proc)
+        for proc in procs:
+            self._terminate_proc(proc)

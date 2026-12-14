@@ -92,19 +92,36 @@ def get_logger(name: str = "fsw") -> logging.Logger:
 
 
 def setup_logging(mission_name: str, verbose: bool = False) -> tuple[logging.Logger, Path]:
-    """Configure colored console (INFO) + plain file (DEBUG -> logs/latest.log) logging."""
+    """Configure colored console (INFO) + plain file (DEBUG -> logs/latest.log) logging.
+
+    Honors ``OOPS_LOG_PATH`` for isolated per-run logs in concurrent Mission Control V5
+    runs while keeping ``logs/latest.log`` pointing at the most recent run unless
+    ``OOPS_UPDATE_LATEST=0`` is set.
+    """
     LOGS_DIR.mkdir(parents=True, exist_ok=True)
-    safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in mission_name).strip("_") or "mission"
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    log_path = LOGS_DIR / f"{stamp}_{safe}.log"
+    override_path = os.environ.get("OOPS_LOG_PATH", "").strip()
+    if override_path:
+        log_path = Path(override_path).expanduser()
+        if not log_path.is_absolute():
+            log_path = ROOT_DIR / log_path
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in mission_name).strip("_") or "mission"
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        log_path = LOGS_DIR / f"{stamp}_{safe}.log"
     latest_path = LOGS_DIR / "latest.log"
 
-    try:
-        if latest_path.exists() or latest_path.is_symlink():
-            latest_path.unlink()
-        latest_path.symlink_to(log_path.name)
-    except OSError:
-        pass
+    if os.environ.get("OOPS_UPDATE_LATEST", "1") != "0":
+        try:
+            if latest_path.exists() or latest_path.is_symlink():
+                latest_path.unlink()
+            try:
+                rel_target = log_path.resolve().relative_to(LOGS_DIR.resolve())
+                latest_path.symlink_to(str(rel_target))
+            except ValueError:
+                latest_path.symlink_to(str(log_path.resolve()))
+        except OSError:
+            pass
 
     root = logging.getLogger(ROOT_LOGGER_NAME)
     root.setLevel(logging.DEBUG)

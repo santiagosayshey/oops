@@ -101,6 +101,8 @@ def _infer_role(part_name: str, category: str, spec: dict[str, Any] | None, shap
         return "control_surface"
     if hints.get("has_command") or cat == "pods" or "drone" in low or "command" in low or "probe" in low:
         return "command"
+    if "heatshield" in low or cat == "thermal" or ("Ablator" in resources and not hints.get("has_command")):
+        return "structure"
     if cat in ("fueltank", "propulsion") or any(k in low for k in ("fuselage", "fueltank", "tank", "adapter")):
         return "fuselage"
     if hints.get("is_lifting_surface") or "wing" in low:
@@ -111,7 +113,7 @@ def _infer_role(part_name: str, category: str, spec: dict[str, Any] | None, shap
         return "comms"
     if cat == "electrical" or "solar" in low or "battery" in low:
         return "power"
-    if "fairing" in low or "decoupler" in low or "heatshield" in low or "chute" in low:
+    if "fairing" in low or "decoupler" in low or "chute" in low:
         return "staging"
     return "structure"
 
@@ -139,6 +141,7 @@ def _compute_3d_balance(
     wx = wy = wz = 0.0
     dx = dy = dz = 0.0
     lift_sum = 0.0
+    wing_lift_sum = 0.0
     lx = ly = lz = 0.0
 
     for p in parts_3d:
@@ -168,12 +171,26 @@ def _compute_3d_balance(
         dz += md * com_pos[2]
 
         hints = (spec or {}).get("module_hints", {})
+        aero_spec = (spec or {}).get("aero") or {}
         lr = float(hints.get("lift_rating", 0.0))
+        pn_low = str(p.get("part_name", "")).lower()
+        cat_low = str((spec or {}).get("category", "")).lower()
+        spec_res = (spec or {}).get("resources") or {}
         is_aero_surface = (
             any(a.get("module") == "ModuleAeroSurface" for a in hints.get("anim_specs", []))
-            or "airbrake" in str(p.get("part_name", "")).lower()
+            or "airbrake" in pn_low
         )
-        if lr > 0.0 and not is_aero_surface:
+        is_blunt_body = (
+            "heatshield" in pn_low
+            or cat_low == "thermal"
+            or ("Ablator" in spec_res and not hints.get("has_command"))
+            or (
+                hints.get("has_command")
+                and not aero_spec.get("use_internal_drag", True)
+                and not any(k in pn_low for k in ("cockpit", "mk2", "mk3", "mk4"))
+            )
+        )
+        if lr > 0.0 and not is_aero_surface and not is_blunt_body:
             col_off = (spec or {}).get("col_offset_rh") or (0.0, 0.0, 0.0)
             if col_off[0] or col_off[1] or col_off[2]:
                 col_d = quat_rotate_vec(rot, (col_off[0] * scl[0], col_off[1] * scl[1], col_off[2] * scl[2]))
@@ -186,9 +203,12 @@ def _compute_3d_balance(
             if mode == "sph":
                 lift_n_world = quat_rotate_vec(rot, (0.0, 0.0, 1.0))
                 pitch_factor = abs(lift_n_world[1])
-            weight = lr * (2.5 if p.get("role") in ("wing", "control_surface") else 0.5) * pitch_factor
+            is_wing_part = p.get("role") in ("wing", "control_surface") or bool(aero_spec.get("use_internal_drag", False))
+            weight = lr * (2.5 if is_wing_part else 0.5) * pitch_factor
             if weight > 1e-6:
                 lift_sum += weight
+                if is_wing_part:
+                    wing_lift_sum += lr
                 lx += weight * col_pos[0]
                 ly += weight * col_pos[1]
                 lz += weight * col_pos[2]
@@ -197,7 +217,8 @@ def _compute_3d_balance(
     com_dry = [dx / dry_m, dy / dry_m, dz / dry_m] if dry_m > 1e-6 else list(com_wet)
     shift = [com_dry[i] - com_wet[i] for i in range(3)]
     shift_mag_cm = math.sqrt(shift[0] ** 2 + shift[1] ** 2 + shift[2] ** 2) * 100.0
-    col_est = [lx / lift_sum, ly / lift_sum, lz / lift_sum] if lift_sum > 1e-6 else None
+    has_valid_col = lift_sum > 1e-6 and (mode != "vab" or wing_lift_sum >= 0.05)
+    col_est = [lx / lift_sum, ly / lift_sum, lz / lift_sum] if has_valid_col else None
 
     static_margin_m: float | None = None
     if col_est is not None:
@@ -1103,6 +1124,56 @@ def parse_saved_craft(
             if mode == "sph" and ("gear" in part_name.lower() or "gear" in title.lower()) and (tilt_deg > 1.5 or yaw_deg > 1.5):
                 crooked_gear_uids.append(uid)
 
+        # Parse CompoundPart endpoints (strutConnector / fuelLine PARTDATA or cData)
+        strut_target_rh: list[float] | None = None
+        strut_target_rot_rh: list[float] | None = None
+        strut_target_kind: str | None = None
+        for pdblk in _extract_subblocks(block, "PARTDATA"):
+            m_tgt = re.search(r"^\s*tgt\s*=\s*(\S+)", pdblk, re.M)
+            m_ppos = re.search(r"^\s*pos\s*=\s*([^\n]+)", pdblk, re.M)
+            if m_tgt and m_ppos:
+                tgt_id = m_tgt.group(1).strip()
+                if tgt_id and tgt_id not in ("0", "-1", "Null"):
+                    local_tgt_u = _parse_vec3_str(m_ppos.group(1), (0.0, 0.0, 0.0))
+                    if math.hypot(*local_tgt_u) > 1e-4:
+                        rot_off_u = quat_rotate_vec(rot_u, local_tgt_u)
+                        world_tgt_u = (
+                            pos_u[0] + rot_off_u[0],
+                            pos_u[1] + rot_off_u[1],
+                            pos_u[2] + rot_off_u[2],
+                        )
+                        strut_target_rh = unity_pos_to_three(world_tgt_u)
+                        strut_target_kind = "fuel_line" if "fuelline" in part_name.lower() else "strut"
+                        m_prot = re.search(r"^\s*rot\s*=\s*([^\n]+)", pdblk, re.M)
+                        if m_prot:
+                            local_trot_u = _parse_quat_str(m_prot.group(1), (0.0, 0.0, 0.0, 1.0))
+                            world_trot_u = quat_normalize(quat_mul(rot_u, local_trot_u))
+                            strut_target_rot_rh = unity_rot_to_three(world_trot_u)
+                        break
+        if strut_target_rh is None:
+            cdata_raw = _field("cData =", "")
+            if cdata_raw:
+                m_cpos = re.search(r"pos\s*:\s*([0-9eE.+-]+\s*,\s*[0-9eE.+-]+\s*,\s*[0-9eE.+-]+)", cdata_raw)
+                if m_cpos:
+                    local_tgt_u = _parse_vec3_str(m_cpos.group(1), (0.0, 0.0, 0.0))
+                    if math.hypot(*local_tgt_u) > 1e-4:
+                        rot_off_u = quat_rotate_vec(rot_u, local_tgt_u)
+                        world_tgt_u = (
+                            pos_u[0] + rot_off_u[0],
+                            pos_u[1] + rot_off_u[1],
+                            pos_u[2] + rot_off_u[2],
+                        )
+                        strut_target_rh = unity_pos_to_three(world_tgt_u)
+                        strut_target_kind = "fuel_line" if "fuelline" in part_name.lower() else "strut"
+                        m_crot = re.search(
+                            r"rot\s*:\s*([0-9eE.+-]+\s*,\s*[0-9eE.+-]+\s*,\s*[0-9eE.+-]+\s*,\s*[0-9eE.+-]+)",
+                            cdata_raw,
+                        )
+                        if m_crot:
+                            local_trot_u = _parse_quat_str(m_crot.group(1), (0.0, 0.0, 0.0, 1.0))
+                            world_trot_u = quat_normalize(quat_mul(rot_u, local_trot_u))
+                            strut_target_rot_rh = unity_rot_to_three(world_trot_u)
+
         sym_label = "1×" if sym_count == 0 else f"{sym_count + 1}× {sym_method}"
 
         part_rec: dict[str, Any] = {
@@ -1132,6 +1203,12 @@ def parse_saved_craft(
             "show_truss": show_truss,
             "anim_defaults": anim_defaults,
         }
+        if strut_target_rh is not None:
+            part_rec["strut_target"] = strut_target_rh
+            if strut_target_rot_rh is not None:
+                part_rec["strut_target_rot"] = strut_target_rot_rh
+            if strut_target_kind is not None:
+                part_rec["strut_target_kind"] = strut_target_kind
         if procedural_meshes:
             part_rec["procedural_meshes"] = procedural_meshes
             part_rec["procedural_animations"] = procedural_animations
@@ -1149,6 +1226,9 @@ def parse_saved_craft(
         raw_offset = [round(cx, 4), round(min_y, 4), round(cz, 4)]
         for p in parts_3d:
             p["pos"] = _v_list((p["pos"][0] - cx, p["pos"][1] - min_y, p["pos"][2] - cz))
+            if p.get("strut_target"):
+                st = p["strut_target"]
+                p["strut_target"] = _v_list((st[0] - cx, st[1] - min_y, st[2] - cz))
 
     bal_3d = _compute_3d_balance(parts_3d, index, mode=mode)
     aero_model = build_aero_model(parts_3d, index, mode=mode)
@@ -2143,7 +2223,7 @@ def _make_handler(state: StudioState) -> type[BaseHTTPRequestHandler]:
                 if mesh is None:
                     self._send_json({"error": f"Part '{part_key}' not found"}, HTTPStatus.NOT_FOUND)
                     return
-                self._send_json(mesh, cache_control="public, max-age=3600")
+                self._send_json(mesh, cache_control="no-cache")
                 return
 
             if path.startswith("/api/"):
@@ -2236,6 +2316,43 @@ def run_self_test(dist_dir: Path) -> int:
         for req_pn, req_cat in (("mk2CargoBayS", "bay"), ("airbrake1", "brake"), ("SmallGearBay", "gear")):
             if req_cat not in d1_anims.get(req_pn, []):
                 errors.append(f"Daedalus 1 missing expected '{req_cat}' animation on {req_pn}")
+        # Verify landing gear & landing leg volumetric light Flare submeshes are filtered out
+        for gear_pn in (
+            "SmallGearBay",
+            "GearSmall",
+            "GearMedium",
+            "GearLarge",
+            "GearFixed",
+            "GearFree",
+            "landingLeg1",
+            "landingLeg1-2",
+            "miniLandingLeg",
+        ):
+            gm = _get_json(f"/api/mesh/{urllib.parse.quote(gear_pn)}?v=9")
+            if gm["fallback"]:
+                errors.append(f"Landing gear/leg mesh fallback: {gear_pn}")
+            flare_subs = [s["name"] for s in gm["submeshes"] if "flare" in s["name"].lower()]
+            if flare_subs:
+                errors.append(f"{gear_pn} still contains Flare submesh(es): {flare_subs}")
+        # Verify CompoundPart (strutConnector / fuelLine) baked floating line & target meshes are filtered out
+        for cp_pn, bad_toks in (
+            ("strutConnector", ("strut_metal", "strut_white", "strut_target")),
+            ("fuelLine", ("line_yellow", "pipe_target")),
+        ):
+            cm = _get_json(f"/api/mesh/{urllib.parse.quote(cp_pn)}?v=9")
+            if cm["fallback"]:
+                errors.append(f"CompoundPart mesh fallback: {cp_pn}")
+            bad_subs = [
+                s["name"] for s in cm["submeshes"] if any(tok in s["name"].lower() for tok in bad_toks)
+            ]
+            if bad_subs:
+                errors.append(f"{cp_pn} still contains floating baked submesh(es): {bad_subs}")
+            max_abs = max(
+                max(abs(v) for v in cm["bounds"]["min"]),
+                max(abs(v) for v in cm["bounds"]["max"]),
+            )
+            if max_abs > 0.30:
+                errors.append(f"{cp_pn} anchor bounds exceed 0.30 m from origin: {cm['bounds']}")
         print(
             f"[OK] /api/draft/daedalus_1 -> {len(d1_parts)} instances ({len(d1_unique)} unique parts), "
             f"fallbacks={d1_fallbacks}, anim_parts={len(d1_anims)}, wet={d1['metrics']['wet_mass_t']:.3f}t, "
@@ -2396,6 +2513,7 @@ def run_self_test(dist_dir: Path) -> int:
             ("VAB", "Ares 1"),
             ("VAB", "Hestia Expedition 4"),
             ("VAB", "Cadmus Minmus"),
+            ("VAB", "Orion 1"),
             ("SPH", "Vigilance 1"),
         ]
         for ed, cname in test_targets:
@@ -2435,6 +2553,19 @@ def run_self_test(dist_dir: Path) -> int:
                 f2 = [p for p in cparts if p["part_name"] == "fairingSize2"]
                 if not f2 or not f2[0].get("procedural_meshes") or not f2[0]["show_truss"]:
                     errors.append("Cadmus Minmus fairingSize2 procedural_meshes or active truss check failed")
+            elif cname == "Orion 1":
+                hs = [p for p in cparts if p["part_name"] == "HeatShield2"]
+                if not hs or hs[0]["role"] == "wing":
+                    errors.append(f"Orion 1 HeatShield2 misclassified as role={hs[0]['role'] if hs else None}")
+                if cdata["metrics"]["static_margin_m"] is not None:
+                    errors.append(f"Orion 1 metrics.static_margin_m expected None, got {cdata['metrics']['static_margin_m']}")
+                am = cdata.get("aero_model") or {}
+                o1_eval = evaluate_aero(am, "kerbin", 0.0, 120.0, 4.0)
+                if o1_eval["stability"]["rating"] != "N/A" or o1_eval["stability"]["static_margin_m"] is not None:
+                    errors.append(f"Orion 1 expected aero stability rating='N/A' and margin=None, got {o1_eval['stability']}")
+                o1_struts = [p for p in cparts if p["part_name"] == "strutConnector"]
+                if len(o1_struts) != 4 or not all(p.get("strut_target") for p in o1_struts):
+                    errors.append(f"Orion 1 expected 4 struts with strut_target, got {len(o1_struts)}")
             elif cname == "Vigilance 1":
                 am = cdata.get("aero_model") or {}
                 vig_eval = evaluate_aero(am, "kerbin", 0.0, 30.0, 0.0)
@@ -2728,6 +2859,16 @@ def main() -> int:
                 extra.append(
                     f"gear=[steer={gi['steering_enabled']} brk={gi['brakes_pct']:.0f}% "
                     f"fric={gi.get('friction')} tilt={gi['gear_tilt_deg']:.1f}deg yaw={gi.get('gear_yaw_deg', 0.0):.1f}deg]"
+                )
+            st = p.get("strut_target")
+            if st:
+                slen = math.sqrt(
+                    (st[0] - p["pos"][0]) ** 2
+                    + (st[1] - p["pos"][1]) ** 2
+                    + (st[2] - p["pos"][2]) ** 2
+                )
+                extra.append(
+                    f"target=({st[0]:+6.2f},{st[1]:+6.2f},{st[2]:+6.2f}) len={slen:.2f}m"
                 )
             print(
                 f"  {p['part_name']:<26s} {p['title']:<36s} pos=({p['pos'][0]:+6.2f},{p['pos'][1]:+6.2f},{p['pos'][2]:+6.2f}) "

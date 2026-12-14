@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OOPS V5 — Aero &amp; Balance Marker Drafts (CoM / Dry / CoL)</title>
+  <link rel="stylesheet" href="./tokens.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    body { padding: 32px 28px 64px; max-width: 1240px; margin: 0 auto; }
+    .head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 24px; gap: 16px; }
+    .head h1 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -0.02em; }
+    .head p { margin: 4px 0 0; font-size: 13px; color: var(--muted-foreground); }
+
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+
+    .card-opt {
+      border: 1px solid var(--border);
+      background: var(--card);
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .stage {
+      position: relative;
+      height: 310px;
+      background:
+        radial-gradient(circle at 50% 52%, rgba(255,255,255,0.03), transparent 62%),
+        linear-gradient(to right, rgba(39,39,42,0.22) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(39,39,42,0.22) 1px, transparent 1px),
+        #09090b;
+      background-size: 100% 100%, 28px 28px, 28px 28px, 100% 100%;
+      border-bottom: 1px solid var(--border-subtle);
+      overflow: hidden;
+    }
+
+    .stage svg.scene { width: 100%; height: 100%; display: block; }
+
+    .meta {
+      padding: 15px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+    }
+    .meta h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
+    .meta p { margin: 3px 0 0; font-size: 12.5px; color: var(--muted-foreground); }
+
+    .pick {
+      border: 1px solid var(--border);
+      background: var(--secondary);
+      color: var(--foreground);
+      height: 30px;
+      padding: 0 12px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .pick.picked { background: #fafafa; color: #09090b; border-color: #fafafa; font-weight: 600; }
+
+    /* Shared crisp hover card demo */
+    .hover-hint {
+      position: absolute;
+      bottom: 10px;
+      left: 12px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: #71717a;
+      letter-spacing: 0.03em;
+    }
+
+    /* Interactive label hover glow */
+    .callout-g { cursor: pointer; }
+    .callout-g:hover .leader { stroke: #fafafa !important; stroke-opacity: 0.95 !important; }
+    .callout-g:hover .lbl-main { fill: #ffffff !important; }
+    .callout-g .tip { opacity: 0; transition: opacity 120ms ease; pointer-events: none; }
+    .callout-g:hover .tip { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="head">
+    <div>
+      <h1>Aero &amp; Balance Marker Drafts — CoM / Dry CoM / CoL</h1>
+      <p>Four sleeker, lower-profile replacements for the bulky 3D spheres &amp; callout pills (hover any label to preview detail expansion).</p>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <a class="btn btn-outline btn-sm" href="./brand.html">Brand Sheet</a>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- OPTION 01: Aviation CG Quadrant + Hairline Underline -->
+    <section class="card-opt">
+      <div class="stage">
+        <svg class="scene" viewBox="0 0 560 310">
+          <!-- Subtle aircraft silhouette (Daedalus profile) -->
+          <g opacity="0.28" stroke="#a1a1aa" stroke-width="1.2" fill="#27272a">
+            <path d="M188,162 L245,148 L365,148 L392,155 L392,167 L365,172 L245,172 Z" />
+            <path d="M275,148 L330,104 L352,104 L336,148 Z" />
+            <path d="M275,172 L330,216 L352,216 L336,172 Z" />
+            <path d="M356,148 L384,122 L392,122 L384,148 Z" />
+          </g>
+          <!-- Subtle projected craft clearance box -->
+          <rect x="184" y="100" width="212" height="120" fill="none" stroke="#27272a" stroke-dasharray="3 3" />
+
+          <!-- CoM Wet: Classic aerospace quartered CG disc (amber) -->
+          <g class="callout-g">
+            <polyline class="leader" points="282,160 242,84 156,84" fill="none" stroke="#f59e0b" stroke-opacity="0.55" stroke-width="1" />
+            <!-- Standard aviation CG symbol (14px clean, zero bulky 3D ball) -->
+            <circle cx="282" cy="160" r="6.5" fill="#09090b" stroke="#f59e0b" stroke-width="1.4" />
+            <path d="M282,153.5 A6.5,6.5 0 0,1 288.5,160 L282,160 Z" fill="#f59e0b" />
+            <path d="M282,166.5 A6.5,6.5 0 0,1 275.5,160 L282,160 Z" fill="#f59e0b" />
+            <!-- Minimalist floating text over hairline -->
+            <text class="lbl-main" x="156" y="78" fill="#fafafa" font-family="JetBrains Mono" font-size="11.5" font-weight="600">CoM</text>
+            <text x="185" y="78" fill="#a1a1aa" font-family="JetBrains Mono" font-size="10.5">7.36 t</text>
+            <g class="tip">
+              <rect x="34" y="18" width="214" height="46" rx="4" fill="#111114" stroke="#27272a" />
+              <text x="44" y="36" fill="#fafafa" font-family="Inter" font-size="11.5" font-weight="600">Center of Mass (Wet)</text>
+              <text x="44" y="53" fill="#a1a1aa" font-family="JetBrains Mono" font-size="10">Full propellant · 7.362 t</text>
+            </g>
+          </g>
+
+          <!-- Dry CoM: Hollow dashed CG ring (zinc) -->
+          <g class="callout-g">
+            <polyline class="leader" points="274,162 228,246 144,246" fill="none" stroke="#a1a1aa" stroke-opacity="0.5" stroke-width="1" stroke-dasharray="3 2" />
+            <circle cx="274" cy="162" r="5.5" fill="#09090b" stroke="#d4d4d8" stroke-width="1.2" stroke-dasharray="2.5 1.8" />
+            <circle cx="274" cy="162" r="1.6" fill="#d4d4d8" />
+            <text class="lbl-main" x="144" y="240" fill="#e4e4e7" font-family="JetBrains Mono" font-size="11.5" font-weight="600">DRY</text>
+            <text x="174" y="240" fill="#a1a1aa" font-family="JetBrains Mono" font-size="10.5">-14 cm</text>
+            <g class="tip">
+              <rect x="34" y="254" width="224" height="44" rx="4" fill="#111114" stroke="#27272a" />
+              <text x="44" y="272" fill="#fafafa" font-family="Inter" font-size="11.5" font-weight="600">Dry Center of Mass (0% Fuel)</text>
+              <text x="44" y="288" fill="#a1a1aa" font-family="JetBrains Mono" font-size="10">4.42 t · Shift -14.2 cm fwd</text>
+            </g>
+          </g>
+
+          <!-- CoL: Crisp aerodynamic chevron/wing vector (sky) -->
+          <g class="callout-g">
+            <polyline class="leader" points="318,160 364,84 446,84" fill="none" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1" />
+            <circle cx="318" cy="160" r="6" fill="#09090b" stroke="#38bdf8" stroke-width="1.4" />
+            <path d="M318,154 L318,144 M315.5,147 L318,144 L320.5,147" stroke="#38bdf8" stroke-width="1.3" fill="none" />
+            <circle cx="318" cy="160" r="2" fill="#38bdf8" />
+            <text class="lbl-main" x="374" y="78" fill="#fafafa" font-family="JetBrains Mono" font-size="11.5" font-weight="600">CoL</text>
+            <text x="403" y="78" fill="#38bdf8" font-family="JetBrains Mono" font-size="10.5">+0.55 m</text>
+            <g class="tip">
+              <rect x="328" y="18" width="210" height="46" rx="4" fill="#111114" stroke="#27272a" />
+              <text x="338" y="36" fill="#fafafa" font-family="Inter" font-size="11.5" font-weight="600">Center of Lift (Aero)</text>
+              <text x="338" y="53" fill="#a1a1aa" font-family="JetBrains Mono" font-size="10">Static Margin +0.55 m · Stable</text>
+            </g>
+          </g>
+        </svg>
+        <div class="hover-hint">01 · HOVER LABELS FOR DETAIL</div>
+      </div>
+      <div class="meta">
+        <div>
+          <h3>01 · Aviation Schematic (Recommended)</h3>
+          <p>True aerospace quartered CG disc, dashed dry ring, slim CoL lift vector + zero-box hairline underline labels.</p>
+        </div>
+        <button class="pick" onclick="pick(this, '01 · Aviation Schematic')">Select</button>
+      </div>
+    </section>
+
+    <!-- OPTION 02: Pure Monochrome Reticles + Left-Accent Micro Tags -->
+    <section class="card-opt">
+      <div class="stage">
+        <svg class="scene" viewBox="0 0 560 310">
+          <g opacity="0.28" stroke="#a1a1aa" stroke-width="1.2" fill="#27272a">
+            <path d="M188,162 L245,148 L365,148 L392,155 L392,167 L365,172 L245,172 Z" />
+            <path d="M275,148 L330,104 L352,104 L336,148 Z" />
+            <path d="M275,172 L330,216 L352,216 L336,172 Z" />
+            <path d="M356,148 L384,122 L392,122 L384,148 Z" />
+          </g>
+
+          <!-- CoM -->
+          <g class="callout-g">
+            <polyline class="leader" points="282,160 236,78 190,78" fill="none" stroke="#fafafa" stroke-opacity="0.38" stroke-width="1" />
+            <!-- Precision crosshair reticle -->
+            <circle cx="282" cy="160" r="4.5" fill="none" stroke="#f59e0b" stroke-width="1.3" />
+            <path d="M282,152 V155 M282,165 V168 M274,160 H277 M287,160 H290" stroke="#f59e0b" stroke-width="1.2" />
+            <rect x="92" y="65" width="98" height="25" rx="3" fill="#0c0c0f" stroke="#27272a" />
+            <rect x="92" y="65" width="2.5" height="25" rx="1" fill="#f59e0b" />
+            <text class="lbl-main" x="102" y="81" fill="#fafafa" font-family="JetBrains Mono" font-size="11" font-weight="600">CoM</text>
+            <text x="132" y="81" fill="#a1a1aa" font-family="JetBrains Mono" font-size="10.5">7.36 t</text>
+          </g>
+
+          <!-- Dry -->
+          <g class="callout-g">
+            <polyline class="leader" points="274,162 232,244 190,244" fill="none" stroke="#fafafa" stroke-opacity="0.28" stroke-width="1" stroke-dasharray="2 2" />
+            <rect x="270.5" y="158.5" width="7" height="7" transform="rotate(45 274 162)" fill="#09090b" stroke="#d4d4d8" stroke-width="1.2" />
+            <rect x="84" y="231" width="106" height="25" rx="3" fill="#0c0c0f" stroke="#27272a" />
+            <rect x="84" y="231" width="2.5" height="25" rx="1" fill="#a1a1aa" />
+            <text class="lbl-main" x="94" y="247" fill="#e4e4e7" font-family="JetBrains Mono" font-size="11" font-weight="600">DRY</text>
+            <text x="124" y="247" fill="#a1a1aa" font-family="JetBrains Mono" font-size="10.5">-14 cm</text>
+          </g>
+
+          <!-- CoL -->
+          <g class="callout-g">
+            <polyline class="leader" points="318,160 366,78 408,78" fill="none" stroke="#fafafa" stroke-opacity="0.38" stroke-width="1" />
+            <polygon points="318,153 324,163.5 312,163.5" fill="#09090b" stroke="#38bdf8" stroke-width="1.3" />
+            <rect x="408" y="65" width="108" height="25" rx="3" fill="#0c0c0f" stroke="#27272a" />
+            <rect x="408" y="65" width="2.5" height="25" rx="1" fill="#38bdf8" />
+            <text class="lbl-main" x="418" y="81" fill="#fafafa" font-family="JetBrains Mono" font-size="11" font-weight="600">CoL</text>
+            <text x="448" y="81" fill="#38bdf8" font-family="JetBrains Mono" font-size="10.5">+0.55 m</text>
+          </g>
+        </svg>
+        <div class="hover-hint">02 · DISTINCT GEOMETRIC SHAPES</div>
+      </div>
+      <div class="meta">
+        <div>
+          <h3>02 · Geometric Reticles + Slim Micro Tags</h3>
+          <p>Distinct marker shapes (reticle / diamond / delta) with razor-thin `25px` dark cards and crisp color bar.</p>
+        </div>
+        <button class="pick" onclick="pick(this, '02 · Geometric Reticles + Slim Micro Tags')">Select</button>
+      </div>
+    </section>
+
+    <!-- OPTION 03: Ultra-Minimal Precision Dots + SpaceX Mono Spec -->
+    <section class="card-opt">
+      <div class="stage">
+        <svg class="scene" viewBox="0 0 560 310">
+          <g opacity="0.28" stroke="#a1a1aa" stroke-width="1.2" fill="#27272a">
+            <path d="M188,162 L245,148 L365,148 L392,155 L392,167 L365,172 L245,172 Z" />
+            <path d="M275,148 L330,104 L352,104 L336,148 Z" />
+            <path d="M275,172 L330,216 L352,216 L336,172 Z" />
+            <path d="M356,148 L384,122 L392,122 L384,148 Z" />
+          </g>
+
+          <!-- CoM -->
+          <g class="callout-g">
+            <polyline class="leader" points="282,160 226,82 146,82" fill="none" stroke="#fafafa" stroke-opacity="0.35" stroke-width="1" />
+            <circle cx="282" cy="160" r="8" fill="none" stroke="#f59e0b" stroke-opacity="0.35" stroke-width="1" />
+            <circle cx="282" cy="160" r="2.8" fill="#f59e0b" />
+            <text class="lbl-main" x="146" y="75" fill="#fafafa" font-family="Inter" font-size="11" font-weight="600" letter-spacing="0.06em">CENTER OF MASS</text>
+            <text x="146" y="95" fill="#a1a1aa" font-family="JetBrains Mono" font-size="10">WET · 7.36 t</text>
+          </g>
+
+          <!-- Dry -->
+          <g class="callout-g">
+            <polyline class="leader" points="274,162 222,240 146,240" fill="none" stroke="#fafafa" stroke-opacity="0.28" stroke-width="1" />
+            <circle cx="274" cy="162" r="7" fill="none" stroke="#a1a1aa" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="2 2" />
+            <circle cx="274" cy="162" r="2.4" fill="#fafafa" />
+            <text class="lbl-main" x="146" y="233" fill="#d4d4d8" font-family="Inter" font-size="11" font-weight="600" letter-spacing="0.06em">DRY MASS</text>
+            <text x="146" y="253" fill="#a1a1aa" font-family="JetBrains Mono" font-size="10">0% FUEL · -14.2 cm</text>
+          </g>
+
+          <!-- CoL -->
+          <g class="callout-g">
+            <polyline class="leader" points="318,160 374,82 464,82" fill="none" stroke="#fafafa" stroke-opacity="0.35" stroke-width="1" />
+            <circle cx="318" cy="160" r="8" fill="none" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="1" />
+            <circle cx="318" cy="160" r="2.8" fill="#38bdf8" />
+            <text class="lbl-main" x="380" y="75" fill="#fafafa" font-family="Inter" font-size="11" font-weight="600" letter-spacing="0.06em">CENTER OF LIFT</text>
+            <text x="380" y="95" fill="#38bdf8" font-family="JetBrains Mono" font-size="10">MARGIN +0.55 m</text>
+          </g>
+        </svg>
+        <div class="hover-hint">03 · SPACEX TELEMETRY CALLOUTS</div>
+      </div>
+      <div class="meta">
+        <div>
+          <h3>03 · SpaceX Minimalist Telemetry</h3>
+          <p>Tiny `3px` pinpoint dots + concentric pulse rings, zero boxes, crisp uppercase title above hairline + metric below.</p>
+        </div>
+        <button class="pick" onclick="pick(this, '03 · SpaceX Minimalist Telemetry')">Select</button>
+      </div>
+    </section>
+
+    <!-- OPTION 04: Monochrome CAD Brackets (Zero Color Noise) -->
+    <section class="card-opt">
+      <div class="stage">
+        <svg class="scene" viewBox="0 0 560 310">
+          <g opacity="0.28" stroke="#a1a1aa" stroke-width="1.2" fill="#27272a">
+            <path d="M188,162 L245,148 L365,148 L392,155 L392,167 L365,172 L245,172 Z" />
+            <path d="M275,148 L330,104 L352,104 L336,148 Z" />
+            <path d="M275,172 L330,216 L352,216 L336,172 Z" />
+            <path d="M356,148 L384,122 L392,122 L384,148 Z" />
+          </g>
+
+          <!-- CoM: Solid white quadrant CG -->
+          <g class="callout-g">
+            <polyline class="leader" points="282,160 242,84 196,84" fill="none" stroke="#fafafa" stroke-opacity="0.5" stroke-width="1" />
+            <circle cx="282" cy="160" r="6" fill="#09090b" stroke="#fafafa" stroke-width="1.3" />
+            <path d="M282,154 A6,6 0 0,1 288,160 L282,160 Z" fill="#fafafa" />
+            <path d="M282,166 A6,6 0 0,1 276,160 L282,160 Z" fill="#fafafa" />
+            <path d="M110,72 H104 V96 H110 M190,72 H196 V96 H190" fill="none" stroke="#52525b" stroke-width="1.2" />
+            <text class="lbl-main" x="114" y="88" fill="#fafafa" font-family="JetBrains Mono" font-size="11.5" font-weight="600">CG</text>
+            <text x="140" y="88" fill="#a1a1aa" font-family="JetBrains Mono" font-size="10.5">7.36 t</text>
+          </g>
+
+          <!-- Dry: Hollow muted quadrant -->
+          <g class="callout-g">
+            <polyline class="leader" points="274,162 238,244 196,244" fill="none" stroke="#71717a" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="3 2" />
+            <circle cx="274" cy="162" r="5" fill="#09090b" stroke="#a1a1aa" stroke-width="1.2" />
+            <circle cx="274" cy="162" r="1.5" fill="#a1a1aa" />
+            <path d="M98,232 H92 V256 H98 M190,232 H196 V256 H190" fill="none" stroke="#3f3f46" stroke-width="1.2" />
+            <text class="lbl-main" x="102" y="248" fill="#d4d4d8" font-family="JetBrains Mono" font-size="11.5" font-weight="600">DRY</text>
+            <text x="134" y="248" fill="#71717a" font-family="JetBrains Mono" font-size="10.5">-14 cm</text>
+          </g>
+
+          <!-- CoL: Crisp white chevron -->
+          <g class="callout-g">
+            <polyline class="leader" points="318,160 364,84 406,84" fill="none" stroke="#fafafa" stroke-opacity="0.5" stroke-width="1" />
+            <path d="M312,163 L318,153 L324,163" fill="none" stroke="#fafafa" stroke-width="1.5" />
+            <circle cx="318" cy="160" r="1.8" fill="#fafafa" />
+            <path d="M412,72 H406 V96 H412 M496,72 H502 V96 H496" fill="none" stroke="#52525b" stroke-width="1.2" />
+            <text class="lbl-main" x="416" y="88" fill="#fafafa" font-family="JetBrains Mono" font-size="11.5" font-weight="600">CL</text>
+            <text x="442" y="88" fill="#a1a1aa" font-family="JetBrains Mono" font-size="10.5">+0.55 m</text>
+          </g>
+        </svg>
+        <div class="hover-hint">04 · PURE MONOCHROME BRACKETS</div>
+      </div>
+      <div class="meta">
+        <div>
+          <h3>04 · Pure Monochrome CAD Brackets</h3>
+          <p>Zero accent color — pure white/zinc engineering symbols (`CG`, `DRY`, `CL`) framed in subtle technical brackets.</p>
+        </div>
+        <button class="pick" onclick="pick(this, '04 · Pure Monochrome CAD Brackets')">Select</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="picked" style="margin-top:18px;font-size:13px;color:var(--muted-foreground);"></div>
+  <script>
+    function pick(btn, label) {
+      document.querySelectorAll('.pick').forEach(b => { b.classList.remove('picked'); b.textContent = 'Select'; });
+      btn.classList.add('picked');
+      btn.textContent = 'Selected';
+      document.getElementById('picked').textContent = 'Selected marker style: ' + label + ' (note: we will also shrink/replace the bulky 3D spheres inside the mesh to match).';
+    }
+  </script>
+</body>
+</html>
