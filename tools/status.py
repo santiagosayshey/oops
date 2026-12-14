@@ -9,6 +9,7 @@ Examples:
   .venv/bin/python tools/status.py --save                # Offline persistent.sfs summary (sandboxed)
   .venv/bin/python tools/status.py --vessel "Hestia 1"   # Offline vessel resources/crew/lab (sandboxed)
   .venv/bin/python tools/status.py --science             # Offline banked + pending lab science (sandboxed)
+  .venv/bin/python tools/status.py --biomes Minmus       # Offline per-biome science audit (sandboxed)
   .venv/bin/python tools/status.py --log 20              # Offline tail of logs/latest.log (sandboxed)
   .venv/bin/python tools/status.py --events              # Offline INFO/WARN/ERROR transitions from logs/latest.log
 """
@@ -30,6 +31,79 @@ from tools.parts import SAVE_DIR
 SFS_PATH = SAVE_DIR / "persistent.sfs"
 LATEST_LOG = ROOT / "logs" / "latest.log"
 KEY_RESOURCES = ("LiquidFuel", "Oxidizer", "LqdMethane", "LqdHydrogen", "MonoPropellant", "ElectricCharge", "Snacks", "Soil", "Ablator")
+
+KSP_SITUATIONS = ("SrfLanded", "SrfSplashed", "FlyingLow", "FlyingHigh", "InSpaceLow", "InSpaceHigh")
+ATMO_BODIES = frozenset({"Kerbin", "Duna", "Eve", "Laythe"})
+KNOWN_BIOMES: dict[str, tuple[str, ...]] = {
+    "Kerbin": (
+        "Water",
+        "Shores",
+        "Grasslands",
+        "Highlands",
+        "Mountains",
+        "Deserts",
+        "Badlands",
+        "Tundra",
+        "IceCaps",
+        "NorthernIceShelf",
+        "SouthernIceShelf",
+    ),
+    "Mun": (
+        "Midlands",
+        "MidlandCraters",
+        "Highlands",
+        "HighlandCraters",
+        "Lowlands",
+        "Poles",
+        "PolarLowlands",
+        "PolarCrater",
+        "NorthernBasin",
+        "NorthwestCrater",
+        "EastCrater",
+        "EastFarsideCrater",
+        "FarsideCrater",
+        "FarsideBasin",
+        "SouthwestCrater",
+        "TwinCraters",
+        "Canyons",
+    ),
+    "Minmus": (
+        "Flats",
+        "GreatFlats",
+        "GreaterFlats",
+        "LesserFlats",
+        "Highlands",
+        "Midlands",
+        "Lowlands",
+        "Slopes",
+        "Poles",
+    ),
+    "Duna": (
+        "Poles",
+        "PolarHighlands",
+        "PolarCraters",
+        "Highlands",
+        "Midlands",
+        "Lowlands",
+        "Craters",
+        "MidlandSea",
+        "MidlandCanyon",
+        "EasternCanyon",
+        "WesternCanyon",
+        "NortheastBasin",
+        "SouthernBasin",
+        "NorthernShelf",
+    ),
+}
+KEY_BIOME_EXPERIMENTS: tuple[tuple[str, tuple[str, ...], bool], ...] = (
+    ("gravityScan", ("InSpaceHigh", "InSpaceLow", "SrfLanded"), False),
+    ("atmosphereAnalysis", ("FlyingHigh", "FlyingLow", "SrfLanded"), True),
+    ("temperatureScan", ("FlyingLow",), True),
+    ("temperatureScan", ("SrfLanded",), False),
+    ("seismicScan", ("SrfLanded",), False),
+    ("crewReport", ("InSpaceLow", "SrfLanded"), False),
+    ("surfaceSample", ("SrfLanded",), False),
+)
 
 
 def _print_latest_log(n_lines: int, events_only: bool) -> int:
@@ -115,6 +189,196 @@ def _print_sfs_science(text: str, vessels: list[dict]) -> None:
     print(f"Total w/ Labs  : {banked + pending_total:.1f}")
 
 
+def _extract_rnd_block(text: str) -> str:
+    m = re.search(r"SCENARIO\s*\{\s*name = ResearchAndDevelopment\b", text)
+    if not m:
+        return ""
+    brace_start = text.find("{", m.start())
+    if brace_start == -1:
+        return ""
+    depth = 0
+    for i in range(brace_start, len(text)):
+        ch = text[i]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return text[brace_start : i + 1]
+    return text[brace_start:]
+
+
+def _parse_sfs_science_entries(text: str) -> list[dict]:
+    rnd = _extract_rnd_block(text)
+    if not rnd:
+        return []
+    entries: list[dict] = []
+    for m in re.finditer(r"\bScience\s*\{([^{}]*)\}", rnd):
+        blk = m.group(1)
+        m_id = re.search(r"^\s*id\s*=\s*([^\n]+)", blk, re.M)
+        m_sci = re.search(r"^\s*sci\s*=\s*([\d.eE+-]+)", blk, re.M)
+        m_cap = re.search(r"^\s*cap\s*=\s*([\d.eE+-]+)", blk, re.M)
+        if not m_id:
+            continue
+        entries.append(
+            {
+                "id": m_id.group(1).strip(),
+                "sci": float(m_sci.group(1)) if m_sci else 0.0,
+                "cap": float(m_cap.group(1)) if m_cap else 0.0,
+            }
+        )
+    return entries
+
+
+def _split_science_id(sid: str, body_name: str) -> tuple[str, str, str] | None:
+    if "@" not in sid:
+        return None
+    exp, rest = sid.split("@", 1)
+    if not rest.lower().startswith(body_name.lower()):
+        return None
+    tail = rest[len(body_name) :]
+    for sit in KSP_SITUATIONS:
+        if tail.startswith(sit):
+            return exp, sit, tail[len(sit) :]
+    if exp == "recovery" and tail:
+        return exp, tail, ""
+    return None
+
+
+def _print_biome_group(
+    exp: str,
+    sit: str,
+    records: dict[str, tuple[float, float]],
+    std_biomes: tuple[str, ...] | None,
+) -> None:
+    done: list[str] = []
+    partial: list[tuple[str, float, float, float]] = []
+    for bname, (sci, cap) in sorted(records.items()):
+        if sci <= 0.0:
+            continue
+        if cap > 0.0 and sci >= cap - 0.5:
+            done.append(bname)
+        else:
+            rem = max(0.0, cap - sci)
+            partial.append((bname, sci, cap, rem))
+
+    recorded_pos = {b for b, (sci, _) in records.items() if sci > 0.0}
+    if std_biomes is not None:
+        std_set = set(std_biomes)
+        std_done = sum(1 for b in done if b in std_set)
+        extra_done = sum(1 for b in done if b not in std_set)
+        untouched = [b for b in std_biomes if b not in recorded_pos]
+        extra_note = f" +{extra_done} extra" if extra_done else ""
+        hdr_stat = f"{std_done}/{len(std_biomes)} done{extra_note}"
+        if partial:
+            hdr_stat += f", {len(partial)} partial"
+    else:
+        untouched = []
+        hdr_stat = f"{len(done)} done"
+        if partial:
+            hdr_stat += f", {len(partial)} partial"
+
+    print(f"  {exp} @ {sit}  [{hdr_stat}]")
+    if done:
+        print(f"    Done ({len(done)})      : {', '.join(done)}")
+    if partial:
+        p_str = ", ".join(f"{b} ({sci:.1f}/{cap:.1f}, +{rem:.1f} left)" for b, sci, cap, rem in partial)
+        print(f"    Partial ({len(partial)})   : {p_str}")
+    if untouched:
+        print(f"    Untouched ({len(untouched)}) : {', '.join(untouched)}")
+
+
+def _print_sfs_biomes(text: str, body_query: str) -> int:
+    q_low = body_query.strip().lower()
+    body_name = next((b for b in KNOWN_BIOMES if b.lower() == q_low), None)
+    entries = _parse_sfs_science_entries(text)
+    if body_name is None:
+        # Try matching any body capitalization present in persistent.sfs
+        body_name = body_query.strip().capitalize()
+        for e in entries:
+            if "@" not in e["id"]:
+                continue
+            rest = e["id"].split("@", 1)[1]
+            if rest.lower().startswith(q_low):
+                body_name = rest[: len(q_low)]
+                break
+
+    biome_map: dict[tuple[str, str], dict[str, tuple[float, float]]] = {}
+    global_map: dict[tuple[str, str], tuple[float, float]] = {}
+    total_sci = 0.0
+    total_cap = 0.0
+    partial_rem = 0.0
+    total_subjects = 0
+    zero_sci_subjects = 0
+
+    for e in entries:
+        parsed = _split_science_id(e["id"], body_name)
+        if parsed is None:
+            continue
+        exp, sit, biome = parsed
+        sci, cap = e["sci"], e["cap"]
+        if sci <= 0.0:
+            zero_sci_subjects += 1
+            continue
+        total_subjects += 1
+        total_sci += sci
+        total_cap += cap
+        if cap > 0.0 and sci < cap - 0.5:
+            partial_rem += cap - sci
+        if biome:
+            biome_map.setdefault((exp, sit), {})[biome] = (sci, cap)
+        else:
+            global_map[(exp, sit)] = (sci, cap)
+
+    std_biomes = KNOWN_BIOMES.get(body_name)
+    if total_subjects == 0 and zero_sci_subjects == 0 and std_biomes is None:
+        print(f"No science records found for body '{body_query}' in persistent.sfs.")
+        return 1
+
+    biome_note = f"{len(std_biomes)} stock biomes" if std_biomes else "custom/unlisted biomes"
+    zero_note = f" (+{zero_sci_subjects} at 0 sci)" if zero_sci_subjects else ""
+    print(f"\n=== BIOME SCIENCE AUDIT: {body_name} ({biome_note}) ===")
+    print(
+        f"  Recorded subjects : {total_subjects}{zero_note} | "
+        f"Earned {total_sci:.1f} / {total_cap:.1f} sci (+{partial_rem:.1f} remaining on partial)"
+    )
+
+    shown_keys: set[tuple[str, str]] = set()
+    if std_biomes is not None:
+        has_atmo = body_name in ATMO_BODIES
+        print("\nKey Biome-Specific Experiments:")
+        for exp, sits, atmo_only in KEY_BIOME_EXPERIMENTS:
+            if atmo_only and not has_atmo:
+                continue
+            for sit in sits:
+                key = (exp, sit)
+                shown_keys.add(key)
+                _print_biome_group(exp, sit, biome_map.get(key, {}), std_biomes)
+
+    other_biome_keys = sorted(k for k in biome_map if k not in shown_keys)
+    if other_biome_keys:
+        print("\nOther Recorded Biome-Specific Experiments:")
+        for exp, sit in other_biome_keys:
+            _print_biome_group(exp, sit, biome_map[(exp, sit)], std_biomes if sit != "SrfSplashed" else None)
+
+    if global_map:
+        g_done: list[str] = []
+        g_partial: list[str] = []
+        for (exp, sit), (sci, cap) in sorted(global_map.items()):
+            if cap > 0.0 and sci >= cap - 0.5:
+                g_done.append(f"{exp}@{sit}")
+            else:
+                rem = max(0.0, cap - sci)
+                g_partial.append(f"{exp}@{sit} ({sci:.1f}/{cap:.1f}, +{rem:.1f} left)")
+        print(f"\nGlobal / Non-Biome Subjects ({len(g_done)} done, {len(g_partial)} partial):")
+        if g_partial:
+            for item in g_partial:
+                print(f"  Partial : {item}")
+        if g_done:
+            print(f"  Done    : {', '.join(g_done)}")
+    return 0
+
+
 def _print_sfs_vessel(v: dict) -> None:
     print(f"\n=== {v['name']} ({v['type']}, {v['sit']}) ===")
     if v["crew"]:
@@ -136,10 +400,15 @@ def _print_sfs_vessel(v: dict) -> None:
 def _run_offline(args: argparse.Namespace) -> int:
     text = _load_sfs()
     vessels = _parse_sfs_vessels(text)
+    rc = 0
     if args.science:
         _print_sfs_science(text, vessels)
-        if not args.vessel and not args.save:
+        if not (args.vessel or args.save or args.biomes):
             return 0
+    if args.biomes:
+        rc = _print_sfs_biomes(text, args.biomes)
+        if not (args.vessel or args.save):
+            return rc
     if args.save:
         m_f = re.search(r"name = Funding[\s\S]{0,120}?funds = ([\d.eE+-]+)", text)
         m_s = re.search(r"name = ResearchAndDevelopment[\s\S]{0,120}?sci = ([\d.eE+-]+)", text)
@@ -251,6 +520,7 @@ def main() -> int:
     parser.add_argument("--save", action="store_true", help="Offline persistent.sfs summary (no kRPC)")
     parser.add_argument("--vessel", type=str, default=None, metavar="QUERY", help="Offline persistent.sfs vessel lookup (no kRPC)")
     parser.add_argument("--science", action="store_true", help="Offline banked + pending lab science (no kRPC)")
+    parser.add_argument("--biomes", type=str, default=None, metavar="BODY", help="Offline per-biome science audit for BODY from persistent.sfs (no kRPC)")
     parser.add_argument("--log", nargs="?", const=20, type=int, default=None, metavar="N", help="Offline tail of logs/latest.log (default 20 lines, no kRPC)")
     parser.add_argument("--events", action="store_true", help="Offline INFO/WARN/ERROR transitions from logs/latest.log (combine with --log N, default 30)")
     args = parser.parse_args()
@@ -258,10 +528,10 @@ def main() -> int:
     if args.log is not None or args.events:
         n = args.log if args.log is not None else 30
         rc = _print_latest_log(n, events_only=args.events)
-        if not (args.save or args.vessel or args.science):
+        if not (args.save or args.vessel or args.science or args.biomes):
             return rc
 
-    if args.save or args.vessel or args.science:
+    if args.save or args.vessel or args.science or args.biomes:
         return _run_offline(args)
 
     from fsw import connect

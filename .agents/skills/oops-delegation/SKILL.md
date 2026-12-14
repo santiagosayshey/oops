@@ -62,6 +62,7 @@ automatically). Include exact file paths, constraints, and expected return forma
 - **Ask for:** Created/modified file paths, step list, `lint.py` output, and any open operator checkpoints.
 
 ### 4. `Pre-Flight Auditor` (`research`)
+- **Pre-condition (VAB/SPH freeze):** Confirm the operator has finished final VAB/SPH saves (root part, staging, crew) *before* launching `Pre-Flight Auditor`, and pass the freshly verified `tools/inspect_craft.py` output from that frozen save so the auditor never evaluates a stale `.craft` snapshot.
 - **Pass:** Finished `missions/<name>.py` path, `tools/inspect_craft.py` stage table + wet mass + LV cap, and mission goal.
 - **Ask for:** Adversarial read-only audit against `AGENTS.md` Rules 1–9 and `fsw/` source:
   - Stage list order (`bottom -> top`) vs craft staging & `stop_at`.

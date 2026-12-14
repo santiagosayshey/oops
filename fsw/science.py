@@ -236,6 +236,9 @@ def sweep_orbital_science(
     end_ut = start_ut + max_orbits * period
 
     collected: list[ScienceResult] = []
+    covered_subjects: set[str] = set()
+    fresh_subjects: set[str] = set()
+    already_complete_subjects: set[str] = set()
     last_debug = 0.0
     last_info = 0.0
     body_name = ctx.vessel.orbit.body.name
@@ -263,6 +266,18 @@ def sweep_orbital_science(
                 remaining = max(0.0, subj.science_cap - subj.science)
                 if subj.is_complete or remaining < min_science:
                     seen.add(subj.id)
+                    if subj.id not in covered_subjects:
+                        covered_subjects.add(subj.id)
+                        already_complete_subjects.add(subj.id)
+                        log.info(
+                            "Orbital sweep [%d/%d covered]: %s already complete (rem=%.1f < %.1f) [biome=%s]",
+                            len(covered_subjects),
+                            target_count,
+                            subj.title,
+                            remaining,
+                            min_science,
+                            vessel.biome,
+                        )
                     continue
                 ready.append((exp, subj, remaining))
             except (krpc.error.RemoteError, krpc.error.ServerError):
@@ -270,7 +285,7 @@ def sweep_orbital_science(
         return ready
 
     try:
-        while len(collected) < target_count and ctx.sc.ut < end_ut:
+        while len(covered_subjects) < target_count and ctx.sc.ut < end_ut:
             v = ctx.vessel
             now = time.monotonic()
             if _ready_subjects(v):
@@ -280,6 +295,7 @@ def sweep_orbital_science(
                 ready_now = _ready_subjects(v)
                 if ready_now:
                     subj_ids = {subj.id for _, subj, _ in ready_now}
+                    ready_id_map = {(exp.name.lower(), subj.title): subj.id for exp, subj, _ in ready_now}
                     res_list = run_science(
                         ctx,
                         experiments=targets,
@@ -292,9 +308,12 @@ def sweep_orbital_science(
                     for r in res_list:
                         if r.status in ("recorded", "transmitted"):
                             collected.append(r)
+                            sid = ready_id_map.get((r.experiment.lower(), r.subject), f"{r.experiment}:{r.subject}")
+                            covered_subjects.add(sid)
+                            fresh_subjects.add(sid)
                             log.info(
-                                "Orbital sweep [%d/%d]: %s (~%.1f sci) [biome=%s]",
-                                len(collected),
+                                "Orbital sweep [%d/%d covered]: %s (~%.1f sci) [biome=%s]",
+                                len(covered_subjects),
                                 target_count,
                                 r.subject,
                                 r.value,
@@ -312,13 +331,18 @@ def sweep_orbital_science(
                                 pass
                 continue
 
+            if len(covered_subjects) >= target_count:
+                break
+
             warp.hold(ctx, rails=warp_factor)
             orbits_done = (ctx.sc.ut - start_ut) / period
             if now - last_debug >= 2.0:
                 log.debug(
-                    "Sweep [%d/%d]: Alt %.1f km | biome=%s | %.2f/%.1f orbits | %s",
-                    len(collected),
+                    "Sweep [%d/%d covered: %d fresh, %d done]: Alt %.1f km | biome=%s | %.2f/%.1f orbits | %s",
+                    len(covered_subjects),
                     target_count,
+                    len(fresh_subjects),
+                    len(already_complete_subjects),
                     v.flight().mean_altitude / 1000.0,
                     v.biome,
                     orbits_done,
@@ -328,9 +352,11 @@ def sweep_orbital_science(
                 last_debug = now
             if now - last_info >= 20.0:
                 log.info(
-                    "Orbital sweep: %d/%d collected | biome=%s | %.1f/%.1f orbits",
-                    len(collected),
+                    "Orbital sweep: %d/%d covered (%d fresh, %d already-complete) | biome=%s | %.1f/%.1f orbits",
+                    len(covered_subjects),
                     target_count,
+                    len(fresh_subjects),
+                    len(already_complete_subjects),
                     v.biome,
                     orbits_done,
                     max_orbits,
@@ -340,5 +366,13 @@ def sweep_orbital_science(
     finally:
         warp.stop(ctx)
 
-    log.info("Orbital sweep complete on %s: %d results (~%.1f sci).", body_name, len(collected), sum(r.value for r in collected))
+    log.info(
+        "Orbital sweep complete on %s: %d/%d covered (%d fresh / ~%.1f sci, %d already-complete).",
+        body_name,
+        len(covered_subjects),
+        target_count,
+        len(fresh_subjects),
+        sum(r.value for r in collected),
+        len(already_complete_subjects),
+    )
     return collected

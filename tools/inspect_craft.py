@@ -29,6 +29,32 @@ SPH_DIR = SAVE_DIR / "Ships" / "SPH"
 G0 = 9.80665
 G_MUN = 1.628
 
+# Stock KSP celestial bodies: (surface_gravity_ms2, has_atmosphere, surface_atm_clamped_for_thrust)
+BODY_SPECS: dict[str, tuple[float, bool, float]] = {
+    "Kerbin": (9.80665, True, 1.0),
+    "Mun": (1.628, False, 0.0),
+    "Minmus": (0.49033, False, 0.0),
+    "Duna": (2.942, True, 0.067),
+    "Ike": (1.0983, False, 0.0),
+    "Eve": (16.6713, True, 1.0),
+    "Laythe": (7.8453, True, 0.60),
+    "Dres": (1.1278, False, 0.0),
+    "Moho": (2.6968, False, 0.0),
+    "Eeloo": (1.6867, False, 0.0),
+    "Vall": (2.3046, False, 0.0),
+    "Tylo": (7.8453, False, 0.0),
+    "Pol": (0.3727, False, 0.0),
+    "Bop": (0.5884, False, 0.0),
+}
+
+
+def _resolve_body(name: str) -> tuple[str, float, bool, float]:
+    q = name.strip().lower()
+    for canonical, (g, atmo, p_atm) in BODY_SPECS.items():
+        if canonical.lower() == q:
+            return canonical, g, atmo, p_atm
+    raise ValueError(f"Unknown body '{name}'. Supported: {', '.join(BODY_SPECS.keys())}")
+
 
 def pick_craft(query: str | None) -> Path:
     if query:
@@ -135,8 +161,14 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
     return parsed
 
 
-def _simulate_stages(parts: list[dict], payload_t: float = 0.0) -> list[dict]:
-    """Walk the part tree and compute per-stage wet/dry mass, TWR (SL/Vac/Mun), and delta-v."""
+def _simulate_stages(
+    parts: list[dict],
+    payload_t: float = 0.0,
+    *,
+    body_g: float = G_MUN,
+    body_p_atm: float = 0.0,
+) -> list[dict]:
+    """Walk the part tree and compute per-stage wet/dry mass, TWR (SL/Vac/body), and delta-v."""
     if not parts:
         return []
     by_uid = {p["uid"]: p for p in parts}
@@ -251,6 +283,7 @@ def _simulate_stages(parts: list[dict], payload_t: float = 0.0) -> list[dict]:
                     "twr_sl": 0.0,
                     "twr_vac": 0.0,
                     "twr_mun": 0.0,
+                    "twr_body": 0.0,
                     "dv_sl": 0.0,
                     "dv_vac": 0.0,
                     "burn_s": 0.0,
@@ -323,6 +356,7 @@ def _simulate_stages(parts: list[dict], payload_t: float = 0.0) -> list[dict]:
         isp_sl_eff = total_f_sl / (total_mdot * G0) if total_mdot > 0 else 0.0
         ln_ratio = math.log(m_wet / m_dry) if m_wet > m_dry else 0.0
 
+        f_body = total_f_vac + (total_f_sl - total_f_vac) * body_p_atm
         rows.append(
             {
                 "stage": st,
@@ -332,6 +366,7 @@ def _simulate_stages(parts: list[dict], payload_t: float = 0.0) -> list[dict]:
                 "twr_sl": total_f_sl / (m_wet * G0),
                 "twr_vac": total_f_vac / (m_wet * G0),
                 "twr_mun": total_f_vac / (m_wet * G_MUN),
+                "twr_body": f_body / (m_wet * body_g),
                 "dv_sl": isp_sl_eff * G0 * ln_ratio,
                 "dv_vac": isp_vac_eff * G0 * ln_ratio,
                 "burn_s": burn_s,
@@ -359,13 +394,16 @@ def _fuel_label(resources: dict[str, float]) -> str:
     return "Other"
 
 
-def inspect_craft(path: Path, payload_t: float = 0.0) -> int:
+def inspect_craft(path: Path, payload_t: float = 0.0, body: str = "Kerbin") -> int:
+    body_name, body_g, body_atmo, body_p_atm = _resolve_body(body)
+    is_kerbin = body_name == "Kerbin"
     text = path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
     catalog = load_part_catalog()
     parts = _parse_craft_parts(text, catalog)
 
     pay_note = f", +{payload_t:.1f}t dummy payload" if payload_t > 0 else ""
-    print(f"=== CRAFT PRE-FLIGHT: {path.stem} ({len(parts)} parts{pay_note}) ===")
+    body_note = "" if is_kerbin else f", body={body_name} (g={body_g:.2f} m/s^2)"
+    print(f"=== CRAFT PRE-FLIGHT: {path.stem} ({len(parts)} parts{pay_note}{body_note}) ===")
     stages: dict[int, list[tuple[float, str, str]]] = {}
     tanks: list[tuple[float, str, str]] = []
     payload_parts: list[tuple[float, str]] = []
@@ -449,37 +487,51 @@ def inspect_craft(path: Path, payload_t: float = 0.0) -> int:
             print(f"    y={y:6.2f}  {uid:38s} {extra}")
 
     if catalog:
-        rows = _simulate_stages(parts, payload_t=payload_t)
+        sim_g = G_MUN if is_kerbin else body_g
+        sim_p = 0.0 if is_kerbin else body_p_atm
+        rows = _simulate_stages(parts, payload_t=payload_t, body_g=sim_g, body_p_atm=sim_p)
         burn_rows = [r for r in rows if r["engines"]]
         total_dv_vac = sum(r["dv_vac"] for r in burn_rows)
+        body_col_lbl = "TWR Mun" if is_kerbin else f"TWR {body_name}"
+        body_col_w = max(7, len(body_col_lbl))
         print("\nStage Performance (ModuleManager part specs):")
-        print("  Stg | Wet (t) | Dry (t) | TWR SL | TWR Vac | TWR Mun | dV SL  | dV Vac | Burn | RW (kNm) | Engines")
-        print("  ----+---------+---------+--------+---------+---------+--------+--------+------+----------+--------")
+        print(f"  Stg | Wet (t) | Dry (t) | TWR SL | TWR Vac | {body_col_lbl:>{body_col_w}s} | dV SL  | dV Vac | Burn | RW (kNm) | Engines")
+        print(f"  ----+---------+---------+--------+---------+{'-' * (body_col_w + 2)}+--------+--------+------+----------+--------")
         cum_dv = 0.0
         for idx_r, r in enumerate(burn_rows):
             eng_summary = ", ".join(sorted(set(f"{r['engines'].count(e)}x {e}" for e in r["engines"])))
             trq = r.get("torque", 0.0)
+            twr_col_val = r["twr_mun"] if is_kerbin else r["twr_body"]
             print(
                 f"  {r['stage']:3d} | {r['m_wet']:7.2f} | {r['m_dry']:7.2f} | "
-                f"{r['twr_sl']:6.2f} | {r['twr_vac']:7.2f} | {r['twr_mun']:7.2f} | "
+                f"{r['twr_sl']:6.2f} | {r['twr_vac']:7.2f} | {twr_col_val:{body_col_w}.2f} | "
                 f"{r['dv_sl']:6.0f} | {r['dv_vac']:6.0f} | {r['burn_s']:4.0f}s | {trq:8.1f} | {eng_summary}"
             )
-            if idx_r == 0 and r["twr_sl"] < 1.15:
-                blockers.append(f"Stage {r['stage']} pad TWR SL is {r['twr_sl']:.2f} (< 1.15 — insufficient liftoff thrust).")
-            elif idx_r == 0 and r["twr_sl"] < 1.25:
-                warnings.append(f"Stage {r['stage']} pad TWR SL is {r['twr_sl']:.2f} (< 1.25 — sluggish liftoff).")
-            if idx_r == 0 and r["twr_sl"] > 2.50:
-                warnings.append(f"Stage {r['stage']} pad TWR SL is {r['twr_sl']:.2f} (> 2.50 — high Max-Q).")
-            if idx_r > 0 and cum_dv < 2400.0 and r["twr_vac"] < 0.85:
-                blockers.append(
-                    f"Stage {r['stage']} lower-atmosphere sustainer TWR Vac is {r['twr_vac']:.2f} "
-                    f"(< 0.85 after {cum_dv:.0f} m/s ascent — WILL STALL in gravity turn; use larger booster/engine)."
-                )
-            elif idx_r > 0 and cum_dv < 2400.0 and r["twr_vac"] < 1.15:
-                warnings.append(
-                    f"Stage {r['stage']} lower-atmosphere sustainer TWR Vac is {r['twr_vac']:.2f} "
-                    f"(< 1.15 after {cum_dv:.0f} m/s ascent — marginal climb margin)."
-                )
+            if is_kerbin:
+                if idx_r == 0 and r["twr_sl"] < 1.15:
+                    blockers.append(f"Stage {r['stage']} pad TWR SL is {r['twr_sl']:.2f} (< 1.15 — insufficient liftoff thrust).")
+                elif idx_r == 0 and r["twr_sl"] < 1.25:
+                    warnings.append(f"Stage {r['stage']} pad TWR SL is {r['twr_sl']:.2f} (< 1.25 — sluggish liftoff).")
+                if idx_r == 0 and r["twr_sl"] > 2.50:
+                    warnings.append(f"Stage {r['stage']} pad TWR SL is {r['twr_sl']:.2f} (> 2.50 — high Max-Q).")
+                if idx_r > 0 and cum_dv < 2400.0 and r["twr_vac"] < 0.85:
+                    blockers.append(
+                        f"Stage {r['stage']} lower-atmosphere sustainer TWR Vac is {r['twr_vac']:.2f} "
+                        f"(< 0.85 after {cum_dv:.0f} m/s ascent — WILL STALL in gravity turn; use larger booster/engine)."
+                    )
+                elif idx_r > 0 and cum_dv < 2400.0 and r["twr_vac"] < 1.15:
+                    warnings.append(
+                        f"Stage {r['stage']} lower-atmosphere sustainer TWR Vac is {r['twr_vac']:.2f} "
+                        f"(< 1.15 after {cum_dv:.0f} m/s ascent — marginal climb margin)."
+                    )
+            else:
+                min_body_twr = 1.2 if body_atmo else 1.3
+                if r["twr_body"] < min_body_twr:
+                    kind = "atmospheric" if body_atmo else "airless landing/ascent"
+                    blockers.append(
+                        f"Stage {r['stage']} {body_name} TWR is {r['twr_body']:.2f} "
+                        f"(< {min_body_twr:.1f} — insufficient {kind} thrust on {body_name})."
+                    )
             if cum_dv >= 2400.0 or idx_r == len(burn_rows) - 1:
                 trq_ratio = trq / max(0.1, r["m_wet"])
                 if trq <= 0.0:
@@ -492,8 +544,9 @@ def inspect_craft(path: Path, payload_t: float = 0.0) -> int:
                         f"on {r['m_wet']:.2f}t) — slow slews; add Small Inline Reaction Wheel (5 kNm) or Advanced Inline Stabilizer (15 kNm)."
                     )
             if has_legs and idx_r == len(burn_rows) - 1:
-                if r["twr_mun"] < 2.0:
-                    warnings.append(f"Final lander Stage {r['stage']} Mun TWR is {r['twr_mun']:.2f} (< 2.0).")
+                lander_body = "Mun" if is_kerbin else body_name
+                if twr_col_val < 2.0:
+                    warnings.append(f"Final lander Stage {r['stage']} {lander_body} TWR is {twr_col_val:.2f} (< 2.0).")
                 if r["min_gimbal"] == 0.0:
                     warnings.append(
                         f"Final lander Stage {r['stage']} uses a 0-deg gimbal engine ({eng_summary}) — unstable if asymmetric."
@@ -579,6 +632,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Pre-flight inspect a saved OOPS VAB or Subassembly .craft file.")
     parser.add_argument("craft", nargs="?", default=None, help="Craft name substring or file path (default: newest VAB craft)")
     parser.add_argument("--payload", type=float, default=0.0, help="Optional simulated payload mass in tonnes on top of root")
+    parser.add_argument(
+        "--body",
+        type=str,
+        default="Kerbin",
+        help="Target celestial body for TWR/blocker checks (default: Kerbin; e.g. Minmus, Mun, Duna)",
+    )
     parser.add_argument("--parts", action="store_true", help="Dump full per-part mass, staging, and resource table")
     parser.add_argument("--list", action="store_true", help="List available VAB crafts and subassemblies")
     args = parser.parse_args()
@@ -588,7 +647,7 @@ def main() -> int:
         path = pick_craft(args.craft)
         if args.parts:
             return _print_parts_table(path)
-        return inspect_craft(path, payload_t=args.payload)
+        return inspect_craft(path, payload_t=args.payload, body=args.body)
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

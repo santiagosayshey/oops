@@ -41,4 +41,5 @@
      - **Sweep Space High (`45 km`) -> Space Low (`25 km`)** (or `25 -> 45 km` LOR park) without altitude yo-yos, and use **`100 m`** EVA standoff (or hard-dock once no `NewVessel` contract is active).
      - **Quick `Phoebe 2` / `Athena 3` polish:** add an always-on `Communotron 16-S` omni on `Phoebe` Ascent Stage + mount `Athena`'s Magnetometer externally outside `FL-T6000`.
 3. **Future Tooling — OOPS Mission Control V5:**
-   - Unify `mc.py` TUI + Craft Studio + real-time streaming 3D flight telemetry (WebSocket) into a single **OOPS Mission Control** web app (with drafts, Wind Tunnel, live telemetry, and mission runner).
+   - Unify `mc.py` TUI + Craft Studio + real-time streaming 3D flight telemetry (WebSocket) into a single **OOPS Mission Control** web app (drafts, Wind Tunnel, live telemetry, and mission runner).
+   - **Multi-tab concurrent mission runner & per-mission live log streams:** Allow spawning and monitoring multiple mission scripts simultaneously across browser tabs (e.g., `orion_1.py` paused at handover while `orion_1_s2_disposal.py` or `orion_1_phoebe.py` runs in a sibling tab) with independent log streams so concurrent scripts never clobber a single `logs/latest.log`.
