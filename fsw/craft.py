@@ -33,6 +33,7 @@ from .outcomes import Failed, Ok, Outcome, ScienceResult
 from .payload import deploy_solar_and_antennas, start_scansat_scanners, stow_solar_and_antennas
 from .reentry import (
     arm_parachutes as _arm_parachutes,
+    deorbit_to_ksc as _deorbit_to_ksc,
     lock_sas_retrograde as _lock_sas_retrograde,
     reenter_and_land as _reenter_and_land,
 )
@@ -522,6 +523,28 @@ class Craft:
         )
 
     # --- Reentry, payload, science & operator controls ---
+
+    def deorbit_to_ksc(
+        self,
+        pe_km: float = 36.0,
+        target_lat: float = -0.05,
+        target_lon: float = -73.8,
+        daylight: bool = True,
+        max_sun_angle_deg: float = 65.0,
+        max_wait_orbits: int = 18,
+    ) -> Outcome:
+        """Plan and execute a daylight, KSC-targeted Kerbin deorbit burn via KRPC.Trajectories and MechJeb."""
+        return _deorbit_to_ksc(
+            self.ctx,
+            pe_km=pe_km,
+            target_lat=target_lat,
+            target_lon=target_lon,
+            daylight=daylight,
+            max_sun_angle_deg=max_sun_angle_deg,
+            max_wait_orbits=max_wait_orbits,
+            autowarp=getattr(self.ctx, "autowarp", True),
+            wait_comms=True,
+        )
 
     def arm_parachutes(self, *, part_name: str | None = None) -> int:
         """Arm stock/RealChute parachutes on the active vessel (optionally filtered by `part_name`)."""

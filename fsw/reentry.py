@@ -1,16 +1,619 @@
-"""Atmospheric reentry monitoring & parachute arming (staging is owned by the mission)."""
+"""Atmospheric reentry targeting, monitoring & parachute arming (staging is owned by the mission)."""
 
 from __future__ import annotations
 
+import math
 import time
 
 from .connection import FlightContext
 from .log import get_logger, play_jingle
-from .maneuver import set_smart_ass
+from .maneuver import clear_nodes, execute_next_node, set_smart_ass
+from .outcomes import Failed, Ok, Outcome
 from .science import collect_all_science
 from . import warp
 
 log = get_logger("reentry")
+
+_KSC_KERBIN_ATMO_KM = 70.0
+_TRIM_MIN_ALT_KM = 90.0
+_TRIM_MAX_DV_MS = 20.0
+_TRIM_PE_MIN_KM = 25.0
+_TRIM_PE_MAX_KM = 44.0
+_TRIM_ERR_THRESHOLD_DEG = 1.5
+_NODE_CONVERGE_DEG = 0.5
+_PRE_NODE_WARP_LEAD_S = 360.0
+_MIN_BURN_LEAD_S = 120.0
+
+
+def _wrap_deg(angle_deg: float) -> float:
+    """Wrap an angle in degrees to [-180.0, 180.0)."""
+    return ((angle_deg + 180.0) % 360.0) - 180.0
+
+
+def _surface_distance_km(
+    lat1_deg: float,
+    lon1_deg: float,
+    lat2_deg: float,
+    lon2_deg: float,
+    radius_m: float,
+) -> float:
+    """Return great-circle surface distance (km) on a sphere of `radius_m`."""
+    p1 = math.radians(lat1_deg)
+    p2 = math.radians(lat2_deg)
+    dp = math.radians(lat2_deg - lat1_deg)
+    dl = math.radians(_wrap_deg(lon2_deg - lon1_deg))
+    a = math.sin(dp / 2.0) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2.0) ** 2
+    return (2.0 * radius_m * math.asin(min(1.0, math.sqrt(max(0.0, a))))) / 1000.0
+
+
+def _solar_day_period_s(rotational_period_s: float, body_orbital_period_s: float | None = None) -> float:
+    """Return solar day duration (s) for a prograde-rotating body (Kerbin ~21,600 s)."""
+    if body_orbital_period_s is not None and body_orbital_period_s > rotational_period_s:
+        return 1.0 / (1.0 / rotational_period_s - 1.0 / body_orbital_period_s)
+    return float(rotational_period_s)
+
+
+def _predict_sun_lon_deg(sun_lon_now_deg: float, dt_s: float, solar_day_s: float) -> float:
+    """Predict subsolar longitude (deg) `dt_s` seconds in the future (Sun moves westward)."""
+    return _wrap_deg(sun_lon_now_deg - (360.0 / solar_day_s) * dt_s)
+
+
+def _local_sun_angle_deg(target_lon_deg: float, sun_lon_deg: float) -> float:
+    """Signed solar hour angle at `target_lon_deg`: -90=sunrise, 0=noon, +90=sunset, |a|>90=night."""
+    return _wrap_deg(target_lon_deg - sun_lon_deg)
+
+
+def _estimate_ballistic_deorbit(
+    orbit_alt_m: float,
+    pe_alt_m: float,
+    *,
+    radius_m: float = 600_000.0,
+    mu: float = 3.5316e12,
+    atmo_depth_m: float = 70_000.0,
+    rotational_period_s: float = 21_549.425,
+) -> tuple[float, float, float]:
+    """Return analytical (dv_ms, flight_time_s, surface_arc_deg) for a ballistic capsule deorbit."""
+    r_b = radius_m + max(atmo_depth_m + 1_000.0, orbit_alt_m)
+    r_p = radius_m + pe_alt_m
+    r_ei = radius_m + atmo_depth_m
+
+    a_t = 0.5 * (r_b + r_p)
+    e_t = max(1e-6, (r_b - r_p) / (r_b + r_p))
+    p_t = a_t * (1.0 - e_t * e_t)
+
+    v_circ = math.sqrt(mu / r_b)
+    v_post = math.sqrt(mu * (2.0 / r_b - 1.0 / a_t))
+    dv_ms = max(0.0, v_circ - v_post)
+
+    if r_b > r_ei > r_p:
+        cos_nu_ei = max(-1.0, min(1.0, (p_t / r_ei - 1.0) / e_t))
+        nu_to_pe = math.acos(cos_nu_ei)
+        dtheta_exo_deg = math.degrees(math.pi - nu_to_pe)
+        cos_e_ei = max(-1.0, min(1.0, (1.0 - r_ei / a_t) / e_t))
+        e_ei = 2.0 * math.pi - math.acos(cos_e_ei)
+        m_ei = e_ei - e_t * math.sin(e_ei)
+        n_t = math.sqrt(mu / (a_t ** 3))
+        t_exo_s = max(0.0, (m_ei - math.pi) / n_t)
+    else:
+        dtheta_exo_deg = 0.0
+        t_exo_s = 0.0
+
+    pe_km = pe_alt_m / 1000.0
+    atmo_frac = max(0.35, min(1.05, 0.45 + 0.011 * pe_km))
+    dtheta_atmo_deg = (180.0 - dtheta_exo_deg) * atmo_frac
+    t_atmo_s = max(240.0, 360.0 + 4.5 * pe_km)
+    t_total_s = t_exo_s + t_atmo_s
+
+    rot_during_flight_deg = (360.0 / rotational_period_s) * t_total_s
+    surface_arc_deg = dtheta_exo_deg + dtheta_atmo_deg - rot_during_flight_deg
+    return dv_ms, t_total_s, surface_arc_deg
+
+
+def _retrograde_dv_for_pe(
+    r_vec: tuple[float, float, float],
+    v_vec: tuple[float, float, float],
+    target_pe_radius_m: float,
+    mu: float,
+) -> float:
+    """Solve exact purely-retrograde delta-v (m/s) at state (r_vec, v_vec) to hit `target_pe_radius_m`."""
+    r = math.sqrt(r_vec[0] ** 2 + r_vec[1] ** 2 + r_vec[2] ** 2)
+    v = math.sqrt(v_vec[0] ** 2 + v_vec[1] ** 2 + v_vec[2] ** 2)
+    if r <= target_pe_radius_m or v <= 1.0:
+        return 0.0
+
+    hx = r_vec[1] * v_vec[2] - r_vec[2] * v_vec[1]
+    hy = r_vec[2] * v_vec[0] - r_vec[0] * v_vec[2]
+    hz = r_vec[0] * v_vec[1] - r_vec[1] * v_vec[0]
+    h_per_v = math.sqrt(hx * hx + hy * hy + hz * hz) / v
+
+    def _pe_for_speed(speed: float) -> float:
+        if speed <= 0.0:
+            return 0.0
+        h = h_per_v * speed
+        eps = 0.5 * speed * speed - mu / r
+        if abs(eps) < 1e-9:
+            return (h * h) / (2.0 * mu)
+        if eps > 0.0:
+            e = math.sqrt(max(1.0, 1.0 + 2.0 * eps * h * h / (mu * mu)))
+            return (-mu / (2.0 * eps)) * (1.0 - e)
+        a = -mu / (2.0 * eps)
+        e = math.sqrt(max(0.0, 1.0 + 2.0 * eps * h * h / (mu * mu)))
+        return a * (1.0 - e)
+
+    if _pe_for_speed(v) <= target_pe_radius_m:
+        return 0.0
+
+    lo, hi = 0.0, v
+    for _ in range(44):
+        mid = 0.5 * (lo + hi)
+        if _pe_for_speed(mid) > target_pe_radius_m:
+            hi = mid
+        else:
+            lo = mid
+    return max(0.0, v - 0.5 * (lo + hi))
+
+
+def _plan_deorbit_window(
+    lon_now_deg: float,
+    target_lon_deg: float,
+    surface_arc_deg: float,
+    flight_time_s: float,
+    orbit_period_s: float,
+    rotational_period_s: float,
+    sun_lon_now_deg: float,
+    *,
+    solar_day_s: float | None = None,
+    daylight: bool = True,
+    max_sun_angle_deg: float = 65.0,
+    max_wait_orbits: int = 18,
+    min_lead_s: float = _MIN_BURN_LEAD_S,
+) -> tuple[float, int, float, bool]:
+    """Select the earliest synodic deorbit burn delay matching longitude and daylight constraints.
+
+    Returns (dt_burn_s, wait_orbits, signed_hour_angle_deg, daylight_satisfied).
+    """
+    orb_deg_s = 360.0 / orbit_period_s
+    rot_deg_s = 360.0 / rotational_period_s
+    gt_deg_s = orb_deg_s - rot_deg_s
+    if gt_deg_s <= 1e-4:
+        raise ValueError(
+            f"Orbit period ({orbit_period_s:.0f} s) too close to or above synchronous ({rotational_period_s:.0f} s)."
+        )
+
+    synodic_period_s = 360.0 / gt_deg_s
+    sol_day = float(solar_day_s) if solar_day_s is not None else rotational_period_s
+    burn_lon_deg = _wrap_deg(target_lon_deg - surface_arc_deg)
+
+    lon_at_lead = _wrap_deg(lon_now_deg + gt_deg_s * min_lead_s)
+    dlon_first = (burn_lon_deg - lon_at_lead) % 360.0
+    dt_first = min_lead_s + dlon_first / gt_deg_s
+
+    best: tuple[float, float, int, float] | None = None
+    limit = max(0, int(max_wait_orbits))
+    for k in range(limit + 1):
+        dt_k = dt_first + k * synodic_period_s
+        sun_lon_land = _predict_sun_lon_deg(sun_lon_now_deg, dt_k + flight_time_s, sol_day)
+        hour_ang = _local_sun_angle_deg(target_lon_deg, sun_lon_land)
+        abs_ang = abs(hour_ang)
+        if not daylight or abs_ang <= max_sun_angle_deg:
+            return dt_k, k, hour_ang, True
+        cand = (abs_ang, dt_k, k, hour_ang)
+        if best is None or cand[0] < best[0]:
+            best = cand
+
+    assert best is not None
+    _, dt_best, k_best, hour_best = best
+    return dt_best, k_best, hour_best, False
+
+
+def _configure_capsule_trajectories(tr, body, target_lat: float, target_lon: float, srf_frame) -> None:
+    """Configure KRPC.Trajectories for ballistic retrograde (180 deg AoA) capsule descent."""
+    dp = tr.descent_profile
+    aoa_mode = tr.DescentProfileMode.angle_of_attack
+    for prof_node in (dp.entry, dp.high_altitude, dp.low_altitude, dp.final_approach):
+        prof_node.mode = aoa_mode
+        prof_node.angle = 180.0
+    tr.always_update = True
+    try:
+        tgt_pos = body.surface_position(target_lat, target_lon, srf_frame)
+        tr.set_target(srf_frame, tgt_pos, body)
+    except Exception as exc:
+        log.debug("Trajectories set_target skipped: %s", exc)
+
+
+def _query_trajectories_impact(
+    tr,
+    body,
+    srf_frame,
+    *,
+    ref_ut: float,
+    max_flight_s: float,
+    settle_s: float = 0.35,
+) -> tuple[float, float, float] | None:
+    """Refresh Trajectories and return (lat_deg, lon_deg, impact_ut) for a single-pass impact on `body`."""
+    try:
+        tr.update_trajectory()
+    except Exception:
+        pass
+    if settle_s > 0.0:
+        time.sleep(settle_s)
+    try:
+        pos = tr.impact_position(srf_frame)
+        patch = tr.impact_patch()
+    except Exception as exc:
+        log.debug("Trajectories impact query failed: %s", exc)
+        return None
+    if pos is None or patch is None:
+        return None
+    try:
+        if patch.body.name != body.name:
+            return None
+        end_ut = float(patch.end_ut)
+        if end_ut <= ref_ut or (end_ut - ref_ut) > max_flight_s:
+            return None
+        lat = float(body.latitude_at_position(pos, srf_frame))
+        lon = float(body.longitude_at_position(pos, srf_frame))
+        return lat, lon, end_ut
+    except Exception as exc:
+        log.debug("Trajectories impact decode failed: %s", exc)
+        return None
+
+
+def _surface_lon_at_ut(orbit, body, srf_frame, ut_now: float, target_ut: float) -> float:
+    """Predict the body-fixed surface longitude under `orbit` at `target_ut`."""
+    pos_frozen = orbit.position_at(target_ut, srf_frame)
+    lon_frozen = float(body.longitude_at_position(pos_frozen, srf_frame))
+    rot_deg_s = 360.0 / float(body.rotational_period)
+    return _wrap_deg(lon_frozen - rot_deg_s * (target_ut - ut_now))
+
+
+def _node_retro_dv_at_ut(orbit, non_rot_frame, ut_burn: float, target_pe_radius_m: float, mu: float) -> float:
+    """Return exact retrograde delta-v (m/s) at `ut_burn` to set periapsis to `target_pe_radius_m`."""
+    r_vec = orbit.position_at(ut_burn, non_rot_frame)
+    v_vec = orbit.velocity_at(ut_burn, non_rot_frame)
+    return _retrograde_dv_for_pe(r_vec, v_vec, target_pe_radius_m, mu)
+
+
+def deorbit_to_ksc(
+    ctx: FlightContext,
+    *,
+    pe_km: float = 36.0,
+    target_lat: float = -0.05,
+    target_lon: float = -73.8,
+    daylight: bool = True,
+    max_sun_angle_deg: float = 65.0,
+    max_wait_orbits: int = 18,
+    autowarp: bool = True,
+    wait_comms: bool = True,
+) -> Outcome:
+    """Plan and execute a daylight, KSC-targeted Kerbin deorbit burn via KRPC.Trajectories and MechJeb."""
+    ctx.require_flight(require_mechjeb=True)
+
+    v = ctx.vessel
+    orbit = v.orbit
+    body = orbit.body
+    if body.name != "Kerbin":
+        return Failed(reason=f"deorbit_to_ksc requires Kerbin orbit (currently around {body.name}).")
+    if orbit.eccentricity >= 1.0:
+        return Failed(reason=f"Vessel is on an escape trajectory (e={orbit.eccentricity:.2f}); capture first.")
+
+    pe_now_km = orbit.periapsis_altitude / 1000.0
+    if pe_now_km <= _KSC_KERBIN_ATMO_KM:
+        return Failed(reason=f"Vessel is not in stable Kerbin orbit (Pe {pe_now_km:.1f} km <= 70.0 km).")
+    if not (0.0 <= pe_km < _KSC_KERBIN_ATMO_KM):
+        return Failed(reason=f"Target periapsis {pe_km:.1f} km must be within [0, 70) km.")
+
+    inc_deg = math.degrees(float(orbit.inclination))
+    if inc_deg > 90.0:
+        return Failed(reason=f"Retrograde Kerbin orbit (inc {inc_deg:.1f} deg) is not supported.")
+    if inc_deg > 15.0:
+        log.warning(
+            "Orbit inclination %.1f deg > 15 deg — cross-track latitude at KSC may miss target_lat (%+.2f deg).",
+            inc_deg,
+            target_lat,
+        )
+
+    srf_frame = body.reference_frame
+    non_rot_frame = body.non_rotating_reference_frame
+    radius_m = float(body.equatorial_radius)
+    mu = float(body.gravitational_parameter)
+    atmo_m = float(body.atmosphere_depth)
+    rot_period_s = float(body.rotational_period)
+    body_orb_period_s = float(body.orbit.period) if body.orbit is not None else None
+    solar_day_s = _solar_day_period_s(rot_period_s, body_orb_period_s)
+    orbit_period_s = float(orbit.period)
+    orb_deg_s = 360.0 / orbit_period_s
+    rot_deg_s = 360.0 / rot_period_s
+    gt_deg_s = orb_deg_s - rot_deg_s
+    if gt_deg_s <= 1e-4:
+        return Failed(reason=f"Orbit period ({orbit_period_s:.0f} s) too high for synodic KSC phasing.")
+    synodic_period_s = 360.0 / gt_deg_s
+
+    mean_alt_m = max(atmo_m + 1_000.0, float(orbit.semi_major_axis) - radius_m)
+    est_dv_ms, flight_time_s, surface_arc_deg = _estimate_ballistic_deorbit(
+        mean_alt_m,
+        pe_km * 1000.0,
+        radius_m=radius_m,
+        mu=mu,
+        atmo_depth_m=atmo_m,
+        rotational_period_s=rot_period_s,
+    )
+
+    sun = ctx.sc.bodies["Sun"]
+    sun_lon_now = float(body.longitude_at_position(sun.position(srf_frame), srf_frame))
+    lon_now = float(v.flight(srf_frame).longitude)
+
+    dt_burn_s, wait_orbits, est_hour_ang, daylight_ok = _plan_deorbit_window(
+        lon_now,
+        target_lon,
+        surface_arc_deg,
+        flight_time_s,
+        orbit_period_s,
+        rot_period_s,
+        sun_lon_now,
+        solar_day_s=solar_day_s,
+        daylight=daylight,
+        max_sun_angle_deg=max_sun_angle_deg,
+        max_wait_orbits=max_wait_orbits,
+        min_lead_s=_MIN_BURN_LEAD_S,
+    )
+
+    if daylight and not daylight_ok:
+        log.warning(
+            "No KSC daylight pass <= %.0f deg within %d orbit(s); using best-lit pass (sun angle %.1f deg, orbit +%d).",
+            max_sun_angle_deg,
+            max_wait_orbits,
+            abs(est_hour_ang),
+            wait_orbits,
+        )
+    else:
+        log.info(
+            "%sKSC deorbit window in %.1f min (orbit +%d): target (lat %+.2f, lon %+.2f), est. sun angle %.1f deg (hour %+.1f deg).",
+            "Daylight " if daylight else "",
+            dt_burn_s / 60.0,
+            wait_orbits,
+            target_lat,
+            target_lon,
+            abs(est_hour_ang),
+            est_hour_ang,
+        )
+
+    can_warp = autowarp and getattr(ctx, "autowarp", True)
+    ut_burn_est = float(ctx.sc.ut) + dt_burn_s
+    if can_warp and dt_burn_s > _PRE_NODE_WARP_LEAD_S + 15.0:
+        warp.warp_to(
+            ctx,
+            ut_burn_est,
+            lead_s=_PRE_NODE_WARP_LEAD_S,
+            label="KSC daylight deorbit window" if daylight else "KSC deorbit window",
+        )
+
+    # Re-read live state after warp and refine analytical burn UT using exact Keplerian position.
+    v = ctx.vessel
+    orbit = v.orbit
+    ut_now = float(ctx.sc.ut)
+    burn_lon_deg = _wrap_deg(target_lon - surface_arc_deg)
+    ut_burn = max(ut_now + _MIN_BURN_LEAD_S, ut_burn_est)
+    for _ in range(3):
+        lon_pred = _surface_lon_at_ut(orbit, body, srf_frame, ut_now, ut_burn)
+        dlon_err = _wrap_deg(burn_lon_deg - lon_pred)
+        ut_burn += dlon_err / gt_deg_s
+        if abs(dlon_err) < 0.2:
+            break
+    if ut_burn < ut_now + 75.0:
+        ut_burn += synodic_period_s
+
+    target_pe_radius_m = radius_m + pe_km * 1000.0
+    dv_ms = _node_retro_dv_at_ut(orbit, non_rot_frame, ut_burn, target_pe_radius_m, mu)
+    if dv_ms <= 0.1:
+        dv_ms = est_dv_ms
+
+    tr = getattr(ctx.conn, "trajectories", None)
+    use_traj = bool(tr is not None and tr.available)
+    max_single_pass_s = orbit_period_s * 1.15
+    node_impact: tuple[float, float, float] | None = None
+    post_impact: tuple[float, float, float] | None = None
+
+    clear_nodes(ctx)
+    node = v.control.add_node(ut_burn, prograde=-dv_ms, normal=0.0, radial=0.0)
+
+    try:
+        if use_traj:
+            _configure_capsule_trajectories(tr, body, target_lat, target_lon, srf_frame)
+            node_impact = _query_trajectories_impact(
+                tr, body, srf_frame, ref_ut=ut_burn, max_flight_s=max_single_pass_s, settle_s=0.4
+            )
+            if node_impact is None:
+                node_impact = _query_trajectories_impact(
+                    tr, body, srf_frame, ref_ut=ut_burn, max_flight_s=max_single_pass_s, settle_s=0.45
+                )
+
+            if node_impact is not None:
+                bumped_orbit = False
+                for itr in range(6):
+                    imp_lat, imp_lon, imp_ut = node_impact
+                    err_east = _wrap_deg(imp_lon - target_lon)
+                    log.debug(
+                        "Trajectories node iter %d: ut=%.1f (T-%.0fs) dV=%.1f m/s -> imp (%+.2f, %+.2f), err_east=%+.2f deg",
+                        itr,
+                        ut_burn,
+                        ut_burn - float(ctx.sc.ut),
+                        dv_ms,
+                        imp_lat,
+                        imp_lon,
+                        err_east,
+                    )
+                    if abs(err_east) <= _NODE_CONVERGE_DEG:
+                        break
+                    step_s = max(-0.35 * synodic_period_s, min(0.35 * synodic_period_s, -err_east / gt_deg_s))
+                    cand_ut = ut_burn + step_s
+                    min_allowed_ut = float(ctx.sc.ut) + 60.0
+                    if cand_ut < min_allowed_ut:
+                        if not bumped_orbit and (min_allowed_ut - cand_ut) > 20.0:
+                            cand_ut += synodic_period_s
+                            bumped_orbit = True
+                        else:
+                            cand_ut = min_allowed_ut
+                    ut_burn = cand_ut
+                    dv_ms = _node_retro_dv_at_ut(v.orbit, non_rot_frame, ut_burn, target_pe_radius_m, mu)
+                    node.ut = ut_burn
+                    node.prograde = -dv_ms
+                    refined = _query_trajectories_impact(
+                        tr, body, srf_frame, ref_ut=ut_burn, max_flight_s=max_single_pass_s, settle_s=0.35
+                    )
+                    if refined is None:
+                        break
+                    node_impact = refined
+
+                imp_lat, imp_lon, _ = node_impact
+                dist_km = _surface_distance_km(imp_lat, imp_lon, target_lat, target_lon, radius_m)
+                log.info(
+                    "Planned Trajectories deorbit node: dV %.1f m/s at T-%.0f s (Pe %.1f km) | Impact (%+.2f, %+.2f), %.1f km from target.",
+                    dv_ms,
+                    ut_burn - float(ctx.sc.ut),
+                    node.orbit.periapsis_altitude / 1000.0,
+                    imp_lat,
+                    imp_lon,
+                    dist_km,
+                )
+            else:
+                log.info(
+                    "Trajectories reported no pre-burn node impact — using analytical node (dV %.1f m/s at T-%.0f s, Pe %.1f km) + post-burn trim.",
+                    dv_ms,
+                    ut_burn - float(ctx.sc.ut),
+                    node.orbit.periapsis_altitude / 1000.0,
+                )
+        else:
+            log.info(
+                "KRPC.Trajectories unavailable — planned analytical deorbit node (dV %.1f m/s at T-%.0f s, Pe %.1f km, burn lon %+.1f deg).",
+                dv_ms,
+                ut_burn - float(ctx.sc.ut),
+                node.orbit.periapsis_altitude / 1000.0,
+                burn_lon_deg,
+            )
+
+        res = execute_next_node(ctx, autowarp=autowarp, wait_comms=wait_comms)
+        clear_nodes(ctx)
+        if not isinstance(res, Ok):
+            return res
+
+        # Post-burn live Trajectories verification & optional <= 20 m/s trim while still above 90 km.
+        if use_traj:
+            v = ctx.vessel
+            post_impact = _query_trajectories_impact(
+                tr, body, srf_frame, ref_ut=float(ctx.sc.ut), max_flight_s=max_single_pass_s, settle_s=0.5
+            )
+            alt_now_km = float(v.flight().mean_altitude) / 1000.0
+            if post_impact is not None and alt_now_km >= _TRIM_MIN_ALT_KM:
+                imp_lat, imp_lon, imp_ut = post_impact
+                err_east = _wrap_deg(imp_lon - target_lon)
+                if abs(err_east) > _TRIM_ERR_THRESHOLD_DEG and (imp_ut - float(ctx.sc.ut)) > 180.0:
+                    trim_pe_min = max(15.0, min(_TRIM_PE_MIN_KM, pe_km - 5.0))
+                    trim_pe_max = min(48.0, max(_TRIM_PE_MAX_KM, pe_km + 5.0))
+                    trim_ut = float(ctx.sc.ut) + 50.0
+                    # Estimate conservative trim (~0.5 m/s per deg); negative = retrograde (shifts west).
+                    trim_dv = max(-_TRIM_MAX_DV_MS, min(_TRIM_MAX_DV_MS, -err_east * 0.5))
+                    trim_node = v.control.add_node(trim_ut, prograde=trim_dv, normal=0.0, radial=0.0)
+
+                    # Clamp trim dV so post-trim periapsis stays safely within [trim_pe_min, trim_pe_max] km.
+                    for _ in range(8):
+                        cand_pe_km = float(trim_node.orbit.periapsis_altitude) / 1000.0
+                        if trim_pe_min <= cand_pe_km <= trim_pe_max:
+                            break
+                        trim_dv *= 0.5
+                        trim_node.prograde = trim_dv
+
+                    # Refine trim dV with Trajectories if it evaluates the post-burn trim node.
+                    prev_dv = 0.0
+                    prev_err = err_east
+                    for _ in range(3):
+                        cand_imp = _query_trajectories_impact(
+                            tr, body, srf_frame, ref_ut=trim_ut, max_flight_s=max_single_pass_s, settle_s=0.35
+                        )
+                        if cand_imp is None:
+                            break
+                        cand_err = _wrap_deg(cand_imp[1] - target_lon)
+                        if abs(cand_err - prev_err) < 0.05:
+                            break
+                        if abs(cand_err) <= _NODE_CONVERGE_DEG:
+                            break
+                        slope = (cand_err - prev_err) / (trim_dv - prev_dv) if abs(trim_dv - prev_dv) > 1e-3 else 0.0
+                        if abs(slope) < 0.05:
+                            break
+                        next_dv = max(-_TRIM_MAX_DV_MS, min(_TRIM_MAX_DV_MS, trim_dv - cand_err / slope))
+                        prev_dv, prev_err = trim_dv, cand_err
+                        trim_dv = next_dv
+                        trim_node.prograde = trim_dv
+                        cand_pe_km = float(trim_node.orbit.periapsis_altitude) / 1000.0
+                        if cand_pe_km < trim_pe_min or cand_pe_km > trim_pe_max:
+                            trim_dv = prev_dv
+                            trim_node.prograde = trim_dv
+                            break
+
+                    final_pe_km = float(trim_node.orbit.periapsis_altitude) / 1000.0
+                    if abs(trim_dv) >= 0.5 and trim_pe_min <= final_pe_km <= trim_pe_max:
+                        if float(trim_node.time_to) < 30.0:
+                            trim_node.ut = float(ctx.sc.ut) + 45.0
+                        log.info(
+                            "Post-deorbit Trajectories trim: %+.1f m/s (err %+.2f deg, Pe %.1f -> %.1f km).",
+                            trim_dv,
+                            err_east,
+                            v.orbit.periapsis_altitude / 1000.0,
+                            final_pe_km,
+                        )
+                        trim_res = execute_next_node(ctx, autowarp=autowarp, wait_comms=wait_comms)
+                        clear_nodes(ctx)
+                        if not isinstance(trim_res, Ok):
+                            return trim_res
+                        post_impact = _query_trajectories_impact(
+                            tr, body, srf_frame, ref_ut=float(ctx.sc.ut), max_flight_s=max_single_pass_s, settle_s=0.5
+                        )
+                    else:
+                        clear_nodes(ctx)
+    finally:
+        clear_nodes(ctx)
+        if use_traj:
+            try:
+                tr.always_update = False
+            except Exception:
+                pass
+
+    v = ctx.vessel
+    final_pe_km = float(v.orbit.periapsis_altitude) / 1000.0
+    sun_lon_post = float(body.longitude_at_position(sun.position(srf_frame), srf_frame))
+    impact = post_impact or node_impact
+    if impact is not None:
+        imp_lat, imp_lon, imp_ut = impact
+        dt_to_imp = max(0.0, imp_ut - float(ctx.sc.ut))
+        sun_lon_imp = _predict_sun_lon_deg(sun_lon_post, dt_to_imp, solar_day_s)
+        sun_ang = abs(_local_sun_angle_deg(imp_lon, sun_lon_imp))
+        dist_km = _surface_distance_km(imp_lat, imp_lon, target_lat, target_lon, radius_m)
+        light = "daylight" if sun_ang <= max_sun_angle_deg else ("twilight" if sun_ang <= 90.0 else "night")
+        log.info(
+            "Deorbit complete: Pe %.1f km | Impact (lat %+.2f, lon %+.2f), %.1f km from KSC target | Sun angle %.1f deg (%s).",
+            final_pe_km,
+            imp_lat,
+            imp_lon,
+            dist_km,
+            sun_ang,
+            light,
+        )
+        return Ok(
+            detail=f"Pe {final_pe_km:.1f} km | impact ({imp_lat:+.2f}, {imp_lon:+.2f}), {dist_km:.1f} km | sun {sun_ang:.0f} deg"
+        )
+
+    sun_lon_imp = _predict_sun_lon_deg(sun_lon_post, flight_time_s, solar_day_s)
+    sun_ang = abs(_local_sun_angle_deg(target_lon, sun_lon_imp))
+    light = "daylight" if sun_ang <= max_sun_angle_deg else ("twilight" if sun_ang <= 90.0 else "night")
+    log.info(
+        "Deorbit complete: Pe %.1f km | Analytical target (lat %+.2f, lon %+.2f) | Est. sun angle %.1f deg (%s).",
+        final_pe_km,
+        target_lat,
+        target_lon,
+        sun_ang,
+        light,
+    )
+    return Ok(detail=f"Pe {final_pe_km:.1f} km | target ({target_lat:+.2f}, {target_lon:+.2f}) | sun {sun_ang:.0f} deg")
 
 
 def lock_sas_retrograde(ctx: FlightContext, settle_s: float = 4.0, retract_antennas: bool = True) -> None:
