@@ -99,6 +99,67 @@ function lerpAngleDeg(a: number, b: number, u: number, wrap360: boolean): number
   return wrap360 ? ((val % 360) + 360) % 360 : val;
 }
 
+function lerpOpt(a: number | null | undefined, b: number | null | undefined, u: number): number | null {
+  if (a == null && b == null) return null;
+  if (a == null) return b ?? null;
+  if (b == null) return a;
+  return a + (b - a) * u;
+}
+
+function interpolatePair(a: FlightSample, b: FlightSample, t: number, ut: number, u: number): FlightSample {
+  const lerp = (x0: number, x1: number): number => x0 + (x1 - x0) * u;
+  const near = u < 0.5 ? a : b;
+  return {
+    t,
+    ut,
+    phase: near.phase,
+    body: near.body,
+    sit: near.sit,
+    lat: lerp(a.lat, b.lat),
+    lon: lerp(a.lon, b.lon),
+    alt: lerp(a.alt, b.alt),
+    agl: lerp(a.agl, b.agl),
+    terrain_y: lerp(a.terrain_y, b.terrain_y),
+    x: lerp(a.x, b.x),
+    y: lerp(a.y, b.y),
+    z: lerp(a.z, b.z),
+    dist_km: lerp(a.dist_km, b.dist_km),
+    spd: lerp(a.spd, b.spd),
+    ospd: lerp(a.ospd ?? a.spd, b.ospd ?? b.spd),
+    hspd: lerp(a.hspd, b.hspd),
+    vs: lerp(a.vs, b.vs),
+    mach: lerp(a.mach, b.mach),
+    ias: lerpOpt(a.ias, b.ias, u),
+    hdg: lerpAngleDeg(a.hdg, b.hdg, u, true),
+    pitch: lerp(a.pitch, b.pitch),
+    roll: lerpAngleDeg(a.roll, b.roll, u, false),
+    aoa: lerp(a.aoa, b.aoa),
+    q_pa: lerp(a.q_pa, b.q_pa),
+    g: lerpOpt(a.g, b.g, u),
+    skin_k: lerpOpt(a.skin_k, b.skin_k, u),
+    thr: lerp(a.thr, b.thr),
+    thrust_kn: lerpOpt(a.thrust_kn, b.thrust_kn, u),
+    dv: lerpOpt(a.dv, b.dv, u),
+    fuel: lerp(a.fuel, b.fuel),
+    fuel_pct: lerpOpt(a.fuel_pct, b.fuel_pct, u),
+    ec_pct: lerpOpt(a.ec_pct, b.ec_pct, u),
+    warp: near.warp,
+    biome: near.biome,
+    gear: near.gear,
+    ap_km: lerp(a.ap_km, b.ap_km),
+    pe_km: lerp(a.pe_km, b.pe_km),
+    stage: near.stage,
+    sma: lerpOpt(a.sma, b.sma, u),
+    ecc: lerpOpt(a.ecc, b.ecc, u),
+    inc: lerpOpt(a.inc, b.inc, u),
+    lan: lerpOpt(a.lan, b.lan, u),
+    argp: lerpOpt(a.argp, b.argp, u),
+    ma: lerpOpt(a.ma, b.ma, u),
+    ta: lerpOpt(a.ta, b.ta, u),
+    tgt: near.tgt ?? null,
+  };
+}
+
 export function interpolateSample(samples: FlightSample[], t: number): FlightSample | null {
   const n = samples.length;
   if (n === 0) return null;
@@ -118,55 +179,54 @@ export function interpolateSample(samples: FlightSample[], t: number): FlightSam
   const dt = b.t - a.t;
   if (dt <= 1e-6) return a;
   const u = Math.max(0, Math.min(1, (t - a.t) / dt));
-  const lerp = (x0: number, x1: number): number => x0 + (x1 - x0) * u;
-  const near = u < 0.5 ? a : b;
+  return interpolatePair(a, b, t, a.ut + (b.ut - a.ut) * u, u);
+}
 
-  return {
-    t,
-    ut: lerp(a.ut, b.ut),
-    phase: near.phase,
-    sit: near.sit,
-    lat: lerp(a.lat, b.lat),
-    lon: lerp(a.lon, b.lon),
-    alt: lerp(a.alt, b.alt),
-    agl: lerp(a.agl, b.agl),
-    terrain_y: lerp(a.terrain_y, b.terrain_y),
-    x: lerp(a.x, b.x),
-    y: lerp(a.y, b.y),
-    z: lerp(a.z, b.z),
-    dist_km: lerp(a.dist_km, b.dist_km),
-    spd: lerp(a.spd, b.spd),
-    hspd: lerp(a.hspd, b.hspd),
-    vs: lerp(a.vs, b.vs),
-    mach: lerp(a.mach, b.mach),
-    hdg: lerpAngleDeg(a.hdg, b.hdg, u, true),
-    pitch: lerp(a.pitch, b.pitch),
-    roll: lerpAngleDeg(a.roll, b.roll, u, false),
-    aoa: lerp(a.aoa, b.aoa),
-    q_pa: lerp(a.q_pa, b.q_pa),
-    thr: lerp(a.thr, b.thr),
-    fuel: lerp(a.fuel, b.fuel),
-    warp: near.warp,
-    biome: near.biome,
-    gear: near.gear,
-    ap_km: lerp(a.ap_km, b.ap_km),
-    pe_km: lerp(a.pe_km, b.pe_km),
-    stage: near.stage,
-  };
+export function interpolateSampleByUT(samples: FlightSample[], ut: number): FlightSample | null {
+  const n = samples.length;
+  if (n === 0) return null;
+  if (ut < samples[0].ut - 5 || ut > samples[n - 1].ut + 5) return null;
+  if (n === 1 || ut <= samples[0].ut) return samples[0];
+  if (ut >= samples[n - 1].ut) return samples[n - 1];
+
+  let lo = 0;
+  let hi = n - 1;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (samples[mid].ut <= ut) lo = mid;
+    else hi = mid;
+  }
+
+  const a = samples[lo];
+  const b = samples[hi];
+  const du = b.ut - a.ut;
+  if (du <= 1e-6) return a;
+  const u = Math.max(0, Math.min(1, (ut - a.ut) / du));
+  return interpolatePair(a, b, a.t + (b.t - a.t) * u, ut, u);
 }
 
 export function formatMissionTime(seconds: number, showTenths = true): string {
   const s = Math.max(0, seconds);
-  const hrs = Math.floor(s / 3600);
-  const mins = Math.floor((s % 3600) / 60);
-  const secs = s % 60;
+  const days = Math.floor(s / 21600); // KSP 6-hour day
+  const remDay = s % 21600;
+  const hrs = Math.floor(remDay / 3600);
+  const mins = Math.floor((remDay % 3600) / 60);
+  const secs = remDay % 60;
   const secStr = showTenths
     ? secs.toFixed(1).padStart(4, '0')
     : Math.floor(secs).toString().padStart(2, '0');
+  if (days > 0) {
+    return `T+${days}d ${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secStr}`;
+  }
   if (hrs > 0) {
     return `T+${hrs}:${mins.toString().padStart(2, '0')}:${secStr}`;
   }
   return `T+${mins.toString().padStart(2, '0')}:${secStr}`;
+}
+
+export function formatUTCompact(ut: number): string {
+  if (!Number.isFinite(ut) || ut <= 0) return '—';
+  return Math.round(ut).toLocaleString();
 }
 
 export function formatDuration(seconds: number): string {

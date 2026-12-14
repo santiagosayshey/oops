@@ -443,6 +443,8 @@ def suborbital_hop(
 
             if v.available_thrust <= 0.1 and v.situation.name != "pre_launch":
                 v.control.throttle = 0.0
+                record_sample(ctx, "coast", kind="rocket", force=True, srf_frame=srf_ref)
+                record_event(ctx, "coast", "Booster Burnout", kind="rocket", srf_frame=srf_ref)
                 log.warning("Booster burned out before target (Alt %.2f km, Ap %.1f km, %.0f m/s).", alt_km, ap_km, spd)
                 return BurnedOut()
 

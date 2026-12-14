@@ -16,7 +16,7 @@ except ImportError:  # pragma: no cover - non-POSIX fallback
 from .connection import FlightContext, connect
 from .log import countdown as _countdown, get_logger, play_jingle, setup_logging, teardown_logging
 from .photo import convert_mission_screenshots, take_screenshot
-from .recorder import FlightRecorder
+from .recorder import FlightRecorder, infer_phase, record_event, record_sample
 from . import warp
 
 
@@ -154,18 +154,24 @@ class Mission:
         self.ctx.require_flight(require_mechjeb=self.require_mechjeb)
         self.log.info("Connected to %s -> %s", self.ctx.vessel.name, self.ctx.status_line())
         self.log.debug("%s", self.ctx.diagnostic_line("CONNECT"))
+        if not self.dry_run and self.recorder is not None:
+            self.recorder.start(self.ctx, kind="mission")
+            self.recorder.sample(self.ctx, infer_phase(self.ctx), kind="mission", force=True)
         return self
 
     def __exit__(self, exc_type, exc, tb) -> bool:
         exit_code: int | None = None
         try:
             if exc_type is KeyboardInterrupt:
+                if self.ctx is not None:
+                    record_event(self.ctx, infer_phase(self.ctx), "Operator Detach", category="system")
                 self.disarm_all()
                 self.log.warning("Detached by operator (all MechJeb modules disarmed, throttle cut).")
                 return True
             if exc_type is MissionAbort:
                 if self.ctx is not None:
                     self.log.debug("%s", self.ctx.diagnostic_line("ABORT"))
+                    record_event(self.ctx, infer_phase(self.ctx), f"Abort: {exc}", category="system")
                 self.disarm_all()
                 play_jingle("abort_warn")
                 self.log.error("Mission aborted: %s", exc)
@@ -179,6 +185,8 @@ class Mission:
                     )
                     exit_code = 1
                 else:
+                    if self.ctx is not None:
+                        record_sample(self.ctx, infer_phase(self.ctx), force=True)
                     self.log.info("Mission '%s' finished cleanly.", self.name)
             else:
                 if self.ctx is not None:
@@ -250,6 +258,9 @@ class Mission:
         self.log.info("=== %s ===", name.upper())
         if self.ctx is not None:
             self.log.debug("%s", self.ctx.diagnostic_line(f"STEP:{name}"))
+            step_phase = infer_phase(self.ctx)
+            record_sample(self.ctx, step_phase, force=True)
+            record_event(self.ctx, step_phase, f"Step: {name}", category="step")
         if self.dry_run:
             self._dry_run_done = True
         return _StepContext(True, craft=craft, top_stage=top_stage)

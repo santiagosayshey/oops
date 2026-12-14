@@ -7,6 +7,7 @@ import time
 
 from .connection import FlightContext
 from .log import get_logger, play_jingle
+from .recorder import record_event, record_sample
 
 log = get_logger("warp")
 
@@ -85,10 +86,12 @@ def warp_to(ctx: FlightContext, target_ut: float, lead_s: float = 0.0, *, label:
         log.info("Warping%s (%.1f min).", tag, rem / 60.0)
     else:
         log.info("Warping%s (%.0f s).", tag, rem)
+    record_sample(ctx, "warp", force=True)
     try:
         ctx.sc.warp_to(final_ut)
     finally:
         stop(ctx)
+        record_sample(ctx, "warp", force=True)
 
 
 def warp_to_soi(ctx: FlightContext, target_body: str, lead_s: float = 30.0) -> None:
@@ -117,12 +120,15 @@ def warp_to_soi(ctx: FlightContext, target_body: str, lead_s: float = 30.0) -> N
                 hold(ctx, rails=1)
             else:
                 stop(ctx)
+            record_sample(ctx, "warp")
             time.sleep(0.5)
     finally:
         stop(ctx)
 
     play_jingle("soi_entry")
     log.info("Entered %s SOI -> %s", target_body, ctx.status_line())
+    record_sample(ctx, "coast", force=True)
+    record_event(ctx, "coast", f"SOI: {target_body}", category="soi")
 
 
 def warp_to_altitude(ctx: FlightContext, alt_km: float, falling: bool = True, lead_s: float = 10.0) -> None:
@@ -159,5 +165,7 @@ def warp_to_altitude(ctx: FlightContext, alt_km: float, falling: bool = True, le
         alt_now = ctx.vessel.flight().mean_altitude
         if (falling and alt_now <= target_m + 5_000.0) or (not falling and alt_now >= target_m - 5_000.0):
             break
+        record_sample(ctx, "warp")
         time.sleep(0.5)
     stop(ctx)
+    record_sample(ctx, "coast", force=True)

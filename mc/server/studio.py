@@ -117,19 +117,6 @@ def create_studio_router(provider: LazyStudioProvider) -> APIRouter:
             raise HTTPException(status_code=404, detail=f"Craft '{editor}/{name}' not found")
         return craft
 
-    @router.get("/flights")
-    def api_flights() -> dict[str, Any]:
-        state = provider.get_state()
-        return {"flights": state.list_flights()}
-
-    @router.get("/flight/{flight_id:path}")
-    def api_flight(flight_id: str) -> dict[str, Any]:
-        state = provider.get_state()
-        flight = state.get_flight(flight_id)
-        if flight is None:
-            raise HTTPException(status_code=404, detail=f"Flight '{flight_id}' not found")
-        return flight
-
     @router.get("/mesh/{part_name:path}")
     def api_mesh(part_name: str) -> JSONResponse:
         state = provider.get_state()

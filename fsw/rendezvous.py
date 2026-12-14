@@ -8,6 +8,7 @@ import time
 from .connection import FlightContext
 from .log import get_logger, play_jingle
 from .outcomes import Failed, Ok, Outcome
+from .recorder import record_event, record_sample
 
 log = get_logger("rendezvous")
 
@@ -103,6 +104,8 @@ def rendezvous_with_target(
         phasing_cap,
     )
     ra.enabled = True
+    record_sample(ctx, "rendezvous", force=True)
+    record_event(ctx, "rendezvous", f"Rendezvous Start: {target.name}")
 
     last_status = ""
     last_debug = 0.0
@@ -112,6 +115,8 @@ def rendezvous_with_target(
             dist, rspd = relative_state(v, target)
             status = ra.status
             now = time.monotonic()
+
+            record_sample(ctx, "rendezvous")
 
             if status != last_status:
                 log.info("Rendezvous [%s]: Dist %.2f km | RelV %.1f m/s", status, dist / 1000.0, rspd)
@@ -136,6 +141,8 @@ def rendezvous_with_target(
         log.error("Rendezvous autopilot disengaged early at %.1f m (RelV %.2f m/s, status='%s').", dist, rspd, last_status)
         return Failed(reason=f"Disengaged early at {dist:.0f} m ({last_status or 'no status'}).")
     log.info("Rendezvous complete (%.1f m, RelV %.2f m/s).", dist, rspd)
+    record_sample(ctx, "rendezvous", force=True)
+    record_event(ctx, "rendezvous", f"Rendezvous Complete: {target.name}")
     return Ok(detail=f"{dist:.1f} m, {rspd:.2f} m/s")
 
 
@@ -201,8 +208,11 @@ def dock_with_target(
     da.speed_limit = speed_limit
     da.force_roll = False
 
-    log.info("Engaging MechJeb Docking Autopilot -> '%s' (speed limit %.2f m/s).", target.name, speed_limit)
+    tgt_name = str(target.name)
+    log.info("Engaging MechJeb Docking Autopilot -> '%s' (speed limit %.2f m/s).", tgt_name, speed_limit)
     da.enabled = True
+    record_sample(ctx, "docking", force=True)
+    record_event(ctx, "docking", f"Docking Start: {tgt_name}")
 
     last_status = ""
     last_debug = 0.0
@@ -217,6 +227,7 @@ def dock_with_target(
                 break
             now = time.monotonic()
             status = da.status
+            record_sample(ctx, "docking")
 
             if status != last_status:
                 log.info("Docking [%s]: Dist %.1f m | RelV %.2f m/s", status, dist, rspd)
@@ -244,6 +255,8 @@ def dock_with_target(
     if target_merged or my_port.state == docked:
         play_jingle("docking")
         log.info("Hard dock confirmed on %s.", ctx.vessel.name)
+        record_sample(ctx, "docking", force=True)
+        record_event(ctx, "docking", f"Hard Dock: {tgt_name}")
         return Ok(detail=f"Docked ({ctx.vessel.name})")
     return Failed(reason=f"Docking autopilot ended without hard dock (last status: '{last_status}').")
 
@@ -271,4 +284,6 @@ def undock(ctx: FlightContext, settle_s: float = 20.0, backaway_s: float = 1.5) 
 
     time.sleep(settle_s)
     log.info("Undocked cleanly -> %s", ctx.status_line())
+    record_sample(ctx, "coast", force=True)
+    record_event(ctx, "coast", "Undocked")
     return Ok(detail="Undocked")

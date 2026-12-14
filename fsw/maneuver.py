@@ -8,6 +8,7 @@ import time
 from .connection import FlightContext
 from .log import get_logger, play_jingle
 from .outcomes import BurnedOut, Ok, Outcome
+from .recorder import record_event, record_sample
 from . import warp
 
 log = get_logger("maneuver")
@@ -77,12 +78,14 @@ def execute_next_node(
     mp.kill_roll_rotation = True
 
     log.info("Executing maneuver node (dV=%.1f m/s, T-%.0fs).", nodes[0].delta_v, nodes[0].time_to)
+    record_sample(ctx, "coast", force=True)
     mp.execute_next_node()
 
     last_debug = 0.0
     last_info = time.monotonic()
     last_rem: float | None = None
     dry_since: float | None = None
+    burn_started = False
 
     try:
         while mp.executing_node:
@@ -92,6 +95,13 @@ def execute_next_node(
             rem = active_nodes[0].remaining_delta_v if active_nodes else 0.0
             burning = v.thrust > 0.1
 
+            if not burn_started and (burning or (node_dv > 0.5 and rem < node_dv - 0.5)):
+                burn_started = True
+                record_sample(ctx, "burn", force=True)
+                record_event(ctx, "burn", f"Burn Start ({node_dv:.0f} m/s)")
+
+            record_sample(ctx, "burn" if burn_started else "warp")
+
             has_fueled = any(e.active and e.has_fuel for e in v.parts.engines)
             if rem > 3.0 and (not has_fueled or (v.control.throttle > 0.05 and not burning)):
                 if dry_since is None:
@@ -99,6 +109,8 @@ def execute_next_node(
                 elif (now - dry_since) >= 4.0:
                     log.warning("Burned out mid-maneuver with %.1f m/s remaining.", rem)
                     log.debug("%s", ctx.diagnostic_line("BURNOUT"))
+                    record_sample(ctx, "burn", force=True)
+                    record_event(ctx, "burn", f"Burnout ({rem:.0f} m/s rem)")
                     play_jingle("abort_warn")
                     mp.abort_node_execution()
                     v.control.throttle = 0.0
@@ -130,6 +142,10 @@ def execute_next_node(
             pass
         raise
 
+    if not burn_started:
+        record_event(ctx, "burn", f"Burn Start ({node_dv:.0f} m/s)")
+    record_sample(ctx, "burn", force=True)
+    record_event(ctx, "burn", f"Burn Complete ({node_dv:.0f} m/s)")
     log.info("Burn complete -> %s", ctx.status_line())
     play_jingle("orbit_burn")
     return Ok(detail=ctx.status_line())

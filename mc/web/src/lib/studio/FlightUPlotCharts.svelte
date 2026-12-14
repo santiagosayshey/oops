@@ -2,20 +2,28 @@
   import { onMount, untrack } from 'svelte';
   import uPlot from 'uplot';
   import { formatAltCompact, formatMissionTime, interpolateSample } from './flight';
-  import type { FlightDocument, FlightSample } from './types';
+  import type { FlightDocument, FlightSample, FlightViewMode } from './types';
 
   interface Props {
     flight: FlightDocument | null;
     currentTime: number;
+    viewMode?: FlightViewMode;
+    phaseWindow?: { tStart: number; tEnd: number } | null;
     onScrub: (t: number, pauseIfPlaying: boolean) => void;
   }
 
-  let { flight, currentTime, onScrub }: Props = $props();
+  let {
+    flight,
+    currentTime,
+    viewMode = 'tactical',
+    phaseWindow = null,
+    onScrub,
+  }: Props = $props();
 
-  let altEl: HTMLDivElement | undefined;
-  let spdEl: HTMLDivElement | undefined;
-  let attEl: HTMLDivElement | undefined;
-  let vsEl: HTMLDivElement | undefined;
+  let el0: HTMLDivElement | undefined;
+  let el1: HTMLDivElement | undefined;
+  let el2: HTMLDivElement | undefined;
+  let el3: HTMLDivElement | undefined;
 
   const samples = $derived(flight?.samples ?? []);
   const liveSample = $derived.by((): FlightSample | null => {
@@ -23,9 +31,12 @@
     return interpolateSample(samples, currentTime);
   });
 
-  const isRocket = $derived(flight?.meta.kind === 'rocket');
+  const isRocket = $derived(flight?.meta.kind === 'rocket' || flight?.meta.kind === 'mission');
+  const hasKepler = $derived(samples.some((s) => s.inc != null || s.ecc != null));
+  const hasDv = $derived(samples.some((s) => s.dv != null));
+  const hasG = $derived(samples.some((s) => s.g != null));
+  const hasThrust = $derived(samples.some((s) => s.thrust_kn != null));
 
-  // Imperative uPlot instances and current playback time ref for draw hooks
   const SYNC_KEY = 'oops-flight';
   let plots: uPlot[] = [];
   let observers: ResizeObserver[] = [];
@@ -56,7 +67,6 @@
             const ctx = u.ctx;
 
             ctx.save();
-            // Vertical playhead hairline
             ctx.beginPath();
             ctx.strokeStyle = 'rgba(250, 250, 250, 0.85)';
             ctx.lineWidth = Math.max(1, Math.round(uPlot.pxRatio));
@@ -64,7 +74,6 @@
             ctx.lineTo(cx + 0.5, top + height);
             ctx.stroke();
 
-            // Active point markers on each plotted series
             const xs = u.data[0];
             if (xs && xs.length > 0) {
               const idx = u.valToIdx(t);
@@ -149,28 +158,60 @@
     plots = [];
   }
 
+  function sliceWindowSamples(all: FlightSample[]): FlightSample[] {
+    if (!phaseWindow) return all;
+    const sliced = all.filter((s) => s.t >= phaseWindow.tStart - 0.5 && s.t <= phaseWindow.tEnd + 0.5);
+    return sliced.length >= 2 ? sliced : all;
+  }
+
   function buildCharts(doc: FlightDocument | null): void {
     destroyCharts();
     if (!doc || doc.samples.length < 2) return;
-    if (!altEl || !spdEl || !attEl || !vsEl) return;
+    if (!el0 || !el1 || !el2 || !el3) return;
 
-    const pts = doc.samples;
+    const pts = sliceWindowSamples(doc.samples);
     const n = pts.length;
+    if (n < 2) return;
+
     const ts = new Float64Array(n);
-    const alts = new Float64Array(n);
-    const spds = new Float64Array(n);
-    const pitches = new Float64Array(n);
-    const aoas = new Float64Array(n);
-    const vss = new Float64Array(n);
+    const s0a = new Float64Array(n);
+    const s0b = new Float64Array(n);
+    const s1a = new Float64Array(n);
+    const s1b = new Float64Array(n);
+    const s2a = new Float64Array(n);
+    const s2b = new Float64Array(n);
+    const s3a = new Float64Array(n);
 
     for (let i = 0; i < n; i++) {
       const s = pts[i];
       ts[i] = s.t;
-      alts[i] = s.alt;
-      spds[i] = s.spd;
-      pitches[i] = s.pitch;
-      aoas[i] = s.aoa;
-      vss[i] = s.vs;
+      if (viewMode === 'orbital') {
+        s0a[i] = s.ap_km;
+        s0b[i] = s.pe_km;
+        s1a[i] = s.ospd ?? s.spd;
+        s2a[i] = hasKepler ? (s.inc ?? 0) : s.alt / 1000;
+        s2b[i] = hasKepler ? (s.ecc ?? 0) * 100 : 0;
+        s3a[i] = hasDv ? (s.dv ?? 0) : (s.fuel_pct ?? s.fuel);
+      } else if (viewMode === 'transfer') {
+        s0a[i] = s.alt / 1000;
+        s1a[i] = s.ospd ?? s.spd;
+        s2a[i] = hasDv ? (s.dv ?? 0) : (s.fuel_pct ?? s.fuel);
+        s3a[i] = hasThrust ? (s.thrust_kn ?? 0) : s.thr * 100;
+      } else if (viewMode === 'landing') {
+        s0a[i] = s.agl;
+        s1a[i] = s.vs;
+        s1b[i] = s.hspd;
+        s2a[i] = s.thr * 100;
+        s3a[i] = s.pitch;
+      } else {
+        // Tactical Surface (preserves V5 layout cleanly)
+        s0a[i] = s.alt;
+        s1a[i] = s.spd;
+        s1b[i] = s.q_pa / 1000;
+        s2a[i] = s.pitch;
+        s2b[i] = s.aoa;
+        s3a[i] = hasG ? (s.g ?? 0) : s.vs;
+      }
     }
 
     const sync = uPlot.sync(SYNC_KEY);
@@ -182,7 +223,7 @@
       seriesColors: string[],
     ): uPlot.Options => {
       const w = Math.max(120, Math.floor(el.clientWidth));
-      const h = Math.max(64, Math.floor(el.clientHeight));
+      const h = Math.max(60, Math.floor(el.clientHeight));
 
       return {
         width: w,
@@ -227,84 +268,202 @@
       };
     };
 
-    const configs: Array<{
+    type ChartDef = {
       el: HTMLDivElement;
       data: uPlot.AlignedData;
       series: uPlot.Series[];
       yFmt: (v: number) => string;
       colors: string[];
-    }> = [
-      {
-        el: altEl,
-        data: [ts, alts],
-        series: [
-          {},
-          {
-            label: 'Alt',
-            stroke: '#fafafa',
-            width: 1.5,
-            fill: 'rgba(250, 250, 250, 0.05)',
-            points: { show: false },
-          },
-        ],
-        yFmt: (v) => (Math.abs(v) >= 10000 ? `${(v / 1000).toFixed(0)}k` : `${Math.round(v)}`),
-        colors: ['#fafafa'],
-      },
-      {
-        el: spdEl,
-        data: [ts, spds],
-        series: [
-          {},
-          {
-            label: 'Speed',
-            stroke: '#fafafa',
-            width: 1.5,
-            fill: 'rgba(250, 250, 250, 0.05)',
-            points: { show: false },
-          },
-        ],
-        yFmt: (v) => `${Math.round(v)}`,
-        colors: ['#fafafa'],
-      },
-      {
-        el: attEl,
-        data: [ts, pitches, aoas],
-        series: [
-          {},
-          {
-            label: 'Pitch',
-            stroke: '#fafafa',
-            width: 1.5,
-            points: { show: false },
-          },
-          {
-            label: 'AoA',
-            stroke: '#a1a1aa',
-            width: 1.35,
-            dash: [4, 3],
-            points: { show: false },
-          },
-        ],
-        yFmt: (v) => `${Math.round(v)}°`,
-        colors: ['#fafafa', '#a1a1aa'],
-      },
-      {
-        el: vsEl,
-        data: [ts, vss],
-        series: [
-          {},
-          {
-            label: 'VS',
-            stroke: '#fafafa',
-            width: 1.5,
-            fill: 'rgba(250, 250, 250, 0.04)',
-            points: { show: false },
-          },
-        ],
-        yFmt: (v) => `${v > 0 ? '+' : ''}${Math.round(v)}`,
-        colors: ['#fafafa'],
-      },
-    ];
+    };
+
+    const kmFmt = (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}M` : `${v.toFixed(0)}`);
+    const altFmt = (v: number) => (Math.abs(v) >= 10000 ? `${(v / 1000).toFixed(0)}k` : `${Math.round(v)}`);
+    const degFmt = (v: number) => `${Math.round(v)}°`;
+    const intFmt = (v: number) => `${Math.round(v)}`;
+    const pctFmt = (v: number) => `${Math.round(v)}%`;
+
+    let configs: ChartDef[];
+
+    if (viewMode === 'orbital') {
+      configs = [
+        {
+          el: el0,
+          data: [ts, s0a, s0b],
+          series: [
+            {},
+            { label: 'Ap', stroke: '#fde68a', width: 1.5, points: { show: false } },
+            { label: 'Pe', stroke: '#86efac', width: 1.4, dash: [4, 3], points: { show: false } },
+          ],
+          yFmt: kmFmt,
+          colors: ['#fde68a', '#86efac'],
+        },
+        {
+          el: el1,
+          data: [ts, s1a],
+          series: [
+            {},
+            { label: 'Vel', stroke: '#fafafa', width: 1.5, fill: 'rgba(250,250,250,0.05)', points: { show: false } },
+          ],
+          yFmt: intFmt,
+          colors: ['#fafafa'],
+        },
+        {
+          el: el2,
+          data: hasKepler ? [ts, s2a, s2b] : [ts, s2a],
+          series: hasKepler
+            ? [
+                {},
+                { label: 'Inc', stroke: '#fafafa', width: 1.5, points: { show: false } },
+                { label: 'Ecc%', stroke: '#a1a1aa', width: 1.35, dash: [4, 3], points: { show: false } },
+              ]
+            : [{}, { label: 'Alt', stroke: '#fafafa', width: 1.5, points: { show: false } }],
+          yFmt: hasKepler ? (v) => `${v.toFixed(1)}` : kmFmt,
+          colors: hasKepler ? ['#fafafa', '#a1a1aa'] : ['#fafafa'],
+        },
+        {
+          el: el3,
+          data: [ts, s3a],
+          series: [
+            {},
+            { label: hasDv ? 'dV' : 'Fuel', stroke: '#fafafa', width: 1.5, fill: 'rgba(250,250,250,0.04)', points: { show: false } },
+          ],
+          yFmt: intFmt,
+          colors: ['#fafafa'],
+        },
+      ];
+    } else if (viewMode === 'transfer') {
+      configs = [
+        {
+          el: el0,
+          data: [ts, s0a],
+          series: [
+            {},
+            { label: 'Dist', stroke: '#fafafa', width: 1.5, fill: 'rgba(250,250,250,0.05)', points: { show: false } },
+          ],
+          yFmt: kmFmt,
+          colors: ['#fafafa'],
+        },
+        {
+          el: el1,
+          data: [ts, s1a],
+          series: [
+            {},
+            { label: 'Vel', stroke: '#fafafa', width: 1.5, fill: 'rgba(250,250,250,0.05)', points: { show: false } },
+          ],
+          yFmt: intFmt,
+          colors: ['#fafafa'],
+        },
+        {
+          el: el2,
+          data: [ts, s2a],
+          series: [
+            {},
+            { label: hasDv ? 'dV' : 'Fuel', stroke: '#86efac', width: 1.5, points: { show: false } },
+          ],
+          yFmt: intFmt,
+          colors: ['#86efac'],
+        },
+        {
+          el: el3,
+          data: [ts, s3a],
+          series: [
+            {},
+            { label: hasThrust ? 'Thrust' : 'Throttle', stroke: '#fde68a', width: 1.5, fill: 'rgba(253,230,138,0.08)', points: { show: false } },
+          ],
+          yFmt: hasThrust ? intFmt : pctFmt,
+          colors: ['#fde68a'],
+        },
+      ];
+    } else if (viewMode === 'landing') {
+      configs = [
+        {
+          el: el0,
+          data: [ts, s0a],
+          series: [
+            {},
+            { label: 'AGL', stroke: '#fafafa', width: 1.5, fill: 'rgba(250,250,250,0.05)', points: { show: false } },
+          ],
+          yFmt: altFmt,
+          colors: ['#fafafa'],
+        },
+        {
+          el: el1,
+          data: [ts, s1a, s1b],
+          series: [
+            {},
+            { label: 'VS', stroke: '#fafafa', width: 1.5, points: { show: false } },
+            { label: 'Hspd', stroke: '#a1a1aa', width: 1.35, dash: [4, 3], points: { show: false } },
+          ],
+          yFmt: intFmt,
+          colors: ['#fafafa', '#a1a1aa'],
+        },
+        {
+          el: el2,
+          data: [ts, s2a],
+          series: [
+            {},
+            { label: 'Throttle', stroke: '#fde68a', width: 1.5, fill: 'rgba(253,230,138,0.08)', points: { show: false } },
+          ],
+          yFmt: pctFmt,
+          colors: ['#fde68a'],
+        },
+        {
+          el: el3,
+          data: [ts, s3a],
+          series: [
+            {},
+            { label: 'Pitch', stroke: '#fafafa', width: 1.5, points: { show: false } },
+          ],
+          yFmt: degFmt,
+          colors: ['#fafafa'],
+        },
+      ];
+    } else {
+      // Tactical Surface
+      configs = [
+        {
+          el: el0,
+          data: [ts, s0a],
+          series: [
+            {},
+            { label: 'Alt', stroke: '#fafafa', width: 1.5, fill: 'rgba(250,250,250,0.05)', points: { show: false } },
+          ],
+          yFmt: altFmt,
+          colors: ['#fafafa'],
+        },
+        {
+          el: el1,
+          data: [ts, s1a],
+          series: [
+            {},
+            { label: 'Speed', stroke: '#fafafa', width: 1.5, fill: 'rgba(250,250,250,0.05)', points: { show: false } },
+          ],
+          yFmt: intFmt,
+          colors: ['#fafafa'],
+        },
+        {
+          el: el2,
+          data: [ts, s2a, s2b],
+          series: [
+            {},
+            { label: 'Pitch', stroke: '#fafafa', width: 1.5, points: { show: false } },
+            { label: 'AoA', stroke: '#a1a1aa', width: 1.35, dash: [4, 3], points: { show: false } },
+          ],
+          yFmt: degFmt,
+          colors: ['#fafafa', '#a1a1aa'],
+        },
+        {
+          el: el3,
+          data: [ts, s3a],
+          series: [
+            {},
+            { label: hasG ? 'G' : 'VS', stroke: '#fafafa', width: 1.5, fill: 'rgba(250,250,250,0.04)', points: { show: false } },
+          ],
+          yFmt: hasG ? (v) => `${v.toFixed(1)}G` : (v) => `${v > 0 ? '+' : ''}${Math.round(v)}`,
+          colors: ['#fafafa'],
+        },
+      ];
+    }
 
     for (const cfg of configs) {
       const opts = makeBaseOpts(cfg.el, cfg.series, cfg.yFmt, cfg.colors);
@@ -326,7 +485,7 @@
   }
 
   let mounted = $state(false);
-  let builtFlightId: string | null = null;
+  let lastBuildKey = '';
 
   onMount(() => {
     mounted = true;
@@ -336,13 +495,13 @@
     };
   });
 
-  // Rebuild uPlot instances whenever flight changes
+  // Rebuild uPlot instances whenever flight, viewMode, or phaseWindow changes
   $effect(() => {
     const doc = flight;
     if (!mounted) return;
-    const id = doc?.id ?? null;
-    if (id !== builtFlightId) {
-      builtFlightId = id;
+    const key = `${doc?.id ?? 'none'}:${viewMode}:${phaseWindow?.tStart ?? 'all'}:${phaseWindow?.tEnd ?? 'all'}`;
+    if (key !== lastBuildKey) {
+      lastBuildKey = key;
       untrack(() => {
         playheadTime = currentTime;
         buildCharts(doc);
@@ -363,73 +522,168 @@
   class="w-full h-full min-h-0 grid grid-cols-2 grid-rows-2 gap-px bg-border overflow-hidden select-none"
   aria-label="Synchronized telemetry charts"
 >
-  <!-- 1. Altitude (m) -->
-  <div class="bg-background flex flex-col min-w-0 min-h-0 px-3.5 pt-2.5 pb-1.5">
-    <div class="flex items-baseline justify-between gap-2 mb-1 shrink-0">
-      <span class="text-xs font-medium text-muted-foreground">Altitude (m)</span>
-      <span class="text-xs tabular-mono font-medium text-foreground">
-        {liveSample ? formatAltCompact(liveSample.alt) : '—'}
-      </span>
-    </div>
-    <div bind:this={altEl} class="flex-1 min-h-0 w-full relative cursor-crosshair"></div>
-  </div>
-
-  <!-- 2. Airspeed (m/s) -->
-  <div class="bg-background flex flex-col min-w-0 min-h-0 px-3.5 pt-2.5 pb-1.5">
-    <div class="flex items-baseline justify-between gap-2 mb-1 shrink-0">
+  <!-- Panel 1 -->
+  <div class="bg-background flex flex-col min-w-0 min-h-0 px-3.5 pt-2 pb-1">
+    <div class="flex items-baseline justify-between gap-2 mb-0.5 shrink-0">
       <span class="text-xs font-medium text-muted-foreground">
-        {isRocket ? 'Surface Speed (m/s)' : 'Airspeed (m/s)'}
+        {#if viewMode === 'orbital'}
+          Apoapsis / Periapsis (km)
+        {:else if viewMode === 'transfer'}
+          Altitude / Distance (km)
+        {:else if viewMode === 'landing'}
+          Radar AGL (m)
+        {:else}
+          Altitude (m)
+        {/if}
       </span>
       <span class="text-xs tabular-mono font-medium text-foreground">
         {#if liveSample}
-          {liveSample.spd.toFixed(1)} m/s
-          <span class="text-muted-foreground font-normal ml-1.5">
-            M{liveSample.mach.toFixed(2)}
-          </span>
+          {#if viewMode === 'orbital'}
+            <span class="text-amber-200">{liveSample.ap_km.toFixed(1)}</span>
+            <span class="text-muted-foreground"> / </span>
+            <span class="text-green-300">{liveSample.pe_km.toFixed(1)} km</span>
+          {:else if viewMode === 'transfer'}
+            {formatAltCompact(liveSample.alt)}
+          {:else if viewMode === 'landing'}
+            {formatAltCompact(liveSample.agl)}
+          {:else}
+            {formatAltCompact(liveSample.alt)}
+          {/if}
         {:else}
           —
         {/if}
       </span>
     </div>
-    <div bind:this={spdEl} class="flex-1 min-h-0 w-full relative cursor-crosshair"></div>
+    <div bind:this={el0} class="flex-1 min-h-0 w-full relative cursor-crosshair"></div>
   </div>
 
-  <!-- 3. Pitch & AoA (°) -->
-  <div class="bg-background flex flex-col min-w-0 min-h-0 px-3.5 pt-2.5 pb-1.5">
-    <div class="flex items-baseline justify-between gap-2 mb-1 shrink-0">
-      <div class="flex items-center gap-2.5 min-w-0">
-        <span class="text-xs font-medium text-muted-foreground truncate">Pitch &amp; AoA (°)</span>
-        <span class="hidden sm:inline-flex items-center gap-2 text-[10.5px] text-zinc-500">
-          <span class="inline-flex items-center gap-1">
-            <span class="w-2.5 h-[1.5px] bg-foreground inline-block"></span>Pitch
-          </span>
-          <span class="inline-flex items-center gap-1">
-            <span class="w-2.5 border-t-[1.5px] border-dashed border-zinc-400 inline-block"></span>AoA
-          </span>
+  <!-- Panel 2 -->
+  <div class="bg-background flex flex-col min-w-0 min-h-0 px-3.5 pt-2 pb-1">
+    <div class="flex items-baseline justify-between gap-2 mb-0.5 shrink-0">
+      <span class="text-xs font-medium text-muted-foreground">
+        {#if viewMode === 'orbital'}
+          Orbital Speed (m/s)
+        {:else if viewMode === 'transfer'}
+          Velocity (m/s)
+        {:else if viewMode === 'landing'}
+          Vspd &amp; Hspd (m/s)
+        {:else}
+          {isRocket ? 'Surface Speed (m/s)' : 'Airspeed (m/s)'}
+        {/if}
+      </span>
+      <span class="text-xs tabular-mono font-medium text-foreground">
+        {#if liveSample}
+          {#if viewMode === 'orbital' || viewMode === 'transfer'}
+            {(liveSample.ospd ?? liveSample.spd).toFixed(1)} m/s
+          {:else if viewMode === 'landing'}
+            {formatSigned(liveSample.vs, 1)}
+            <span class="text-muted-foreground font-normal ml-1.5">
+              H {liveSample.hspd.toFixed(1)} m/s
+            </span>
+          {:else}
+            {liveSample.spd.toFixed(1)} m/s
+            <span class="text-muted-foreground font-normal ml-1.5">
+              M{liveSample.mach.toFixed(2)} · {(liveSample.q_pa / 1000).toFixed(1)} kPa
+            </span>
+          {/if}
+        {:else}
+          —
+        {/if}
+      </span>
+    </div>
+    <div bind:this={el1} class="flex-1 min-h-0 w-full relative cursor-crosshair"></div>
+  </div>
+
+  <!-- Panel 3 -->
+  <div class="bg-background flex flex-col min-w-0 min-h-0 px-3.5 pt-2 pb-1">
+    <div class="flex items-baseline justify-between gap-2 mb-0.5 shrink-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="text-xs font-medium text-muted-foreground truncate">
+          {#if viewMode === 'orbital'}
+            {hasKepler ? 'Inclination / Ecc (%)' : 'Altitude (km)'}
+          {:else if viewMode === 'transfer'}
+            {hasDv ? 'Remaining dV (m/s)' : 'Fuel'}
+          {:else if viewMode === 'landing'}
+            Throttle (%)
+          {:else}
+            Pitch &amp; AoA (°)
+          {/if}
         </span>
       </div>
       <span class="text-xs tabular-mono font-medium text-foreground shrink-0">
         {#if liveSample}
-          {formatSigned(liveSample.pitch, 1)}°
-          <span class="text-muted-foreground font-normal ml-1.5">
-            AoA {formatSigned(liveSample.aoa, 1)}°
-          </span>
+          {#if viewMode === 'orbital'}
+            {#if hasKepler}
+              {(liveSample.inc ?? 0).toFixed(1)}°
+              <span class="text-muted-foreground font-normal ml-1.5">
+                e={(liveSample.ecc ?? 0).toFixed(3)}
+              </span>
+            {:else}
+              {(liveSample.alt / 1000).toFixed(1)} km
+            {/if}
+          {:else if viewMode === 'transfer'}
+            {hasDv && liveSample.dv != null
+              ? `${Math.round(liveSample.dv).toLocaleString()} m/s`
+              : liveSample.fuel_pct != null
+                ? `${Math.round(liveSample.fuel_pct)}%`
+                : `${Math.round(liveSample.fuel).toLocaleString()} u`}
+          {:else if viewMode === 'landing'}
+            {Math.round(liveSample.thr * 100)}%
+          {:else}
+            {formatSigned(liveSample.pitch, 1)}°
+            <span class="text-muted-foreground font-normal ml-1.5">
+              AoA {formatSigned(liveSample.aoa, 1)}°
+            </span>
+          {/if}
         {:else}
           —
         {/if}
       </span>
     </div>
-    <div bind:this={attEl} class="flex-1 min-h-0 w-full relative cursor-crosshair"></div>
+    <div bind:this={el2} class="flex-1 min-h-0 w-full relative cursor-crosshair"></div>
   </div>
 
-  <!-- 4. Vertical Speed (m/s) -->
-  <div class="bg-background flex flex-col min-w-0 min-h-0 px-3.5 pt-2.5 pb-1.5">
-    <div class="flex items-baseline justify-between gap-2 mb-1 shrink-0">
-      <span class="text-xs font-medium text-muted-foreground">Vertical Speed (m/s)</span>
+  <!-- Panel 4 -->
+  <div class="bg-background flex flex-col min-w-0 min-h-0 px-3.5 pt-2 pb-1">
+    <div class="flex items-baseline justify-between gap-2 mb-0.5 shrink-0">
+      <span class="text-xs font-medium text-muted-foreground">
+        {#if viewMode === 'orbital'}
+          {hasDv ? 'Stage dV (m/s)' : 'Fuel'}
+        {:else if viewMode === 'transfer'}
+          {hasThrust ? 'Thrust (kN)' : 'Throttle (%)'}
+        {:else if viewMode === 'landing'}
+          Pitch (°)
+        {:else}
+          {hasG ? 'G-Force (G)' : 'Vertical Speed (m/s)'}
+        {/if}
+      </span>
       <span class="text-xs tabular-mono font-medium text-foreground">
-        {liveSample ? `${formatSigned(liveSample.vs, 1)} m/s` : '—'}
+        {#if liveSample}
+          {#if viewMode === 'orbital'}
+            {hasDv && liveSample.dv != null
+              ? `${Math.round(liveSample.dv).toLocaleString()} m/s`
+              : liveSample.fuel_pct != null
+                ? `${Math.round(liveSample.fuel_pct)}%`
+                : `${Math.round(liveSample.fuel).toLocaleString()} u`}
+          {:else if viewMode === 'transfer'}
+            {hasThrust && liveSample.thrust_kn != null
+              ? `${liveSample.thrust_kn.toFixed(1)} kN`
+              : `${Math.round(liveSample.thr * 100)}%`}
+          {:else if viewMode === 'landing'}
+            {formatSigned(liveSample.pitch, 1)}°
+          {:else if hasG && liveSample.g != null}
+            {liveSample.g.toFixed(2)} G
+            <span class="text-muted-foreground font-normal ml-1.5">
+              THR {Math.round(liveSample.thr * 100)}%
+            </span>
+          {:else}
+            {formatSigned(liveSample.vs, 1)} m/s
+          {/if}
+        {:else}
+          —
+        {/if}
       </span>
     </div>
-    <div bind:this={vsEl} class="flex-1 min-h-0 w-full relative cursor-crosshair"></div>
+    <div bind:this={el3} class="flex-1 min-h-0 w-full relative cursor-crosshair"></div>
   </div>
 </section>

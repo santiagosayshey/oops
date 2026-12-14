@@ -519,21 +519,60 @@ export interface AeroResult {
   envelopePoints: AeroEnvelopePoint[];
 }
 
-export type FlightKind = 'aircraft' | 'rocket';
+export type FlightKind = 'aircraft' | 'rocket' | 'mission';
 export type FlightColorMode = 'phase' | 'speed' | 'warp';
 export type FlightCameraMode = 'chase' | 'free' | 'runway';
+export type FlightViewMode = 'tactical' | 'orbital' | 'transfer' | 'landing';
+
+export interface FlightPhase {
+  id: string;
+  index: number;
+  label: string;
+  short_label: string;
+  view_mode: FlightViewMode;
+  body: string;
+  t_start: number;
+  t_end: number;
+  ut_start: number;
+  ut_end: number;
+  sample_start: number;
+  sample_end: number;
+  sample_count: number;
+  has_burns: boolean;
+  has_kepler: boolean;
+}
+
+export interface FlightTargetSnapshot {
+  name: string;
+  body: string | null;
+  sma: number | null;
+  ecc: number | null;
+  inc: number | null;
+  lan: number | null;
+  argp: number | null;
+  ma: number | null;
+  ap: number | null;
+  pe: number | null;
+  dist_m: number | null;
+}
 
 export interface FlightSummary {
   id: string;
+  schema?: number;
   mission: string;
+  mission_group?: string;
   vessel: string;
   kind: FlightKind;
   body: string;
+  bodies?: string[];
   started_at: string;
+  ut_start?: number;
+  ut_end?: number;
   mtime: number;
   duration_s: number;
   sample_count: number;
   event_count: number;
+  phase_count?: number;
   max_alt_m: number;
   max_spd_ms: number;
   distance_km: number;
@@ -542,12 +581,15 @@ export interface FlightSummary {
 
 export interface FlightMeta {
   version: number;
+  schema?: number;
   mission: string;
+  mission_group?: string;
   vessel: string;
   kind: FlightKind;
   body: string;
   body_radius_m: number;
   started_at: string;
+  ut_start?: number;
   origin_lat: number;
   origin_lon: number;
   origin_alt: number;
@@ -557,6 +599,7 @@ export interface FlightSample {
   t: number;
   ut: number;
   phase: string;
+  body?: string;
   sit: string;
   lat: number;
   lon: number;
@@ -568,33 +611,55 @@ export interface FlightSample {
   z: number;
   dist_km: number;
   spd: number;
+  ospd?: number;
   hspd: number;
   vs: number;
   mach: number;
+  ias?: number | null;
   hdg: number;
   pitch: number;
   roll: number;
   aoa: number;
   q_pa: number;
+  g?: number | null;
+  skin_k?: number | null;
   thr: number;
+  thrust_kn?: number | null;
+  dv?: number | null;
   fuel: number;
+  fuel_pct?: number | null;
+  ec_pct?: number | null;
   warp: number;
   biome: string;
   gear: boolean;
   ap_km: number;
   pe_km: number;
   stage: number;
+  sma?: number | null;
+  ecc?: number | null;
+  inc?: number | null;
+  lan?: number | null;
+  argp?: number | null;
+  ma?: number | null;
+  ta?: number | null;
+  tgt?: FlightTargetSnapshot | null;
 }
 
 export interface FlightEvent {
   t: number;
   ut: number;
   phase: string;
+  body?: string;
   label: string;
   category: 'behavior' | 'biome' | string;
   lat: number;
   lon: number;
   alt: number;
+  radar?: number | null;
+  spd?: number | null;
+  mach?: number | null;
+  ap?: number | null;
+  pe?: number | null;
   x: number;
   y: number;
   z: number;
@@ -642,8 +707,93 @@ export interface FlightDocument {
   id: string;
   meta: FlightMeta;
   summary: FlightSummary;
+  bodies?: string[];
+  phases?: FlightPhase[];
   bounds: FlightBounds;
   landmarks: FlightLandmark[];
   samples: FlightSample[];
   events: FlightEvent[];
+}
+
+export interface RelatedFlightInfo {
+  id: string;
+  name: string;
+  mission: string;
+  vessel: string;
+  body: string;
+  bodies: string[];
+  mission_group: string;
+  ut_start: number;
+  ut_end: number;
+  duration_s: number;
+  overlap_s: number;
+  match_reason: 'group+ut' | 'group' | 'ut' | string;
+}
+
+export interface RelatedFlightsResponse {
+  flight_id: string;
+  mission_group: string;
+  ut_start: number;
+  ut_end: number;
+  related: RelatedFlightInfo[];
+}
+
+export interface BodyCatalogEntry {
+  body: string;
+  radius_m: number;
+  mu: number;
+  atmo_m: number;
+  parent: string | null;
+  sma_m: number;
+  ecc: number;
+  inc_deg: number;
+  lan_deg: number;
+  argp_deg: number;
+  ma0_rad: number;
+  rot_period_s: number;
+  min_alt_m: number;
+  max_alt_m: number;
+  color: string;
+}
+
+export interface TerrainPayload extends BodyCatalogEntry {
+  source: 'scansat' | 'smooth';
+  width: number;
+  height: number;
+  heights_b64: string;
+  raw_min: number;
+  raw_max: number;
+  decoded_min_alt_m: number;
+  decoded_max_alt_m: number;
+  filename: string | null;
+}
+
+export interface TerrainCatalogResponse {
+  bodies: Record<string, BodyCatalogEntry>;
+  scanned: string[];
+}
+
+export interface FlightDisplayOptions {
+  planetRender: 'solid' | 'xray';
+  terrainMode: 'smooth' | 'scansat';
+  reliefScale: 1 | 2;
+  showAtmosphere: boolean;
+  showTerminator: boolean;
+  showEquatorialGrid: boolean;
+  transferScale: '1:1' | 'symbolic';
+  showBurnSegments: boolean;
+  showApPePins: boolean;
+  showEventMarkers: boolean;
+  showTargetOrbit: boolean;
+  showVectors: boolean;
+  multiCraftUtSync: boolean;
+}
+
+export interface FlightOverlayEntry {
+  id: string;
+  label: string;
+  vessel: string;
+  color: string;
+  visible: boolean;
+  doc: FlightDocument;
 }

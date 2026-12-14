@@ -9,7 +9,10 @@ import type {
   FlightSummary,
   HealthResponse,
   MeshData,
+  RelatedFlightsResponse,
   RouteTarget,
+  TerrainCatalogResponse,
+  TerrainPayload,
 } from './types';
 
 async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
@@ -81,7 +84,43 @@ export async function fetchFlights(signal?: AbortSignal): Promise<FlightSummary[
 }
 
 export async function fetchFlight(id: string, signal?: AbortSignal): Promise<FlightDocument> {
-  return fetchJson<FlightDocument>(`/api/flight/${encodeURIComponent(id)}`, signal);
+  return fetchJson<FlightDocument>(`/api/flights/${encodeURIComponent(id)}`, signal);
+}
+
+export async function fetchRelatedFlights(
+  id: string,
+  signal?: AbortSignal,
+): Promise<RelatedFlightsResponse> {
+  return fetchJson<RelatedFlightsResponse>(
+    `/api/flights/${encodeURIComponent(id)}/related`,
+    signal,
+  );
+}
+
+let terrainCatalogCache: Promise<TerrainCatalogResponse> | null = null;
+const terrainBodyCache = new Map<string, Promise<TerrainPayload>>();
+
+export function fetchTerrainCatalog(): Promise<TerrainCatalogResponse> {
+  if (terrainCatalogCache) return terrainCatalogCache;
+  terrainCatalogCache = fetchJson<TerrainCatalogResponse>('/api/terrain').catch((err: unknown) => {
+    terrainCatalogCache = null;
+    throw err;
+  });
+  return terrainCatalogCache;
+}
+
+export function fetchTerrain(body: string): Promise<TerrainPayload> {
+  const key = (body || 'Kerbin').trim().toLowerCase();
+  const existing = terrainBodyCache.get(key);
+  if (existing) return existing;
+  const promise = fetchJson<TerrainPayload>(`/api/terrain/${encodeURIComponent(body)}`).catch(
+    (err: unknown) => {
+      terrainBodyCache.delete(key);
+      throw err;
+    },
+  );
+  terrainBodyCache.set(key, promise);
+  return promise;
 }
 
 // Client-side in-memory mesh cache + schema version query param to bust stale HTTP caches

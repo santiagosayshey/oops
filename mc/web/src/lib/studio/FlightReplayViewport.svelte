@@ -1554,7 +1554,7 @@
       rebuildEventPins(doc, eventClusters, _vs);
 
       disposeGroup(craftGroup);
-      craftGroup.add(buildCraftMarker(doc.meta.kind));
+      craftGroup.add(buildCraftMarker(doc.meta.kind === 'aircraft' ? 'aircraft' : 'rocket'));
       prevCraftPos = null;
 
       if (isNewFlight) {

@@ -9,6 +9,7 @@ from .connection import FlightContext
 from .log import get_logger, play_jingle
 from .maneuver import circularize, clear_nodes, set_smart_ass
 from .outcomes import BurnedOut, Failed, Ok, Outcome, Tipped
+from .recorder import record_event, record_sample
 
 log = get_logger("landing")
 
@@ -224,6 +225,8 @@ def land_on_body(
     last_info = 0.0
     last_debug = 0.0
     srf_frame = body.reference_frame
+    record_sample(ctx, "landing", force=True, srf_frame=srf_frame)
+    record_event(ctx, "landing", f"Landing Start ({body.name})", srf_frame=srf_frame)
 
     try:
         while True:
@@ -236,6 +239,8 @@ def land_on_body(
             status = " | ".join(line.strip() for line in lg.status.splitlines() if line.strip())
             phase = status.split(":", 1)[0].split(" of about ", 1)[0].split(" | ", 1)[0].strip()
             now = time.monotonic()
+
+            record_sample(ctx, "landing", srf_frame=srf_frame)
 
             if phase != last_phase or (now - last_info) >= 15.0:
                 log.info("Landing [%s]: Radar %.0f m | Vspd %+.1f m/s | Hspd %.1f m/s", status, radar_m, vspd, hspd)
@@ -263,6 +268,8 @@ def land_on_body(
                 v.control.sas = True
                 play_jingle("touchdown")
                 log.info("Touchdown on %s (lat=%+.2f, lon=%+.2f, alt=%.0f m).", body.name, fl.latitude, fl.longitude, fl.mean_altitude)
+                record_sample(ctx, "surface", force=True, srf_frame=srf_frame)
+                record_event(ctx, "surface", f"Touchdown ({body.name})", srf_frame=srf_frame)
                 return wait_until_settled(ctx, hold_sec=4.0)
 
             if not lg.enabled and radar_m > 50.0:
@@ -322,6 +329,9 @@ def airless_liftoff_to_orbit(
     _set_surface_attitude(ctx, heading_deg, 85.0, 0.0)
     time.sleep(0.5)
     v.control.throttle = 0.7
+    body_frame = body.reference_frame
+    record_sample(ctx, "ascent", force=True, srf_frame=body_frame)
+    record_event(ctx, "ascent", f"Liftoff ({body.name})", srf_frame=body_frame)
 
     airborne = False
     last_cmd_pitch = 85.0
@@ -335,6 +345,8 @@ def airless_liftoff_to_orbit(
             radar = fl.surface_altitude
             ap_km = v.orbit.apoapsis_altitude / 1000.0
             now = time.monotonic()
+
+            record_sample(ctx, "ascent", srf_frame=body_frame)
 
             if v.thrust < 0.1:
                 if dry_since is None:
@@ -368,6 +380,8 @@ def airless_liftoff_to_orbit(
         v.control.sas = True
 
     log.info("MECO -> %s", ctx.status_line())
+    record_sample(ctx, "coast", force=True, srf_frame=body_frame)
+    record_event(ctx, "coast", f"Liftoff MECO ({body.name})", srf_frame=body_frame)
     time.sleep(0.5)
     res = circularize(ctx, time_ref="apoapsis", execute=True, wait_comms=True)
     clear_nodes(ctx)

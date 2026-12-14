@@ -9,6 +9,7 @@ from .connection import FlightContext
 from .log import get_logger, play_jingle
 from .maneuver import clear_nodes, execute_next_node, set_smart_ass
 from .outcomes import Failed, Ok, Outcome
+from .recorder import record_event, record_sample
 from .science import collect_all_science
 from . import warp
 
@@ -580,6 +581,8 @@ def deorbit_to_ksc(
 
     v = ctx.vessel
     final_pe_km = float(v.orbit.periapsis_altitude) / 1000.0
+    record_sample(ctx, "reentry", force=True, srf_frame=srf_frame)
+    record_event(ctx, "reentry", f"Deorbit Complete (Pe {final_pe_km:.1f} km)", srf_frame=srf_frame)
     sun_lon_post = float(body.longitude_at_position(sun.position(srf_frame), srf_frame))
     impact = post_impact or node_impact
     if impact is not None:
@@ -712,6 +715,8 @@ def arm_parachutes(ctx: FlightContext, *, part_name: str | None = None) -> int:
     if chutes:
         label = f" ({part_name})" if part_name else ""
         log.info("Armed %d/%d parachute(s)%s.", armed, len(chutes), label)
+        if armed > 0:
+            record_event(ctx, "reentry", f"Chutes Armed ({armed}/{len(chutes)})")
     return armed
 
 
@@ -737,6 +742,7 @@ def reenter_and_land(
     last_debug = 0.0
     last_info = 0.0
     srf_ref = ctx.vessel.orbit.body.reference_frame
+    record_sample(ctx, "reentry", force=True, srf_frame=srf_ref)
 
     try:
         while True:
@@ -750,6 +756,8 @@ def reenter_and_land(
             vspd = fl_body.vertical_speed
             now = time.monotonic()
 
+            record_sample(ctx, "reentry", srf_frame=srf_ref)
+
             if not chutes_armed and alt_km <= arm_chutes_alt_km and spd < 450.0 and (now - last_arm_try) >= 2.0:
                 last_arm_try = now
                 warp.stop(ctx)
@@ -760,6 +768,8 @@ def reenter_and_land(
                 armed_n = sum(1 for chute in chutes_now if _arm_parachute(chute))
                 if not chutes_now or armed_n == len(chutes_now):
                     chutes_armed = True
+                    if chutes_now:
+                        record_event(ctx, "reentry", f"Chutes Armed ({armed_n}/{len(chutes_now)})", srf_frame=srf_ref)
                 else:
                     log.warning(
                         "Only %d/%d parachute(s) armed at %.1f km — will retry in 2s.",
@@ -777,6 +787,7 @@ def reenter_and_land(
                 semi_seen_at = now
                 warp.stop(ctx)
                 log.info("Parachutes semi-deployed at %.0f m radar (%.0f m/s).", radar_m, spd)
+                record_event(ctx, "reentry", "Chutes Semi-Deployed", srf_frame=srf_ref)
             elif not any_semi:
                 semi_seen_at = None
 
@@ -784,6 +795,7 @@ def reenter_and_land(
                 full_seen_at = now
                 warp.stop(ctx)
                 log.info("Parachutes fully deployed at %.0f m radar (%.0f m/s).", radar_m, spd)
+                record_event(ctx, "reentry", "Chutes Deployed", srf_frame=srf_ref)
             elif not any_full:
                 full_seen_at = None
 
@@ -793,6 +805,8 @@ def reenter_and_land(
                 warp.stop(ctx)
                 play_jingle("touchdown")
                 log.info("Touchdown confirmed (%s).", sit)
+                record_sample(ctx, "surface", force=True, srf_frame=srf_ref)
+                record_event(ctx, "surface", f"Touchdown ({sit})", srf_frame=srf_ref)
                 break
             elif alt_km > 72.0:
                 warp.hold(ctx, rails=2)

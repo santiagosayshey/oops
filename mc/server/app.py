@@ -32,6 +32,7 @@ from .runner import (
     RunManager,
     RunNotFoundError,
 )
+from .flights import create_flights_router
 from .studio import LazyStudioProvider, create_studio_router
 from .telemetry import TelemetryBroker
 
@@ -234,6 +235,7 @@ def create_app(
     # Craft Studio & Flight Replay Router
     # ------------------------------------------------------------------
 
+    app.include_router(create_flights_router())
     app.include_router(create_studio_router(studio))
 
     # ------------------------------------------------------------------
