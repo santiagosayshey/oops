@@ -1,0 +1,432 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "iris_deep_queqiao",
+  "name": "Iris-Deep (Option 2: Queqiao-2 Umbrella Relay)",
+  "designation": "OOPS-IRIS-DEEP-Q2",
+  "subtitle": "CNSA Queqiao-2 / Artemis Circular-Blanket Deep-Space Relay • 101.5G Combined • 3-Sat Atlas 1 AE-FF2 Stack",
+  "program": "Iris-Deep",
+  "facility": "VAB",
+  "gravity_ms2": 9.80665,
+  "dimensions": {
+    "length_m": 3.608,
+    "standing_height_m": 3.608,
+    "stowed_diameter_m": 3.125,
+    "deployed_wingspan_m": 5.670,
+    "fairing_bay_id_m": 3.400,
+    "ra2_radial_reach_m": 1.523
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "8,000 km Circularization & Stationkeeping Propulsion",
+      "engine": "48-7S \"Spark\" (20 kN vac, 320 s vac Isp, 3° gimbal)",
+      "propellant": "27.0 LF / 33.0 Ox (0.300 t in MLT-60 Gold Foil Cluster)",
+      "wet_mass_t": 1.6814,
+      "burnout_mass_t": 1.3814,
+      "dry_mass_t": 1.3814,
+      "vac_dv_ms": 617,
+      "burn_time_circ_s": 9.0,
+      "kerbin_twr": 1.21
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "IRIS-DEEP QUEQIAO-2 — VERTICAL ELEVATION (VAB UPRIGHT)",
+      "subtitle": "3.125 m Stowed Dia (Inside AE-FF2) • 3.61 m Tall • 1.681 t Wet • 617 m/s Vac Δv • 101.5G Relay",
+      "y_min": -2.2,
+      "y_max": 2.2,
+      "z_min": -0.3,
+      "z_max": 4.0
+    }
+  },
+  "parts": [
+    {
+      "id": "ra100_dish",
+      "callout": 1,
+      "part_name": "RelayAntenna100",
+      "title": "RA-100 Relay Antenna",
+      "category": "Communication",
+      "tech_node": "High-Tech Electrical Systems",
+      "symmetry": "1× (Crown Axial)",
+      "count": 1,
+      "dry_mass_t": 0.650,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 4800,
+      "z_com_m": 2.085,
+      "resources": {},
+      "fuel_config": "100.0G Deep-Space Umbrella Dish (Fixed, Zero Deploy Risk, Combines w/ RA-2 -> 101.5G)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Size1",
+      "pos3d": [0.0, 2.0845, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-0.625, 1.905], [-0.40, 2.465], [0.40, 2.465], [0.625, 1.905]],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.1
+          },
+          {
+            "type": "polygon",
+            "points": [[-1.563, 3.05], [-0.45, 2.465], [0.45, 2.465], [1.563, 3.05], [1.48, 3.12], [0.0, 2.58], [-1.48, 3.12]],
+            "fill": "url(#vab-gold)",
+            "stroke": "#fef3c7",
+            "stroke_width": 1.3
+          },
+          {
+            "type": "rect",
+            "x": -0.09,
+            "y": 2.58,
+            "w": 0.18,
+            "h": 1.03,
+            "fill": "#f59e0b",
+            "stroke": "#fde68a",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly atop Probodobodyne CYL top node (Variant: 1.25m / Size1)",
+        "Size1 pedestal elevates the 3.125 m umbrella rim +0.56 m above CYL deck — full clearance above deployed OKEB-4R fans and side RA-2 dish",
+        "Fixed rigid dish requires zero deployment (no FSW deploy risk) and reaches Eve/Duna/Dres/Jool against RA-100/88-88 trunks"
+      ],
+      "why": "Crown-mounted 100G deep-space umbrella dish establishes the Queqiao-2 silhouette and provides full Layer-1 trunk relay coverage across Eve, Duna, Dres, and Jool."
+    },
+    {
+      "id": "probe_cyl",
+      "callout": 2,
+      "part_name": "nfex-probe-cyl-1",
+      "title": "Probodobodyne CYL",
+      "category": "Pods",
+      "tech_node": "Large Probes",
+      "symmetry": "1× (ROOT — Cylindrical Foil Bus)",
+      "count": 1,
+      "dry_mass_t": 0.250,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6100,
+      "z_com_m": 1.502,
+      "resources": { "ElectricCharge": 2750.0 },
+      "fuel_config": "2,750 EC | 10.0 kNm RW | SAS Level 3 | B9 Surface: Gold Foil (VAB)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 1.5015, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.938,
+            "y": 1.073,
+            "w": 1.875,
+            "h": 0.832,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.4
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set as ROOT part of the satellite subassembly; switch B9 Surface to Gold (matches MLT-60 Gold foil cluster)",
+        "Built-in 2,750 EC + 10.0 kNm reaction wheels + full SAS Level 3 (Prograde/Retro/Normal/Radial/Target/Maneuver)",
+        "10 kNm torque effortlessly slews the wide RA-100 dish and holds >8.5× margin over any Spark thrust offset"
+      ],
+      "why": "Flagship 1.875 m cylindrical foil bus integrates 2,750 EC, 10 kNm reaction wheels, and full SAS Level 3 into a single 0.25 t core with clean 1.25 m top/bottom stack nodes."
+    },
+    {
+      "id": "solar_okeb4r",
+      "callout": 3,
+      "part_name": "nfs-panel-deploying-blanket-orion-1",
+      "title": "OKEB-4R Circular Blanket Photovoltaic Array",
+      "category": "Electrical",
+      "tech_node": "Large Electrics",
+      "symmetry": "2× Mirror (Port -X / Starboard +X Flanks)",
+      "count": 2,
+      "dry_mass_t": 0.0407,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 860,
+      "z_com_m": 1.251,
+      "resources": {},
+      "fuel_config": "Retractable Circular UltraFlex Fans • 8.0 EC/s Combined (Recharges 31.2 min Eclipse in 12 s)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.938, 1.760, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "rot3d_deg_r": [0.0, 180.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.099,
+            "y": 0.742,
+            "w": 0.161,
+            "h": 1.018,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 0.938,
+            "y": 0.742,
+            "w": 0.161,
+            "h": 1.018,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 2× symmetry on opposing -X/+X upper foil walls of Probodobodyne CYL (Y=1.76 m, hinge flush at |X|=0.938 m)",
+        "Stowed blanket hangs cleanly downward alongside CYL + MLT-60 (|X|_max=1.10 m << 1.563 m RA-100 radius; 20 cm radial air gap outside MLT-60)",
+        "Fully retractable; deployed 1.32 m circular fans extend horizontally to 5.66 m wingspan, >43 cm below RA-100 rim — deploy via craft.deploy_payload()"
+      ],
+      "why": "Iconic Artemis/Cygnus/Lunar-Gateway retractable circular solar blankets deliver 8.0 EC/s combined while folding razor-thin inside the RA-100 fairing shadow."
+    },
+    {
+      "id": "ra2_side_dish",
+      "callout": 4,
+      "part_name": "RelayAntenna5",
+      "title": "RA-2 Relay Antenna",
+      "category": "Communication",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "1× (Front +Z Bus Face — Local/KSC Link)",
+      "count": 1,
+      "dry_mass_t": 0.150,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1900,
+      "z_com_m": 1.440,
+      "resources": {},
+      "fuel_config": "2.0G Fixed Side Parabolic Dish (Truss Variant) • Fits Inside 3.125 m RA-100 Shadow (R=1.523 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Truss",
+      "pos3d": [0.0, 1.440, 0.920],
+      "rot3d_deg": [-90.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "circle",
+            "cx": 0.0,
+            "cy": 1.440,
+            "r": 0.517,
+            "fill": "none",
+            "stroke": "#f59e0b",
+            "stroke_width": 1.2,
+            "stroke_dasharray": "4,2"
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach horizontally on the +Z front wall of Probodobodyne CYL (90° offset from ±X solar wings; Variant: Truss; tuck 2 cm into cylinder curvature so tripod feet seat flush)",
+        "Outermost feed-horn reach is Z=+1.523 m (4.0 cm strictly inside RA-100's 1.563 m radius — zero fairing bulge increase!)",
+        "Top dish rim sits at Y=1.957 m (>70 cm below RA-100 canopy) and >75 cm clear of ±X OKEB-4R wings stowed or deployed",
+        "Combines with RA-100 (exp 0.75) to boost relay power from 100.0G to 101.5G (159.3 Gm vs KSC L3 DSN; 100.75 Gm vs RA-100)"
+      ],
+      "why": "Replicates Queqiao-2's signature side Earth-link dish with a zero-deploy-risk 2.0G open-truss parabolic antenna tucked strictly within the RA-100 fairing envelope."
+    },
+    {
+      "id": "battery_b800",
+      "callout": 5,
+      "part_name": "battery-rad-125",
+      "title": "B-800 Rechargeable Battery",
+      "category": "Electrical",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "1× (Rear -Z Bus Face — Counterbalance & Eclipse Bank)",
+      "count": 1,
+      "dry_mass_t": 0.040,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1100,
+      "z_com_m": 1.500,
+      "resources": { "ElectricCharge": 800.0 },
+      "fuel_config": "+800 EC Reserve (3,550 EC Total -> 37.9× Idle / 12.6× Active-RW Eclipse Margin) + RA-2 CoM Trim",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 1.500, -1.035],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.326,
+            "y": 1.081,
+            "w": 0.651,
+            "h": 0.839,
+            "fill": "#0f172a",
+            "stroke": "#22c55e",
+            "stroke_width": 1.0,
+            "opacity": 0.55
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach vertically on the rear (-Z) face of Probodobodyne CYL opposite the +Z RA-2 side dish",
+        "Trims wet lateral CoM offset down to +5.7 cm (+Z) — strictly inside Spark's 3.0° gimbal cone (2.9° trim) and backed by CYL's 10 kNm RW",
+        "Expands total EC bank to 3,550 EC (37.9× margin over 31.2 min idle eclipse; 12.6× margin under continuous RW slewing)"
+      ],
+      "why": "Dual-purpose rear bus module that partially counterbalances the +Z RA-2 dish into Spark's 3° gimbal cone while boosting the eclipse reserve to 3,550 EC."
+    },
+    {
+      "id": "prop_tank",
+      "callout": 6,
+      "part_name": "nfex-fueltank-stack-medium-3",
+      "title": "MLT-60 Multipurpose Fuel Tank Cluster",
+      "category": "FuelTank",
+      "tech_node": "Precision Propulsion",
+      "symmetry": "1× (Inline Foil Propulsion Module)",
+      "count": 1,
+      "dry_mass_t": 0.040,
+      "fuel_mass_t": 0.300,
+      "thrust_kn": 0.0,
+      "cost": 40,
+      "z_com_m": 0.825,
+      "resources": { "LiquidFuel": 27.0, "Oxidizer": 33.0 },
+      "fuel_config": "B9 Switch: LFO (27 LF / 33 Ox = 0.300 t, Zero Boiloff) | Surface: Gold Foil | Structure: Basic",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 0.8245, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.738,
+            "y": 0.617,
+            "w": 1.475,
+            "h": 0.456,
+            "fill": "url(#vab-gold)",
+            "stroke": "#f59e0b",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath Probodobodyne CYL bottom node (1.25 m stack node); B9 Fuel Type: LF/Ox (27 LF / 33 Ox = 0.300 t)",
+        "Keep B9 Surface = Gold Foil (matches CYL) and Structure = Basic (or Stack for extra bottom truss ring)",
+        "Storable non-cryo LF/Ox guarantees zero boiloff across multi-year interplanetary campaigns; delivers 617 m/s vac Δv (5.7× circ budget)"
+      ],
+      "why": "Compact 6-sphere gold-foil propellant cluster delivers 617 m/s vac Δv in just 0.485 m height with zero boiloff and cohesive Near Future Exploration aesthetics."
+    },
+    {
+      "id": "base_adapter",
+      "callout": 7,
+      "part_name": "adapterSmallMiniShort",
+      "title": "FL-A5 Adapter",
+      "category": "Structural",
+      "tech_node": "Engineering 101",
+      "symmetry": "1× (Inverted 1.25 m -> 0.625 m Propulsion Skirt)",
+      "count": 1,
+      "dry_mass_t": 0.040,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 100,
+      "z_com_m": 0.500,
+      "resources": {},
+      "fuel_config": "Inverted 1.25 m -> 0.625 m Taper (Variant: Dark) • Clean Base Interface for TD-12 Bay Mount",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Dark",
+      "pos3d": [0.0, 0.5875, 0.0],
+      "rot3d_deg": [180.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-0.625, 0.588], [-0.313, 0.400], [0.313, 0.400], [0.625, 0.588]],
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Flip 180° (wide 1.25 m face UP) and snap directly beneath MLT-60 bottom node (Variant: Dark)",
+        "Caps the underside of the 6-sphere MLT-60 cluster with a rigid 1.25 m structural ring and tapers cleanly to Spark's 0.625 m collar",
+        "Zero staging icon or shroud ambiguity when separating from the carrier's TD-12 decoupler"
+      ],
+      "why": "Provides a crisp 1.25 m structural bulkhead beneath the MLT-60 sphere cluster and tapers flush onto the 48-7S Spark without extra staging parts."
+    },
+    {
+      "id": "engine_spark",
+      "callout": 8,
+      "part_name": "liquidEngineMini_v2",
+      "title": "48-7S \"Spark\" Liquid Fuel Engine",
+      "category": "Engine",
+      "tech_node": "Propulsion Systems",
+      "symmetry": "1× (Stage 0 Circularization Engine)",
+      "count": 1,
+      "dry_mass_t": 0.130,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 20.0,
+      "cost": 240,
+      "z_com_m": 0.240,
+      "resources": {},
+      "fuel_config": "STAGE 0: 20 kN Vac | 320 s Vac Isp | 3° Gimbal | 9.0 s Burn for 108.7 m/s Circ | Kerbin TWR 1.21",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "rocket_engine",
+      "variant_name": "Size0",
+      "pos3d": [0.0, 0.400, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "z0": 0.076,
+        "z1": 0.400,
+        "r_throat": 0.14,
+        "r_bell": 0.26
+      },
+      "paw_tweaks": [
+        "Snap beneath inverted FL-A5 Adapter (Variant: Size0); attach carrier's 1.25 m TD-12 Decoupler (arrow UP, Crossfeed OFF) directly to Spark bottom node",
+        "Gimbal: ENABLED (3°); Thrust Limiter: 100% (or 50% for ultra-precise <0.1 m/s orbital period trim after circularization)",
+        "Proven FSW workhorse delivers 617 m/s vac Δv (5.7× the 108.7 m/s circularization burn; 9.0 s crisp burn at 100% throttle)"
+      ],
+      "why": "Compact 0.13 t gimballed 320 s vac LF/Ox engine delivers crisp 9 s circularization burns and mates cleanly onto a TD-12 decoupler inside each AE-FF2 interstage bay."
+    }
+  ],
+  "checklist": [
+    {
+      "id": "core_stack",
+      "title": "Assemble Inline Core Stack (Top -> Bottom)",
+      "detail": "Start with Probodobodyne CYL (ROOT, B9 Surface: Gold). Top node: RA-100 Relay Antenna (Variant: 1.25m / Size1). Bottom node: MLT-60 Multipurpose Fuel Tank Cluster (B9 Fuel: LF/Ox 27/33, Surface: Gold) -> FL-A5 Adapter (flipped 180° wide-up, Variant: Dark) -> 48-7S \"Spark\" (Variant: Size0)."
+    },
+    {
+      "id": "solar_wings",
+      "title": "Mount Twin Retractable OKEB-4R Circular Solar Blankets",
+      "detail": "Attach 2× Mirror OKEB-4R Circular Blanket PV Arrays on opposing -X/+X upper walls of Probodobodyne CYL (Y=1.76 m) with stowed fans pointing straight down alongside CYL + MLT-60. Verify stowed radius is 1.11 m (well inside RA-100's 1.563 m shadow) and deployed circular blankets clear the RA-100 rim by >43 cm."
+    },
+    {
+      "id": "side_dish_battery",
+      "title": "Install Side RA-2 Earth-Link Dish & Rear B-800 Counterbalance",
+      "detail": "On +Z front wall of Probodobodyne CYL (90° from solar wings): 1× RA-2 Relay Antenna (Variant: Truss, horizontal outward, tucked 2 cm into cylinder curvature so outermost reach Z=+1.523 m <= 1.563 m RA-100 radius). On -Z rear wall directly opposite: 1× B-800 Rechargeable Battery (trims wet lateral CoM to +5.7 cm = 2.9° inside Spark's 3° gimbal cone and raises total EC to 3,550 EC)."
+    },
+    {
+      "id": "subassembly_stack",
+      "title": "Save Subassembly & Stack 3× Relays on Atlas 1 AE-FF2 Tower",
+      "detail": "Verify 9 parts total, 1.681 t Wet / 1.381 t Dry, 617 m/s vac Δv, 3,550 EC, 101.5G combined relay power, $16,000 cost. Save as 'Iris-Deep Queqiao'. Stack 3× satellites vertically inside a 3.4–3.5 m AE-FF2 interstage tower (each on a TD-12 decoupler, arrow UP, Crossfeed OFF, Ejection Force 25%). Total 3-sat + 3× AE-FF2 + 3× TD-12 = 5.689 t (fits Atlas 1 <= 6.0 t)."
+    }
+  ]
+}

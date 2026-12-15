@@ -1,0 +1,345 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "iris_deep_galileo",
+  "name": "Iris-Deep 'Galileo' — Ultra-Light 100G Relay Bus",
+  "designation": "OOPS-IRIS-DEEP-G",
+  "subtitle": "Compact Minimalist 100G Deep-Space Relay • 7-Part 1.20 t Bus • 3× Stack on Atlas 1 via 3× AE-FF2 Interstage Tower",
+  "program": "Iris",
+  "facility": "VAB",
+  "gravity_ms2": 9.80665,
+  "dimensions": {
+    "length_m": 2.618,
+    "standing_height_m": 2.618,
+    "stowed_diameter_m": 3.125,
+    "bus_stowed_span_m": 1.424,
+    "deployed_wingspan_m": 4.090,
+    "fairing_bay_id_m": 3.450,
+    "three_sat_stack_height_m": 10.003,
+    "three_sat_orbital_mass_t": 4.148
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "Orbital Circularization & Stationkeeping (8,000 km Equatorial Ring)",
+      "engine": "LV-1 \"Ant\" Liquid Fuel Engine (2.0 kN vac, 315 s Isp, 0° gimbal)",
+      "propellant": "27.0 LF / 33.0 Ox (0.300 t, R-12 'Doughnut' Gold MLI Torus)",
+      "wet_mass_t": 1.1975,
+      "burnout_mass_t": 0.8975,
+      "dry_mass_t": 0.8975,
+      "vac_dv_ms": 891,
+      "burn_time_circ_s": 63.9,
+      "initial_accel_ms2": 1.67
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "IRIS-DEEP 'GALILEO' — COMPACT CONSTELLATION MICRO-RELAY",
+      "subtitle": "2.62 m Tall • 3.13 m Dish Dia (1.42 m Stowed Bus) • 1.20 t Wet • 891 m/s Vac Δv • 100G Relay",
+      "y_min": -2.2,
+      "y_max": 2.2,
+      "z_min": -0.3,
+      "z_max": 3.0
+    }
+  },
+  "parts": [
+    {
+      "id": "relay_dish",
+      "callout": 1,
+      "part_name": "RelayAntenna100",
+      "title": "RA-100 Relay Antenna",
+      "category": "Communication",
+      "tech_node": "highTechElectricalSystems",
+      "symmetry": "1× (Top Axial — 100G Trunk Dish)",
+      "count": 1,
+      "dry_mass_t": 0.650,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 4800,
+      "z_com_m": 1.094,
+      "resources": {},
+      "fuel_config": "100.0 G Fixed Relay • 158.1 Gm vs KSC L3 • 100.0 Gm vs RA-100/88-88",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Size1",
+      "pos3d": [0.0, 1.0939, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-0.625, 0.914], [-1.563, 1.85], [1.563, 1.85], [0.625, 0.914]],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.3
+          },
+          {
+            "type": "polygon",
+            "points": [[-0.08, 1.45], [-0.14, 2.618], [0.14, 2.618], [0.08, 1.45]],
+            "fill": "url(#vab-gold)",
+            "stroke": "#fef3c7",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Size1 (1.25 m pedestal mates flush atop RC-001S Remote Guidance Unit)",
+        "Fixed rigid 3.125 m dish — requires zero deployment (immune to ModuleDeployableReflector FSW gaps)",
+        "Link budget: 86% Eve max (23.4 Gm), 73% Duna max (34.3 Gm), 38% Dres (58 Gm), 5% Jool max / 23% Jool avg",
+        "No top stack node: stack 3 satellites vertically via 3× AE-FF2 interstage03b nodes (+34.7 cm clearance above feed horn)"
+      ],
+      "why": "Single rigid 100G trunk relay provides full Layer-1 deep-space coverage across Eve, Duna, Dres, and Jool without the mass penalty of 2× RA-100 or the 4.27 m stowage and raycast fragility of RFL-100."
+    },
+    {
+      "id": "probe_core",
+      "callout": 2,
+      "part_name": "probeStackSmall",
+      "title": "RC-001S Remote Guidance Unit",
+      "category": "Pods",
+      "tech_node": "largeUnmanned",
+      "symmetry": "1× (ROOT — Avionics Wafer)",
+      "count": 1,
+      "dry_mass_t": 0.100,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2250,
+      "z_com_m": 0.814,
+      "resources": { "ElectricCharge": 1000.0 },
+      "fuel_config": "1,000 EC (10.7× Idle / 3.6× Active RW Eclipse Margin) • SAS Level 3 • 0.5 kNm RW",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 0.8139, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.630,
+            "y": 0.714,
+            "w": 1.260,
+            "h": 0.200,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set as ROOT part of the satellite subassembly (controls orientation cleanly after TD-06 separation)",
+        "1,000 EC built-in bank easily clears 31.24 min (1,874 s) max equatorial eclipse at 8,000 km: 93.7 EC idle (10.67×) / 281.1 EC active RW (3.56×) — zero extra batteries needed",
+        "Full SAS Level 3 (Prograde, Retrograde, Normal, Anti-Normal, Target, Maneuver) + 0.5 kNm RW (5.5 kNm total w/ sasModule)",
+        "Hosts 2× Mirror K2 'Recon' solar panels flush on ±X rim at Y=0.814 m"
+      ],
+      "why": "Ultra-flat 0.20 m tall 1.25 m avionics wafer combines SAS Level 3, 1,000 EC eclipse storage, and flush diameter matching with both the RA-100 Size1 pedestal and R-12 Doughnut tank."
+    },
+    {
+      "id": "solar_wings",
+      "callout": 3,
+      "part_name": "nfs-panel-deploying-advanced-1x2-mro-1",
+      "title": "K2 1x2 'Recon' Advanced Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "advElectrics",
+      "symmetry": "2× Mirror (RC-001S ±X Flanks)",
+      "count": 2,
+      "dry_mass_t": 0.020,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 0.814,
+      "resources": {},
+      "fuel_config": "4.00 EC/s Combined (80× Idle Draw) • Sun-Tracking • 0.71 m Ultra-Short Stow",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.636, 0.814, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "rot3d_deg_r": [0.0, 180.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.712,
+            "y": 0.134,
+            "w": 0.080,
+            "h": 0.708,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 0.632,
+            "y": 0.134,
+            "w": 0.080,
+            "h": 0.708,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 2× Mirror symmetry on port/starboard (-X/+X) wall of RC-001S at center height (Y=0.814 m)",
+        "Stowed bottom edge sits at Y=+0.134 m (+13.4 cm above LV-1 Ant bottom node / TD-06 interstage deck — zero deck collision!)",
+        "Stowed span = 1.424 m (+5.6 cm clear of RC-001S, +8.3 cm clear of R-12, tucked 85 cm inside RA-100 3.125 m shadow)",
+        "Deployed span = 4.090 m; even at worst-case 90° sun-tracking roll (±0.312 m chord), upper panel edge clears RA-100 dish underside by >= +8.4 cm at R=0.70 m and +65.6 cm at dish rim",
+        "Non-retractable: keep stowed during ascent; extend via craft.deploy_payload() after carrier release in orbit"
+      ],
+      "why": "Compact 0.708 m stowed length is the exact geometric match for an ultra-flat 0.91 m lower bus (K3 'Globe' at 1.20 m would hang 0.35 m below the Ant nozzle into the interstage deck), while 4.00 EC/s recharges a full 31.2 min eclipse in 24 s."
+    },
+    {
+      "id": "propellant_tank",
+      "callout": 4,
+      "part_name": "externalTankToroid",
+      "title": "R-12 'Doughnut' External Tank",
+      "category": "FuelTank",
+      "tech_node": "propulsionSystems",
+      "symmetry": "1× (Inline 1.25m Toroidal Bus Tank)",
+      "count": 1,
+      "dry_mass_t": 0.0375,
+      "fuel_mass_t": 0.300,
+      "thrust_kn": 0.0,
+      "cost": 147,
+      "z_com_m": 0.589,
+      "resources": { "LiquidFuel": 27.0, "Oxidizer": 33.0 },
+      "fuel_config": "100% FULL — 27.0 LF / 33.0 Ox (0.300 t -> 891 m/s Vac Δv w/ Ant, 8.2× Margin)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Gold",
+      "pos3d": [0.0, 0.5889, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.609,
+            "y": 0.431,
+            "w": 1.218,
+            "h": 0.316,
+            "rx": 14,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Gold (authentic Kapton MLI gold-foil satellite propulsion ring)",
+        "Snap directly beneath RC-001S bottom node (0.250 m node height vs 0.697 m for Oscar-C — saves 0.45 m per sat / 1.35 m across 3-sat stack!)",
+        "Keep 100% FULL (27.0 LF / 33.0 Ox = 0.300 t non-cryogenic storable prop — zero multi-year boiloff)",
+        "Hollow 0.606 m center bore frames the 0.625 m Small Inline Reaction Wheel cleanly underneath with zero clipping"
+      ],
+      "why": "Ultra-flat 0.25 m toroidal Gold-foil tank matches the 1.25 m RC-001S diameter seamlessly while packing 0.300 t of non-cryo LF/Ox for 891 m/s vac Δv (8.2× the 108.7 m/s circularization burn)."
+    },
+    {
+      "id": "reaction_wheel",
+      "callout": 5,
+      "part_name": "sasModule",
+      "title": "Small Inline Reaction Wheel",
+      "category": "Control",
+      "tech_node": "flightControl",
+      "symmetry": "1× (Inline 0.625m Attitude Hub)",
+      "count": 1,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 0.373,
+      "resources": {},
+      "fuel_config": "5.0 kNm Torque (5.5 kNm Combined = 4.59 kNm/t) • 0.625m Step to LV-1 Ant",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 0.3728, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.3125,
+            "y": 0.282,
+            "w": 0.625,
+            "h": 0.182,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath R-12 'Doughnut' bottom node (0.625 m diameter sits cleanly centered under the 0.606 m torus bore)",
+        "Provides 5.0 kNm pitch/yaw/roll torque (5.5 kNm total w/ RC-001S) — eliminates any need for engine gimbal on LV-1 Ant",
+        "Keep Reaction Wheel Mode: Normal (active during 64 s circularization burn and North-pointing stationkeeping)"
+      ],
+      "why": "Compact 0.05 t / 0.18 m attitude hub gives 4.59 kNm/t control authority over the wide RA-100 dish inertia and serves as a natural 0.625 m structural transition down to the LV-1 Ant and TD-06 interface."
+    },
+    {
+      "id": "orbit_engine",
+      "callout": 6,
+      "part_name": "microEngine_v2",
+      "title": "LV-1 \"Ant\" Liquid Fuel Engine",
+      "category": "Engine",
+      "tech_node": "propulsionSystems",
+      "symmetry": "1× (Stage 0 Micro-Thruster + 0.625m TD-06 Interface)",
+      "count": 1,
+      "dry_mass_t": 0.020,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 2.0,
+      "cost": 110,
+      "z_com_m": 0.207,
+      "resources": {},
+      "fuel_config": "STAGE 0: 2.0 kN Vac • 315 s Isp • 63.9 s Circ Burn (108.7 m/s) • Razor-Sharp Period Trim",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "rocket_engine",
+      "variant_name": "Metallic",
+      "pos3d": [0.0, 0.2817, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "z0": 0.036,
+        "z1": 0.282,
+        "r_throat": 0.05,
+        "r_bell": 0.098
+      },
+      "paw_tweaks": [
+        "Variant: Metallic; snap directly beneath Small Inline Reaction Wheel bottom node",
+        "2.0 kN on 1.198 t = 1.67 m/s² (0.17 g): 108.66 m/s circularization burn takes 63.9 s (0.41° orbital arc) with sub-second orbital period trim precision",
+        "Bottom node (Y=0.000 m, size 0 / 0.625 m) mates directly to TD-06 Decoupler (arrow UP +Y, stays on AE-FF2 interstage deck for zero ring debris)",
+        "After carrier release, activate via craft.activate_engines() (or Stage 0) — never use stage_to() on detached payload"
+      ],
+      "why": "At 0.020 t and 0.28 m height, the LV-1 Ant saves 0.110 t and 0.12 m per satellite over Spark (-0.33 t across the 3-sat stack) while turning fine orbital-period phasing at 8,000 km into a surgical <0.1 s trim."
+    }
+  ],
+  "checklist": [
+    {
+      "id": "sat_inline_stack",
+      "title": "Build Single 7-Part 'Galileo' Satellite Subassembly (Top -> Bottom)",
+      "detail": "Start with RC-001S Remote Guidance Unit (ROOT, 1,000 EC, SAS L3). On TOP node: RA-100 Relay Antenna (Variant: Size1 1.25 m pedestal). On BOTTOM node: R-12 'Doughnut' External Tank (Variant: Gold, 100% FULL 27 LF / 33 Ox) -> Small Inline Reaction Wheel (0.625 m, 5.0 kNm) -> LV-1 \"Ant\" Liquid Fuel Engine (Variant: Metallic)."
+    },
+    {
+      "id": "sat_solar_wings",
+      "title": "Mount 2× Mirror K2 'Recon' Solar Wings & Verify Clearances",
+      "detail": "Attach 2× Mirror K2 1x2 'Recon' Advanced Photovoltaic Panels flush on the ±X walls of RC-001S at center height (Y=0.814 m). Verify folded wings clear the R-12 tank laterally (+8.3 cm), stay +13.4 cm above the LV-1 Ant bottom node (zero interstage deck hit), and clear the RA-100 dish underside by >= +8.4 cm even at 90° sun-tracking rotation. Save as 'Iris-Deep Galileo' subassembly (7 parts, 1.198 t wet / 0.898 t dry, $9,107, 891 m/s vac Δv)."
+    },
+    {
+      "id": "three_sat_interstage",
+      "title": "Stack 3× Satellites in Welded 3× AE-FF2 Interstage Tower",
+      "detail": "Build on Atlas 1 Booster's root 2.5 m AE-FF2 fairing base (enable Interstage Nodes, set Truss Structure: OFF so no struts foul the 3.125 m RA-100 dish!). Bay 1: TD-06 Decoupler (arrow UP +Y, 0.010 t) on AE-FF2 #1 top node -> Sat 1 (tip at +2.90 m). Bay 2: attach AE-FF2 #2 (Truss OFF) to AE-FF2 #1 node_stack_interstage03b (+3.25 m -> +34.7 cm clearance above Sat 1!) -> TD-06 #2 -> Sat 2. Bay 3: attach AE-FF2 #3 (Truss OFF) to AE-FF2 #2 node_stack_interstage03b -> TD-06 #3 -> Sat 3. Close 3.45 m OD fairing shells bay-to-bay and top ogive cap."
+    },
+    {
+      "id": "lv_margin_audit",
+      "title": "Verify Atlas 1 Mass Margin, Staging & Zero-Debris Release Sequence",
+      "detail": "Confirm total 3-sat + 3× TD-06 + 3× AE-FF2 orbital stack mass = 4.148 t (~4.65 t on pad with fairing shells, leaving +1.85 t orbital / +1.35 t pad margin under Atlas 1's 6.0 t rating; 10.00 m sat-stack height). Disable staging on all 3 AE-FF2 fairings in VAB (ascent jettisons shells at 55 km, or jettison each bay shell before release). After Atlas 1 S2 inserts into 8,000 × 3,926.1 km (2/3 resonant, 1,092 m/s), release Sat 3 -> Sat 2 -> Sat 1 one per apogee (108.7 m/s, 63.9 s Ant burn each), then self-deorbit Atlas 1 S2 (295 m/s to 35 km Pe) with >1,300 m/s spare S2 Δv."
+    }
+  ]
+}

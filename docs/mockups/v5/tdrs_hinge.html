@@ -1,0 +1,1956 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OOPS Craft Kinematics — TDRS Dual RA-100 / G-01L Hinge</title>
+  <style>
+    :root {
+      --bg: #09090b;
+      --panel: rgba(12, 12, 15, 0.84);
+      --panel-solid: #0c0c0f;
+      --surface: #18181b;
+      --border: #27272a;
+      --border-hi: #3f3f46;
+      --fg: #fafafa;
+      --muted: #a1a1aa;
+      --dim: #71717a;
+      --go: #22c55e;
+      --go-bg: rgba(34, 197, 94, 0.12);
+      --go-bd: rgba(34, 197, 94, 0.34);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.13);
+      --warn-bd: rgba(245, 158, 11, 0.36);
+      --cyan: #38bdf8;
+      --cyan-bg: rgba(56, 189, 248, 0.12);
+      --cyan-bd: rgba(56, 189, 248, 0.32);
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      cursor: grab;
+    }
+    #viewport:active { cursor: grabbing; }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ── Top Header Bar ── */
+    .topbar {
+      position: fixed;
+      top: 14px;
+      left: 16px;
+      right: 16px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .brand-card {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      background: var(--panel);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--warn);
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.7);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-weight: 600;
+      font-size: 13.5px;
+      letter-spacing: -0.01em;
+      color: var(--fg);
+    }
+
+    .brand-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    /* ── Live Telemetry Strip (Top Right) ── */
+    .telemetry-strip {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 9px 14px;
+      background: var(--panel);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    .telem-metric {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .telem-label {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--dim);
+    }
+
+    .telem-val {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--fg);
+    }
+
+    .telem-div {
+      width: 1px;
+      height: 26px;
+      background: var(--border);
+    }
+
+    .fit-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      border: 1px solid var(--go-bd);
+      background: var(--go-bg);
+      color: var(--go);
+      white-space: nowrap;
+    }
+    .fit-badge.warn {
+      border-color: var(--warn-bd);
+      background: var(--warn-bg);
+      color: var(--warn);
+    }
+    .fit-badge.deployed {
+      border-color: var(--cyan-bd);
+      background: var(--cyan-bg);
+      color: var(--cyan);
+    }
+
+    /* ── Left Control Panel ── */
+    .hud-panel {
+      position: fixed;
+      top: 76px;
+      left: 16px;
+      bottom: 16px;
+      width: 312px;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      padding-right: 2px;
+      pointer-events: none;
+    }
+    .hud-panel::-webkit-scrollbar { width: 5px; }
+    .hud-panel::-webkit-scrollbar-thumb { background: #27272a; border-radius: 999px; }
+
+    .card {
+      pointer-events: auto;
+      background: var(--panel);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--muted);
+    }
+
+    .phase-pill {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--fg);
+      letter-spacing: 0.03em;
+    }
+    .phase-pill.active {
+      border-color: var(--warn-bd);
+      background: var(--warn-bg);
+      color: var(--warn);
+    }
+
+    /* Buttons */
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--fg);
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, transform 80ms ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn:hover { background: #222226; border-color: var(--border-hi); }
+    .btn:active { transform: translateY(1px); }
+
+    .btn-primary {
+      background: #fafafa;
+      color: #09090b;
+      border-color: #fafafa;
+    }
+    .btn-primary:hover { background: #e4e4e7; border-color: #e4e4e7; }
+
+    .btn-sm {
+      padding: 6px 8px;
+      font-size: 11.5px;
+      font-weight: 500;
+    }
+
+    .btn.active-seg {
+      background: #fafafa;
+      color: #09090b;
+      border-color: #fafafa;
+      font-weight: 600;
+    }
+
+    /* Sliders */
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .slider-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 12px;
+    }
+
+    .slider-label { color: #d4d4d8; font-weight: 500; }
+    .slider-val { color: var(--fg); font-weight: 600; font-size: 11.5px; }
+    .slider-val.amber { color: var(--warn); }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: #27272a;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fafafa;
+      border: 2px solid #09090b;
+      box-shadow: 0 0 0 1px #52525b;
+      cursor: pointer;
+      transition: transform 100ms ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.12); }
+    input[type="range"].amber-slider::-webkit-slider-thumb {
+      background: var(--warn);
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.5);
+    }
+
+    /* Toggles */
+    .toggle-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      font-size: 12px;
+      color: #d4d4d8;
+    }
+    .toggle-row:hover { color: var(--fg); }
+
+    .toggle-row input[type="checkbox"] {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 32px;
+      height: 18px;
+      border-radius: 999px;
+      background: #27272a;
+      border: 1px solid #3f3f46;
+      position: relative;
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease;
+      flex-shrink: 0;
+    }
+    .toggle-row input[type="checkbox"]::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #a1a1aa;
+      transition: transform 140ms ease, background 140ms ease;
+    }
+    .toggle-row input[type="checkbox"]:checked {
+      background: #fafafa;
+      border-color: #fafafa;
+    }
+    .toggle-row input[type="checkbox"]:checked::after {
+      transform: translateX(14px);
+      background: #09090b;
+    }
+
+    .seg-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .cam-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    /* VAB Tip Callout */
+    .vab-tip {
+      font-size: 11.5px;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .vab-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 7px;
+      background: rgba(24, 24, 27, 0.72);
+      border: 1px solid #222226;
+      border-radius: 6px;
+    }
+    .vab-k { color: var(--muted); }
+    .vab-v { color: var(--fg); font-weight: 600; text-align: right; }
+    .vab-v.amber { color: var(--warn); }
+
+    /* Bottom Legend / Hint */
+    .bottom-bar {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 12px;
+      background: var(--panel);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .swatch {
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    @media (max-width: 920px) {
+      .telemetry-strip { display: none; }
+      .hud-panel { width: 276px; }
+    }
+  </style>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://esm.sh/three@0.175.0",
+      "three/addons/": "https://esm.sh/three@0.175.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="viewport"></div>
+
+  <!-- Top Bar -->
+  <div class="topbar">
+    <div class="brand-card">
+      <span class="brand-dot"></span>
+      <div>
+        <div class="brand-title">Iris-Deep TDRS-K/M — Dual RA-100 Hinge Kinematics</div>
+        <div class="brand-sub">2× RA-100 (3.125 m) · 2× G-01L Alligator Hinge · K4 3×1 Relay · AE-FF2 Fairing</div>
+      </div>
+    </div>
+
+    <div class="telemetry-strip">
+      <div class="telem-metric">
+        <span class="telem-label">G-01L Hinge</span>
+        <span class="telem-val mono" id="readout-angle" style="color:var(--warn)">0.0°</span>
+      </div>
+      <div class="telem-div"></div>
+      <div class="telem-metric">
+        <span class="telem-label">Span W × H × D</span>
+        <span class="telem-val mono" id="readout-dims">4.46 × 3.40 × 3.13 m</span>
+      </div>
+      <div class="telem-div"></div>
+      <div class="telem-metric">
+        <span class="telem-label">Rim Deck Clear</span>
+        <span class="telem-val mono" id="readout-clear">+0.10 m</span>
+      </div>
+      <div class="telem-div"></div>
+      <span class="fit-badge mono" id="fit-badge">FITS 4.6m AE-FF2</span>
+    </div>
+  </div>
+
+  <!-- Left HUD Controls -->
+  <aside class="hud-panel">
+    <!-- Sequence Controls -->
+    <section class="card">
+      <div class="card-hdr">
+        <span class="card-title">Deployment Sequence</span>
+        <span class="phase-pill mono" id="phase-pill">STOWED</span>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="btn-deploy">Play Deploy</button>
+        <button class="btn" id="btn-stow">Stow</button>
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-top">
+          <span class="slider-label">G-01L Hinge Angle</span>
+          <span class="slider-val amber mono" id="lbl-hinge">0.0°</span>
+        </div>
+        <input type="range" id="sl-hinge" class="amber-slider" min="0" max="90" step="0.1" value="0" />
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-top">
+          <span class="slider-label">K4 3×1 Solar Deploy</span>
+          <span class="slider-val mono" id="lbl-solar">0%</span>
+        </div>
+        <input type="range" id="sl-solar" min="0" max="100" step="0.5" value="0" />
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-top">
+          <span class="slider-label">AE-FF2 Fairing Split</span>
+          <span class="slider-val mono" id="lbl-fairing">0%</span>
+        </div>
+        <input type="range" id="sl-fairing" min="0" max="100" step="0.5" value="0" />
+      </div>
+    </section>
+
+    <!-- Mount Style & Overlays -->
+    <section class="card">
+      <div class="card-hdr">
+        <span class="card-title">Configuration &amp; Overlays</span>
+      </div>
+
+      <div class="slider-group">
+        <span class="telem-label" style="margin-bottom:2px;">G-01L Mount Geometry</span>
+        <div class="seg-grid">
+          <button class="btn btn-sm active-seg" id="btn-mode-upper">Upper-Boom (+Y)</button>
+          <button class="btn btn-sm" id="btn-mode-side">Side-Fold (-Y)</button>
+        </div>
+      </div>
+
+      <div class="toggle-list">
+        <label class="toggle-row">
+          <span>AE-FF2 Fairing (4.6 m / 6.0 m max)</span>
+          <input type="checkbox" id="chk-fairing" checked />
+        </label>
+        <label class="toggle-row">
+          <span>Hinge Pivot Axes &amp; Sweep Arcs</span>
+          <input type="checkbox" id="chk-axes" checked />
+        </label>
+        <label class="toggle-row">
+          <span>RA-X2 S-Band Phased Array</span>
+          <input type="checkbox" id="chk-rax2" checked />
+        </label>
+        <label class="toggle-row">
+          <span>Stage 4 Fine-Gimbal RF Demo</span>
+          <input type="checkbox" id="chk-gimbal" checked />
+        </label>
+      </div>
+    </section>
+
+    <!-- Camera Presets -->
+    <section class="card">
+      <div class="card-hdr">
+        <span class="card-title">Camera Presets</span>
+      </div>
+      <div class="cam-grid">
+        <button class="btn btn-sm" data-cam="iso">Iso</button>
+        <button class="btn btn-sm" data-cam="front">Front (X-Y)</button>
+        <button class="btn btn-sm" data-cam="top">Top (X-Z)</button>
+        <button class="btn btn-sm" data-cam="hinge">Hinge Close-Up</button>
+      </div>
+    </section>
+
+    <!-- VAB Build Notes -->
+    <section class="card">
+      <div class="card-hdr">
+        <span class="card-title">KSP VAB Hinge Checklist</span>
+      </div>
+      <div class="vab-tip">
+        <div class="vab-row">
+          <span class="vab-k">Part (2× mirror)</span>
+          <span class="vab-v amber mono">G-01L Alligator</span>
+        </div>
+        <div class="vab-row">
+          <span class="vab-k">Pivot Axis / Span</span>
+          <span class="vab-v mono">Z-axis · 0° → 90°</span>
+        </div>
+        <div class="vab-row">
+          <span class="vab-k">Post-Deploy Lock</span>
+          <span class="vab-v mono">Lock = On (AG)</span>
+        </div>
+        <div class="vab-row">
+          <span class="vab-k">Same-Vessel Coll.</span>
+          <span class="vab-v mono">Off (VAB PAW)</span>
+        </div>
+        <div class="vab-row">
+          <span class="vab-k">Auto-Strut Rule</span>
+          <span class="vab-v mono">Off across hinge</span>
+        </div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- Bottom Legend -->
+  <div class="bottom-bar mono">
+    <span class="legend-item"><span class="swatch" style="background:#d4a33b"></span>CHFR Gold MLI</span>
+    <span class="legend-item"><span class="swatch" style="background:#e4e4e7"></span>RA-100 (3.125 m)</span>
+    <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span>G-01L Hinge</span>
+    <span class="legend-item"><span class="swatch" style="background:#1e3a6d"></span>K4 3×1 Solar</span>
+    <span style="color:#52525b">|</span>
+    <span>Drag: Orbit · Scroll: Zoom · R: Reset</span>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // ─────────────────────────────────────────────────────────────
+    // Ground-Truth KSP Dimensions (1 unit = 1 meter, Y-up)
+    // ─────────────────────────────────────────────────────────────
+    const DIM = {
+      nozzleH: 0.40,         // 48-7S "Spark" Y = 0.00 .. 0.40
+      mltH: 0.55,            // MLT-60 gold sphere cluster Y = 0.40 .. 0.95
+      busH: 1.45,            // CHFR octagonal bus Y = 0.95 .. 2.40
+      busFlatW: 1.30,        // Flat-to-flat width -> half-width = 0.65 m
+      dishDia: 3.125,        // RA-100 Compact dish diameter
+      dishR: 1.5625,         // RA-100 radius
+      dishTotalDepth: 1.41,  // Backplate mount to feed horn tip
+      hingeX: 0.68,          // ±X pivot center offset
+      hingeStandOffX: 0.14,  // Moving leaf + dish hub mount offset from pivot
+      boomLen: 1.60,         // Rigid boom arm from pivot to dish center
+      upperPivotY: 3.26,     // Upper-Boom mode: Y_center(0) = 1.66, bottom rim = +0.10 m
+      sidePivotY: 1.15,      // Side-Fold mode: Y_center(0) = 2.75, bottom rim = +1.19 m
+      fairingInnerR: 2.30,   // 4.6 m fairing diameter
+      fairingMaxR: 3.00,     // 6.0 m AE-FF2 hard max diameter
+    };
+
+    // ─────────────────────────────────────────────────────────────
+    // Scene, Renderer & Lighting
+    // ─────────────────────────────────────────────────────────────
+    const container = document.getElementById('viewport');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x09090b);
+
+    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.05, 160);
+    camera.position.set(6.2, 4.4, 7.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.minDistance = 1.2;
+    controls.maxDistance = 30;
+    controls.target.set(0, 2.2, 0);
+    controls.update();
+
+    // 3-Point Aerospace Studio Lighting
+    const hemiLight = new THREE.HemisphereLight(0xcbd5e1, 0x18181b, 0.75);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfffbeb, 2.5);
+    keyLight.position.set(8, 12, 9);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 30;
+    const sBound = 6.5;
+    keyLight.shadow.camera.left = -sBound;
+    keyLight.shadow.camera.right = sBound;
+    keyLight.shadow.camera.top = sBound;
+    keyLight.shadow.camera.bottom = -sBound;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.95);
+    fillLight.position.set(-9, 4, -6);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0xfef3c7, 0.85);
+    rimLight.position.set(0, -6, -8);
+    scene.add(rimLight);
+
+    // ─────────────────────────────────────────────────────────────
+    // Procedural Textures (Gold MLI Crinkle & Solar Cell Grid)
+    // ─────────────────────────────────────────────────────────────
+    function createGoldMliTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#c8962e';
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Crinkled foil facets
+      for (let i = 0; i < 420; i++) {
+        const x = Math.random() * 256;
+        const y = Math.random() * 256;
+        const s = 6 + Math.random() * 18;
+        const v = Math.random() > 0.5 ? 255 : 95;
+        ctx.fillStyle = `rgba(${v}, ${Math.floor(v * 0.78)}, ${Math.floor(v * 0.25)}, 0.14)`;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + s, y + (Math.random() - 0.5) * s);
+        ctx.lineTo(x + (Math.random() - 0.5) * s, y + s);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Subtle seam tape lines
+      ctx.strokeStyle = 'rgba(80, 52, 10, 0.35)';
+      ctx.lineWidth = 1.5;
+      for (let y = 0; y < 256; y += 64) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 2);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createGoldBumpTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 600; i++) {
+        const x = Math.random() * 256;
+        const y = Math.random() * 256;
+        const s = 5 + Math.random() * 16;
+        const g = Math.floor(80 + Math.random() * 130);
+        ctx.fillStyle = `rgba(${g},${g},${g},0.28)`;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + s, y + (Math.random() - 0.5) * s);
+        ctx.lineTo(x + s * 0.4, y + s);
+        ctx.closePath();
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 2);
+      return tex;
+    }
+
+    function createSolarCellTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 384;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0c1c3a';
+      ctx.fillRect(0, 0, 256, 384);
+
+      const cols = 4, rows = 8;
+      const cw = 256 / cols, rh = 384 / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let col = 0; col < cols; col++) {
+          const shade = (r + col) % 2 === 0 ? '#122952' : '#0f2347';
+          ctx.fillStyle = shade;
+          ctx.fillRect(col * cw + 3, r * rh + 3, cw - 6, rh - 6);
+          // Fine silver collector fingers
+          ctx.strokeStyle = 'rgba(148, 197, 255, 0.22)';
+          ctx.lineWidth = 1;
+          for (let f = 1; f < 4; f++) {
+            const fy = r * rh + (rh * f) / 4;
+            ctx.beginPath();
+            ctx.moveTo(col * cw + 4, fy);
+            ctx.lineTo((col + 1) * cw - 4, fy);
+            ctx.stroke();
+          }
+        }
+      }
+      // Vertical silver busbars
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.45)';
+      ctx.lineWidth = 1.5;
+      for (let col = 1; col < cols; col++) {
+        ctx.beginPath(); ctx.moveTo(col * cw, 0); ctx.lineTo(col * cw, 384); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createPhasedArrayTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#18181b';
+      ctx.fillRect(0, 0, 256, 256);
+      const n = 8, step = 256 / n;
+      for (let y = 0; y < n; y++) {
+        for (let x = 0; x < n; x++) {
+          ctx.fillStyle = '#27272a';
+          ctx.fillRect(x * step + 4, y * step + 4, step - 8, step - 8);
+          ctx.strokeStyle = '#b45309';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x * step + 7, y * step + 7, step - 14, step - 14);
+          ctx.fillStyle = '#d97706';
+          ctx.beginPath();
+          ctx.arc(x * step + step / 2, y * step + step / 2, 2.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // Shared Materials
+    const goldTex = createGoldMliTexture();
+    const goldBump = createGoldBumpTexture();
+    const solarTex = createSolarCellTexture();
+    const phasedTex = createPhasedArrayTexture();
+
+    const matGoldFoil = new THREE.MeshStandardMaterial({
+      map: goldTex,
+      bumpMap: goldBump,
+      bumpScale: 0.025,
+      metalness: 0.82,
+      roughness: 0.34,
+    });
+    const matDarkMetal = new THREE.MeshStandardMaterial({
+      color: 0x27272a,
+      metalness: 0.72,
+      roughness: 0.38,
+    });
+    const matSteel = new THREE.MeshStandardMaterial({
+      color: 0x9ca3af,
+      metalness: 0.84,
+      roughness: 0.28,
+    });
+    const matNozzle = new THREE.MeshStandardMaterial({
+      color: 0x3f3f46,
+      metalness: 0.88,
+      roughness: 0.35,
+      side: THREE.DoubleSide,
+    });
+    const matDishWhite = new THREE.MeshStandardMaterial({
+      color: 0xe4e4e7,
+      metalness: 0.08,
+      roughness: 0.70,
+      side: THREE.DoubleSide,
+    });
+    const matDishBack = new THREE.MeshStandardMaterial({
+      color: 0x52525b,
+      metalness: 0.45,
+      roughness: 0.55,
+    });
+    const matHingeAmber = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: 0x78350f,
+      emissiveIntensity: 0.38,
+      metalness: 0.55,
+      roughness: 0.32,
+    });
+    const matBoom = new THREE.MeshStandardMaterial({
+      color: 0x3f3f46,
+      metalness: 0.68,
+      roughness: 0.36,
+    });
+    const matSolarFace = new THREE.MeshStandardMaterial({
+      map: solarTex,
+      metalness: 0.35,
+      roughness: 0.25,
+    });
+    const matSolarBack = new THREE.MeshStandardMaterial({
+      color: 0xd4d4d8,
+      metalness: 0.2,
+      roughness: 0.65,
+    });
+    const matSolarFrame = new THREE.MeshStandardMaterial({
+      color: 0x71717a,
+      metalness: 0.75,
+      roughness: 0.35,
+    });
+    const matPhased = new THREE.MeshStandardMaterial({
+      map: phasedTex,
+      metalness: 0.4,
+      roughness: 0.42,
+    });
+
+    // ─────────────────────────────────────────────────────────────
+    // Reference Floor Grid & Decoupler Deck (Y = 0.00)
+    // ─────────────────────────────────────────────────────────────
+    const envGroup = new THREE.Group();
+    scene.add(envGroup);
+
+    const grid = new THREE.GridHelper(16, 32, 0x27272a, 0x16161a);
+    grid.position.y = 0;
+    envGroup.add(grid);
+
+    // Subtle Y = 0.00 Decoupler Deck Ring (1.25 m adapter + 4.6 m footprint ring)
+    function makeCircleLine(radius, color, y = 0.003, dashed = false) {
+      const pts = [];
+      const segs = 96;
+      for (let i = 0; i <= segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(a) * radius, y, Math.sin(a) * radius));
+      }
+      const geom = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = dashed
+        ? new THREE.LineDashedMaterial({ color, dashSize: 0.16, gapSize: 0.10, transparent: true, opacity: 0.65 })
+        : new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.45 });
+      const line = new THREE.Line(geom, mat);
+      if (dashed) line.computeLineDistances();
+      return line;
+    }
+
+    envGroup.add(makeCircleLine(0.625, 0x71717a, 0.005, false));  // 1.25 m decoupler ring
+    envGroup.add(makeCircleLine(1.25, 0x3f3f46, 0.004, false));   // 2.5 m AE-FF2 base ring
+
+    // Subtle X/Z world crosshairs on deck
+    const axisMatX = new THREE.LineBasicMaterial({ color: 0x52525b, transparent: true, opacity: 0.45 });
+    envGroup.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-4.5, 0.004, 0), new THREE.Vector3(4.5, 0.004, 0)]),
+      axisMatX
+    ));
+    envGroup.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.004, -3.5), new THREE.Vector3(0, 0.004, 3.5)]),
+      axisMatX
+    ));
+
+    // ─────────────────────────────────────────────────────────────
+    // Root Spacecraft Group (measured for live bounding box!)
+    // ─────────────────────────────────────────────────────────────
+    const craftRoot = new THREE.Group();
+    scene.add(craftRoot);
+
+    // 1. 48-7S "Spark" Engine (Y = 0.00 .. 0.40)
+    const engineGroup = new THREE.Group();
+    const bellPts = [
+      new THREE.Vector2(0.18, 0.00),
+      new THREE.Vector2(0.155, 0.09),
+      new THREE.Vector2(0.115, 0.21),
+      new THREE.Vector2(0.065, 0.30),
+      new THREE.Vector2(0.09, 0.36),
+      new THREE.Vector2(0.14, 0.40),
+    ];
+    const nozzleMesh = new THREE.Mesh(new THREE.LatheGeometry(bellPts, 32), matNozzle);
+    nozzleMesh.castShadow = true;
+    engineGroup.add(nozzleMesh);
+
+    const thrustPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.05, 24), matDarkMetal);
+    thrustPlate.position.y = 0.38;
+    engineGroup.add(thrustPlate);
+    craftRoot.add(engineGroup);
+
+    // 2. MLT-60 Gold Sphere Cluster (Y = 0.40 .. 0.95)
+    const mltGroup = new THREE.Group();
+    const mltCore = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.55, 16), matDarkMetal);
+    mltCore.position.y = 0.675;
+    mltGroup.add(mltCore);
+
+    const mltLowerRing = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.48, 0.05, 8), matDarkMetal);
+    mltLowerRing.rotation.y = Math.PI / 8;
+    mltLowerRing.position.y = 0.425;
+    mltGroup.add(mltLowerRing);
+
+    const mltUpperRing = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.60, 0.05, 8), matDarkMetal);
+    mltUpperRing.rotation.y = Math.PI / 8;
+    mltUpperRing.position.y = 0.925;
+    mltGroup.add(mltUpperRing);
+
+    // 6 gold-foil spherical propellant tanks arranged radially
+    const sphereGeom = new THREE.SphereGeometry(0.22, 24, 18);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+      const sph = new THREE.Mesh(sphereGeom, matGoldFoil);
+      sph.position.set(Math.cos(a) * 0.36, 0.675, Math.sin(a) * 0.36);
+      sph.castShadow = true;
+      sph.receiveShadow = true;
+      mltGroup.add(sph);
+    }
+    craftRoot.add(mltGroup);
+
+    // 3. Central Bus: Probodobodyne CHFR + CHFR Compact Bus (Y = 0.95 .. 2.40)
+    // Flat-to-flat = 1.30 m -> half-flat = 0.65 m -> circumradius = 0.65 / cos(pi/8) = 0.70355 m
+    const busGroup = new THREE.Group();
+    const octR = (DIM.busFlatW / 2) / Math.cos(Math.PI / 8);
+    const busBody = new THREE.Mesh(new THREE.CylinderGeometry(octR, octR, DIM.busH, 8), matGoldFoil);
+    busBody.rotation.y = Math.PI / 8; // Aligns flat faces orthogonally on ±X and ±Z!
+    busBody.position.y = 0.95 + DIM.busH / 2; // 1.675
+    busBody.castShadow = true;
+    busBody.receiveShadow = true;
+    busGroup.add(busBody);
+
+    // Structural metallic corner longerons + top/bottom bus frames
+    const busFrameBot = new THREE.Mesh(new THREE.CylinderGeometry(octR + 0.015, octR + 0.015, 0.06, 8), matDarkMetal);
+    busFrameBot.rotation.y = Math.PI / 8;
+    busFrameBot.position.y = 0.98;
+    busGroup.add(busFrameBot);
+
+    const busFrameTop = new THREE.Mesh(new THREE.CylinderGeometry(octR + 0.015, octR + 0.015, 0.07, 8), matDarkMetal);
+    busFrameTop.rotation.y = Math.PI / 8;
+    busFrameTop.position.y = 2.365;
+    busGroup.add(busFrameTop);
+
+    // Mid-bus CHFR separator ring
+    const busMidRing = new THREE.Mesh(new THREE.CylinderGeometry(octR + 0.012, octR + 0.012, 0.04, 8), matDarkMetal);
+    busMidRing.rotation.y = Math.PI / 8;
+    busMidRing.position.y = 1.92;
+    busGroup.add(busMidRing);
+
+    // 8 corner longerons
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.045, DIM.busH, 0.045), matDarkMetal);
+      post.position.set(Math.cos(a) * (octR - 0.01), 1.675, Math.sin(a) * (octR - 0.01));
+      post.rotation.y = -a;
+      busGroup.add(post);
+    }
+
+    // Subtle RCS thruster blocks on 4 diagonal faces
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const rcs = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.08), matSteel);
+      rcs.position.set(Math.cos(a) * 0.65, 2.22, Math.sin(a) * 0.65);
+      rcs.rotation.y = -a;
+      busGroup.add(rcs);
+    }
+    craftRoot.add(busGroup);
+
+    // 4. Upper S-Band Equipment Tower (visible in Upper-Boom +Y TDRS mode, Y = 2.40 .. 3.26)
+    const upperTowerGroup = new THREE.Group();
+    const towerH = DIM.upperPivotY - 2.40; // 0.86 m
+    const towerOctR = 0.48 / Math.cos(Math.PI / 8);
+
+    const towerCore = new THREE.Mesh(new THREE.CylinderGeometry(towerOctR, towerOctR * 1.12, towerH, 8), matDarkMetal);
+    towerCore.rotation.y = Math.PI / 8;
+    towerCore.position.y = 2.40 + towerH / 2;
+    towerCore.castShadow = true;
+    upperTowerGroup.add(towerCore);
+
+    // Gold foil thermal wrap bands on tower
+    const towerFoil = new THREE.Mesh(new THREE.CylinderGeometry(towerOctR + 0.008, towerOctR * 1.07 + 0.008, towerH * 0.62, 8), matGoldFoil);
+    towerFoil.rotation.y = Math.PI / 8;
+    towerFoil.position.y = 2.40 + towerH * 0.48;
+    upperTowerGroup.add(towerFoil);
+
+    // Shoulder cross-beam at Y = 3.26 spanning X = -0.66 .. +0.66 for the two G-01L hinge mounts
+    const shoulderBeam = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.12, 0.26), matDarkMetal);
+    shoulderBeam.position.y = DIM.upperPivotY;
+    shoulderBeam.castShadow = true;
+    upperTowerGroup.add(shoulderBeam);
+
+    // Diagonal brace struts from bus corners up to shoulder beam
+    for (const sx of [-1, 1]) {
+      const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.86, 10), matSteel);
+      brace.position.set(sx * 0.57, 2.83, 0);
+      brace.rotation.z = sx * -0.08;
+      upperTowerGroup.add(brace);
+    }
+    craftRoot.add(upperTowerGroup);
+
+    // 5. Optional RA-X2 S-Band Phased-Array Panel (sits on top deck — Y updates per mode)
+    const rax2Group = new THREE.Group();
+    const rax2Base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.07, 8), matDarkMetal);
+    rax2Base.position.y = 0.035;
+    rax2Group.add(rax2Base);
+
+    const rax2Panel = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.06, 1.02), [
+      matDarkMetal, matDarkMetal, matPhased, matDarkMetal, matDarkMetal, matDarkMetal
+    ]);
+    rax2Panel.position.y = 0.10;
+    rax2Panel.castShadow = true;
+    rax2Group.add(rax2Panel);
+
+    // S-band central helical beacon
+    const rax2Mast = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.26, 12), matSteel);
+    rax2Mast.position.y = 0.25;
+    rax2Group.add(rax2Mast);
+    const rax2Tip = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 12), matHingeAmber);
+    rax2Tip.position.y = 0.38;
+    rax2Group.add(rax2Tip);
+    craftRoot.add(rax2Group);
+
+    // ─────────────────────────────────────────────────────────────
+    // RA-100 Relay Antenna Builder (3.125 m dia, 1.41 m axial depth)
+    // Local +Y = dish aperture boresight; mount backplate at local y = 0
+    // ─────────────────────────────────────────────────────────────
+    function buildRA100Dish() {
+      const dish = new THREE.Group();
+      const R = DIM.dishR; // 1.5625 m
+      const vertexY = 0.16;
+      const bowlDepth = 0.46; // rim at y = 0.62 m
+
+      // Rear cylindrical mounting hub (y = 0.00 .. 0.18)
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.40, 0.18, 24), matDishBack);
+      hub.position.y = 0.09;
+      hub.castShadow = true;
+      dish.add(hub);
+
+      // Rear radial stiffener ribs (6 ribs)
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.10, 0.92), matDarkMetal);
+        rib.position.set(Math.sin(a) * 0.56, 0.19, Math.cos(a) * 0.56);
+        rib.rotation.y = a;
+        rib.rotation.x = -0.24;
+        dish.add(rib);
+      }
+
+      // Parabolic dish shell (LatheGeometry)
+      const lathePts = [];
+      const steps = 26;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const r = t * R;
+        const y = vertexY + bowlDepth * t * t;
+        lathePts.push(new THREE.Vector2(r, y));
+      }
+      const dishGeom = new THREE.LatheGeometry(lathePts, 48);
+      const dishMesh = new THREE.Mesh(dishGeom, matDishWhite);
+      dishMesh.castShadow = true;
+      dishMesh.receiveShadow = true;
+      dish.add(dishMesh);
+
+      // Crisp metallic outer rim torus
+      const rimTorus = new THREE.Mesh(new THREE.TorusGeometry(R, 0.022, 10, 56), matSteel);
+      rimTorus.rotation.x = Math.PI / 2;
+      rimTorus.position.y = vertexY + bowlDepth;
+      dish.add(rimTorus);
+
+      // Inner subtle structural grid ribs (concentric rings + radial spokes)
+      const ribMat = new THREE.LineBasicMaterial({ color: 0xa1a1aa, transparent: true, opacity: 0.42 });
+      for (const frac of [0.35, 0.65, 0.88]) {
+        const r = R * frac;
+        const y = vertexY + bowlDepth * frac * frac + 0.005;
+        const pts = [];
+        for (let k = 0; k <= 48; k++) {
+          const a = (k / 48) * Math.PI * 2;
+          pts.push(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
+        }
+        dish.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ribMat));
+      }
+      for (let s = 0; s < 12; s++) {
+        const a = (s / 12) * Math.PI * 2;
+        const pts = [];
+        for (let i = 0; i <= 12; i++) {
+          const t = i / 12;
+          pts.push(new THREE.Vector3(Math.cos(a) * R * t, vertexY + bowlDepth * t * t + 0.005, Math.sin(a) * R * t));
+        }
+        dish.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ribMat));
+      }
+
+      // 3 Tripod Feed Struts converging to Subreflector / Feed Horn (tip at y = 1.41 m)
+      const feedBaseY = 1.18;
+      const strutBaseR = 1.08;
+      const strutBaseY = vertexY + bowlDepth * (strutBaseR / R) ** 2;
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
+        const p0 = new THREE.Vector3(Math.cos(a) * strutBaseR, strutBaseY, Math.sin(a) * strutBaseR);
+        const p1 = new THREE.Vector3(Math.cos(a) * 0.10, feedBaseY, Math.sin(a) * 0.10);
+        const dir = new THREE.Vector3().subVectors(p1, p0);
+        const len = dir.length();
+        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, len, 8), matDarkMetal);
+        strut.position.copy(p0).addScaledVector(dir, 0.5);
+        strut.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+        strut.castShadow = true;
+        dish.add(strut);
+      }
+
+      // Feed horn & subreflector assembly (y = 1.14 .. 1.41)
+      const subReflector = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.10, 20), matDarkMetal);
+      subReflector.position.y = 1.20;
+      dish.add(subReflector);
+
+      const feedCone = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.13, 0.13, 20), matSteel);
+      feedCone.position.y = 1.315;
+      dish.add(feedCone);
+
+      const feedTip = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.03, 16), matHingeAmber);
+      feedTip.position.y = DIM.dishTotalDepth - 0.015; // Exact tip at y = 1.41 m
+      dish.add(feedTip);
+
+      // Subtle translucent RF beam cone (visible during Stage 4 RF tracking demo; excluded from structural bbox)
+      const rfGeom = new THREE.ConeGeometry(1.05, 2.2, 32, 1, true);
+      rfGeom.rotateX(Math.PI);
+      rfGeom.translate(0, DIM.dishTotalDepth + 1.1, 0);
+      const rfMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const rfBeam = new THREE.Mesh(rfGeom, rfMat);
+      rfBeam.userData.nonStructural = true;
+      rfBeam.visible = false;
+      dish.add(rfBeam);
+      dish.userData.rfMat = rfMat;
+      dish.userData.rfBeam = rfBeam;
+
+      return dish;
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // 2× G-01L Alligator Hinge + Boom + RA-100 Dish Assemblies
+    // ─────────────────────────────────────────────────────────────
+    const dishAssemblies = [];
+
+    function buildDishWing(side) {
+      // side = +1 (+X) or -1 (-X)
+      const anchor = new THREE.Group(); // Placed at (±hingeX, pivotY, 0)
+      craftRoot.add(anchor);
+
+      // Fixed G-01L Hinge Mounting Leaf (attached to bus/shoulder)
+      const fixedLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 0.30), matDarkMetal);
+      fixedLeaf.position.set(-side * 0.03, 0, 0);
+      fixedLeaf.castShadow = true;
+      anchor.add(fixedLeaf);
+
+      // Bright Amber-Orange G-01L Hinge Knuckle Barrels (centered on pivot Z-axis!)
+      for (const zOff of [-0.09, 0.09]) {
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.085, 20), matHingeAmber);
+        barrel.rotation.x = Math.PI / 2;
+        barrel.position.set(0, 0, zOff);
+        anchor.add(barrel);
+      }
+      // Central stainless steel hinge pivot pin along Z
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.34, 16), matSteel);
+      pin.rotation.x = Math.PI / 2;
+      anchor.add(pin);
+
+      // Moving Pivot Group (rotates around Z!)
+      const pivot = new THREE.Group();
+      anchor.add(pivot);
+
+      // Moving alligator leaf + servo motor housing (amber-accented)
+      const movingBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.09, 20), matHingeAmber);
+      movingBarrel.rotation.x = Math.PI / 2;
+      pivot.add(movingBarrel);
+
+      const movingLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, 0.22), matDarkMetal);
+      movingLeaf.position.set(side * 0.065, 0, 0);
+      movingLeaf.castShadow = true;
+      pivot.add(movingLeaf);
+
+      // Boom + Dish Container (re-positioned when switching Upper-Boom vs Side-Fold)
+      const boomGroup = new THREE.Group();
+      pivot.add(boomGroup);
+
+      // Structural tubular boom arm (length = DIM.boomLen = 1.60 m along local Y)
+      const boomTube = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, DIM.boomLen, 14), matBoom);
+      boomTube.castShadow = true;
+      boomGroup.add(boomTube);
+
+      // Twin lightweight stiffening struts along boom
+      for (const zOff of [-0.08, 0.08]) {
+        const subStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, DIM.boomLen * 0.92, 8), matSteel);
+        subStrut.position.set(0, 0, zOff);
+        boomGroup.add(subStrut);
+      }
+
+      // Boom-to-dish mounting clevis / fine-gimbal yoke
+      const gimbalYoke = new THREE.Group();
+      boomGroup.add(gimbalYoke);
+
+      const yokeCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.10, 16), matHingeAmber);
+      yokeCollar.rotation.z = Math.PI / 2;
+      gimbalYoke.add(yokeCollar);
+
+      // RA-100 Dish (oriented so boresight points radially outward ±X at hinge = 0°)
+      const dish = buildRA100Dish();
+      dish.rotation.z = -side * (Math.PI / 2);
+      gimbalYoke.add(dish);
+
+      const obj = { side, anchor, pivot, boomGroup, boomTube, gimbalYoke, dish };
+      dishAssemblies.push(obj);
+      return obj;
+    }
+
+    buildDishWing(+1);
+    buildDishWing(-1);
+
+    // ─────────────────────────────────────────────────────────────
+    // 2× K4 3x1 'Relay' Solar Wings on ±Z Faces (5.20 m span)
+    // ─────────────────────────────────────────────────────────────
+    const solarWings = [];
+
+    function buildSolarWing(zSign) {
+      const root = new THREE.Group();
+      root.position.set(0, 1.68, 0);
+      if (zSign < 0) root.rotation.y = Math.PI;
+      craftRoot.add(root);
+
+      // Bus-wall mounting bracket at Z = 0.65
+      const wallBracket = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.05), matDarkMetal);
+      wallBracket.position.set(0, 0, 0.665);
+      root.add(wallBracket);
+
+      // Articulated deployment yoke
+      const yoke = new THREE.Group();
+      yoke.position.set(0, 0, 0.68);
+      root.add(yoke);
+
+      const yokeBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.14), matSteel);
+      yokeBar.position.set(0, 0, 0.06);
+      yoke.add(yokeBar);
+
+      // 3 accordion Z-fold segments, each 0.60 m long × 1.00 m tall × 0.028 m thick
+      const segLen = 0.60;
+      const segH = 1.00;
+      const segT = 0.026;
+
+      function makePanelMesh() {
+        const g = new THREE.Group();
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(segT, segH, segLen), [
+          matSolarFace, matSolarBack, matSolarFrame, matSolarFrame, matSolarFrame, matSolarFrame
+        ]);
+        // Wait: when deployed along +Z, panel face should face +Y or +X!
+        // Let's orient panel face toward +X (sun-tracking roll) or +Y (zenith):
+        // When stowed flat against ±Z bus wall (Z = const), panel lies in X-Y plane, so its face normal is along ±Z!
+        // Rotating panel 90° around Y turns its length from X to Z, and turns its face normal from Z to X!
+        // That matches real TDRS solar wings (panels extend ±Z, face normal rotates around Z to track Sun)!
+        frame.position.set(0, 0, segLen / 2);
+        frame.castShadow = true;
+        frame.receiveShadow = true;
+        g.add(frame);
+
+        // Edge hinge knuckles (gold)
+        for (const yOff of [-0.34, 0.34]) {
+          const kn = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.06, 10), matHingeAmber);
+          kn.position.set(0, yOff, 0);
+          g.add(kn);
+        }
+        return g;
+      }
+
+      // Panel 0 hinges at yoke tip
+      const p0Pivot = new THREE.Group();
+      yoke.add(p0Pivot);
+      p0Pivot.add(makePanelMesh());
+
+      // Panel 1 hinges at tip of Panel 0 (stacks outward +Z when stowed)
+      const p1Pivot = new THREE.Group();
+      p1Pivot.position.set(-0.032, 0, segLen);
+      p0Pivot.add(p1Pivot);
+      p1Pivot.add(makePanelMesh());
+
+      // Panel 2 hinges at tip of Panel 1 (stacks outward +Z when stowed)
+      const p2Pivot = new THREE.Group();
+      p2Pivot.position.set(0.032, 0, segLen);
+      p1Pivot.add(p2Pivot);
+      p2Pivot.add(makePanelMesh());
+
+      solarWings.push({ root, yoke, yokeBar, p0Pivot, p1Pivot, p2Pivot, segLen });
+    }
+
+    buildSolarWing(+1);
+    buildSolarWing(-1);
+
+    // ─────────────────────────────────────────────────────────────
+    // Hinge Pivot Axes & Sweep Arc Overlay (Excluded from BBox!)
+    // ─────────────────────────────────────────────────────────────
+    const overlayGroup = new THREE.Group();
+    scene.add(overlayGroup);
+
+    const sweepVisuals = [];
+
+    function buildSweepOverlay(side) {
+      const g = new THREE.Group();
+      overlayGroup.add(g);
+
+      // Glowing dashed Z-axis pivot rod extending ±0.90 m along Z
+      const axisPts = [new THREE.Vector3(0, 0, -0.95), new THREE.Vector3(0, 0, 0.95)];
+      const axisGeom = new THREE.BufferGeometry().setFromPoints(axisPts);
+      const axisMat = new THREE.LineDashedMaterial({ color: 0xf59e0b, dashSize: 0.09, gapSize: 0.05 });
+      const axisLine = new THREE.Line(axisGeom, axisMat);
+      axisLine.computeLineDistances();
+      g.add(axisLine);
+
+      // End-cap rings on pivot axis
+      for (const zEnd of [-0.95, 0.95]) {
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 10), matHingeAmber);
+        cap.position.z = zEnd;
+        g.add(cap);
+      }
+
+      // 90° trajectory arc for dish center (radius = hypot(standOffX, boomLen))
+      const arcR = Math.hypot(DIM.hingeStandOffX, DIM.boomLen);
+      const arcLine = new THREE.Line(
+        new THREE.BufferGeometry(),
+        new THREE.LineDashedMaterial({ color: 0xf59e0b, dashSize: 0.10, gapSize: 0.06, transparent: true, opacity: 0.75 })
+      );
+      g.add(arcLine);
+
+      // Dynamic translucent swept-angle wedge mesh
+      const wedgeMat = new THREE.MeshBasicMaterial({
+        color: 0xf59e0b,
+        transparent: true,
+        opacity: 0.14,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const wedgeMesh = new THREE.Mesh(new THREE.BufferGeometry(), wedgeMat);
+      g.add(wedgeMesh);
+
+      // Outer tip sweep arc (radius = boomLen + dishR -> shows full outer rim sweep!)
+      const outerArcLine = new THREE.Line(
+        new THREE.BufferGeometry(),
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.25 })
+      );
+      g.add(outerArcLine);
+
+      sweepVisuals.push({ side, group: g, arcLine, wedgeMesh, outerArcLine, arcR });
+    }
+
+    buildSweepOverlay(+1);
+    buildSweepOverlay(-1);
+
+    // ─────────────────────────────────────────────────────────────
+    // AE-FF2 Fairing Envelope Overlay (4.6 m Shell + 6.0 m Max Ring)
+    // ─────────────────────────────────────────────────────────────
+    const fairingGroup = new THREE.Group();
+    scene.add(fairingGroup);
+
+    // Two clamshell halves splitting along ±Z
+    const fairingHalves = [];
+
+    function buildFairingHalf(zSign) {
+      const half = new THREE.Group();
+      fairingGroup.add(half);
+
+      // Profile: 2.5 m base (r=1.25) -> flare to 4.6 m (r=2.30) -> cylinder -> ogive nosecone
+      const profile = [
+        new THREE.Vector2(1.25, -0.15),
+        new THREE.Vector2(1.25, 0.05),
+        new THREE.Vector2(2.30, 0.62),
+        new THREE.Vector2(2.30, 3.72),
+        new THREE.Vector2(2.22, 4.05),
+        new THREE.Vector2(1.96, 4.42),
+        new THREE.Vector2(1.48, 4.82),
+        new THREE.Vector2(0.82, 5.18),
+        new THREE.Vector2(0.18, 5.42),
+        new THREE.Vector2(0.01, 5.48),
+      ];
+
+      // Half-lathe spanning phi = 0..PI (zSign=+1 -> +Z half, zSign=-1 -> -Z half)
+      // Three.js LatheGeometry maps phi=0 -> +X, phi=PI/2 -> -Z, phi=PI -> -X, phi=3PI/2 -> +Z
+      const phiStart = zSign > 0 ? Math.PI : 0;
+      const geom = new THREE.LatheGeometry(profile, 32, phiStart, Math.PI);
+
+      const shellMat = new THREE.MeshPhysicalMaterial({
+        color: 0xd4d4d8,
+        transparent: true,
+        opacity: 0.09,
+        roughness: 0.4,
+        metalness: 0.1,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const shell = new THREE.Mesh(geom, shellMat);
+      half.add(shell);
+
+      const wireMat = new THREE.MeshBasicMaterial({
+        color: 0x71717a,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+      });
+      const wire = new THREE.Mesh(geom, wireMat);
+      half.add(wire);
+
+      // Crisp highlighted 4.6 m reference seam ribs
+      const ribMat = new THREE.LineBasicMaterial({ color: 0xa1a1aa, transparent: true, opacity: 0.55 });
+      for (const ang of [phiStart, phiStart + Math.PI]) {
+        const pts = profile.map(p => new THREE.Vector3(Math.sin(ang) * p.x, p.y, Math.cos(ang) * p.x));
+        // Note: LatheGeometry uses x = r * sin(phi), z = r * cos(phi)
+        half.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ribMat));
+      }
+
+      // Check LatheGeometry half orientation:
+      // At phi = 0: sin(0)=0, cos(0)=+1 -> +Z!
+      // At phi = PI/2: sin=1, cos=0 -> +X!
+      // At phi = PI: sin=0, cos=-1 -> -Z!
+      // So to split along the X-Y plane (Z > 0 vs Z < 0), phi should span [-PI/2, +PI/2] for +Z and [PI/2, 3PI/2] for -Z!
+      half.rotation.y = Math.PI / 2;
+
+      fairingHalves.push({ half, zSign, shellMat, wireMat, ribMat });
+    }
+
+    buildFairingHalf(+1);
+    buildFairingHalf(-1);
+
+    // 4.6 m Fairing Diameter Reference Ring + 6.0 m AE-FF2 Max-Limit Ring
+    const ring46 = makeCircleLine(DIM.fairingInnerR, 0x22c55e, 1.66, false);
+    const ring60 = makeCircleLine(DIM.fairingMaxR, 0xf59e0b, 1.66, true);
+    const ring60Floor = makeCircleLine(DIM.fairingMaxR, 0xf59e0b, 0.006, true);
+    fairingGroup.add(ring46, ring60, ring60Floor);
+
+    // ─────────────────────────────────────────────────────────────
+    // Application State & Kinematics Solver
+    // ─────────────────────────────────────────────────────────────
+    const state = {
+      hingeDeg: 0,           // 0 .. 90
+      solarPct: 0,           // 0 .. 100
+      fairingPct: 0,         // 0 .. 100
+      mountMode: 'upper',    // 'upper' (+Y TDRS) | 'side' (-Y Bus Direct)
+      showFairing: true,
+      showAxes: true,
+      showRax2: true,
+      enableGimbal: true,
+      animMode: 'idle',      // 'idle' | 'deploy' | 'stow'
+      animTime: 0,
+      gimbalPhase: 0,
+    };
+
+    // Smooth camera lerp state
+    const camAnim = {
+      active: false,
+      startPos: new THREE.Vector3(),
+      endPos: new THREE.Vector3(),
+      startTgt: new THREE.Vector3(),
+      endTgt: new THREE.Vector3(),
+      t: 0,
+    };
+
+    function applyMountGeometry() {
+      const isUpper = state.mountMode === 'upper';
+      const pivotY = isUpper ? DIM.upperPivotY : DIM.sidePivotY;
+      const boomDirY = isUpper ? -1 : +1; // Upper-Boom folds DOWN (-Y); Side-Fold folds UP (+Y)
+
+      upperTowerGroup.visible = isUpper;
+      rax2Group.position.y = isUpper ? DIM.upperPivotY + 0.06 : 2.40;
+      rax2Group.visible = state.showRax2;
+
+      for (const w of dishAssemblies) {
+        w.anchor.position.set(w.side * DIM.hingeX, pivotY, 0);
+        // Position boom & dish along boomDirY from pivot
+        w.boomTube.position.set(w.side * DIM.hingeStandOffX, boomDirY * (DIM.boomLen / 2), 0);
+        // Reposition sub-struts inside boomGroup
+        let strutIdx = 0;
+        w.boomGroup.children.forEach((child) => {
+          if (child !== w.boomTube && child !== w.gimbalYoke) {
+            const zOff = strutIdx === 0 ? -0.08 : 0.08;
+            child.position.set(w.side * (DIM.hingeStandOffX * 0.72), boomDirY * (DIM.boomLen / 2), zOff);
+            strutIdx++;
+          }
+        });
+        w.gimbalYoke.position.set(w.side * DIM.hingeStandOffX, boomDirY * DIM.boomLen, 0);
+      }
+
+      // Update sweep arc static geometry for current mount mode
+      for (const sw of sweepVisuals) {
+        sw.group.position.set(sw.side * DIM.hingeX, pivotY, 0);
+        const startAngle = Math.atan2(boomDirY * DIM.boomLen, sw.side * DIM.hingeStandOffX);
+        const rotSign = isUpper ? sw.side : -sw.side; // +X upper -> +pi/2 CCW; +X side -> -pi/2 CW
+        const pts = [];
+        const outerPts = [];
+        const outerR = Math.hypot(DIM.hingeStandOffX + 0.62, DIM.boomLen + DIM.dishR);
+        const segs = 36;
+        for (let i = 0; i <= segs; i++) {
+          const frac = i / segs;
+          const a = startAngle + rotSign * (Math.PI / 2) * frac;
+          pts.push(new THREE.Vector3(Math.cos(a) * sw.arcR, Math.sin(a) * sw.arcR, 0));
+          const aOut = Math.atan2(boomDirY * (DIM.boomLen + DIM.dishR), sw.side * (DIM.hingeStandOffX + 0.62))
+            + rotSign * (Math.PI / 2) * frac;
+          outerPts.push(new THREE.Vector3(Math.cos(aOut) * outerR, Math.sin(aOut) * outerR, 0));
+        }
+        sw.arcLine.geometry.dispose();
+        sw.arcLine.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+        sw.arcLine.computeLineDistances();
+
+        sw.outerArcLine.geometry.dispose();
+        sw.outerArcLine.geometry = new THREE.BufferGeometry().setFromPoints(outerPts);
+      }
+    }
+
+    function updateKinematics(dt) {
+      const isUpper = state.mountMode === 'upper';
+      const theta = THREE.MathUtils.degToRad(state.hingeDeg);
+      const solar = state.solarPct / 100;
+      const fairing = state.fairingPct / 100;
+
+      // 1. G-01L Hinge Rotation + Optional Stage 4 Fine-Gimbal
+      const isDeployed = state.hingeDeg >= 89.5 && state.solarPct >= 95;
+      let gimbalPitch = 0;
+      let gimbalYaw = 0;
+      let rfOpacity = 0;
+      if (isDeployed && state.enableGimbal) {
+        state.gimbalPhase += dt * 1.15;
+        gimbalPitch = Math.sin(state.gimbalPhase) * THREE.MathUtils.degToRad(6.5);
+        gimbalYaw = Math.cos(state.gimbalPhase * 0.7) * THREE.MathUtils.degToRad(5.0);
+        rfOpacity = 0.11 + 0.04 * Math.sin(state.gimbalPhase * 2.0);
+      } else {
+        state.gimbalPhase = 0;
+      }
+
+      for (const w of dishAssemblies) {
+        const rotSign = isUpper ? w.side : -w.side;
+        w.pivot.rotation.z = rotSign * theta;
+
+        // Fine 2-axis RF tracking gimbal on dish yoke (hinge itself stays locked at 90°!)
+        w.gimbalYoke.rotation.x = gimbalPitch;
+        w.gimbalYoke.rotation.z = gimbalYaw * w.side;
+        w.dish.userData.rfMat.opacity = rfOpacity;
+        w.dish.userData.rfBeam.visible = rfOpacity > 0.001;
+      }
+
+      // 2. Dynamic Swept-Angle Wedge Mesh
+      overlayGroup.visible = state.showAxes;
+      if (state.showAxes) {
+        const boomDirY = isUpper ? -1 : +1;
+        for (const sw of sweepVisuals) {
+          const startAngle = Math.atan2(boomDirY * DIM.boomLen, sw.side * DIM.hingeStandOffX);
+          const rotSign = isUpper ? sw.side : -sw.side;
+          const verts = [];
+          const segs = 24;
+          const rWedge = sw.arcR * 0.98;
+          for (let i = 0; i < segs; i++) {
+            const a0 = startAngle + rotSign * theta * (i / segs);
+            const a1 = startAngle + rotSign * theta * ((i + 1) / segs);
+            verts.push(0, 0, 0);
+            verts.push(Math.cos(a0) * rWedge, Math.sin(a0) * rWedge, 0);
+            verts.push(Math.cos(a1) * rWedge, Math.sin(a1) * rWedge, 0);
+          }
+          sw.wedgeMesh.geometry.dispose();
+          const wg = new THREE.BufferGeometry();
+          wg.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+          sw.wedgeMesh.geometry = wg;
+        }
+      }
+
+      // 3. K4 3×1 'Relay' Solar Wing Concertina Z-Fold (0.10 m thin stowed -> 5.20 m wingspan!)
+      for (const sw of solarWings) {
+        // Yoke extends smoothly from Z = 0.68 -> 0.80 and centers X from -0.30 -> 0.00
+        const s = solar;
+        sw.yoke.position.set(-0.30 * (1 - s), 0, 0.68 + 0.12 * s);
+        sw.yokeBar.position.set(0.15 * (1 - s), 0, -0.02 + 0.06 * s);
+
+        // Panel 0: rotates around Y from +90° (+X, stowed flat) -> 0° (+Z, deployed)
+        const a0 = (Math.PI / 2) * (1 - s);
+        sw.p0Pivot.rotation.y = a0;
+
+        // Panel 1: folded 180° back onto Panel 0 at s=0 (outward +Z stack), straight 0° at s=1
+        sw.p1Pivot.rotation.y = -Math.PI * (1 - s);
+        sw.p1Pivot.position.x = -0.032 * (1 - s);
+
+        // Panel 2: folded +180° back onto Panel 1 at s=0 (outward +Z stack), straight 0° at s=1
+        sw.p2Pivot.rotation.y = Math.PI * (1 - s);
+        sw.p2Pivot.position.x = 0.032 * (1 - s);
+      }
+
+      // 4. AE-FF2 Clamshell Fairing Split & Jettison
+      fairingGroup.visible = state.showFairing;
+      const easeF = fairing * fairing;
+      for (const fh of fairingHalves) {
+        fh.half.position.set(0, -1.65 * easeF, fh.zSign * (2.6 * fairing));
+        fh.half.rotation.x = fh.zSign * (0.28 * fairing);
+        const fade = Math.max(0, 1 - Math.max(0, (fairing - 0.65) / 0.35));
+        fh.shellMat.opacity = 0.09 * fade;
+        fh.wireMat.opacity = 0.22 * fade;
+        fh.ribMat.opacity = 0.55 * fade;
+        fh.half.visible = fade > 0.01;
+      }
+      const ringVis = state.showFairing && fairing < 0.85;
+      ring46.visible = ringVis;
+      ring60.visible = ringVis;
+      ring60Floor.visible = ringVis;
+
+      // 5. Live Ground-Truth Structural Bounding Box & HUD Telemetry
+      craftRoot.updateMatrixWorld(true);
+      const box = computeStructuralBox(craftRoot);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+
+      // Compute exact lowest dish-rim Y clearance above Y = 0.00 decoupler deck
+      const dishBox = new THREE.Box3();
+      for (const w of dishAssemblies) {
+        dishBox.union(computeStructuralBox(w.dish));
+      }
+      const rimMinY = dishBox.min.y;
+
+      updateTelemetryUI(size, rimMinY);
+    }
+
+    function computeStructuralBox(root) {
+      const box = new THREE.Box3();
+      const tmpBox = new THREE.Box3();
+      root.traverse((obj) => {
+        if (!obj.visible || obj.userData.nonStructural) return;
+        // Skip descendants of hidden groups (e.g., upperTowerGroup or rax2Group when toggled off)
+        let cur = obj.parent;
+        while (cur && cur !== root.parent) {
+          if (!cur.visible) return;
+          cur = cur.parent;
+        }
+        if (obj.isMesh && obj.geometry) {
+          if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+          tmpBox.copy(obj.geometry.boundingBox).applyMatrix4(obj.matrixWorld);
+          box.union(tmpBox);
+        }
+      });
+      return box;
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // HUD Wiring & Telemetry Readouts
+    // ─────────────────────────────────────────────────────────────
+    const elAngle = document.getElementById('readout-angle');
+    const elDims = document.getElementById('readout-dims');
+    const elClear = document.getElementById('readout-clear');
+    const elBadge = document.getElementById('fit-badge');
+    const elPhase = document.getElementById('phase-pill');
+
+    const slHinge = document.getElementById('sl-hinge');
+    const slSolar = document.getElementById('sl-solar');
+    const slFairing = document.getElementById('sl-fairing');
+    const lblHinge = document.getElementById('lbl-hinge');
+    const lblSolar = document.getElementById('lbl-solar');
+    const lblFairing = document.getElementById('lbl-fairing');
+
+    const btnDeploy = document.getElementById('btn-deploy');
+    const btnStow = document.getElementById('btn-stow');
+    const btnModeUpper = document.getElementById('btn-mode-upper');
+    const btnModeSide = document.getElementById('btn-mode-side');
+
+    function syncSlidersFromState() {
+      slHinge.value = state.hingeDeg.toFixed(1);
+      slSolar.value = state.solarPct.toFixed(1);
+      slFairing.value = state.fairingPct.toFixed(1);
+      lblHinge.textContent = `${state.hingeDeg.toFixed(1)}°`;
+      lblSolar.textContent = `${Math.round(state.solarPct)}%`;
+      lblFairing.textContent = `${Math.round(state.fairingPct)}%`;
+    }
+
+    function updateTelemetryUI(size, rimMinY) {
+      elAngle.textContent = `${state.hingeDeg.toFixed(1)}°`;
+      elDims.textContent = `${size.x.toFixed(2)} × ${size.y.toFixed(2)} × ${size.z.toFixed(2)} m`;
+      elClear.textContent = `${rimMinY >= 0 ? '+' : ''}${rimMinY.toFixed(2)} m`;
+      elClear.style.color = rimMinY >= 0.02 ? 'var(--go)' : 'var(--warn)';
+
+      const maxHorizSpan = Math.max(size.x, size.z);
+      elBadge.classList.remove('warn', 'deployed');
+
+      if (state.hingeDeg < 1.0 && state.solarPct < 2.0) {
+        if (maxHorizSpan <= 4.60) {
+          elBadge.textContent = `FITS 4.6m AE-FF2 (${maxHorizSpan.toFixed(2)}m)`;
+        } else {
+          elBadge.textContent = `FITS 6.0m AE-FF2 (${maxHorizSpan.toFixed(2)}m)`;
+          elBadge.classList.add('warn');
+        }
+      } else if (state.hingeDeg >= 89.5) {
+        elBadge.textContent = `DEPLOYED ${size.x.toFixed(1)}m SPAN`;
+        elBadge.classList.add('deployed');
+      } else {
+        elBadge.textContent = `SWINGING ${state.hingeDeg.toFixed(0)}° (${size.x.toFixed(1)}m)`;
+        elBadge.classList.add('warn');
+      }
+
+      // Phase pill
+      elPhase.classList.remove('active');
+      if (state.animMode !== 'idle') {
+        elPhase.classList.add('active');
+      }
+      if (state.hingeDeg < 0.5 && state.solarPct < 1 && state.fairingPct < 5) {
+        elPhase.textContent = 'STOWED';
+      } else if (state.fairingPct > 0 && state.fairingPct < 98 && state.hingeDeg < 1) {
+        elPhase.textContent = 'S1: FAIRING SPLIT';
+      } else if (state.hingeDeg > 0.5 && state.hingeDeg < 89.5) {
+        elPhase.textContent = 'S2: G-01L SWING';
+      } else if (state.solarPct > 1 && state.solarPct < 99) {
+        elPhase.textContent = 'S3: K4 SOLAR';
+      } else if (state.hingeDeg >= 89.5 && state.solarPct >= 99) {
+        elPhase.textContent = state.enableGimbal ? 'S4: RF TRACKING' : 'DEPLOYED LOCKED';
+      } else {
+        elPhase.textContent = 'MANUAL TRIM';
+      }
+    }
+
+    // Smooth ease-in-out helper
+    function smoothstep(edge0, edge1, x) {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    }
+
+    function stepSequenceAnimation(dt) {
+      if (state.animMode === 'idle') return;
+
+      // Total choreographed timeline: 0.0 -> 7.6 s
+      // Stage 1 (0.0 - 2.0s): Fairing Split 0 -> 100%
+      // Stage 2 (2.1 - 5.2s): G-01L Hinge 0 -> 90°
+      // Stage 3 (5.3 - 7.5s): K4 Solar 0 -> 100%
+      if (state.animMode === 'deploy') {
+        state.animTime = Math.min(7.6, state.animTime + dt);
+        state.fairingPct = smoothstep(0.0, 2.0, state.animTime) * 100;
+        state.hingeDeg = smoothstep(2.1, 5.2, state.animTime) * 90;
+        state.solarPct = smoothstep(5.3, 7.5, state.animTime) * 100;
+        if (state.animTime >= 7.6) state.animMode = 'idle';
+      } else if (state.animMode === 'stow') {
+        state.animTime = Math.max(0.0, state.animTime - dt * 1.15);
+        state.fairingPct = smoothstep(0.0, 2.0, state.animTime) * 100;
+        state.hingeDeg = smoothstep(2.1, 5.2, state.animTime) * 90;
+        state.solarPct = smoothstep(5.3, 7.5, state.animTime) * 100;
+        if (state.animTime <= 0.0) state.animMode = 'idle';
+      }
+      syncSlidersFromState();
+    }
+
+    btnDeploy.addEventListener('click', () => {
+      if (state.hingeDeg >= 89.5 && state.solarPct >= 99) {
+        state.animTime = 0;
+      } else {
+        // Infer current timeline position so play resumes seamlessly
+        if (state.solarPct > 2) state.animTime = 5.3 + (state.solarPct / 100) * 2.2;
+        else if (state.hingeDeg > 1) state.animTime = 2.1 + (state.hingeDeg / 90) * 3.1;
+        else state.animTime = (state.fairingPct / 100) * 2.0;
+      }
+      state.animMode = 'deploy';
+    });
+
+    btnStow.addEventListener('click', () => {
+      if (state.hingeDeg <= 0.5 && state.solarPct <= 1 && state.fairingPct <= 1) {
+        state.animTime = 0;
+        state.animMode = 'idle';
+        return;
+      }
+      if (state.solarPct > 2) state.animTime = 5.3 + (state.solarPct / 100) * 2.2;
+      else if (state.hingeDeg > 1) state.animTime = 2.1 + (state.hingeDeg / 90) * 3.1;
+      else state.animTime = (state.fairingPct / 100) * 2.0;
+      state.animMode = 'stow';
+    });
+
+    slHinge.addEventListener('input', () => {
+      state.animMode = 'idle';
+      state.hingeDeg = parseFloat(slHinge.value);
+      syncSlidersFromState();
+    });
+    slSolar.addEventListener('input', () => {
+      state.animMode = 'idle';
+      state.solarPct = parseFloat(slSolar.value);
+      syncSlidersFromState();
+    });
+    slFairing.addEventListener('input', () => {
+      state.animMode = 'idle';
+      state.fairingPct = parseFloat(slFairing.value);
+      syncSlidersFromState();
+    });
+
+    document.getElementById('chk-fairing').addEventListener('change', (e) => {
+      state.showFairing = e.target.checked;
+    });
+    document.getElementById('chk-axes').addEventListener('change', (e) => {
+      state.showAxes = e.target.checked;
+    });
+    document.getElementById('chk-rax2').addEventListener('change', (e) => {
+      state.showRax2 = e.target.checked;
+      rax2Group.visible = state.showRax2;
+    });
+    document.getElementById('chk-gimbal').addEventListener('change', (e) => {
+      state.enableGimbal = e.target.checked;
+    });
+
+    function setMountMode(mode) {
+      state.mountMode = mode;
+      btnModeUpper.classList.toggle('active-seg', mode === 'upper');
+      btnModeSide.classList.toggle('active-seg', mode === 'side');
+      applyMountGeometry();
+    }
+    btnModeUpper.addEventListener('click', () => setMountMode('upper'));
+    btnModeSide.addEventListener('click', () => setMountMode('side'));
+
+    // Camera Presets
+    function flyCamera(pos, tgt) {
+      camAnim.startPos.copy(camera.position);
+      camAnim.endPos.set(pos[0], pos[1], pos[2]);
+      camAnim.startTgt.copy(controls.target);
+      camAnim.endTgt.set(tgt[0], tgt[1], tgt[2]);
+      camAnim.t = 0;
+      camAnim.active = true;
+    }
+
+    function applyCamPreset(name) {
+      const py = state.mountMode === 'upper' ? DIM.upperPivotY : DIM.sidePivotY;
+      if (name === 'iso') flyCamera([6.4, 4.5, 7.4], [0, 2.2, 0]);
+      else if (name === 'front') flyCamera([0, 2.5, 11.2], [0, 2.3, 0]);
+      else if (name === 'top') flyCamera([0, 12.2, 0.01], [0, 2.0, 0]);
+      else if (name === 'hinge') flyCamera([2.4, py + 0.55, 2.5], [DIM.hingeX, py, 0]);
+    }
+
+    document.querySelectorAll('[data-cam]').forEach((btn) => {
+      btn.addEventListener('click', () => applyCamPreset(btn.dataset.cam));
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'r' || e.key === 'R') applyCamPreset('iso');
+      if (e.key === ' ') {
+        e.preventDefault();
+        if (state.hingeDeg < 45) btnDeploy.click();
+        else btnStow.click();
+      }
+    });
+
+    controls.addEventListener('start', () => {
+      camAnim.active = false;
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // ─────────────────────────────────────────────────────────────
+    // Init & Main Render Loop
+    // ─────────────────────────────────────────────────────────────
+    applyMountGeometry();
+    syncSlidersFromState();
+    updateKinematics(0);
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      stepSequenceAnimation(dt);
+      updateKinematics(dt);
+
+      if (camAnim.active) {
+        camAnim.t = Math.min(1, camAnim.t + dt * 2.8);
+        const k = smoothstep(0, 1, camAnim.t);
+        camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, k);
+        controls.target.lerpVectors(camAnim.startTgt, camAnim.endTgt, k);
+        if (camAnim.t >= 1) camAnim.active = false;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>

@@ -1,0 +1,470 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "iris_deep_tdrs",
+  "name": "Iris-Deep TDRS — Dual-Dish Deep-Space Relay",
+  "designation": "OOPS-IRIS-DEEP-TDRS",
+  "subtitle": "NASA TDRS-K/M-Inspired 168.2G Dual RA-100 Relay • 8,000 km Equatorial Ring • 3-Sat Atlas 2 Stack",
+  "program": "Iris-Deep",
+  "facility": "VAB",
+  "gravity_ms2": 9.80665,
+  "dimensions": {
+    "length_m": 3.252,
+    "standing_height_m": 3.252,
+    "stowed_width_m": 4.841,
+    "stowed_depth_m": 3.125,
+    "stowed_diameter_m": 4.980,
+    "deployed_wingspan_m": 5.150,
+    "fairing_bay_id_m": 6.000,
+    "nozzle_clearance_m": 0.126
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "Satellite Circularization & Lifetime Stationkeeping",
+      "engine": "48-7S \"Spark\" (20 kN, 320 s vac, 3° gimbal, Compact)",
+      "propellant": "27 LF / 33 Ox (0.300 t non-cryo in MLT-60 Gold Cluster)",
+      "wet_mass_t": 2.187,
+      "burnout_mass_t": 1.887,
+      "dry_mass_t": 1.887,
+      "vac_dv_ms": 463,
+      "circ_burn_dv_ms": 109,
+      "circ_burn_s": 11.9,
+      "kerbin_twr": 0.93
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "IRIS-DEEP TDRS — VERTICAL ELEVATION (STOWED FAIRING FIT)",
+      "subtitle": "2× RA-100 Compact (168.2G / 129.7 Gm) • 4.84 m Width × 3.25 m Height (R_max <= 2.50 m inside 6.0 m AE-FF2)",
+      "y_min": -3.2,
+      "y_max": 3.2,
+      "z_min": -0.3,
+      "z_max": 3.6
+    }
+  },
+  "parts": [
+    {
+      "id": "sband_array",
+      "callout": 1,
+      "part_name": "nfex-antenna-phased-array-2",
+      "title": "RA-X2 Phased Relay Antenna",
+      "category": "Communication",
+      "tech_node": "Electrics",
+      "symmetry": "1× (Top Nadir Deck)",
+      "count": 1,
+      "dry_mass_t": 0.090,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 725,
+      "z_com_m": 2.125,
+      "resources": {},
+      "fuel_config": "10.0M S-Band Local Phased Array • Authentic TDRS Nadir Deck",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 2.125, -0.300],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.50,
+            "y": 2.11,
+            "w": 1.07,
+            "h": 0.07,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach flat on Probodobodyne CHFR top deck (+Y) offset to Z=-0.30 m so base seats squarely on deck",
+        "X span [-0.50, +0.57 m] leaves +44 cm lateral clearance to both opposing RA-100 dishes",
+        "Stowed panel tip at Z=+1.40 m stays inside the 3.125 m RA-100 shadow; deploys upward via craft.deploy_payload()"
+      ],
+      "why": "Replicates NASA TDRS-K/M's nadir-deck S-band multiple-access phased array for local LKO/Kerbin relay coverage while tucking completely inside the inter-dish corridor."
+    },
+    {
+      "id": "probe_core",
+      "callout": 2,
+      "part_name": "nfex-probe-chfr-1",
+      "title": "Probodobodyne CHFR",
+      "category": "Pods",
+      "tech_node": "Unmanned Tech",
+      "symmetry": "1× (ROOT — Chamfered Bus)",
+      "count": 1,
+      "dry_mass_t": 0.200,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 5200,
+      "z_com_m": 1.689,
+      "resources": { "ElectricCharge": 1250.0 },
+      "fuel_config": "1,250 EC (4.4× Active-RW / 13.3× Idle Eclipse Margin) | 5.0 kNm RW | SAS L2",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 1.689, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.78,
+            "y": 1.257,
+            "w": 1.56,
+            "h": 0.814,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.4
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set as ROOT part of the Iris-Deep TDRS satellite subassembly",
+        "B9 Surface Switch: set to Gold Foil (matches NASA TDRS-K/M Boeing 601HP Kapton bus)",
+        "1,250 EC built-in battery clears 31.24 min max equatorial eclipse (93.7 EC idle / 281.1 EC active RW) with 4.4×-13.3× margin — zero extra batteries or RTGs needed"
+      ],
+      "why": "Chamfered octagonal 1.56 m foil bus nails the TDRS-K/M silhouette, saves 0.33 m of span vs CYL to keep dual RA-100 dishes comfortably inside AE-FF2, and carries 1,250 EC + 5.0 kNm reaction wheels built in."
+    },
+    {
+      "id": "dish_booms",
+      "callout": 3,
+      "part_name": "strutCube",
+      "title": "Cubic-Family Strut",
+      "category": "Structural",
+      "tech_node": "Miniaturization",
+      "symmetry": "2× Mirror (±X Dish Standoffs)",
+      "count": 2,
+      "dry_mass_t": 0.001,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 16,
+      "z_com_m": 1.689,
+      "resources": {},
+      "fuel_config": "0.258 m Structural Booms • +23.2 cm Dish-to-Bus Clearance",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.8847, 1.689, 0.0],
+      "rot3d_deg": [0.0, 0.0, 90.0],
+      "rot3d_deg_r": [0.0, 0.0, -90.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.014,
+            "y": 1.583,
+            "w": 0.258,
+            "h": 0.212,
+            "fill": "#64748b",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 0.756,
+            "y": 1.583,
+            "w": 0.258,
+            "h": 0.212,
+            "fill": "#64748b",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach in 2× symmetry centered on ±X flat foil walls of Probodobodyne CHFR (Y=1.689 m)",
+        "B9 Mesh Switch: keep Cubic (default) for rigid 4-chord dish yoke; autostrut to Root recommended",
+        "Provides exact 0.258 m standoff so RA-100 pedestals sit strictly outside CHFR and MLT-60 hulls"
+      ],
+      "why": "Ultra-light 0.001 t truss yokes stand both RA-100 pedestals 23.2 cm clear of the CHFR bus and 27.6 cm clear of the MLT-60 tank cluster with zero clipping."
+    },
+    {
+      "id": "hga_dishes",
+      "callout": 4,
+      "part_name": "RelayAntenna100",
+      "title": "RA-100 Relay Antenna",
+      "category": "Communication",
+      "tech_node": "High-Tech Electrical Systems",
+      "symmetry": "2× Mirror (Opposing ±X HGA)",
+      "count": 2,
+      "dry_mass_t": 0.650,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 4800,
+      "z_com_m": 1.689,
+      "resources": {},
+      "fuel_config": "Variant: Compact | Dual 100G -> 168.2G Combined (129.7 Gm vs RA-100/88-88)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Compact",
+      "pos3d": [-1.1935, 1.689, 0.0],
+      "rot3d_deg": [0.0, 0.0, 90.0],
+      "rot3d_deg_r": [0.0, 0.0, -90.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-1.014, 1.25], [-1.72, 0.126], [-2.42, 1.689], [-1.72, 3.252], [-1.014, 2.13]],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#f8fafc",
+            "stroke_width": 1.3
+          },
+          {
+            "type": "polygon",
+            "points": [[1.014, 1.25], [1.72, 0.126], [2.42, 1.689], [1.72, 3.252], [1.014, 2.13]],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#f8fafc",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "CRITICAL: Switch Variant to Compact (cuts axial depth from 1.704 m to 1.407 m -> 4.84 m total span!)",
+        "Snap node_stack_bottom directly onto outer nodes of the ±X Cubic-Family Struts (mirror symmetry)",
+        "Bottom dish rims sit at Y=+0.126 m (+12.6 cm strictly above 48-7S Spark bottom decoupler plane!)",
+        "Fixed dishes require zero deployment; combined 168.2G delivers Eve 91%, Duna 83%, Dres 58%, Jool 27%, and Sarnus perihelion 9% vs RA-100/88-88"
+      ],
+      "why": "Twin opposing Compact RA-100 dishes deliver NASA TDRS-K/M's unmistakable dual-parabolic silhouette, boost deep-space trunk power to 168.2G (+29.7% range into Sarnus perihelion), and fit inside AE-FF2's 6.0 m max OD with >1.0 m diametral margin."
+    },
+    {
+      "id": "lower_bus",
+      "callout": 5,
+      "part_name": "nfex-bus-chfr-2",
+      "title": "Probodobodyne CHFR Compact Bus",
+      "category": "Payload",
+      "tech_node": "Unmanned Tech",
+      "symmetry": "1× (Inline Lower Bus Bay)",
+      "count": 1,
+      "dry_mass_t": 0.045,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 1.066,
+      "resources": {},
+      "fuel_config": "Gold Foil Lower Bus Extension • Clears Dish Rims +12.6 cm Above Decoupler",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 1.066, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.757,
+            "y": 0.885,
+            "w": 1.514,
+            "h": 0.372,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath Probodobodyne CHFR bottom node (exact 1.51 m chamfered match)",
+        "B9 Surface Switch: Gold; Endcap Switch: None (clean mate onto MLT-60 top ring)",
+        "Adds 0.372 m bus height so the 3.125 m RA-100 dish rims stay +12.6 cm strictly above the bottom TD-06 decoupler plane"
+      ],
+      "why": "Lightweight 0.045 t foil bus extension completes the TDRS-K/M torso proportions, provides clean mounting wall for the ±Z solar wings, and guarantees positive bottom clearance for vertical interstage stacking."
+    },
+    {
+      "id": "solar_fwd",
+      "callout": 6,
+      "part_name": "nfs-panel-deploying-advanced-3x1-tdrss-1",
+      "title": "K4 3x1 'Relay' Advanced Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Large Electrics",
+      "symmetry": "1× of 2× Mirror (+Z Solar Wing)",
+      "count": 1,
+      "dry_mass_t": 0.040,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1200,
+      "z_com_m": 1.200,
+      "resources": {},
+      "fuel_config": "4.00 EC/s Sun-Tracking TDRSS Wing (8.00 EC/s Pair) • Perpendicular to Dishes",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 1.200, 0.805],
+      "rot3d_deg": [0.0, -90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.215,
+            "y": 0.934,
+            "w": 0.430,
+            "h": 0.998,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach in 2× symmetry on +Z and -Z faces of the CHFR bus at Y=1.20 m (perpendicular to ±X dishes!)",
+        "Stowed envelope (X=[-0.22,+0.21], Y=[0.93,1.93], Z=[0.76,0.86]) adds ZERO width or depth outside the RA-100 shadow",
+        "Deploys straight out along +Z to 2.57 m radius (5.15 m total wingspan) via craft.deploy_payload(); +79.8 cm clear of both dishes"
+      ],
+      "why": "Forward (+Z) half of the twin Near Future Solar TDRSS wing pair, mounted perpendicular to the dual-dish axis for the authentic TDRS-K/M cruciform geometry and 8.0 EC/s recharge."
+    },
+    {
+      "id": "solar_aft",
+      "callout": 6,
+      "part_name": "nfs-panel-deploying-advanced-3x1-tdrss-1",
+      "title": "K4 3x1 'Relay' Advanced Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Large Electrics",
+      "symmetry": "2× of 2× Mirror (-Z Solar Wing)",
+      "count": 1,
+      "dry_mass_t": 0.040,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1200,
+      "z_com_m": 1.200,
+      "resources": {},
+      "fuel_config": "4.00 EC/s Sun-Tracking TDRSS Wing (8.00 EC/s Pair) • Perpendicular to Dishes",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 1.200, -0.805],
+      "rot3d_deg": [0.0, 90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.215,
+            "y": 0.934,
+            "w": 0.430,
+            "h": 0.998,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.9,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Opposing -Z wing placed in 2× symmetry with solar_fwd",
+        "Deploys along -Z to -2.57 m radius; recharges a full 31.2 min eclipse in <36 s combined with solar_fwd"
+      ],
+      "why": "Aft (-Z) half of the twin TDRSS solar array pair, balancing solar_fwd laterally and completing the cruciform TDRS silhouette."
+    },
+    {
+      "id": "fuel_cluster",
+      "callout": 7,
+      "part_name": "nfex-fueltank-stack-medium-3",
+      "title": "MLT-60 Multipurpose Fuel Tank Cluster",
+      "category": "FuelTank",
+      "tech_node": "Precision Propulsion",
+      "symmetry": "1× (Inline Propulsion Bay)",
+      "count": 1,
+      "dry_mass_t": 0.040,
+      "fuel_mass_t": 0.300,
+      "thrust_kn": 0.0,
+      "cost": 340,
+      "z_com_m": 0.637,
+      "resources": { "LiquidFuel": 27.0, "Oxidizer": 33.0 },
+      "fuel_config": "100% FULL Non-Cryo LFO — 27 LF / 33 Ox (0.300 t -> 463 m/s Vac Δv)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 0.637, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.737,
+            "y": 0.429,
+            "w": 1.474,
+            "h": 0.456,
+            "fill": "url(#vab-gold)",
+            "stroke": "#f59e0b",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath Probodobodyne CHFR Compact Bus bottom node",
+        "B9 Fuel Switch: LF/O (27 LF / 33 Ox, zero multi-year boiloff); Surface: Gold Foil; Structure: Stack",
+        "463 m/s vac Δv covers the 109 m/s circularization burn with 354 m/s left for lifetime orbital-period phasing"
+      ],
+      "why": "Gold-foil spherical tank cluster matches the CHFR footprint cleanly (1.475 m), carries zero-boiloff LF/Ox for multi-year deep-space relay service, and gives 4.2× circularization Δv margin."
+    },
+    {
+      "id": "engine",
+      "callout": 8,
+      "part_name": "liquidEngineMini_v2",
+      "title": "48-7S \"Spark\" Liquid Fuel Engine",
+      "category": "Engine",
+      "tech_node": "Propulsion Systems",
+      "symmetry": "1× (Stage 0 Orbital Thruster)",
+      "count": 1,
+      "dry_mass_t": 0.130,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 20.0,
+      "cost": 240,
+      "z_com_m": 0.250,
+      "resources": {},
+      "fuel_config": "STAGE 0: 20 kN Vac | 320 s Isp | 3° Gimbal | 11.9 s Circularization Burn",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "rocket_engine",
+      "variant_name": "Compact",
+      "pos3d": [0.0, 0.400, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "z0": 0.076,
+        "z1": 0.400,
+        "r_throat": 0.08,
+        "r_bell": 0.15
+      },
+      "paw_tweaks": [
+        "Snap under MLT-60 bottom node; Variant: Compact (clean exposed thruster beneath gold spheres)",
+        "Bottom stack node sits at Y=0.000 m (+12.6 cm strictly below both RA-100 dish rims) for direct TD-06 interstage decoupler attachment",
+        "Gimbal: ENABLED (3°); Thrust Limiter: 100% for 11.9 s circ burn (drop to 5-10% for precision period matching)"
+      ],
+      "why": "Proven 320 s vac gimbaled orbital engine gives crisp 12-second circularization burns and easy 5% throttle-limited orbital-period trimming with zero attitude drift."
+    }
+  ],
+  "checklist": [
+    {
+      "id": "core_stack",
+      "title": "Assemble Upright TDRS Foil Bus & Propulsion Stack",
+      "detail": "Start with Probodobodyne CHFR (ROOT, B9 Surface: Gold). Snap Probodobodyne CHFR Compact Bus underneath (Surface: Gold, Endcap: None) -> MLT-60 Multipurpose Fuel Tank Cluster (LF/O 27/33, Surface: Gold, Structure: Stack) -> 48-7S \"Spark\" (Variant: Compact)."
+    },
+    {
+      "id": "dual_hga",
+      "title": "Mount Opposing Compact RA-100 High-Gain Dishes (±X)",
+      "detail": "Mount 2× Mirror Cubic-Family Struts centered on the ±X flat gold walls of Probodobodyne CHFR (Y=1.689 m). Snap 2× Mirror RA-100 Relay Antennas (CRITICAL: Variant = Compact!) onto the outer strut nodes pointing outward along ±X. Confirm +23.2 cm bus clearance and +12.6 cm vertical rim clearance above the Spark bottom node."
+    },
+    {
+      "id": "solar_sband",
+      "title": "Mount Perpendicular TDRSS Solar Wings (±Z) & Top S-Band Array",
+      "detail": "Mount 2× Mirror K4 3x1 'Relay' Advanced PV Panels on the ±Z bus walls at Y=1.20 m so they stow flush inside the dish shadow and deploy perpendicular (±Z) to the dish axis. Surface-attach 1× RA-X2 Phased Relay Antenna flat on the CHFR top deck (Z=-0.30 m) centered cleanly between the dishes."
+    },
+    {
+      "id": "stack_atlas2",
+      "title": "Stack 3 Satellites in Welded AE-FF2 Interstages on Atlas 2",
+      "detail": "Save single satellite as 'Iris-Deep TDRS' subassembly (11 parts, 2.187 t wet / 1.887 t dry, 463 m/s vac Δv, $19,137). Stack 3 satellites vertically inside 3 welded AE-FF2 fairings (each bay ~3.9 m tall, ~5.1 m OD <= 6.0 m maxRadius) using 3× TD-06 decouplers (arrow UP, Crossfeed OFF) on Atlas 2 (3-sat + 3× AE-FF2 bases + 3× TD-06 = 7.12 t, ~7.67 t with shells on pad << 10 t Atlas 2 budget)."
+    }
+  ]
+}
