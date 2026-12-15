@@ -17,6 +17,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from fsw.connection import FlightContext, connect
+from tools.career_state import write_live_snapshot
 from tools.status import SFS_PATH, _parse_sfs_vessels
 from tools.studio_server import _latlon_alt_to_local_rh
 
@@ -395,6 +396,15 @@ class TelemetryBroker:
         self._trail_t0: float = 0.0
         self._last_trail_append: float = 0.0
 
+        self._state_writer_event = threading.Event()
+        self._state_writer_lock = threading.Lock()
+        self._state_writer_pending: dict[str, Any] | None = None
+        self._state_writer_thread: threading.Thread | None = None
+        self._last_state_core_sig: tuple[Any, ...] | None = None
+        self._last_state_orbit_sig: tuple[Any, ...] | None = None
+        self._last_state_write_mono: float = -1e9
+        self._last_state_write_ut: float = -1e9
+
         initial_career = read_sfs_career_snapshot()
         self._latest: TelemetryMessage = TelemetryMessage(
             ts=time.time(),
@@ -413,14 +423,131 @@ class TelemetryBroker:
         if self._thread is not None and self._thread.is_alive():
             return
         self._stop_event.clear()
+        self._state_writer_event.clear()
+        self._state_writer_thread = threading.Thread(
+            target=self._state_writer_loop, daemon=True, name="career-state-writer"
+        )
+        self._state_writer_thread.start()
         self._thread = threading.Thread(target=self._run_loop, daemon=True, name="krpc-telemetry-v5")
         self._thread.start()
 
     def stop(self) -> None:
         self._stop_event.set()
+        self._state_writer_event.set()
         if self._thread is not None and self._thread.is_alive():
             self._thread.join(timeout=2.5)
         self._thread = None
+        if self._state_writer_thread is not None and self._state_writer_thread.is_alive():
+            self._state_writer_thread.join(timeout=1.5)
+        self._state_writer_thread = None
+
+    def _state_writer_loop(self) -> None:
+        """Background coalescing writer for logs/career_state.json off the 10 Hz kRPC hot loop."""
+        while not self._stop_event.is_set():
+            self._state_writer_event.wait(timeout=1.0)
+            self._state_writer_event.clear()
+            while True:
+                with self._state_writer_lock:
+                    payload = self._state_writer_pending
+                    self._state_writer_pending = None
+                if payload is None:
+                    break
+                try:
+                    write_live_snapshot(payload)
+                except Exception:
+                    pass
+
+    def _maybe_enqueue_career_state(
+        self,
+        *,
+        tick_mono: float,
+        game_ut: float,
+        scene: str,
+        career: CareerSnapshot,
+        vessel_telem: VesselTelemetry | None,
+        debris_count: int | None,
+    ) -> None:
+        contracts_sig = tuple(
+            (
+                c.title,
+                sum(1 for p in c.parameters if isinstance(p, dict) and p.get("completed")),
+                len(c.parameters),
+            )
+            for c in career.active_contracts
+        )
+        if vessel_telem is not None:
+            v_core: tuple[Any, ...] | None = (
+                vessel_telem.name,
+                vessel_telem.body,
+                vessel_telem.situation,
+                vessel_telem.crew_count,
+            )
+            v_orbit: tuple[float, float] | None = (
+                round(vessel_telem.apoapsis_m / 1000.0, 0),
+                round(vessel_telem.periapsis_m / 1000.0, 0),
+            )
+        else:
+            v_core = None
+            v_orbit = None
+
+        core_sig = (
+            scene,
+            round(career.funds, 0),
+            round(career.science, 1),
+            round(career.reputation, 1),
+            contracts_sig,
+            v_core,
+        )
+        elapsed_wall = tick_mono - self._last_state_write_mono
+        ut_jump = abs(game_ut - self._last_state_write_ut)
+        should_write = (
+            core_sig != self._last_state_core_sig
+            or (v_orbit != self._last_state_orbit_sig and elapsed_wall >= 5.0)
+            or (ut_jump >= 60.0 and elapsed_wall >= 1.0)
+            or elapsed_wall >= 30.0
+        )
+        if not should_write:
+            return
+
+        self._last_state_core_sig = core_sig
+        self._last_state_orbit_sig = v_orbit
+        self._last_state_write_mono = tick_mono
+        self._last_state_write_ut = game_ut
+
+        active_vessel_dict: dict[str, Any] | None = None
+        if vessel_telem is not None:
+            active_vessel_dict = {
+                "name": vessel_telem.name,
+                "body": vessel_telem.body,
+                "situation": vessel_telem.situation,
+                "ap_km": round(vessel_telem.apoapsis_m / 1000.0, 1),
+                "pe_km": round(vessel_telem.periapsis_m / 1000.0, 1),
+                "crew": vessel_telem.crew_count,
+            }
+
+        live_dict: dict[str, Any] = {
+            "funds": career.funds,
+            "science": career.science,
+            "reputation": career.reputation,
+            "game_ut": game_ut,
+            "scene": scene,
+            "active_vessel": active_vessel_dict,
+            "active_contracts": [
+                {
+                    "title": c.title,
+                    "done": sum(1 for p in c.parameters if isinstance(p, dict) and p.get("completed")),
+                    "total": len(c.parameters),
+                }
+                for c in career.active_contracts
+            ],
+            "vessels_total": career.vessels_count,
+        }
+        if debris_count is not None:
+            live_dict["vessels_debris"] = debris_count
+
+        with self._state_writer_lock:
+            self._state_writer_pending = live_dict
+        self._state_writer_event.set()
 
     def latest(self) -> TelemetryMessage:
         with self._lock:
@@ -528,6 +655,12 @@ class TelemetryBroker:
         s_rep = conn.add_stream(getattr, sc, "reputation")
         for st in (s_scene, s_funds, s_sci, s_rep):
             st.rate = 3.0
+        s_ut = None
+        try:
+            s_ut = conn.add_stream(getattr, sc, "ut")
+            s_ut.rate = 1.0
+        except Exception:
+            s_ut = None
 
         flight_streams: dict[str, Any] = {}
         tracked_vessel_id: int | None = None
@@ -547,6 +680,7 @@ class TelemetryBroker:
         last_career_refresh = -1e9
         cached_contracts: list[ContractSummary] = []
         cached_vessels_count = 0
+        cached_debris_count: int | None = None
         cached_crew_avail = 0
         cached_crew_assigned = 0
 
@@ -624,6 +758,11 @@ class TelemetryBroker:
                     try:
                         all_vessels = list(sc.vessels)
                         cached_vessels_count = len(all_vessels)
+                        cached_debris_count = sum(
+                            1
+                            for vs in all_vessels
+                            if getattr(getattr(vs, "type", None), "name", "").lower() == "debris"
+                        )
                         cached_crew_assigned = sum(int(getattr(vs, "crew_count", 0)) for vs in all_vessels)
                     except Exception:
                         pass
@@ -868,6 +1007,21 @@ class TelemetryBroker:
                         update={"trail": self._cached_trail_list, "trail_unchanged": False}
                     )
                     self._publish(full_msg, ws_payload=ws_payload)
+
+                game_ut = 0.0
+                if s_ut is not None:
+                    try:
+                        game_ut = _finite(s_ut(), 0.0)
+                    except Exception:
+                        game_ut = 0.0
+                self._maybe_enqueue_career_state(
+                    tick_mono=tick_mono,
+                    game_ut=game_ut,
+                    scene=scene,
+                    career=career,
+                    vessel_telem=vessel_telem,
+                    debris_count=cached_debris_count,
+                )
 
                 target_wait = self._poll_interval_s if scene == "flight" else self._idle_poll_interval_s
                 elapsed = time.monotonic() - tick_mono

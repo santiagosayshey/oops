@@ -1,8 +1,10 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { mcStore } from "$lib/stores/mc.svelte";
+  import { capcomStore, type McPaneMode } from "$lib/stores/capcom.svelte";
   import type { LogEntry, RunInfo, RunStatus } from "$lib/types/mc";
   import { Button, Badge } from "$lib/components/ui";
+  import CapComPanel from "$lib/components/CapComPanel.svelte";
   import NewRunModal from "$lib/components/mission/NewRunModal.svelte";
   import LiveViewport3D from "$lib/components/mission/LiveViewport3D.svelte";
   import {
@@ -22,6 +24,7 @@
     Search,
     ShieldAlert,
     SlidersHorizontal,
+    Terminal,
     X,
     XCircle,
   } from "lucide-svelte";
@@ -61,6 +64,18 @@
       nowSec = Date.now() / 1000;
     }, 1000);
     return () => clearInterval(id);
+  });
+
+  // If user toggles CapCom on from navbar/Ctrl+` while in Live 3D mode, reveal console pane
+  let lastRevealSeq = capcomStore.revealSeq;
+  $effect(() => {
+    const seq = capcomStore.revealSeq;
+    if (seq !== lastRevealSeq) {
+      lastRevealSeq = seq;
+      if (centerMode === "3d") {
+        centerMode = "split";
+      }
+    }
   });
 
   const openRuns = $derived(mcStore.openRuns);
@@ -121,7 +136,7 @@
   $effect(() => {
     const count = filteredLogs.length;
     const el = logScrollEl;
-    const shouldScroll = autoScroll && centerMode !== "3d";
+    const shouldScroll = autoScroll && centerMode !== "3d" && capcomStore.mcPaneMode !== "capcom";
     if (!shouldScroll || !el || count === 0) return;
     void tick().then(() => {
       if (logScrollEl) {
@@ -262,6 +277,12 @@
   // Escape closes + New Run dropdown; Enter triggers Continue during HANDOVER
   function handleWindowKeydown(e: KeyboardEvent) {
     if (modalOpen) return;
+
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("[data-capcom-terminal], .xterm")) {
+      return;
+    }
+
     if (e.key === "Escape" && dropdownOpen) {
       e.preventDefault();
       dropdownOpen = false;
@@ -271,7 +292,6 @@
     if (e.key !== "Enter") return;
     if (!activeRun || activeRun.status !== "HANDOVER") return;
 
-    const target = e.target as HTMLElement | null;
     if (target) {
       const tag = target.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) {
@@ -372,9 +392,36 @@
   const confirmingRun = $derived(
     confirmCloseRunId ? openRuns.find((r) => r.run_id === confirmCloseRunId) ?? null : null,
   );
+
+  const consolePaneOptions: ReadonlyArray<{ id: McPaneMode; label: string }> = [
+    { id: "logs", label: "Logs" },
+    { id: "capcom", label: "CapCom" },
+    { id: "split", label: "Logs + CapCom" },
+  ];
 </script>
 
 <svelte:window onkeydown={handleWindowKeydown} onpointerdown={handleWindowPointerDown} />
+
+{#snippet consolePaneToggle()}
+  <div
+    class="inline-flex items-center rounded-sm border border-border bg-background p-0.5 shrink-0"
+    role="group"
+    aria-label="Console pane mode"
+  >
+    {#each consolePaneOptions as opt (opt.id)}
+      <button
+        type="button"
+        onclick={() => capcomStore.setMcPaneMode(opt.id)}
+        class="h-6 px-2 rounded-xs text-[11.5px] font-medium whitespace-nowrap transition-colors cursor-pointer {capcomStore.mcPaneMode === opt.id
+          ? 'bg-secondary text-foreground'
+          : 'text-muted-foreground hover:text-foreground'}"
+        aria-pressed={capcomStore.mcPaneMode === opt.id}
+      >
+        {opt.label}
+      </button>
+    {/each}
+  </div>
+{/snippet}
 
 {#snippet newRunDropdown(size: "default" | "sm")}
   <div class="relative" bind:this={dropdownContainerEl}>
@@ -852,6 +899,16 @@
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <Button
+              variant={capcomStore.mcPaneMode !== "logs" ? "secondary" : "outline"}
+              size="default"
+              onclick={() =>
+                capcomStore.setMcPaneMode(capcomStore.mcPaneMode === "logs" ? "split" : "logs")}
+              title="Toggle embedded CapCom terminal (Ctrl+`)"
+            >
+              <Terminal class="h-4 w-4" />
+              <span>CapCom</span>
+            </Button>
+            <Button
               variant="outline"
               size="default"
               onclick={() => mcStore.refreshMissions()}
@@ -953,6 +1010,15 @@
         </section>
       </div>
     </main>
+
+    {#if capcomStore.mcPaneMode !== "logs"}
+      <section
+        aria-label="CapCom terminal workspace"
+        class="w-[50%] min-w-[380px] max-w-[760px] shrink-0 border-l border-border flex flex-col min-h-0 overflow-hidden bg-background"
+      >
+        <CapComPanel onclose={() => capcomStore.setMcPaneMode("logs")} />
+      </section>
+    {/if}
 
     {#if vessel !== null}
       {@render telemetryRail(null)}
@@ -1307,137 +1373,160 @@
             </div>
           {/if}
 
-          <!-- Log Console (Logs or Split mode) -->
+          <!-- Console Workspace: Logs | CapCom | Logs + CapCom -->
           {#if centerMode === "logs" || centerMode === "split"}
-            <div class="flex-1 min-h-0 flex flex-col bg-background">
-              <!-- Log Toolbar -->
-              <div
-                class="h-11 shrink-0 px-4 border-b border-[color:var(--border-subtle)] bg-card flex items-center justify-between gap-3"
-              >
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <span class="text-[12.5px] font-semibold text-foreground whitespace-nowrap">
-                    Log Stream
-                  </span>
-                  <span class="tabular-mono text-[11.5px] text-muted-foreground whitespace-nowrap">
-                    {filteredLogs.length}{#if filteredLogs.length !== activeLogs.length} / {activeLogs.length}{/if} lines
-                  </span>
-                </div>
-
-                <div class="flex items-center gap-2 shrink-0">
-                  <div class="relative">
-                    <Search class="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="search"
-                      bind:value={logSearch}
-                      placeholder="Filter logs..."
-                      aria-label="Filter log lines"
-                      class="h-7 w-44 rounded-sm border border-input bg-background pl-8 pr-2.5 text-[12px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                    />
-                  </div>
-
+            <div class="flex-1 min-h-0 flex overflow-hidden bg-background">
+              {#if capcomStore.mcPaneMode === "logs" || capcomStore.mcPaneMode === "split"}
+                {@const isSplitPane = capcomStore.mcPaneMode === "split"}
+                <div
+                  class="flex-1 min-w-0 min-h-0 flex flex-col bg-background {isSplitPane
+                    ? 'border-r border-border'
+                    : ''}"
+                >
+                  <!-- Log Toolbar -->
                   <div
-                    class="inline-flex items-center rounded-sm border border-border bg-background p-0.5"
-                    role="group"
-                    aria-label="Log verbosity"
+                    class="h-11 shrink-0 px-3 border-b border-[color:var(--border-subtle)] bg-card flex items-center justify-between gap-2 overflow-x-auto"
                   >
-                    <button
-                      type="button"
-                      onclick={() => (logVerbosity = "INFO")}
-                      class="h-6 px-2 rounded-xs text-[11.5px] font-medium cursor-pointer transition-colors {logVerbosity === 'INFO'
-                        ? 'bg-secondary text-foreground'
-                        : 'text-muted-foreground hover:text-foreground'}"
-                    >
-                      INFO
-                    </button>
-                    <button
-                      type="button"
-                      onclick={() => (logVerbosity = "DEBUG")}
-                      class="h-6 px-2 rounded-xs text-[11.5px] font-medium cursor-pointer transition-colors {logVerbosity === 'DEBUG'
-                        ? 'bg-secondary text-foreground'
-                        : 'text-muted-foreground hover:text-foreground'}"
-                    >
-                      DEBUG
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onclick={() => (autoScroll = !autoScroll)}
-                    aria-pressed={autoScroll}
-                    class="h-7 px-2.5 rounded-sm border text-[11.5px] font-medium transition-colors cursor-pointer {autoScroll
-                      ? 'border-zinc-600 bg-secondary text-foreground'
-                      : 'border-border bg-transparent text-muted-foreground hover:text-foreground'}"
-                  >
-                    Auto-scroll
-                  </button>
-
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    class="h-7 px-2.5 text-[11.5px]"
-                    disabled={!activeRun.log_path}
-                    onclick={() => copyLogPath(activeRun.log_path)}
-                    title="Copy per-run log file path"
-                  >
-                    <Copy class="h-3 w-3" />
-                    <span>Copy path</span>
-                  </Button>
-                </div>
-              </div>
-
-              <!-- Log Lines -->
-              <div
-                bind:this={logScrollEl}
-                onscroll={handleLogScroll}
-                class="flex-1 min-h-0 overflow-y-auto px-4 py-2.5 tabular-mono text-[12px] leading-[1.65]"
-                role="log"
-                aria-live="polite"
-              >
-                {#if filteredLogs.length === 0}
-                  <div class="py-10 text-center font-sans text-[13px] text-muted-foreground">
-                    {activeLogs.length === 0
-                      ? "Waiting for log output..."
-                      : "No log lines match the current filter."}
-                  </div>
-                {:else}
-                  {#each filteredLogs as entry (entry.seq)}
-                    {@const stepRow = isStepLogLine(entry)}
-                    <div
-                      class="grid grid-cols-[72px_52px_minmax(0,1fr)] gap-2.5 px-1.5 py-0.5 rounded-xs hover:bg-white/[0.03] items-baseline {stepRow
-                        ? 'mt-1.5 pt-1.5 border-t border-[color:var(--border-subtle)]'
-                        : ''}"
-                    >
-                      <span class="text-zinc-500 select-none truncate">{entry.ts}</span>
-                      <span
-                        class="font-semibold text-[11px] select-none {entry.level === 'ERROR'
-                          ? 'text-red-400'
-                          : entry.level === 'WARN'
-                            ? 'text-amber-300'
-                            : entry.level === 'DEBUG'
-                              ? 'text-zinc-500'
-                              : stepRow
-                                ? 'text-zinc-100'
-                                : 'text-zinc-300'}"
-                      >
-                        {entry.level}
-                      </span>
-                      <span
-                        class="whitespace-pre-wrap break-words {entry.level === 'ERROR'
-                          ? 'text-red-300'
-                          : entry.level === 'WARN'
-                            ? 'text-amber-200'
-                            : entry.level === 'DEBUG'
-                              ? 'text-zinc-400'
-                              : stepRow
-                                ? 'text-foreground font-semibold'
-                                : 'text-zinc-200'}"
-                      >
-                        {entry.message}
-                      </span>
+                    <div class="flex items-center gap-2.5 min-w-0 shrink-0">
+                      {@render consolePaneToggle()}
+                      {#if !isSplitPane}
+                        <span class="tabular-mono text-[11.5px] text-muted-foreground whitespace-nowrap">
+                          {filteredLogs.length}{#if filteredLogs.length !== activeLogs.length} / {activeLogs.length}{/if} lines
+                        </span>
+                      {/if}
                     </div>
-                  {/each}
-                {/if}
-              </div>
+
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <div class="relative">
+                        <Search class="h-3.5 w-3.5 text-muted-foreground absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="search"
+                          bind:value={logSearch}
+                          placeholder={isSplitPane ? "Filter..." : "Filter logs..."}
+                          aria-label="Filter log lines"
+                          class="h-7 rounded-sm border border-input bg-background pl-7 pr-2 text-[12px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring {isSplitPane
+                            ? 'w-24 xl:w-32'
+                            : 'w-44'}"
+                        />
+                      </div>
+
+                      <div
+                        class="inline-flex items-center rounded-sm border border-border bg-background p-0.5"
+                        role="group"
+                        aria-label="Log verbosity"
+                      >
+                        <button
+                          type="button"
+                          onclick={() => (logVerbosity = "INFO")}
+                          class="h-6 px-1.5 rounded-xs text-[11px] font-medium cursor-pointer transition-colors {logVerbosity === 'INFO'
+                            ? 'bg-secondary text-foreground'
+                            : 'text-muted-foreground hover:text-foreground'}"
+                        >
+                          INFO
+                        </button>
+                        <button
+                          type="button"
+                          onclick={() => (logVerbosity = "DEBUG")}
+                          class="h-6 px-1.5 rounded-xs text-[11px] font-medium cursor-pointer transition-colors {logVerbosity === 'DEBUG'
+                            ? 'bg-secondary text-foreground'
+                            : 'text-muted-foreground hover:text-foreground'}"
+                        >
+                          DEBUG
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onclick={() => (autoScroll = !autoScroll)}
+                        aria-pressed={autoScroll}
+                        title="Toggle automatic log scroll"
+                        class="h-7 px-2 rounded-sm border text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap {autoScroll
+                          ? 'border-zinc-600 bg-secondary text-foreground'
+                          : 'border-border bg-transparent text-muted-foreground hover:text-foreground'}"
+                      >
+                        {isSplitPane ? "Auto" : "Auto-scroll"}
+                      </button>
+
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        class="h-7 {isSplitPane ? 'px-2' : 'px-2.5'} text-[11.5px]"
+                        disabled={!activeRun.log_path}
+                        onclick={() => copyLogPath(activeRun.log_path)}
+                        title="Copy per-run log file path"
+                      >
+                        <Copy class="h-3 w-3" />
+                        {#if !isSplitPane}
+                          <span>Copy path</span>
+                        {/if}
+                      </Button>
+                    </div>
+                  </div>
+
+                  <!-- Log Lines -->
+                  <div
+                    bind:this={logScrollEl}
+                    onscroll={handleLogScroll}
+                    class="flex-1 min-h-0 overflow-y-auto px-4 py-2.5 tabular-mono text-[12px] leading-[1.65]"
+                    role="log"
+                    aria-live="polite"
+                  >
+                    {#if filteredLogs.length === 0}
+                      <div class="py-10 text-center font-sans text-[13px] text-muted-foreground">
+                        {activeLogs.length === 0
+                          ? "Waiting for log output..."
+                          : "No log lines match the current filter."}
+                      </div>
+                    {:else}
+                      {#each filteredLogs as entry (entry.seq)}
+                        {@const stepRow = isStepLogLine(entry)}
+                        <div
+                          class="grid grid-cols-[72px_52px_minmax(0,1fr)] gap-2.5 px-1.5 py-0.5 rounded-xs hover:bg-white/[0.03] items-baseline {stepRow
+                            ? 'mt-1.5 pt-1.5 border-t border-[color:var(--border-subtle)]'
+                            : ''}"
+                        >
+                          <span class="text-zinc-500 select-none truncate">{entry.ts}</span>
+                          <span
+                            class="font-semibold text-[11px] select-none {entry.level === 'ERROR'
+                              ? 'text-red-400'
+                              : entry.level === 'WARN'
+                                ? 'text-amber-300'
+                                : entry.level === 'DEBUG'
+                                  ? 'text-zinc-500'
+                                  : stepRow
+                                    ? 'text-zinc-100'
+                                    : 'text-zinc-300'}"
+                          >
+                            {entry.level}
+                          </span>
+                          <span
+                            class="whitespace-pre-wrap break-words {entry.level === 'ERROR'
+                              ? 'text-red-300'
+                              : entry.level === 'WARN'
+                                ? 'text-amber-200'
+                                : entry.level === 'DEBUG'
+                                  ? 'text-zinc-400'
+                                  : stepRow
+                                    ? 'text-foreground font-semibold'
+                                    : 'text-zinc-200'}"
+                          >
+                            {entry.message}
+                          </span>
+                        </div>
+                      {/each}
+                    {/if}
+                  </div>
+                </div>
+              {/if}
+
+              {#if capcomStore.mcPaneMode === "capcom" || capcomStore.mcPaneMode === "split"}
+                <div class="flex-1 min-w-0 min-h-0 flex flex-col">
+                  <CapComPanel
+                    leftSlot={capcomStore.mcPaneMode === "capcom" ? consolePaneToggle : undefined}
+                    compact={capcomStore.mcPaneMode === "split"}
+                  />
+                </div>
+              {/if}
             </div>
           {/if}
         </div>

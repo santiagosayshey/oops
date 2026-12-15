@@ -381,10 +381,10 @@ class Craft:
         self,
         target_name: str,
         body: str | None = None,
-        distance_m: float = 50.0,
+        distance_m: float = 90.0,
         max_phasing_orbits: int | None = None,
     ) -> Outcome:
-        """Rendezvous to `distance_m` off `target_name` via MechJeb (auto Snacks-aware phasing cap in [5, 25] when None)."""
+        """Rendezvous to `distance_m` (default 90 m) off `target_name` via MechJeb (auto Snacks-aware phasing cap when None)."""
         target = find_vessel_in_soi(self.ctx, target_name, body_name=body or self.body_name)
         return rendezvous_with_target(
             self.ctx,
@@ -393,10 +393,22 @@ class Craft:
             max_phasing_orbits=max_phasing_orbits,
         )
 
-    def dock_with(self, target_name: str, body: str | None = None, speed_limit: float = 0.5) -> Outcome:
-        """Hard-dock active vessel's ready port to nearest facing ready port on `target_name` (requires <= 200 m range)."""
+    def dock_with(
+        self,
+        target_name: str,
+        body: str | None = None,
+        speed_limit: float = 0.5,
+        auto_select_port: bool = False,
+    ) -> Outcome:
+        """Hard-dock to operator-selected target port on `target_name` (pauses for port selection unless already targeted)."""
         target = find_vessel_in_soi(self.ctx, target_name, body_name=body or self.body_name)
-        return dock_with_target(self.ctx, target, speed_limit=speed_limit)
+        return dock_with_target(
+            self.ctx,
+            target,
+            speed_limit=speed_limit,
+            wait_fn=self.mission.wait_for_player,
+            auto_select_port=auto_select_port,
+        )
 
     def undock(self, settle_s: float = 8.0) -> Outcome:
         """Undock active vessel, fire 1.5 s aft RCS backaway (non-stations), and settle for `settle_s`."""

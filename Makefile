@@ -6,7 +6,7 @@ export PATH := $(if $(NODE_BIN),$(NODE_BIN):,)$(PATH)
 PORT ?= 8765
 HOST ?= 127.0.0.1
 
-.PHONY: help mc mc-dev mc-build mc-check lint test tui mockups
+.PHONY: help mc mc-dev mc-build mc-check lint brief test tui mockups
 
 help:
 	@echo "OOPS Mission Control V5 — Common Commands"
@@ -15,6 +15,7 @@ help:
 	@echo "  make mc-build   Type-check & build SvelteKit static bundle (mc/web/build)"
 	@echo "  make mc-check   Run lint, svelte-check, and backend/studio self-tests"
 	@echo "  make lint       Run OOPS FSW/mission AST linter (tools/lint.py)"
+	@echo "  make brief      Emit deterministic FSW + career session brief"
 	@echo "  make tui        Launch legacy Textual TUI (mc.py)"
 	@echo "  make mockups    Serve V5 clickable mockups on http://127.0.0.1:8766"
 
@@ -33,6 +34,9 @@ mc-build:
 
 lint:
 	$(PYTHON) tools/lint.py
+
+brief:
+	$(PYTHON) tools/session_brief.py
 
 mc-check: lint
 	npm --prefix mc/web run check

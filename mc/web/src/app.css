@@ -130,3 +130,17 @@
   background: #fafafa !important;
   border: 2px solid #09090b !important;
 }
+
+/* CapCom embedded xterm.js monochrome layout */
+.capcom-xterm-host .xterm {
+  height: 100%;
+  width: 100%;
+}
+.capcom-xterm-host .xterm-viewport {
+  background-color: #09090b !important;
+  scrollbar-width: thin;
+  scrollbar-color: #27272a transparent;
+}
+.capcom-xterm-host .xterm-screen {
+  background-color: #09090b;
+}

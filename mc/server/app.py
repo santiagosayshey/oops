@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+import json
 from pathlib import Path
 import sys
 from typing import Any
@@ -35,6 +36,7 @@ from .runner import (
 from .flights import create_flights_router
 from .studio import LazyStudioProvider, create_studio_router
 from .telemetry import TelemetryBroker
+from .terminal import TerminalManager, is_allowed_origin
 
 WEB_BUILD_DIR = ROOT / "mc" / "web" / "build"
 
@@ -70,21 +72,25 @@ def create_app(
     *,
     telemetry_broker: TelemetryBroker | None = None,
     studio_provider: LazyStudioProvider | None = None,
+    terminal_manager: TerminalManager | None = None,
 ) -> FastAPI:
     """Create and configure the OOPS Mission Control V5 FastAPI application."""
     telemetry = telemetry_broker or TelemetryBroker()
     runner = RunManager(telemetry=telemetry)
     studio = studio_provider or LazyStudioProvider()
+    terminal = terminal_manager or TerminalManager()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         loop = asyncio.get_running_loop()
         runner.set_loop(loop)
+        terminal.set_loop(loop)
         telemetry.start(loop)
         studio.start_warmup()
         try:
             yield
         finally:
+            terminal.shutdown()
             runner.shutdown()
             telemetry.stop()
 
@@ -105,6 +111,7 @@ def create_app(
     app.state.telemetry = telemetry
     app.state.runner = runner
     app.state.studio = studio
+    app.state.terminal = terminal
 
     # ------------------------------------------------------------------
     # Health, Telemetry & Career REST Endpoints
@@ -232,6 +239,18 @@ def create_app(
         return ActionResponse(ok=True, detail=f"Closed run tab '{run_id}'.", run=run)
 
     # ------------------------------------------------------------------
+    # CapCom Embedded Terminal REST Endpoints
+    # ------------------------------------------------------------------
+
+    @app.get("/api/terminal/status")
+    async def api_terminal_status() -> dict[str, Any]:
+        return terminal.status()
+
+    @app.post("/api/terminal/restart")
+    async def api_terminal_restart() -> dict[str, Any]:
+        return terminal.restart()
+
+    # ------------------------------------------------------------------
     # Craft Studio & Flight Replay Router
     # ------------------------------------------------------------------
 
@@ -322,6 +341,65 @@ def create_app(
             pass
         finally:
             runner.unsubscribe(q)
+
+    @app.websocket("/ws/terminal")
+    async def ws_terminal(ws: WebSocket) -> None:
+        origin = ws.headers.get("origin")
+        if not is_allowed_origin(origin):
+            await ws.close(code=1008, reason="Forbidden origin")
+            return
+
+        await ws.accept()
+        terminal.ensure_started()
+        q, st, replay = terminal.subscribe_with_replay()
+        try:
+            await ws.send_json({"type": "status", **st})
+            if replay:
+                await ws.send_json({"type": "output", "data": replay, "replay": True})
+
+            async def _sender() -> None:
+                while True:
+                    payload = await q.get()
+                    await ws.send_json(payload)
+
+            async def _receiver() -> None:
+                while True:
+                    raw = await ws.receive_text()
+                    try:
+                        msg = json.loads(raw)
+                    except ValueError:
+                        continue
+                    if not isinstance(msg, dict):
+                        continue
+                    mtype = msg.get("type")
+                    if mtype == "input":
+                        data = msg.get("data")
+                        if isinstance(data, str) and data:
+                            terminal.write(data)
+                    elif mtype == "resize":
+                        cols = msg.get("cols")
+                        rows = msg.get("rows")
+                        if isinstance(cols, int) and isinstance(rows, int):
+                            terminal.resize(cols, rows)
+                    elif mtype == "restart":
+                        terminal.restart()
+
+            send_task = asyncio.create_task(_sender())
+            recv_task = asyncio.create_task(_receiver())
+            done, pending = await asyncio.wait(
+                {send_task, recv_task},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            for task in pending:
+                task.cancel()
+            for task in done:
+                exc = task.exception()
+                if exc is not None and not isinstance(exc, (WebSocketDisconnect, asyncio.CancelledError)):
+                    raise exc
+        except WebSocketDisconnect:
+            pass
+        finally:
+            terminal.unsubscribe(q)
 
     # ------------------------------------------------------------------
     # Static SPA Fallback (mc/web/build/)

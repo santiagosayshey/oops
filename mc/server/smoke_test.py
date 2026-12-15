@@ -15,8 +15,103 @@ for p in (str(ROOT), str(MC_DIR)):
         sys.path.insert(0, p)
 
 from fastapi.testclient import TestClient  # noqa: E402
+from starlette.websockets import WebSocketDisconnect  # noqa: E402
 from server.app import create_app  # noqa: E402
 from server.flights import FlightStore  # noqa: E402
+from tools import career_state  # noqa: E402
+
+
+def _verify_career_state_cache() -> None:
+    """Verify career_state.py SFS refresh, live merge, freshness evaluation, and delta computation."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tdir = Path(tmp)
+        tmp_cache = tdir / "career_state.json"
+
+        # 1. Refresh from persistent.sfs (if present) into isolated temp cache
+        sfs_snap = career_state.refresh_from_sfs(cache_path=tmp_cache)
+        assert sfs_snap is not None, "refresh_from_sfs() returned None"
+        assert sfs_snap["schema_version"] == 1
+        assert sfs_snap["source"] == "sfs_fallback"
+        assert tmp_cache.is_file() and tmp_cache.stat().st_size < 8192
+        assert sfs_snap["career"]["funds"] > 0
+        assert sfs_snap["career"]["unlocked_nodes"] > 0
+        assert isinstance(sfs_snap["active_contracts"], list)
+        assert isinstance(sfs_snap["roster"], dict)
+        assert sfs_snap["hestia"] is not None
+
+        # 2. Freshness check on up-to-date SFS cache (no HTTP probe)
+        st_sfs = career_state.get_career_state(
+            allow_sfs_refresh=False,
+            probe_mc_url=None,
+            cache_path=tmp_cache,
+        )
+        assert st_sfs["freshness"]["status"] == "fresh_sfs", f"Unexpected freshness: {st_sfs['freshness']}"
+        assert st_sfs["freshness"]["sfs_newer_s"] == 0.0
+        brief_sfs = career_state.format_brief_block(st_sfs)
+        assert "### Career State (Auto-Derived) [OFFLINE SFS]" in brief_sfs
+
+        # 3. Live snapshot merge overlays kRPC fields while preserving unloaded .sfs Hestia/roster/nodes
+        live_snap = career_state.write_live_snapshot(
+            {
+                "funds": sfs_snap["career"]["funds"] - 125_000.0,
+                "science": sfs_snap["career"]["science"] + 42.5,
+                "reputation": sfs_snap["career"]["reputation"] + 5.0,
+                "game_ut": sfs_snap["game_ut"] + 900.0,
+                "scene": "flight",
+                "active_vessel": {
+                    "name": "Iris-Deep 1",
+                    "body": "Kerbin",
+                    "situation": "orbiting",
+                    "ap_km": 100.4,
+                    "pe_km": 99.8,
+                    "crew": 0,
+                },
+                "active_contracts": sfs_snap["active_contracts"],
+                "vessels_total": sfs_snap["career"]["vessels_total"] + 1,
+            },
+            cache_path=tmp_cache,
+        )
+        assert live_snap["source"] == "krpc_live"
+        assert live_snap["scene"] == "flight"
+        assert live_snap["active_vessel"]["name"] == "Iris-Deep 1"
+        assert live_snap["hestia"] == sfs_snap["hestia"]
+        assert live_snap["career"]["unlocked_nodes"] == sfs_snap["career"]["unlocked_nodes"]
+
+        st_live = career_state.get_career_state(
+            allow_sfs_refresh=False,
+            probe_mc_url=None,
+            cache_path=tmp_cache,
+        )
+        assert st_live["freshness"]["status"] == "live", f"Unexpected live freshness: {st_live['freshness']}"
+        brief_live = career_state.format_brief_block(st_live)
+        assert "### Career State (Auto-Derived) [LIVE kRPC]" in brief_live
+
+        # 4. Delta computation: identical or minor UT tick (< 300 s) -> None; real change -> compact diff
+        assert career_state.compute_delta(sfs_snap, sfs_snap) is None
+        minor_tick = json.loads(json.dumps(sfs_snap))
+        minor_tick["game_ut"] = sfs_snap["game_ut"] + 120.0
+        assert career_state.compute_delta(sfs_snap, minor_tick) is None
+
+        delta_init = career_state.compute_delta(None, sfs_snap)
+        assert delta_init is not None and delta_init.startswith("[STATE UPDATE @ ")
+
+        delta_live = career_state.compute_delta(sfs_snap, live_snap)
+        assert delta_live is not None and delta_live.startswith("[STATE UPDATE @ ")
+        assert "Funds" in delta_live and "Sci" in delta_live and "Iris-Deep 1" in delta_live and "Clock +15m" in delta_live
+        assert len(delta_live.splitlines()) <= 5
+
+        # 5. Stale detection when persistent.sfs mtime is newer than cache and refresh is disabled
+        stale_doc = json.loads(json.dumps(sfs_snap))
+        stale_doc["sfs_mtime"] = 1.0
+        tmp_cache.write_text(json.dumps(stale_doc), encoding="utf-8")
+        st_stale = career_state.get_career_state(
+            allow_sfs_refresh=False,
+            probe_mc_url=None,
+            cache_path=tmp_cache,
+        )
+        assert st_stale["freshness"]["status"] == "stale"
+        assert st_stale["freshness"]["sfs_newer_s"] > 0.0
+        assert "[STALE]" in career_state.format_brief_block(st_stale)
 
 
 def _verify_synthetic_v2_multiphase() -> None:
@@ -289,6 +384,7 @@ def _verify_synthetic_v2_multiphase() -> None:
 
 
 def main() -> int:
+    _verify_career_state_cache()
     _verify_synthetic_v2_multiphase()
 
     app = create_app()
@@ -370,11 +466,76 @@ def main() -> int:
             msg_r = ws_r.receive_json()
             assert msg_r["type"] == "runs_snapshot"
 
+        # 5. CapCom PTY terminal endpoints & WebSocket round-trip
+        st0 = client.get("/api/terminal/status")
+        assert st0.status_code == 200
+        st0_data = st0.json()
+        for key in ("alive", "pid", "shell", "cols", "rows", "exit_code"):
+            assert key in st0_data, f"Missing terminal status key: {key}"
+
+        # Foreign Origin must be rejected with close code 1008
+        rejected_code: int | None = None
+        try:
+            with client.websocket_connect(
+                "/ws/terminal",
+                headers={"origin": "https://evil.example.com"},
+            ) as ws_bad:
+                ws_bad.receive_json()
+        except WebSocketDisconnect as exc:
+            rejected_code = exc.code
+        assert rejected_code == 1008, f"Expected 1008 for foreign origin, got {rejected_code}"
+
+        # Allowed localhost Origin: connect, resize, execute sentinel, verify replay
+        sentinel_out = ""
+        with client.websocket_connect(
+            "/ws/terminal",
+            headers={"origin": "http://127.0.0.1:8765"},
+        ) as ws_term:
+            first = ws_term.receive_json()
+            assert first["type"] == "status" and first["alive"] is True
+            old_pid = first["pid"]
+            assert isinstance(old_pid, int) and old_pid > 0
+
+            ws_term.send_json({"type": "resize", "cols": 104, "rows": 28})
+            ws_term.send_json({"type": "input", "data": "echo $((21+21))_CAPCOM_OK\r"})
+
+            for _ in range(120):
+                msg = ws_term.receive_json()
+                if msg.get("type") == "output":
+                    sentinel_out += str(msg.get("data", ""))
+                    if "42_CAPCOM_OK" in sentinel_out:
+                        break
+            assert "42_CAPCOM_OK" in sentinel_out, f"Sentinel not seen in output: {sentinel_out!r}"
+
+        st1 = client.get("/api/terminal/status").json()
+        assert st1["alive"] is True and st1["pid"] == old_pid
+        assert st1["cols"] == 104 and st1["rows"] == 28
+
+        # Reconnect verifies persistent session & ring-buffer replay
+        with client.websocket_connect(
+            "/ws/terminal",
+            headers={"origin": "http://localhost:5173"},
+        ) as ws_term2:
+            st_msg = ws_term2.receive_json()
+            assert st_msg["type"] == "status" and st_msg["pid"] == old_pid
+            replay_msg = ws_term2.receive_json()
+            assert replay_msg["type"] == "output" and "42_CAPCOM_OK" in replay_msg["data"]
+
+        # Restart spawns a fresh shell cleanly
+        restarted = client.post("/api/terminal/restart")
+        assert restarted.status_code == 200
+        rst_data = restarted.json()
+        assert rst_data["alive"] is True and isinstance(rst_data["pid"], int)
+        assert rst_data["pid"] != old_pid
+
+    # Lifespan teardown must cleanly stop the PTY process group
+    assert app.state.terminal.is_alive() is False
+
     print(
-        f"[OK] Mission Control V5.1 smoke test passed "
+        f"[OK] Mission Control V5.2 smoke test passed "
         f"(career={cdata['source']}, drafts={len(drafts.json()['drafts'])}, "
         f"crafts={len(crafts.json()['crafts'])}, flights={len(flight_list)}, "
-        f"terrain=[{', '.join(terrain_summary)}])."
+        f"terrain=[{', '.join(terrain_summary)}], terminal={Path(rst_data['shell']).name})."
     )
     return 0
 

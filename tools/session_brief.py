@@ -10,6 +10,8 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 FSW_DIR = ROOT / "fsw"
 MISSIONS_DIR = ROOT / "missions"
 HANDOFF_PATH = ROOT / "HANDOFF.md"
@@ -211,10 +213,21 @@ def _handoff_excerpt(full: bool = False) -> str:
     return "\n".join(out).strip()
 
 
+def _career_state_summary() -> str:
+    try:
+        from tools.career_state import format_brief_block, get_career_state
+
+        state = get_career_state(allow_sfs_refresh=True)
+        return format_brief_block(state)
+    except Exception:
+        return "### Career State (Auto-Derived) [STALE]\n- Career state unavailable."
+
+
 def build_brief(*, include_handoff: bool = True, full_handoff: bool = False) -> str:
     sections = [
         "# OOPS Deterministic Session Brief",
         _git_summary(),
+        _career_state_summary(),
         _parse_fsw_codemap(),
         "### Cross-Cutting FSW Invariants\n" + "\n".join(f"- {item}" for item in _CROSS_CUTTING_INVARIANTS),
         "### Canonical Gen-2 Reference Missions (ignore pre-refactor Gen-1 archive scripts like boreas_3.py / selene_5.py)\n"

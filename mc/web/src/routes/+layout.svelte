@@ -3,8 +3,10 @@
   import type { Snippet } from "svelte";
   import { page } from "$app/state";
   import BrandMark from "$lib/components/BrandMark.svelte";
+  import CapComPanel from "$lib/components/CapComPanel.svelte";
+  import { capcomStore, DRAWER_MAX_WIDTH, DRAWER_MIN_WIDTH } from "$lib/stores/capcom.svelte";
   import { mcStore } from "$lib/stores/mc.svelte";
-  import { X } from "lucide-svelte";
+  import { Terminal, X } from "lucide-svelte";
 
   interface Props {
     children: Snippet;
@@ -43,13 +45,59 @@
   };
 
   const pathname = $derived(page.url.pathname);
+  const isMissionControlRoute = $derived(pathname === "/");
+  const showDrawer = $derived(!isMissionControlRoute && capcomStore.drawerOpen);
+  const capcomActive = $derived(
+    isMissionControlRoute ? capcomStore.mcPaneMode !== "logs" : capcomStore.drawerOpen,
+  );
   const handoverCount = $derived(mcStore.handoverRuns.length);
   const kspConnected = $derived(mcStore.telemetry.connected);
   const activeVessel = $derived(mcStore.telemetry.vessel);
   const sceneLabel = $derived(
     sceneDisplayMap[mcStore.telemetry.scene] ?? mcStore.telemetry.scene.replaceAll("_", " ")
   );
+
+  // Resizable drawer drag state
+  let resizingDrawer = $state<boolean>(false);
+  let dragStartX = 0;
+  let dragStartWidth = 0;
+
+  function handleDrawerResizeDown(e: PointerEvent) {
+    e.preventDefault();
+    const target = e.currentTarget as HTMLElement | null;
+    target?.setPointerCapture(e.pointerId);
+    resizingDrawer = true;
+    dragStartX = e.clientX;
+    dragStartWidth = capcomStore.drawerWidth;
+  }
+
+  function handleDrawerResizeMove(e: PointerEvent) {
+    if (!resizingDrawer) return;
+    const delta = dragStartX - e.clientX;
+    const maxAllowed = Math.min(DRAWER_MAX_WIDTH, Math.max(DRAWER_MIN_WIDTH, window.innerWidth - 320));
+    const nextWidth = Math.max(DRAWER_MIN_WIDTH, Math.min(maxAllowed, dragStartWidth + delta));
+    capcomStore.setDrawerWidth(nextWidth);
+  }
+
+  function handleDrawerResizeUp(e: PointerEvent) {
+    if (!resizingDrawer) return;
+    resizingDrawer = false;
+    const target = e.currentTarget as HTMLElement | null;
+    if (target?.hasPointerCapture(e.pointerId)) {
+      target.releasePointerCapture(e.pointerId);
+    }
+  }
+
+  function handleLayoutKeydown(e: KeyboardEvent) {
+    if (e.ctrlKey && !e.altKey && !e.metaKey && (e.code === "Backquote" || e.key === "`")) {
+      e.preventDefault();
+      e.stopPropagation();
+      capcomStore.toggleForRoute(pathname);
+    }
+  }
 </script>
+
+<svelte:window onkeydown={handleLayoutKeydown} />
 
 <div class="h-screen w-screen flex flex-col overflow-hidden bg-background text-foreground">
   <header
@@ -98,6 +146,24 @@
         </a>
       {/if}
 
+      <button
+        type="button"
+        onclick={() => capcomStore.toggleForRoute(pathname)}
+        aria-pressed={capcomActive}
+        title={isMissionControlRoute
+          ? "Toggle CapCom terminal in Mission Control (Ctrl+`)"
+          : "Toggle CapCom terminal drawer (Ctrl+`)"}
+        class="inline-flex items-center gap-2 h-8 px-2.5 rounded-md border text-[12.5px] font-medium transition-colors whitespace-nowrap cursor-pointer {capcomActive
+          ? 'bg-secondary border-zinc-600 text-foreground'
+          : 'bg-card border-border text-muted-foreground hover:text-foreground hover:bg-secondary/60'}"
+      >
+        <Terminal class="h-3.5 w-3.5 shrink-0" />
+        <span>CapCom</span>
+        {#if capcomStore.connected && capcomStore.alive}
+          <span class="h-1.5 w-1.5 rounded-full bg-[var(--status-go)] shrink-0"></span>
+        {/if}
+      </button>
+
       <div
         class="inline-flex items-center gap-2 h-8 px-3 rounded-md border border-border bg-card text-[12.5px] whitespace-nowrap max-w-[360px]"
         title={kspConnected
@@ -126,8 +192,33 @@
     </div>
   </header>
 
-  <div class="flex-1 min-h-0 flex flex-col overflow-hidden">
-    {@render children()}
+  <div class="flex-1 min-h-0 flex overflow-hidden {resizingDrawer ? 'select-none' : ''}">
+    <div class="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+      {@render children()}
+    </div>
+
+    {#if showDrawer}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize CapCom drawer"
+        tabindex="-1"
+        onpointerdown={handleDrawerResizeDown}
+        onpointermove={handleDrawerResizeMove}
+        onpointerup={handleDrawerResizeUp}
+        onpointercancel={handleDrawerResizeUp}
+        class="w-1.5 shrink-0 cursor-col-resize border-l border-border bg-background hover:bg-zinc-600/50 transition-colors {resizingDrawer
+          ? 'bg-zinc-500/70'
+          : ''}"
+      ></div>
+      <aside
+        aria-label="CapCom terminal drawer"
+        class="shrink-0 h-full min-h-0 flex flex-col bg-background overflow-hidden max-w-[calc(100vw-280px)]"
+        style="width: {capcomStore.drawerWidth}px;"
+      >
+        <CapComPanel onclose={() => capcomStore.setDrawerOpen(false)} />
+      </aside>
+    {/if}
   </div>
 
   {#if mcStore.toasts.length > 0}

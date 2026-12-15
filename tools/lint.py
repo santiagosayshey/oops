@@ -227,6 +227,7 @@ def lint_file(
     try:
         src = path.read_text(encoding="utf-8")
         tree = ast.parse(src, filename=str(rel))
+        compile(tree, str(rel), "exec")
     except SyntaxError as exc:
         return [f"{rel}:{exc.lineno}: syntax error: {exc.msg}"], []
 
