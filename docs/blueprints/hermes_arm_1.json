@@ -1,0 +1,1028 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "hermes_arm_1",
+  "name": "Hermes ARM-1 — Class B Asteroid Redirect Muscle Tug",
+  "designation": "OOPS-HERMES-ARM-01",
+  "subtitle": "Uncrewed 3.75m Zero-Boiloff LFO Tug for Ast. MPJ-627 -> Mun Orbit • 54.40 t Kronos 1 Payload • 5,723 m/s Unloaded",
+  "program": "Hermes",
+  "facility": "VAB",
+  "gravity_ms2": 9.80665,
+  "dimensions": {
+    "length_m": 14.577,
+    "standing_height_m": 14.577,
+    "stowed_diameter_m": 3.751,
+    "upper_section_diameter_m": 2.500,
+    "nozzle_clearance_m": 0.051,
+    "kronos1_lko_cap_t": 57.000,
+    "payload_margin_t": 2.605
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "Asteroid Intercept, Grapple & Mun Orbit Insertion (Free-Flying Tug)",
+      "engine": "RE-L10 \"Poodle\" (250 kN vac, 350 s vac Isp, 5° gimbal)",
+      "propellant": "3,960 LF / 4,840 Ox (44.000 t zero-boiloff LFO) + 100 MP (0.400 t RCS)",
+      "wet_mass_t": 54.235,
+      "burnout_mass_t": 10.235,
+      "dry_mass_t": 9.835,
+      "vac_dv_ms": 5723,
+      "post_1000ms_intercept_20t_rock_dv_ms": 2382,
+      "post_1000ms_intercept_40t_rock_dv_ms": 1620,
+      "kerbin_twr": 0.47,
+      "burnout_twr": 2.49
+    },
+    {
+      "stage": 1,
+      "name": "Kronos 1 Booster S2 Separation Interface",
+      "engine": "TD-25 Decoupler (2.5m, Crossfeed OFF)",
+      "propellant": "None (jettisoned with Kronos 1 S2 in LKO)",
+      "wet_mass_t": 54.395,
+      "stage_dry_mass_t": 0.160,
+      "vac_dv_ms": 0
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "HERMES ARM-1 — VERTICAL ELEVATION (KRONOS 1 PAYLOAD)",
+      "subtitle": "28 Parts • 54.40 t Wet (<= 57.0 t Kronos 1 Cap) • 3.75 m Max Dia • 14.58 m Tall • 61.5 kNm RW",
+      "y_min": -3.0,
+      "y_max": 3.0,
+      "z_min": -0.5,
+      "z_max": 15.2
+    }
+  },
+  "parts": [
+    {
+      "id": "claw",
+      "callout": 1,
+      "part_name": "GrapplingDevice",
+      "title": "Advanced Grabbing Unit",
+      "category": "Coupling",
+      "tech_node": "Actuators",
+      "symmetry": "1× (Nose Axial Grapple)",
+      "count": 1,
+      "dry_mass_t": 0.075,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 450,
+      "z_com_m": 13.914,
+      "resources": {},
+      "fuel_config": "1.25m Asteroid Claw • Pivot Unlock for Exact CoM Thrust Alignment",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "White",
+      "pos3d": [0.0, 13.4292, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-0.625, 13.288], [-0.55, 13.85], [-0.37, 14.577], [0.37, 14.577], [0.55, 13.85], [0.625, 13.288]],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#f8fafc",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly atop RC-L01 top stack node (Y=13.288 m); Claw tip reaches Y=14.577 m",
+        "Keep DISARMED during launch and transit; Arm inside 200 m of Ast. MPJ-627",
+        "After grappling, right-click -> Free Pivot -> aim tug straight through asteroid CoM -> Lock Pivot before firing Poodle"
+      ],
+      "why": "Full-size 1.25m Claw with articulated pivot lets Hermes ARM-1 align the Poodle thrust vector straight through a 20–40 t Class B asteroid's Center of Mass with zero parasitic torque."
+    },
+    {
+      "id": "probe_core",
+      "callout": 2,
+      "part_name": "probeStackLarge",
+      "title": "RC-L01 Remote Guidance Unit",
+      "category": "Pods",
+      "tech_node": "Large Probes",
+      "symmetry": "1× (ROOT — 2.5m Avionics Ring)",
+      "count": 1,
+      "dry_mass_t": 0.500,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 5200,
+      "z_com_m": 13.098,
+      "resources": { "ElectricCharge": 4000.0 },
+      "fuel_config": "4,000 EC | SAS Level 3 (All Hold Modes) | 1.5 kNm RW | ROOT",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 13.0983, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.285,
+            "y": 12.908,
+            "w": 2.570,
+            "h": 0.380,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set as ROOT part of Hermes ARM-1 subassembly (guarantees deterministic focus after Kronos 1 S2 separation)",
+        "4,000 EC built-in reserve powers 61.5 kNm reaction wheels and forward lights through Mun/Kerbin eclipses without extra battery stacks",
+        "SAS Level 3 unlocks Target / Anti-Target / Maneuver hold for precise asteroid CoM alignment"
+      ],
+      "why": "Native 2.5m probe core gives full SAS L3 target tracking, 4,000 EC eclipse reserve, and a rigid structural ring directly under the Claw."
+    },
+    {
+      "id": "approach_lights",
+      "callout": 3,
+      "part_name": "spotLight1_v2",
+      "title": "Illuminator Mk1",
+      "category": "Utility",
+      "tech_node": "Electrics",
+      "symmetry": "2× Mirror (±X Forward Spotlights)",
+      "count": 2,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 100,
+      "z_com_m": 13.160,
+      "resources": {},
+      "fuel_config": "Forward-Facing (+Y) Long-Range Approach Beams • Dark-Side Asteroid Grapple",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Dark",
+      "pos3d": [-1.499, 13.160, 0.0],
+      "rot3d_deg": [0.0, 90.0, 180.0],
+      "rot3d_deg_r": [0.0, -90.0, 180.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.682,
+            "y": 12.906,
+            "w": 0.420,
+            "h": 0.310,
+            "fill": "#334155",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 1.262,
+            "y": 12.906,
+            "w": 0.420,
+            "h": 0.310,
+            "fill": "#334155",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 2× symmetry on ±X sides of RC-L01 rotated 180° nose-up so lenses shine forward (+Y) past the Claw",
+        "Outer radius 1.682 m sits cleanly inside the 1.875 m S3-7200 hull shadow and 45° clear of forward RCS plumes",
+        "Toggle via Lights (U) during dark-side Class B asteroid final approach and CoM inspection"
+      ],
+      "why": "Twin forward-facing long-throw spotlights illuminate dark Class B regolith during nightside intercepts and make visual CoM alignment effortless."
+    },
+    {
+      "id": "rw_upper",
+      "callout": 4,
+      "part_name": "asasmodule1-2",
+      "title": "Advanced Reaction Wheel Module, Large",
+      "category": "Control",
+      "tech_node": "Specialized Control",
+      "symmetry": "1× (Upper 30 kNm Torque Ring)",
+      "count": 1,
+      "dry_mass_t": 0.200,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2100,
+      "z_com_m": 12.658,
+      "resources": {},
+      "fuel_config": "30 kNm Torque (61.5 kNm Combined w/ Lower RW + RC-L01) | Forward RCS Mounting Ring",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 12.6583, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.250,
+            "y": 12.408,
+            "w": 2.500,
+            "h": 0.500,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath RC-L01 bottom node (Y=12.908 m -> Y=12.408 m)",
+        "Hosts the 4× forward RV-105 RCS ring at Y=12.66 m for maximum attitude lever arm (~6.2 m forward of Wet CoM)",
+        "Leave SAS torque at 100% (Normal) for zero-MP slewing of grappled 20–40 t asteroids"
+      ],
+      "why": "Upper half of the dual 60 kNm torque stack gives high-authority propellantless slewing for a 60–80 t tug+asteroid stack and provides a clean vertical band for the forward RCS ring."
+    },
+    {
+      "id": "rcs_fwd_front",
+      "callout": 5,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2× of 4× Radial (Fwd Ring ±45° +Z)",
+      "count": 2,
+      "dry_mass_t": 0.040,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 12.658,
+      "resources": {},
+      "fuel_config": "4-Way 1.0 kN RCS (Part of 4× Forward Ring @ Y=12.66 m, R_max=1.44 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Angled",
+      "pos3d": [-0.8839, 12.6583, 0.8839],
+      "rot3d_deg": [0.0, -45.0, 0.0],
+      "rot3d_deg_r": [0.0, -135.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.03,
+            "y": 12.43,
+            "w": 0.22,
+            "h": 0.46,
+            "fill": "#cbd5e1",
+            "stroke": "#475569",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 0.81,
+            "y": 12.43,
+            "w": 0.22,
+            "h": 0.46,
+            "fill": "#cbd5e1",
+            "stroke": "#475569",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Place 4× radial symmetry on upper Large RW at ±45° / ±135° (45° clear of ±X lights/antennas and ±Z MP tanks)",
+        "Stowed outer radius 1.44 m stays strictly inside the 1.875 m S3-7200 profile",
+        "1.16 m vertical clearance above stowed SP-L 1x6 panels (stow panels before final asteroid grapple)"
+      ],
+      "why": "Forward half of the 8-block RCS constellation provides crisp 6-DOF translation for lining up the Claw with Ast. MPJ-627's surface normal."
+    },
+    {
+      "id": "rcs_fwd_aft",
+      "callout": 5,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2× of 4× Radial (Fwd Ring ±135° -Z)",
+      "count": 2,
+      "dry_mass_t": 0.040,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 12.658,
+      "resources": {},
+      "fuel_config": "4-Way 1.0 kN RCS (Part of 4× Forward Ring @ Y=12.66 m, R_max=1.44 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Angled",
+      "pos3d": [-0.8839, 12.6583, -0.8839],
+      "rot3d_deg": [0.0, 45.0, 0.0],
+      "rot3d_deg_r": [0.0, 135.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.03,
+            "y": 12.43,
+            "w": 0.22,
+            "h": 0.46,
+            "fill": "#94a3b8",
+            "stroke": "#475569",
+            "stroke_width": 0.8,
+            "opacity": 0.7
+          },
+          {
+            "type": "rect",
+            "x": 0.81,
+            "y": 12.43,
+            "w": 0.22,
+            "h": 0.46,
+            "fill": "#94a3b8",
+            "stroke": "#475569",
+            "stroke_width": 0.8,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Aft (-Z) pair of the 4× forward RCS ring mounted in 4× radial symmetry with rcs_fwd_front"
+      ],
+      "why": "Completes symmetric 4× forward RCS ring for zero-cross-coupling translation and high-torque asteroid attitude assist."
+    },
+    {
+      "id": "rw_lower",
+      "callout": 6,
+      "part_name": "asasmodule1-2",
+      "title": "Advanced Reaction Wheel Module, Large",
+      "category": "Control",
+      "tech_node": "Specialized Control",
+      "symmetry": "1× (Lower 30 kNm Torque Ring)",
+      "count": 1,
+      "dry_mass_t": 0.200,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2100,
+      "z_com_m": 12.158,
+      "resources": {},
+      "fuel_config": "30 kNm Torque (Brings Reaction Wheel Stack to 61.5 kNm Total)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 12.1583, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.250,
+            "y": 11.908,
+            "w": 2.500,
+            "h": 0.500,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap inline between Upper Large RW (Y=12.408 m) and Rockomax X200-16 top node (Y=11.908 m)",
+        "Autostrut: Grandparent Part to keep the upper 2.5m avionics stack rock-solid under 250 kN Poodle thrust"
+      ],
+      "why": "Doubles reaction wheel authority to 60 kNm (61.5 kNm with RC-L01) so Hermes ARM-1 can reorient a 40 t Class B rock rapidly without burning Monopropellant."
+    },
+    {
+      "id": "fwd_tank",
+      "callout": 7,
+      "part_name": "Rockomax16_BW",
+      "title": "Rockomax X200-16 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Adv. Fuel Systems",
+      "symmetry": "1× (2.5m Forward Service & Propellant Tank)",
+      "count": 1,
+      "dry_mass_t": 1.000,
+      "fuel_mass_t": 8.000,
+      "thrust_kn": 0.0,
+      "cost": 1550,
+      "z_com_m": 10.988,
+      "resources": { "LiquidFuel": 720.0, "Oxidizer": 880.0 },
+      "fuel_config": "100% FULL Zero-Boiloff LFO — 720 LF / 880 Ox (8.000 t) • 2.5m Equipment Bay Wall",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "BlackAndWhite",
+      "pos3d": [0.0, 10.9883, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.250,
+            "y": 10.068,
+            "w": 2.500,
+            "h": 1.840,
+            "fill": "url(#vab-white)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 Fuel Switch: LF/O (720 LF / 880 Ox, zero-boiloff storable propellant); Variant: BlackAndWhite",
+        "Hosts all 2.5m service radials at Y=10.99 m: 2× DTS-M1 (±X), 2× Stratus-V MP (±Z), and 4× SP-L 1x6 (±45°/±135°)",
+        "Optional fuel-priority tweak: drain S3-7200 first (or leave default balanced) to shift CoM forward near RCS midpoint during grapple"
+      ],
+      "why": "Adds 8.0 t of zero-boiloff LFO (+630 m/s tug Δv) while providing a 1.84 m tall vertical 2.5m cylinder that houses antennas, solar arrays, and MP tanks strictly inside the 3.75m envelope."
+    },
+    {
+      "id": "comms_dts",
+      "callout": 8,
+      "part_name": "mediumDishAntenna",
+      "title": "Communotron DTS-M1",
+      "category": "Communication",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "2× Mirror (±X High-Gain Dishes)",
+      "count": 2,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 900,
+      "z_com_m": 10.988,
+      "resources": {},
+      "fuel_config": "2× 5.0G Direct Folding Dishes (8.4G Combined) • Redundant Kerbin/Mun/Deep-SOI Link",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.275, 10.9883, 0.0],
+      "rot3d_deg": [90.0, 0.0, 90.0],
+      "rot3d_deg_r": [90.0, 0.0, -90.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.39,
+            "y": 10.56,
+            "w": 0.17,
+            "h": 0.96,
+            "fill": "#f8fafc",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 1.22,
+            "y": 10.56,
+            "w": 0.17,
+            "h": 0.96,
+            "fill": "#f8fafc",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount vertically in 2× symmetry on ±X walls of Rockomax X200-16 (Y=10.99 m, stowed radius 1.35 m)",
+        "Deploy in LKO via craft.deploy_payload() after fairing/ascent; 8.4G combined easily links through Iris-Deep (169G) and KSC L3 (250G) beyond Kerbin SOI edge",
+        "45° angular separation (+61 cm arc clearance) from adjacent SP-L 1x6 solar panels"
+      ],
+      "why": "Dual redundant 5.0G folding dishes ensure uninterrupted Hardcore CommNet control throughout high-Kerbin asteroid intercept and Mun capture."
+    },
+    {
+      "id": "mp_tank_pos_z",
+      "callout": 9,
+      "part_name": "rcsTankRadialLong",
+      "title": "Stratus-V Cylindrified Monopropellant Tank",
+      "category": "FuelTank",
+      "tech_node": "Specialized Control",
+      "symmetry": "1× of 2× Mirror (+Z RCS Tank)",
+      "count": 1,
+      "dry_mass_t": 0.030,
+      "fuel_mass_t": 0.200,
+      "thrust_kn": 0.0,
+      "cost": 250,
+      "z_com_m": 10.988,
+      "resources": { "MonoPropellant": 50.0 },
+      "fuel_config": "50 MP (100 MP / 0.400 t Pair) • Tucked Strictly Inside 3.75m Diameter (R_max=1.78 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 10.9883, 0.9375],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.30,
+            "y": 10.25,
+            "w": 0.60,
+            "h": 1.47,
+            "fill": "#facc15",
+            "stroke": "#ca8a04",
+            "stroke_width": 1.0,
+            "opacity": 0.85
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach in 2× symmetry on +Z and -Z walls of Rockomax X200-16 (Y=10.99 m, orthogonal to ±X DTS-M1 dishes)",
+        "Native node_attach seats outer face at R=1.780 m (9.5 cm strictly inside S3-7200's 1.875 m radius!)",
+        "Height span [10.25, 11.72 m] stays 18 cm clear of both X200-16 end seams"
+      ],
+      "why": "Forward (+Z) half of the 100 MP RCS propellant reserve providing ample 6-DOF translation authority for asteroid final approach and repeated grapple-pivot adjustments."
+    },
+    {
+      "id": "mp_tank_neg_z",
+      "callout": 9,
+      "part_name": "rcsTankRadialLong",
+      "title": "Stratus-V Cylindrified Monopropellant Tank",
+      "category": "FuelTank",
+      "tech_node": "Specialized Control",
+      "symmetry": "2× of 2× Mirror (-Z RCS Tank)",
+      "count": 1,
+      "dry_mass_t": 0.030,
+      "fuel_mass_t": 0.200,
+      "thrust_kn": 0.0,
+      "cost": 250,
+      "z_com_m": 10.988,
+      "resources": { "MonoPropellant": 50.0 },
+      "fuel_config": "50 MP (100 MP / 0.400 t Pair) • Tucked Strictly Inside 3.75m Diameter (R_max=1.78 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 10.9883, -0.9375],
+      "rot3d_deg": [0.0, 180.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.30,
+            "y": 10.25,
+            "w": 0.60,
+            "h": 1.47,
+            "fill": "#eab308",
+            "stroke": "#a16207",
+            "stroke_width": 0.9,
+            "opacity": 0.45
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Opposing -Z partner to mp_tank_pos_z in 2× radial symmetry (keeps transverse CoM dead zero)"
+      ],
+      "why": "Balances mp_tank_pos_z symmetrically across the centerline for zero lateral CoM offset during Poodle main-engine burns."
+    },
+    {
+      "id": "solar_front",
+      "callout": 10,
+      "part_name": "solarPanels2",
+      "title": "SP-L 1x6 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "2× of 4× Radial (±45° +Z Shrouded Solar)",
+      "count": 2,
+      "dry_mass_t": 0.025,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 440,
+      "z_com_m": 10.988,
+      "resources": {},
+      "fuel_config": "Shrouded Sun-Tracking 1x6 (4× = 6.56 EC/s @ Kerbin) • Stowed R_max=1.39 m",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.8839, 10.9883, 0.8839],
+      "rot3d_deg": [0.0, -45.0, 0.0],
+      "rot3d_deg_r": [0.0, -135.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.03,
+            "y": 10.74,
+            "w": 0.24,
+            "h": 0.52,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 0.79,
+            "y": 10.74,
+            "w": 0.24,
+            "h": 0.52,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 4× radial symmetry at ±45° / ±135° on Rockomax X200-16 (Y=10.99 m) — +43 cm clear of Stratus-V and +61 cm clear of DTS-M1",
+        "Shrouded casings protect cells during launch and asteroid proximity; retract via craft.stow_payload() inside 100 m of Ast. MPJ-627 before grappling",
+        "Re-extend after locking Claw pivot to recharge 4,000 EC during Mun transfer"
+      ],
+      "why": "Four shrouded sun-tracking 1x6 arrays deliver 6.56 EC/s at any sun angle while stowing into armored boxes safe from accidental bump damage near the asteroid."
+    },
+    {
+      "id": "solar_aft",
+      "callout": 10,
+      "part_name": "solarPanels2",
+      "title": "SP-L 1x6 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "2× of 4× Radial (±135° -Z Shrouded Solar)",
+      "count": 2,
+      "dry_mass_t": 0.025,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 440,
+      "z_com_m": 10.988,
+      "resources": {},
+      "fuel_config": "Shrouded Sun-Tracking 1x6 (4× = 6.56 EC/s @ Kerbin) • Stowed R_max=1.39 m",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.8839, 10.9883, -0.8839],
+      "rot3d_deg": [0.0, 45.0, 0.0],
+      "rot3d_deg_r": [0.0, 135.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.03,
+            "y": 10.74,
+            "w": 0.24,
+            "h": 0.52,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.8,
+            "opacity": 0.65
+          },
+          {
+            "type": "rect",
+            "x": 0.79,
+            "y": 10.74,
+            "w": 0.24,
+            "h": 0.52,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.8,
+            "opacity": 0.65
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Aft (-Z) pair of the 4× shrouded SP-L 1x6 solar array ring in 4× radial symmetry with solar_front"
+      ],
+      "why": "Completes the 4× cruciform solar array ring so at least two arrays stay sunlit even when a large Class B asteroid shadows the nose."
+    },
+    {
+      "id": "fwd_adapter",
+      "callout": 11,
+      "part_name": "restock-adapter-hollow-25-375-1",
+      "title": "Kerbodyne ADTP-2-3A",
+      "category": "Structural",
+      "tech_node": "Advanced MetalWorks",
+      "symmetry": "1× (Upright 2.5m -> 3.75m Transition)",
+      "count": 1,
+      "dry_mass_t": 0.500,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 8.918,
+      "resources": {},
+      "fuel_config": "Lightweight Dry Structural Adapter (0.500 t) • 2.5m Top -> 3.75m Bottom",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "BlackAndWhite",
+      "pos3d": [0.0, 8.9182, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-1.875, 7.818], [-1.250, 10.068], [1.250, 10.068], [1.875, 7.818]],
+            "fill": "url(#vab-white)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "CRITICAL: Use Kerbodyne ADTP-2-3A (0.50 t dry structural), NOT wet ADTP-2-3 (16.88 t, which exceeds Kronos 1's 57 t cap)",
+        "Variant: BlackAndWhite; Autostrut: Grandparent Part for rigid bending transfer between 2.5m nose and 3.75m tank"
+      ],
+      "why": "Clean, rigid 0.50 t structural taper bridges the 2.5m avionics/service bay to the 3.75m S3-7200 main tank while keeping total stack mass comfortably below Kronos 1's 57.0 t LKO limit."
+    },
+    {
+      "id": "main_tank",
+      "callout": 12,
+      "part_name": "Size3MediumTank",
+      "title": "Kerbodyne S3-7200 Tank",
+      "category": "Propulsion",
+      "tech_node": "Large Volume Containment",
+      "symmetry": "1× (3.75m Main Propellant Core)",
+      "count": 1,
+      "dry_mass_t": 4.500,
+      "fuel_mass_t": 36.000,
+      "thrust_kn": 0.0,
+      "cost": 6500,
+      "z_com_m": 5.887,
+      "resources": { "LiquidFuel": 3240.0, "Oxidizer": 3960.0 },
+      "fuel_config": "100% FULL Zero-Boiloff LFO — 3,240 LF / 3,960 Ox (36.000 t) • 3.75m Primary Muscle",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "BlackAndWhite",
+      "pos3d": [0.0, 5.8872, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.875,
+            "y": 3.950,
+            "w": 3.750,
+            "h": 3.868,
+            "fill": "url(#vab-white)",
+            "stroke": "#f8fafc",
+            "stroke_width": 1.5
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 Fuel Switch: LF/O (3,240 LF / 3,960 Ox, zero multi-week boiloff — do NOT switch to LH2/LCH4)",
+        "Variant: BlackAndWhite; Autostrut: Root Part to eliminate any 3.75m->2.5m wobble during asteroid push burns",
+        "Together with X200-16 carries 44.000 t total LFO (5,723 m/s unloaded; 2,382 m/s w/ 20 t rock / 1,620 m/s w/ 40 t rock post-1,000 m/s intercept)"
+      ],
+      "why": "Single 3.75m S3-7200 tank delivers 36.0 t of zero-boiloff storable LFO in one ultra-rigid part, minimizing part count and bending joints."
+    },
+    {
+      "id": "aft_adapter",
+      "callout": 13,
+      "part_name": "restock-adapter-hollow-25-375-1",
+      "title": "Kerbodyne ADTP-2-3A",
+      "category": "Structural",
+      "tech_node": "Advanced MetalWorks",
+      "symmetry": "1× (Inverted 3.75m -> 2.5m Thrust Taper)",
+      "count": 1,
+      "dry_mass_t": 0.500,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 2.850,
+      "resources": {},
+      "fuel_config": "Inverted (180° Flip) Dry Structural Adapter (0.500 t) • Aft RCS Mounting Cone",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "BlackAndWhite",
+      "pos3d": [0.0, 2.8502, 0.0],
+      "rot3d_deg": [0.0, 0.0, 180.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-1.250, 1.700], [-1.875, 3.950], [1.875, 3.950], [1.250, 1.700]],
+            "fill": "url(#vab-white)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Flip 180° upside down (3.75m rim UP onto S3-7200 bottom node; 2.5m rim DOWN onto Poodle top node)",
+        "Variant: BlackAndWhite; Autostrut: Root Part to carry 250 kN Poodle thrust cleanly into S3-7200",
+        "Hosts the 4× aft RV-105 RCS ring at mid-height (Y=2.85 m, R=1.59 m) tucked inside the 3.75m aerodynamic shadow"
+      ],
+      "why": "Inverted structural taper transitions cleanly from the 3.75m S3-7200 down to the 2.5m Poodle and positions the aft RCS ring 3.8 m below Wet CoM inside the 3.75m fairing envelope."
+    },
+    {
+      "id": "rcs_aft_front",
+      "callout": 14,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2× of 4× Radial (Aft Ring ±45° +Z)",
+      "count": 2,
+      "dry_mass_t": 0.040,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 2.850,
+      "resources": {},
+      "fuel_config": "4-Way 1.0 kN RCS (Part of 4× Aft Ring @ Y=2.85 m, Seated Flush on 16.4° Cone)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Angled",
+      "pos3d": [-1.124, 2.8502, 1.124],
+      "rot3d_deg": [0.0, -45.0, 16.4],
+      "rot3d_deg_r": [0.0, -135.0, 16.4],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.28,
+            "y": 2.62,
+            "w": 0.24,
+            "h": 0.46,
+            "fill": "#cbd5e1",
+            "stroke": "#475569",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 1.04,
+            "y": 2.62,
+            "w": 0.24,
+            "h": 0.46,
+            "fill": "#cbd5e1",
+            "stroke": "#475569",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach in 4× radial symmetry at mid-height of inverted aft ADTP-2-3A (Y=2.85 m, aligned ±45°/±135° with forward RCS ring)",
+        "KSP native surface snap seats blocks flush against the 16.4° cone; outer radius 1.77 m stays strictly inside S3-7200's 1.875 m shadow",
+        "Combined 9.81 m ring-to-ring spacing straddles Wet CoM (Y=6.78 m) and Dry CoM (Y=6.46 m) with compact CoM drift (-31.7 cm)"
+      ],
+      "why": "Aft RCS ring pairs with the forward ring across a 9.8 m baseline to balance Wet and Dry CoM for pure lateral/fore-aft asteroid docking translation."
+    },
+    {
+      "id": "rcs_aft_aft",
+      "callout": 14,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2× of 4× Radial (Aft Ring ±135° -Z)",
+      "count": 2,
+      "dry_mass_t": 0.040,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 2.850,
+      "resources": {},
+      "fuel_config": "4-Way 1.0 kN RCS (Part of 4× Aft Ring @ Y=2.85 m, Seated Flush on 16.4° Cone)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Angled",
+      "pos3d": [-1.124, 2.8502, -1.124],
+      "rot3d_deg": [0.0, 45.0, 16.4],
+      "rot3d_deg_r": [0.0, 135.0, 16.4],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.28,
+            "y": 2.62,
+            "w": 0.24,
+            "h": 0.46,
+            "fill": "#94a3b8",
+            "stroke": "#475569",
+            "stroke_width": 0.8,
+            "opacity": 0.7
+          },
+          {
+            "type": "rect",
+            "x": 1.04,
+            "y": 2.62,
+            "w": 0.24,
+            "h": 0.46,
+            "fill": "#94a3b8",
+            "stroke": "#475569",
+            "stroke_width": 0.8,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Aft (-Z) pair of the 4× aft RCS ring mounted in 4× radial symmetry with rcs_aft_front"
+      ],
+      "why": "Completes the 4× aft RCS ring for balanced 6-DOF control before and after asteroid capture."
+    },
+    {
+      "id": "poodle_engine",
+      "callout": 15,
+      "part_name": "liquidEngine2-2_v2",
+      "title": "RE-L10 \"Poodle\" Liquid Fuel Engine",
+      "category": "Engine",
+      "tech_node": "Heavy Rocketry",
+      "symmetry": "1× (Stage 0 Primary Tug Thruster)",
+      "count": 1,
+      "dry_mass_t": 1.750,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 250.0,
+      "cost": 1300,
+      "z_com_m": 1.080,
+      "resources": {},
+      "fuel_config": "STAGE 0: 250 kN Vac | 350 s Isp | 5° Gimbal | TwoBell Variant",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "rocket_engine",
+      "variant_name": "TwoBell",
+      "pos3d": [0.0, 1.700, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "z0": 0.251,
+        "z1": 1.700,
+        "r_throat": 0.45,
+        "r_bell": 0.69
+      },
+      "paw_tweaks": [
+        "Snap beneath inverted aft ADTP-2-3A (Y=1.700 m); Variant: TwoBell (compact 1.45 m bell height clears TD-25 by +5.1 cm)",
+        "Gimbal: ENABLED (5° authority easily cancels minor residual CoM misalignment on a 40 t Class B rock)",
+        "250 kN delivers 3.1 m/s² (0.32 g) even pushing a 40 t Class B rock — crisp 1–3 min Mun capture burns vs 15+ min LV-N burns"
+      ],
+      "why": "Best-in-class 350 s storable vacuum Isp paired with 250 kN thrust and 5° gimbal authority makes Poodle ideal for high-mass Class B asteroid redirect burns."
+    },
+    {
+      "id": "lv_decoupler",
+      "callout": 16,
+      "part_name": "Decoupler_2",
+      "title": "TD-25 Decoupler",
+      "category": "Coupling",
+      "tech_node": "Specialized Construction",
+      "symmetry": "1× (Stage 1 Kronos 1 S2 Interface)",
+      "count": 1,
+      "dry_mass_t": 0.160,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 0.100,
+      "resources": {},
+      "fuel_config": "STAGE 1: 2.5m Separation Ring • Arrow UP • Crossfeed OFF • Kronos 1 S2 Mate",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "BlackAndWhite",
+      "pos3d": [0.0, 0.100, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.250,
+            "y": 0.000,
+            "w": 2.500,
+            "h": 0.200,
+            "fill": "#475569",
+            "stroke": "#f8fafc",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath Poodle bottom node (Y=0.200 m -> Y=0.000 m); Poodle engine shroud automatically encloses the 2.5m bay on pad",
+        "Verify decoupler arrow points UP (toward Poodle) so TD-25 stays attached to spent Kronos 1 S2 upon separation",
+        "Confirm Fuel Crossfeed: OFF so Kronos 1 S2 never siphons Hermes ARM-1's 44.0 t LFO"
+      ],
+      "why": "Clean 2.5m launch-vehicle separation ring keeps the spent decoupler on Kronos 1 S2, leaving a clean 54.235 t free-flying tug in LKO."
+    }
+  ],
+  "checklist": [
+    {
+      "id": "upper_bus",
+      "title": "Build 2.5m Avionics, Torque & Service Stack (ROOT = RC-L01)",
+      "detail": "Start with RC-L01 Remote Guidance Unit (ROOT). Snap Advanced Grabbing Unit on top. Below RC-L01 snap 2× Advanced Reaction Wheel Module, Large -> Rockomax X200-16 Fuel Tank (B9: LF/O 720/880, BlackAndWhite)."
+    },
+    {
+      "id": "upper_radials",
+      "title": "Mount 2.5m Radials with Clean Angular Separation",
+      "detail": "On RC-L01 (±X): 2× Illuminator Mk1 rotated 180° nose-up (+Y). On Upper Large RW (±45°/±135°): 4× RV-105 RCS Thruster Blocks. On Rockomax X200-16 mid-band (Y=10.99 m): 2× Communotron DTS-M1 vertically on ±X, 2× Stratus-V Cylindrified MP Tanks on ±Z (R_max=1.78 m), and 4× SP-L 1x6 Photovoltaic Panels at ±45°/±135°."
+    },
+    {
+      "id": "lower_muscle",
+      "title": "Assemble 3.75m Main Tank, Inverted Cone, Aft RCS & Poodle",
+      "detail": "Below X200-16 snap upright Kerbodyne ADTP-2-3A (0.50 t dry!) -> Kerbodyne S3-7200 Tank (LF/O 3240/3960, Autostrut: Root) -> inverted (180° flip) Kerbodyne ADTP-2-3A -> RE-L10 \"Poodle\" (TwoBell) -> TD-25 Decoupler (arrow UP, Crossfeed OFF). Mount 4× aft RV-105 RCS Blocks in 4× symmetry at mid-height of the inverted ADTP-2-3A aligned ±45°/±135° with the forward ring."
+    },
+    {
+      "id": "kronos_integration",
+      "title": "Mate to Kronos 1 Booster & Run Pre-Flight Audit",
+      "detail": "Total payload stack = 28 parts, 54.395 t wet / 9.995 t dry (2.605 t below Kronos 1's 57.0 t LKO cap; 3.751 m max diameter — zero protrusion outside S3-7200!). Merge onto Kronos 1 Booster S2 (use 3.75m/5m adapter or fairing as needed), verify Stage 0 = Poodle and Stage 1 = TD-25, and run inspect_craft.py before rollout."
+    }
+  ]
+}
