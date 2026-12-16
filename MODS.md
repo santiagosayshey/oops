@@ -26,9 +26,9 @@ All local fixes live in `GameData/OOPS_Patches/` so original mod files remain un
 | `MechJebUnlocked` | Unlocks all MechJeb2 modules from Career start | Manual / Local | Required for full FSW automation from Day 1 |
 
 <!-- BEGIN CKAN -->
-## 3. CKAN-Managed Mods (66 User-Selected)
+## 3. CKAN-Managed Mods (70 User-Selected)
 
-Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` (excluding `41` auto-installed dependencies and `10` DLC/texture/config sub-packs).
+Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` (excluding `43` auto-installed dependencies and `10` DLC/texture/config sub-packs).
 
 ### Automation, Flight & Telemetry
 | Mod | CKAN ID | Version | Summary |
@@ -70,6 +70,7 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 ### Parts & Construction
 | Mod | CKAN ID | Version | Summary |
 |---|---|---|---|
+| **Conformal Decals** | `ConformalDecals` | `0.4.2` | Add decals to any surface |
 | **Cryogenic Engines** | `CryoEngines` | `1:2.0.8` | Provides new, very high efficiency engines in 1.25m, 2.5m and 3.75m size classes that burn… |
 | **Cryo Tanks** | `CryoTanks` | `1.6.7` | Liquid Hydrogen fuel tanks and Liquid Hydrogen storage for most stock tanks |
 | **Far Future Technologies** | `FarFutureTechnologies` | `1.4.2` | Adds far future but still more or less possible engine, power generation and resource parts. |
@@ -87,6 +88,9 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 | **Near Future Propulsion** | `NearFuturePropulsion` | `1.3.6` | Advanced electric engines and two new fuel types in a fully developed stockalike aesthetic. |
 | **Near Future Solar** | `NearFutureSolar` | `1.3.3` | New solar panels in a variety of sizes and types |
 | **Near Future Spacecraft** | `NearFutureSpacecraft` | `1.4.6` | New command pods, control systems and engines for crewed spacecraft |
+| **OPT Reconfig** | `OPTReconfig` | `3.4.1` | Keeps OPT Spaceplane Parts useful and relevant in today's KSP. |
+| **OPT Spaceplane Continued** | `OPTSpacePlaneMain` | `1:3.1.1` | The "Main" pack from OPT. |
+| **Planetside Exploration Technologies** | `PlanetsideExplorationTechnologies` | `1.0.2` | Surface base, MMSEV, & wind turbine parts |
 | **ReStock** | `ReStock` | `1.5.1` | A community-built replacement for KSP's part models and textures. |
 | **ReStock+** | `ReStockPlus` | `1.5.1` | A carefully curated set of new parts that fill gaping holes in the stock lineup, adding for… |
 | **ReStock Extra - Rigid Legs** | `RestockRigidLegs` | `1.5.1` | A copy of the redone Restock legs with no suspension included |
@@ -125,9 +129,9 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 | **KSC Enhanced** | `KSCEnhanced` | `2.0.0` | An enhancement of the stock KSC |
 
 <details>
-<summary>Auto-installed dependencies (41) &amp; companion sub-packs (10)</summary>
+<summary>Auto-installed dependencies (43) &amp; companion sub-packs (10)</summary>
 
-- **Dependencies:** `AnimatedDecouplers`, `B9PartSwitch`, `ClickThroughBlocker`, `CommunityCategoryKit`, `CommunityResourcePack`, `CommunityTerrainTexturePack`, `ContractConfigurator`, `ContractParser`, `CryoTanks-Core`, `CustomPreLaunchChecks`, `DeployableEngines`, `DistantObject-default`, `DynamicBatteryStorage`, `FireflyAPI`, `Harmony2`, `KSPBurst-Lite`, `KSPTextureLoader`, `KerbalActuators`, `KerbalKonstructs`, `Kopernicus`, `ModularFlightIntegrator`, `ModuleManager`, `NearFutureElectrical-Core`, `NearFutureProps`, `NearFutureSolar-Core`, `OrdinaryKonstruction`, `OuterParallax`, `ProgressParser`, `RasterPropMonitor-Core`, `RealChute`, `RocketSoundEnhancement-Config-Default`, `SDHI-SharedAssets`, `Shabby`, `SpaceDust`, `SpaceTuxLibrary`, `StockalikeStructures`, `SystemHeat`, `ToolbarController`, `TundraSpaceCenter`, `VertexHeightOblateAdvanced`, `VertexMitchellNetravaliHeightMap`
+- **Dependencies:** `AnimatedDecouplers`, `B9PartSwitch`, `Benjee10-SharedAssets`, `ClickThroughBlocker`, `CommunityCategoryKit`, `CommunityResourcePack`, `CommunityTerrainTexturePack`, `ContractConfigurator`, `ContractParser`, `CryoTanks-Core`, `CustomPreLaunchChecks`, `DeployableEngines`, `DistantObject-default`, `DynamicBatteryStorage`, `FireflyAPI`, `HabTechProps`, `Harmony2`, `KSPBurst-Lite`, `KSPTextureLoader`, `KerbalActuators`, `KerbalKonstructs`, `Kopernicus`, `ModularFlightIntegrator`, `ModuleManager`, `NearFutureElectrical-Core`, `NearFutureProps`, `NearFutureSolar-Core`, `OrdinaryKonstruction`, `OuterParallax`, `ProgressParser`, `RasterPropMonitor-Core`, `RealChute`, `RocketSoundEnhancement-Config-Default`, `SDHI-SharedAssets`, `Shabby`, `SpaceDust`, `SpaceTuxLibrary`, `StockalikeStructures`, `SystemHeat`, `ToolbarController`, `TundraSpaceCenter`, `VertexHeightOblateAdvanced`, `VertexMitchellNetravaliHeightMap`
 - **Companion / DLC packs:** `BreakingGround-DLC`, `HUDReplacer`, `KSPBurst`, `KSPCommunityPartModules`, `MakingHistory-DLC`, `ParallaxContinued-Planet-Textures`, `ParallaxContinued-Scatter-Textures`, `ParallaxContinued-Terrain-Textures`, `StationPartsExpansionRedux-IVAs`, `Toolbar`
 </details>
 <!-- END CKAN -->

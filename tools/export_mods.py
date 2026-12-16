@@ -102,6 +102,10 @@ CATEGORIES: tuple[tuple[str, set[str]], ...] = (
             "SpaceXLegs",
             "KAS",
             "SDHI-ServiceModuleSystem",
+            "ConformalDecals",
+            "OPTSpacePlaneMain",
+            "OPTReconfig",
+            "PlanetsideExplorationTechnologies",
         },
     ),
     (
