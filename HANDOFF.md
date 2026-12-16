@@ -2,6 +2,7 @@
 
 ## Career State
 - **Save rules:** Hardcore — `No Reverts`, `enableGroundStations = False` (**KSC L3 `250G` DSN** + `Iris-Deep` `3× 169.4G` ring + local Iris relays), `requireSignalForControl = True`, `plasmaBlackout = True`. (`Snacks` `loseFundsWhenHuntry = False` verified; `canStarveToDeath = False`.)
+- **Engine & Backup State (`2026-12-16`):** Migrated Steam KSP to **KSP Retooled `1.13.0.11134` (Unity 6.7)** with Steam Launch Options `-popupwindow -force-d3d12`, **FSR 4.1.2 Balanced** (`RX 9070 XT`), and Scatterer TAA/SMAA disabled (eliminated camera pan/zoom blur; boot `111.8 s -> 49.6 s`, `Hestia 1` `20–30 -> 40–50 FPS`; full FSW/MechJeb2/kRPC/Trajectories/Firefly/RealChute Athena 2 round-trip verified). Pre-Retooled snapshot (`290 MB`: `saves/`, `Ships/`, `settings.cfg`, `CKAN/`) archived at `/home/schau/ksp_backups/oops_pre_retooled_2026-12-16.tar.gz`.
 - **Live / Cached Career Telemetry:** Auto-derived in `tools/session_brief.py` (`make brief`) and `.agents/hooks/compaction_alert.py` (`[STATE UPDATE]` deltas) from `logs/career_state.json` (live kRPC via `mc/server/telemetry.py` + `persistent.sfs` fallback). As of `Y17 D222`: **`$1,381,387` funds** | **`85.9` sci** (`68/145` nodes) | **`804.6` rep** | `Hestia 1` (`4` fresh crew, `136.2` lab data cooking).
 - **KSC Facilities:** **ALL Level 3** (VAB & SPH unlimited parts; `KSC Enhanced 2.0.0`).
 - **Active contracts (`1`):**
