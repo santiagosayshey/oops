@@ -29,7 +29,8 @@ def main() -> None:
         "Deterministic OOPS session brief loaded automatically via SessionStart hook. "
         "Treat these AST-derived FSW signatures, invariants, canonical Gen-2 mission references, "
         "and workspace state as authoritative; read full fsw/*.py modules only when editing them "
-        "or debugging flight logs, and load ksp-reference when designing rockets or checking LV limits.\n\n"
+        "or debugging flight logs, load oops-delegation before starting any mission, "
+        "and load ksp-reference when designing rockets or checking LV limits.\n\n"
         + brief
     )
 

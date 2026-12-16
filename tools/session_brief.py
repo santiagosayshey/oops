@@ -34,6 +34,7 @@ _KEY_FSW_EXPORTS = (
 
 # Cross-module runtime invariants not owned by a single method docstring.
 _CROSS_CUTTING_INVARIANTS = (
+    "Mission Pipeline (every mission): Recon -> Craft Blueprint -> Mission Author -> Pre-Flight Auditor (frozen .craft GO) -> Rollout Briefing (load oops-delegation).",
     "Mission CLI & teardown: supports --from STEP, --dry-run, --no-warp, -v; Ctrl+C/MissionAbort/exception auto-disarms all MechJeb modules, stops warp, cuts throttle, and archives screenshots to lossless WebP.",
     "Comms (connection.py): wait_for_comms() bypasses CommNet wait when vessel.crew_count > 0 and ControlState == full (local Pilot control).",
     "Safety & Separation: call craft.require_vessel(...) at step starts; switch vessel.parts.controlling to retained craft BEFORE decoupling; keep post-sep control-point + craft.activate_engines() outside carrier-presence guards.",

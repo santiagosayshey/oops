@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreInvocation hook: 300k/400k/450k/500k watermarks, un-delegated spike detector, post-compaction re-hydration, and career state delta injection."""
+"""PreInvocation hook: 300k/400k/450k/500k watermarks, delegation & mission-pipeline checks, post-compaction re-hydration, and career state delta injection."""
 
 from __future__ import annotations
 
@@ -28,26 +28,69 @@ HARD_TOKEN_LIMIT = 500_000
 # Flag single-turn context growth >= 35k tokens when no subagent was used (oops-delegation enforcement).
 SPIKE_TOKEN_LIMIT = 35_000
 
+# Whole-file write tools checked for un-delegated mission/blueprint creation in main-session turns.
+_WRITE_TOOLS = frozenset({"write_file", "write_to_file"})
+_WRITE_PATH_KEYS = ("Path", "path", "TargetFile", "target_file")
 
-def _inspect_transcript(transcript_path: Path) -> tuple[int, int, int, int, bool]:
-    """Return (checkpoints, latest_ctx_tokens, last_turn_id, last_turn_delta, last_turn_delegated)."""
+
+def _unquote_arg(raw: Any) -> str:
+    if not isinstance(raw, str):
+        return ""
+    val = raw.strip()
+    if len(val) >= 2 and val[0] == '"' and val[-1] == '"':
+        try:
+            decoded = json.loads(val)
+            if isinstance(decoded, str):
+                return decoded
+        except Exception:
+            return val[1:-1]
+    return val
+
+
+def _matched_pipeline_target(raw_path: str) -> str | None:
+    """Return workspace-relative path if raw_path is under missions/*.py or docs/blueprints/*.json."""
+    if not raw_path:
+        return None
+    norm = raw_path.replace("\\", "/")
+    p = Path(norm)
+    if p.is_absolute():
+        try:
+            rel = p.resolve().relative_to(ROOT.resolve()).as_posix()
+        except Exception:
+            return None
+    else:
+        rel = norm.lstrip("./")
+    parts = rel.split("/")
+    if len(parts) == 2 and parts[0] == "missions" and parts[1].endswith(".py"):
+        return rel
+    if len(parts) == 3 and parts[0] == "docs" and parts[1] == "blueprints" and parts[2].endswith(".json"):
+        return rel
+    return None
+
+
+def _inspect_transcript(transcript_path: Path) -> tuple[int, int, int, int, bool, list[str]]:
+    """Return (checkpoints, latest_ctx_tokens, last_turn_id, last_turn_delta, last_turn_delegated, last_turn_direct_writes)."""
     checkpoints = 0
     latest_ctx_tokens = 0
     turn_id = 0
     cur_first: int | None = None
     cur_last: int | None = None
+    cur_has_response = False
     cur_delegated = False
+    cur_direct_writes: list[str] = []
 
     last_completed_turn = 0
     last_completed_delta = 0
     last_completed_delegated = False
+    last_completed_direct_writes: list[str] = []
 
     def _close_turn() -> None:
-        nonlocal last_completed_turn, last_completed_delta, last_completed_delegated
-        if cur_first is not None and cur_last is not None:
+        nonlocal last_completed_turn, last_completed_delta, last_completed_delegated, last_completed_direct_writes
+        if cur_has_response:
             last_completed_turn = turn_id
-            last_completed_delta = max(0, cur_last - cur_first)
+            last_completed_delta = max(0, cur_last - cur_first) if (cur_first is not None and cur_last is not None) else 0
             last_completed_delegated = cur_delegated
+            last_completed_direct_writes = list(dict.fromkeys(cur_direct_writes))
 
     with transcript_path.open("r", encoding="utf-8") as f:
         for line in f:
@@ -65,8 +108,11 @@ def _inspect_transcript(transcript_path: Path) -> tuple[int, int, int, int, bool
                 turn_id += 1
                 cur_first = None
                 cur_last = None
+                cur_has_response = False
                 cur_delegated = False
+                cur_direct_writes = []
             elif rtype == "PLANNER_RESPONSE":
+                cur_has_response = True
                 inp = int(rec.get("input_tokens") or 0)
                 cached = int(rec.get("cache_read_tokens") or 0)
                 tot = inp + cached
@@ -76,11 +122,30 @@ def _inspect_transcript(transcript_path: Path) -> tuple[int, int, int, int, bool
                         cur_first = tot
                     cur_last = tot
                 for tc in rec.get("tool_calls") or ():
-                    if isinstance(tc, dict) and tc.get("name") == "invoke_subagent":
+                    if not isinstance(tc, dict):
+                        continue
+                    tname = tc.get("name")
+                    if tname == "invoke_subagent":
                         cur_delegated = True
+                    elif turn_id > 0 and tname in _WRITE_TOOLS:
+                        args = tc.get("args")
+                        if isinstance(args, dict):
+                            for key in _WRITE_PATH_KEYS:
+                                if key in args:
+                                    matched = _matched_pipeline_target(_unquote_arg(args.get(key)))
+                                    if matched:
+                                        cur_direct_writes.append(matched)
+                                    break
 
     _close_turn()
-    return checkpoints, latest_ctx_tokens, last_completed_turn, last_completed_delta, last_completed_delegated
+    return (
+        checkpoints,
+        latest_ctx_tokens,
+        last_completed_turn,
+        last_completed_delta,
+        last_completed_delegated,
+        last_completed_direct_writes,
+    )
 
 
 def _emit_steps(steps: list[tuple[str, str]]) -> None:
@@ -204,7 +269,14 @@ def main() -> None:
         return
 
     try:
-        checkpoints, ctx_tokens, last_turn, last_delta, last_delegated = _inspect_transcript(transcript_path)
+        (
+            checkpoints,
+            ctx_tokens,
+            last_turn,
+            last_delta,
+            last_delegated,
+            last_direct_writes,
+        ) = _inspect_transcript(transcript_path)
     except Exception:
         print("{}")
         return
@@ -221,19 +293,34 @@ def main() -> None:
                             "checkpoints": int(v.get("checkpoints", 0)),
                             "warn_tier": int(v.get("warn_tier", 0)),
                             "last_spike_turn": int(v.get("last_spike_turn", 0)),
+                            "last_workflow_turn": int(v.get("last_workflow_turn", 0)),
                         }
                     elif isinstance(v, int):
-                        state[k] = {"checkpoints": v, "warn_tier": 0, "last_spike_turn": 0}
+                        state[k] = {
+                            "checkpoints": v,
+                            "warn_tier": 0,
+                            "last_spike_turn": 0,
+                            "last_workflow_turn": 0,
+                        }
         except Exception:
             state = {}
 
-    entry = state.get(conv_id, {"checkpoints": 0, "warn_tier": 0, "last_spike_turn": 0})
+    entry = state.get(
+        conv_id,
+        {"checkpoints": 0, "warn_tier": 0, "last_spike_turn": 0, "last_workflow_turn": 0},
+    )
     last_checkpoints = entry["checkpoints"]
     warn_tier = entry["warn_tier"]
     last_spike_turn = entry["last_spike_turn"]
+    last_workflow_turn = entry["last_workflow_turn"]
 
-    def _save_state(cp: int, tier: int, spike_turn: int) -> None:
-        state[conv_id] = {"checkpoints": cp, "warn_tier": tier, "last_spike_turn": spike_turn}
+    def _save_state(cp: int, tier: int, spike_turn: int, workflow_turn: int) -> None:
+        state[conv_id] = {
+            "checkpoints": cp,
+            "warn_tier": tier,
+            "last_spike_turn": spike_turn,
+            "last_workflow_turn": workflow_turn,
+        }
         try:
             state_path.parent.mkdir(parents=True, exist_ok=True)
             state_path.write_text(json.dumps(state), encoding="utf-8")
@@ -242,7 +329,7 @@ def main() -> None:
 
     # 1. Post-compaction fallback: re-inject deterministic FSW + workspace brief.
     if checkpoints > last_checkpoints:
-        _save_state(checkpoints, 0, last_turn)
+        _save_state(checkpoints, 0, last_turn, last_turn)
         brief = ""
         try:
             from session_brief import build_brief
@@ -282,10 +369,16 @@ def main() -> None:
         return
 
     steps: list[tuple[str, str]] = []
+    new_tier = warn_tier
+    new_spike_turn = last_spike_turn
+    new_workflow_turn = last_workflow_turn
+    watermark_fired = False
 
     # 2. Tier 4 — Hard pre-compaction watermark (500k): aggressive stop to author a lossless HANDOFF.md.
     if ctx_tokens >= HARD_TOKEN_LIMIT and warn_tier < 4:
-        _save_state(checkpoints, 4, last_turn)
+        new_tier = 4
+        new_spike_turn = last_turn
+        watermark_fired = True
         k_tok = ctx_tokens // 1000
         steps.append(
             (
@@ -300,7 +393,9 @@ def main() -> None:
 
     # 3. Tier 3 — Final heads-up (450k): 50k remaining before hard stop.
     elif ctx_tokens >= FINAL_TOKEN_LIMIT and warn_tier < 3:
-        _save_state(checkpoints, 3, last_turn)
+        new_tier = 3
+        new_spike_turn = last_turn
+        watermark_fired = True
         k_tok = ctx_tokens // 1000
         steps.append(
             (
@@ -315,7 +410,9 @@ def main() -> None:
 
     # 4. Tier 2 — Second heads-up (400k).
     elif ctx_tokens >= MID_TOKEN_LIMIT and warn_tier < 2:
-        _save_state(checkpoints, 2, last_turn)
+        new_tier = 2
+        new_spike_turn = last_turn
+        watermark_fired = True
         k_tok = ctx_tokens // 1000
         steps.append(
             (
@@ -329,7 +426,9 @@ def main() -> None:
 
     # 5. Tier 1 — Soft watermark (300k): passive one-shot heads-up.
     elif ctx_tokens >= SOFT_TOKEN_LIMIT and warn_tier < 1:
-        _save_state(checkpoints, 1, last_turn)
+        new_tier = 1
+        new_spike_turn = last_turn
+        watermark_fired = True
         k_tok = ctx_tokens // 1000
         steps.append(
             (
@@ -342,22 +441,52 @@ def main() -> None:
             )
         )
 
-    # 6. Single-turn un-delegated context-spike enforcement (oops-delegation).
-    elif last_turn > last_spike_turn and not last_delegated and last_delta >= SPIKE_TOKEN_LIMIT:
-        _save_state(checkpoints, warn_tier, last_turn)
+    # 6. Mission pipeline notice: main-session turn wrote missions/*.py or docs/blueprints/*.json without invoke_subagent.
+    workflow_fired = False
+    if last_turn > 0 and last_turn > last_workflow_turn and not last_delegated and last_direct_writes:
+        workflow_fired = True
+        new_workflow_turn = last_turn
+        new_spike_turn = max(new_spike_turn, last_turn)
+        files_str = ", ".join(f"`{p}`" for p in last_direct_writes)
+        steps.append(
+            (
+                f"WORKFLOW NOTICE: The previous main-session turn wrote {files_str} directly without calling "
+                "`invoke_subagent`. Per AGENTS.md Rule 10 and the `oops-delegation` skill, mission scripts and "
+                "craft blueprints follow the standard 5-stage pipeline (`Recon` -> `Craft Blueprint` -> "
+                "`Mission Author` -> `Pre-Flight Auditor` on the frozen `.craft` before rollout).",
+                f"**[WORKFLOW NOTICE]** Direct write to {files_str} without `invoke_subagent` — "
+                "mission scripts and blueprints follow the standard `oops-delegation` pipeline "
+                "(`Craft Blueprint` / `Mission Author` + `Pre-Flight Auditor` before rollout).",
+            )
+        )
+
+    # 7. Single-turn un-delegated context-spike check (oops-delegation).
+    if (
+        not watermark_fired
+        and not workflow_fired
+        and last_turn > 0
+        and last_turn > last_spike_turn
+        and not last_delegated
+        and last_delta >= SPIKE_TOKEN_LIMIT
+    ):
+        new_spike_turn = last_turn
         k_delta = last_delta // 1000
         steps.append(
             (
                 f"DELEGATION CHECK: The previous turn added ~{k_delta}k tokens directly to main context without "
-                "invoking a subagent. Per AGENTS.md and the `oops-delegation` skill, offload heavy log forensics, "
-                "mod/part audits, multi-file research, and full mission/FSW authoring to `research` or `self` subagents "
-                "to prevent context rot.",
+                "invoking a subagent. Per AGENTS.md and the `oops-delegation` skill, route missions through the "
+                "5-stage pipeline (`Recon` -> `Craft Blueprint` -> `Mission Author` -> `Pre-Flight Auditor` -> "
+                "`Operator Rollout Briefing`) and delegate log forensics, mod/part audits, archive surveys, "
+                "and multi-file FSW/tools work to `research` or `self` subagents.",
                 f"**[CONTEXT SPIKE +{k_delta}k]** Previous turn grew main context by ~{k_delta}k tokens without "
-                "delegating — offload heavy reads/logs/authoring via `oops-delegation` subagents.",
+                "delegating — use `oops-delegation` subagents for missions, log forensics, audits, and multi-file work.",
             )
         )
 
-    # 7. Fast-path career state delta injection (0 extra bytes when unchanged).
+    if new_tier != warn_tier or new_spike_turn != last_spike_turn or new_workflow_turn != last_workflow_turn:
+        _save_state(checkpoints, new_tier, new_spike_turn, new_workflow_turn)
+
+    # 8. Fast-path career state delta injection (0 extra bytes when unchanged).
     delta_step = _check_career_delta(artifact_dir, conv_id, sync_only=False)
     if delta_step is not None:
         steps.append(delta_step)
