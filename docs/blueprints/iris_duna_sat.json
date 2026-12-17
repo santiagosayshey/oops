@@ -1,0 +1,560 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "iris_duna_sat",
+  "name": "Iris-Duna — Deep-Space Duna Equatorial Relay",
+  "designation": "OOPS-IRIS-DUNA-SAT",
+  "subtitle": "Hinge-Free 100G Single-RA-100 Relay • 1.460 t Wet • 722 m/s LFO + 99 m/s RCS • 5,000 km 4/3-Resonant Duna Ring",
+  "program": "Iris-Duna",
+  "facility": "VAB",
+  "gravity_ms2": 2.943,
+  "dimensions": {
+    "length_m": 3.106,
+    "standing_height_m": 3.106,
+    "stowed_bus_width_m": 1.702,
+    "stowed_bus_depth_m": 2.289,
+    "stowed_width_m": 3.125,
+    "stowed_depth_m": 3.125,
+    "stowed_radius_max_m": 1.563,
+    "stowed_diameter_m": 3.125,
+    "fairing_bay_id_m": 4.800,
+    "nozzle_clearance_m": 0.076
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "5,000 km Duna Circularization & Precision Ring Phasing",
+      "engine": "48-7S \"Spark\" (20 kN vac, 320 s vac Isp, 3° gimbal, Compact) + 4× RV-1X RCS",
+      "propellant": "27 LF / 33 Ox (0.300 t LFO in MLT-60 Gold) + 15.0 MP (0.060 t in 2× Stratus-V Minified)",
+      "wet_mass_t": 1.460,
+      "burnout_mass_t": 1.160,
+      "dry_mass_t": 1.100,
+      "vac_dv_ms": 722,
+      "rcs_dv_ms": 99,
+      "combined_dv_ms": 821,
+      "circ_burn_dv_ms": 20.0,
+      "circ_burn_s": 1.5,
+      "duna_twr": 4.65,
+      "duna_burnout_twr": 5.86,
+      "kerbin_twr": 1.40
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "IRIS-DUNA RELAY — VERTICAL ELEVATION (3× STACK IN KRONOS 1 5m FAIRING)",
+      "subtitle": "12 Parts • 1.460 t Wet / 1.100 t Dry • 722 m/s LFO + 99 m/s RCS • 3.11 m H × 3.13 m Dish (Bus 1.70 × 2.29 m)",
+      "y_min": -2.0,
+      "y_max": 2.0,
+      "z_min": -0.3,
+      "z_max": 3.5
+    }
+  },
+  "parts": [
+    {
+      "id": "ra100_dish",
+      "callout": 1,
+      "part_name": "RelayAntenna100",
+      "title": "RA-100 Relay Antenna",
+      "category": "Communication",
+      "tech_node": "High-Tech Electrical Systems",
+      "symmetry": "1× (Top Axial Trunk Dish)",
+      "count": 1,
+      "dry_mass_t": 0.650,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 4800,
+      "z_com_m": 1.879,
+      "resources": {},
+      "fuel_config": "Variant: Compact | Fixed 100G Relay (90.7% Arrival / 81.9% Conjunction via Iris-Deep; 99.7% Local to 16-S)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Compact",
+      "pos3d": [0.0, 1.879, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-0.36, 1.699], [-0.36, 1.964], [-1.563, 2.550], [-1.48, 2.620], [0.0, 2.080], [1.48, 2.620], [1.563, 2.550], [0.36, 1.964], [0.36, 1.699]],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#f8fafc",
+            "stroke_width": 1.3
+          },
+          {
+            "type": "rect",
+            "x": -0.09,
+            "y": 2.080,
+            "w": 0.18,
+            "h": 1.026,
+            "fill": "#f59e0b",
+            "stroke": "#fde68a",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap node_stack_bottom directly onto Probodobodyne CHFR top stack node (Y=1.699 m); Variant: Compact",
+        "Compact variant trims 29.6 cm of stack height (total sat H=3.106 m <= 3.50 m) while keeping dish bowl +26.5 cm above CHFR top deck and >36 cm clear of deployed K2 solar wings",
+        "Fixed rigid 3.125 m dish (R=1.563 m) clears Kronos 1's 4.80 m ID fairing by +1.67 m diametral (+83.7 cm radial) with zero hinge/deployment risk"
+      ],
+      "why": "Single hinge-free 100G deep-space trunk dish gives 81.9% worst-case conjunction signal back to Iris-Deep and 99.7% local relay coverage to Communotron 16-S landers and rovers across Duna and Ike."
+    },
+    {
+      "id": "probe_core",
+      "callout": 2,
+      "part_name": "nfex-probe-chfr-1",
+      "title": "Probodobodyne CHFR",
+      "category": "Pods",
+      "tech_node": "Unmanned Tech",
+      "symmetry": "1× (ROOT — Gold-Foil Bus Core)",
+      "count": 1,
+      "dry_mass_t": 0.200,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 5200,
+      "z_com_m": 1.317,
+      "resources": { "ElectricCharge": 1250.0 },
+      "fuel_config": "1,250 EC (9.3× Idle / 4.6× Active-RW 44.8 min Duna Eclipse Margin) | 5.0 kNm RW | SAS L2",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 1.317, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.781,
+            "y": 0.879,
+            "w": 1.562,
+            "h": 0.866,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.4
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set as ROOT part of the Iris-Duna subassembly so flight control stays locked on the probe core after carrier separation",
+        "B9 Surface Switch: Gold Foil (matches Argus-Duna Pro and Iris-Deep aesthetic)",
+        "Built-in 1,250 EC handles max 44.8 min 5,000 km Duna equatorial eclipse (134.5 EC idle / 269.1 EC active-RW) with 9.3×/4.6× margin — zero extra batteries needed"
+      ],
+      "why": "1.56 m chamfered gold-foil core integrates 1,250 EC, 5.0 kNm reaction wheels, flat cardinal decks for solar/MP tanks, and four 45° chamfer bevels right at the CoM plane for precision RCS."
+    },
+    {
+      "id": "solar_wings",
+      "callout": 3,
+      "part_name": "nfs-panel-deploying-advanced-1x2-mro-1",
+      "title": "K2 1x2 'Recon' Advanced Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "High-Power Electrics",
+      "symmetry": "2× Mirror (±X Flat Bus Walls)",
+      "count": 2,
+      "dry_mass_t": 0.020,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 1.590,
+      "resources": {},
+      "fuel_config": "4.00 EC/s @ Kerbin -> 1.56 EC/s @ Duna Aphelion (31.2× Idle Draw; 89 s Full Eclipse Recharge)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.775, 1.590, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "rot3d_deg_r": [0.0, 180.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.851,
+            "y": 0.910,
+            "w": 0.095,
+            "h": 0.708,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 0.756,
+            "y": 0.910,
+            "w": 0.095,
+            "h": 0.708,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach in 2× symmetry centered on ±X flat gold walls of Probodobodyne CHFR at Y=1.590 m (B9 Cell Switch: Advanced default)",
+        "Stowed envelope (|X|=[0.756, 0.851 m], Y=[0.910, 1.619 m], Z=[-0.312, +0.312 m]) sits 100% inside CHFR's flat wall (+71.2 cm inside RA-100 radius, +2.5 cm above MLT-60, +8.0 cm below CHFR top)",
+        "Deploys outward along ±X via craft.deploy_payload(); clears RA-100 Compact underside by >36 cm even when sun-tracking edge-on vertical"
+      ],
+      "why": "Compact NASA MRO-inspired sun-tracking solar wings stow razor-thin (9.5 cm) inside the CHFR wall profile while delivering 1.56 EC/s at Duna aphelion (31.2× idle margin) for just 0.040 t total."
+    },
+    {
+      "id": "mp_tank_fwd",
+      "callout": 4,
+      "part_name": "monopropMiniSphere",
+      "title": "Stratus-V Minified Monopropellant Tank",
+      "category": "Propulsion",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "1× of 2× Opposing (+Z Flat Bus Wall)",
+      "count": 1,
+      "dry_mass_t": 0.010,
+      "fuel_mass_t": 0.030,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 1.317,
+      "resources": { "MonoPropellant": 7.5 },
+      "fuel_config": "7.5 MP (15.0 MP Pair = 0.060 t -> 99 m/s RCS Δv for Sub-Second Ring Period Matching)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 1.317, 0.937],
+      "rot3d_deg": [0.0, -90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "circle",
+            "cx": 0.0,
+            "cy": 1.317,
+            "r": 0.185,
+            "fill": "#cbd5e1",
+            "stroke": "#f8fafc",
+            "stroke_width": 1.0,
+            "opacity": 0.85
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach in 2× symmetry centered on +Z and -Z flat gold walls of Probodobodyne CHFR at Y=1.317 m (90° offset from ±X solar wings)",
+        "Outermost dome reaches Z=+1.144 m (2.289 m total bus depth <= 2.50 m, +41.8 cm strictly inside RA-100 shadow)",
+        "Sits centered at Y=1.317 m (within 1.8 cm of Wet CoM) so MP expenditure causes <0.1 cm CoM shift"
+      ],
+      "why": "Forward (+Z) half of the balanced 15 MP monopropellant reserve enabling sub-second orbital period synchronization via RCS without disturbing spacecraft balance."
+    },
+    {
+      "id": "mp_tank_aft",
+      "callout": 4,
+      "part_name": "monopropMiniSphere",
+      "title": "Stratus-V Minified Monopropellant Tank",
+      "category": "Propulsion",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2× of 2× Opposing (-Z Flat Bus Wall)",
+      "count": 1,
+      "dry_mass_t": 0.010,
+      "fuel_mass_t": 0.030,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 1.317,
+      "resources": { "MonoPropellant": 7.5 },
+      "fuel_config": "7.5 MP (15.0 MP Pair = 0.060 t -> 99 m/s RCS Δv)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 1.317, -0.937],
+      "rot3d_deg": [0.0, 90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "circle",
+            "cx": 0.0,
+            "cy": 1.317,
+            "r": 0.185,
+            "fill": "#cbd5e1",
+            "stroke": "#f8fafc",
+            "stroke_width": 0.9,
+            "opacity": 0.6
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically in 2× symmetry opposite mp_tank_fwd on the -Z flat wall of Probodobodyne CHFR (Y=1.317 m)"
+      ],
+      "why": "Aft (-Z) twin of the monopropellant sphere pair maintaining exact 0.00 cm lateral CoM offset."
+    },
+    {
+      "id": "rcs_1",
+      "callout": 5,
+      "part_name": "RCSblock_01_small",
+      "title": "RV-1X Variable Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "1× of 4× Radial (-X/-Z 45° Chamfer)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 1.340,
+      "resources": {},
+      "fuel_config": "Variant: 4Horn (Orthogonal 4-Way) • Mounted at Operational CoM Plane (Y=1.34 m) for Zero-Torque Phasing",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "4Horn",
+      "pos3d": [-0.605, 1.340, -0.605],
+      "rot3d_deg": [0.0, 45.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.680,
+            "y": 1.267,
+            "w": 0.090,
+            "h": 0.146,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach in 4× Radial symmetry centered on the four 45° chamfered corners of Probodobodyne CHFR at Y=1.340 m",
+        "Switch Variant to Orthogonal 4-horn (4Horn) for crisp prograde/retrograde (H/N) period trimming and lateral translation",
+        "Aligned within 0.5 cm of post-circularization CoM (Y=1.340 m) so H/N phasing pulses produce zero pitch/yaw coupling; +23 cm clear of solar wings and +35 cm clear of MP tanks"
+      ],
+      "why": "Featherweight (0.005 t each) 4-way micro-RCS quad mounted on the 45° CHFR chamfer right at the operational CoM plane for sub-second Duna ring orbital-period matching."
+    },
+    {
+      "id": "rcs_2",
+      "callout": 5,
+      "part_name": "RCSblock_01_small",
+      "title": "RV-1X Variable Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2× of 4× Radial (+X/-Z 135° Chamfer)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 1.340,
+      "resources": {},
+      "fuel_config": "Variant: 4Horn (Orthogonal 4-Way) • 4× Radial Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "4Horn",
+      "pos3d": [0.605, 1.340, -0.605],
+      "rot3d_deg": [0.0, 135.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.590,
+            "y": 1.267,
+            "w": 0.090,
+            "h": 0.146,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4× Radial symmetry with rcs_1 on the +X/-Z 45° CHFR chamfer (Y=1.340 m)"
+      ],
+      "why": "2nd of 4 radially symmetric CoM-plane micro-RCS blocks."
+    },
+    {
+      "id": "rcs_3",
+      "callout": 5,
+      "part_name": "RCSblock_01_small",
+      "title": "RV-1X Variable Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "3× of 4× Radial (+X/+Z 225° Chamfer)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 1.340,
+      "resources": {},
+      "fuel_config": "Variant: 4Horn (Orthogonal 4-Way) • 4× Radial Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "4Horn",
+      "pos3d": [0.605, 1.340, 0.605],
+      "rot3d_deg": [0.0, -135.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.590,
+            "y": 1.267,
+            "w": 0.090,
+            "h": 0.146,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4× Radial symmetry with rcs_1 on the +X/+Z 45° CHFR chamfer (Y=1.340 m)"
+      ],
+      "why": "3rd of 4 radially symmetric CoM-plane micro-RCS blocks."
+    },
+    {
+      "id": "rcs_4",
+      "callout": 5,
+      "part_name": "RCSblock_01_small",
+      "title": "RV-1X Variable Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "4× of 4× Radial (-X/+Z 315° Chamfer)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 1.340,
+      "resources": {},
+      "fuel_config": "Variant: 4Horn (Orthogonal 4-Way) • 4× Radial Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "4Horn",
+      "pos3d": [-0.605, 1.340, 0.605],
+      "rot3d_deg": [0.0, -45.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.680,
+            "y": 1.267,
+            "w": 0.090,
+            "h": 0.146,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4× Radial symmetry with rcs_1 on the -X/+Z 45° CHFR chamfer (Y=1.340 m)"
+      ],
+      "why": "4th of 4 radially symmetric CoM-plane micro-RCS blocks completing exact zero-offset symmetry."
+    },
+    {
+      "id": "prop_tank",
+      "callout": 6,
+      "part_name": "nfex-fueltank-stack-medium-3",
+      "title": "MLT-60 Multipurpose Fuel Tank Cluster",
+      "category": "FuelTank",
+      "tech_node": "Precision Propulsion",
+      "symmetry": "1× (Inline Gold-Foil Propulsion Cluster)",
+      "count": 1,
+      "dry_mass_t": 0.040,
+      "fuel_mass_t": 0.300,
+      "thrust_kn": 0.0,
+      "cost": 340,
+      "z_com_m": 0.637,
+      "resources": { "LiquidFuel": 27.0, "Oxidizer": 33.0 },
+      "fuel_config": "100% FULL Non-Cryo LFO — 27 LF / 33 Ox (0.300 t -> 722 m/s Vac Δv = 36× Circ Budget)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 0.637, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.737,
+            "y": 0.399,
+            "w": 1.475,
+            "h": 0.489,
+            "fill": "url(#vab-gold)",
+            "stroke": "#f59e0b",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath Probodobodyne CHFR bottom stack node (Y=0.885 m)",
+        "B9 Fuel Switch: Gold (LF/O 27 LF / 33 Ox, zero multi-year boiloff); Structure Switch: Stack (adds rigid lower ring above Spark)",
+        "722 m/s vac Δv gives 36× margin over the 20.0 m/s 4/3-resonant circularization burn from 7,249 × 5,000 km Duna orbit"
+      ],
+      "why": "Matches CHFR's 1.5 m footprint and Argus-Duna's gold-foil MLT aesthetic while packing 722 m/s of zero-boiloff LF/Ox into just 0.485 m height."
+    },
+    {
+      "id": "engine",
+      "callout": 7,
+      "part_name": "liquidEngineMini_v2",
+      "title": "48-7S \"Spark\" Liquid Fuel Engine",
+      "category": "Engine",
+      "tech_node": "Propulsion Systems",
+      "symmetry": "1× (Stage 0 Orbital Engine)",
+      "count": 1,
+      "dry_mass_t": 0.130,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 20.0,
+      "cost": 240,
+      "z_com_m": 0.250,
+      "resources": {},
+      "fuel_config": "STAGE 0: 20 kN Vac | 320 s Isp | 3° Gimbal | 1.5 s @ 100% (or 15 s @ 10% Limiter) for 20 m/s Circ",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "rocket_engine",
+      "variant_name": "Compact",
+      "pos3d": [0.0, 0.400, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "z0": 0.076,
+        "z1": 0.400,
+        "r_throat": 0.08,
+        "r_bell": 0.15
+      },
+      "paw_tweaks": [
+        "Snap directly beneath MLT-60 bottom stack node (Y=0.400 m); Variant: Compact",
+        "Clean axial bottom stack node at Y=0.000 m (+7.6 cm strictly below nozzle exit) mates directly onto a TD-06 (or TD-12) decoupler on the Ares 2 interstage truss",
+        "Gimbal: ENABLED (3°); set Thrust Limiter to 10-20% in VAB (or pre-burn) so the 20.0 m/s circularization burn runs a smooth 7-15 s under MechJeb before fine RCS period trim"
+      ],
+      "why": "Proven 320 s vac gimbaled orbital thruster provides generous 722 m/s Δv and a clean bottom axial node for stacked interstage deployment."
+    }
+  ],
+  "checklist": [
+    {
+      "id": "core_stack",
+      "title": "Assemble Compact Gold-Foil Axial Spine (Top -> Bottom)",
+      "detail": "Start with Probodobodyne CHFR (ROOT, B9 Surface: Gold). Top node: RA-100 Relay Antenna (Variant: Compact — trims height to 3.106 m). Bottom node: MLT-60 Multipurpose Fuel Tank Cluster (B9 Fuel: Gold LF/O 27/33, Structure: Stack) -> 48-7S \"Spark\" (Variant: Compact; optional Thrust Limiter 15% for smooth 10 s circularization burns)."
+    },
+    {
+      "id": "solar_mp_walls",
+      "title": "Mount ±X MRO Solar Wings & ±Z Minified MP Tanks",
+      "detail": "On the ±X flat gold walls of Probodobodyne CHFR (2× symmetry, Y=1.590 m), surface-attach 2× K2 1x2 'Recon' Advanced Photovoltaic Panels so they stow 100% inside the flat foil wall (+71 cm inside RA-100 radius). On the ±Z flat gold walls (2× symmetry, Y=1.317 m), surface-attach 2× Stratus-V Minified Monopropellant Tanks (15.0 MP total, bus depth 2.29 m <= 2.50 m)."
+    },
+    {
+      "id": "rcs_com_plane",
+      "title": "Mount 4× CoM-Plane Micro-RCS Blocks on 45° Chamfers",
+      "detail": "Switch to 4× Radial symmetry and surface-attach 4× RV-1X Variable Thruster Blocks (Variant: Orthogonal 4-horn / 4Horn) centered on the four 45° chamfered corners of Probodobodyne CHFR at Y=1.340 m (within 0.5 cm of post-circularization CoM for zero-torque H/N orbital-period phasing). Enable Autostrut -> Grandparent on RA-100 and MLT-60."
+    },
+    {
+      "id": "stack_kronos1",
+      "title": "Save Subassembly & Stack 3× Relays Inside Kronos 1 Fairing",
+      "detail": "Verify 12 parts, 1.460 t Wet / 1.100 t Dry, 0.00 cm lateral CoM offset, 722 m/s LFO + 99 m/s RCS Δv, 1,250 EC, $11,960 cost. Save as 'Iris-Duna Sat' subassembly. Mount 3× satellites (4.38 t combined) on TD-06 decouplers (arrow UP, Crossfeed OFF, Ejection Force 15%) inside the Ares 2 interstage truss beneath Argus-Duna Pro inside Kronos 1's 5 m fairing (4.80 m ID >= 3.125 m RA-100 dish with +1.67 m diametral clearance)."
+    }
+  ]
+}

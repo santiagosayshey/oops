@@ -1,0 +1,933 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "argus_duna",
+  "name": "Argus-Duna Pro — Dual-Body Duna & Ike Gen-2 SCANsat Mapper",
+  "designation": "OOPS-ARGUS-DUNA-01",
+  "subtitle": "Complete 6-Scanner Gen-2 SCANsat + M700 Ore Suite • 10,450 EC • 1,424 m/s Vac Δv • Kronos 1 5m Fairing Rideshare",
+  "program": "Argus-Duna",
+  "facility": "VAB",
+  "gravity_ms2": 2.943,
+  "dimensions": {
+    "length_m": 7.743,
+    "standing_height_m": 7.743,
+    "stowed_width_m": 2.800,
+    "stowed_depth_m": 3.334,
+    "stowed_radius_max_m": 1.836,
+    "stowed_diameter_m": 3.672,
+    "fairing_bay_id_m": 4.800,
+    "nozzle_clearance_m": 0.076
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "Duna Polar Deployment & Stage-2 Ike Transfer / Polar Insertion",
+      "engine": "48-7S \"Spark\" (20 kN vac, 320 s vac Isp, 3° gimbal, Compact)",
+      "propellant": "162 LF / 198 Ox (1.800 t zero-boiloff LFO in MLT-240 + MLT-120 Gold Clusters)",
+      "wet_mass_t": 4.935,
+      "burnout_mass_t": 3.135,
+      "dry_mass_t": 3.135,
+      "vac_dv_ms": 1424,
+      "duna_polar_deploy_dv_ms": 377,
+      "ike_hop_polar_dv_ms": 445,
+      "spare_dv_ms": 602,
+      "duna_twr": 1.38,
+      "duna_burnout_twr": 2.17,
+      "kerbin_twr": 0.41
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "ARGUS-DUNA PRO — VERTICAL ELEVATION (KRONOS 1 5m FAIRING FIT)",
+      "subtitle": "20 Parts • 4.935 t Wet / 3.135 t Dry • 1,424 m/s Vac Δv • 10,450 EC • R_max 1.84 m (<= 2.40 m inside 5m Fairing)",
+      "y_min": -2.4,
+      "y_max": 2.4,
+      "z_min": -0.4,
+      "z_max": 8.1
+    }
+  },
+  "parts": [
+    {
+      "id": "m700_scanner",
+      "callout": 1,
+      "part_name": "SurveyScanner",
+      "title": "M700 Survey Scanner",
+      "category": "Science",
+      "tech_node": "Advanced Exploration",
+      "symmetry": "1× (Top Axial Clamshell)",
+      "count": 1,
+      "dry_mass_t": 0.200,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1500,
+      "z_com_m": 6.606,
+      "resources": {},
+      "fuel_config": "Variant: Size0 (0.625m) | ResLo + Stock Ore Survey (3.0° FOV) | Unobstructed Clamshell Deploy",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Size0",
+      "pos3d": [0.0, 5.4856, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.346,
+            "y": 5.468,
+            "w": 0.692,
+            "h": 2.275,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap node_stack_bottom directly onto B-3K top stack node (Y=5.486 m); Variant: Size0 (exact 0.625m base match)",
+        "Centerline axial mount contributes 0.000 t·m lateral CoM offset and keeps 1.45 m stowed clamshell inside CHFR shadow",
+        "Elevated strictly above SCAN-RX (Y_max=5.478 m) and stowed R-EO-1 (Y_max=5.462 m) so both unfolding petals deploy into 100% free space"
+      ],
+      "why": "Provides instant stock planetary Ore overlay plus SCANsat ResLo coverage for Duna and Ike while sitting cleanly on the centerline mast with zero wing-deploy interference."
+    },
+    {
+      "id": "battery_aux",
+      "callout": 2,
+      "part_name": "battery-0625",
+      "title": "B-3K Rechargeable Battery Bank",
+      "category": "Electrical",
+      "tech_node": "High-Power Electrics",
+      "symmetry": "1× (Top 0.625m Mast Pedestal)",
+      "count": 1,
+      "dry_mass_t": 0.140,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 3150,
+      "z_com_m": 5.064,
+      "resources": { "ElectricCharge": 2800.0 },
+      "fuel_config": "2,800 EC Auxiliary Bank (10,450 EC Total Bus Capacity -> 25.7% Duna Eclipse Margin)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 5.0636, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.313,
+            "y": 4.645,
+            "w": 0.625,
+            "h": 0.857,
+            "fill": "#334155",
+            "stroke": "#facc15",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap inline onto Probodobodyne CHFR node_stack_top (Y=4.663 m); carries only the lightweight 0.20 t M700 above it",
+        "Stack-only part (no node_attach): keeping B-3K at the top avoids placing a 0.625m neck beneath the 4.9 t bus during Kronos 1 launch",
+        "Narrow 0.313 m radius opens a wide -X top-deck shelf for SCAN-RX (+14.0 cm clear of B-3K) and lifts M700 strictly above all upper scanners"
+      ],
+      "why": "Completes the 10,450 EC eclipse battery reserve (B-6K 6,400 + B-3K 2,800 + CHFR 1,250) and doubles as a zero-clipping 0.625m riser mast for the M700 Survey Scanner."
+    },
+    {
+      "id": "scan_rx",
+      "callout": 3,
+      "part_name": "scansat-resources-hyperion-1",
+      "title": "SCAN-RX Hyperspectral Resource Mapper",
+      "category": "Science",
+      "tech_node": "Experimental Science",
+      "symmetry": "1× (-X CHFR Top Deck)",
+      "count": 1,
+      "dry_mass_t": 0.500,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 17500,
+      "z_com_m": 5.175,
+      "resources": {},
+      "fuel_config": "ResHi Hyperspectral Scanner (3.0° FOV) | Counter-Balanced Opposite +X VS-3 Imager",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.644, 5.175, 0.0],
+      "rot3d_deg": [0.0, 90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.853,
+            "y": 4.662,
+            "w": 0.401,
+            "h": 0.816,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#a78bfa",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach upright onto -X flat shelf of Probodobodyne CHFR top deck (Y=4.663 m), rotated 90° around Y so 0.40 m thin profile faces ±X",
+        "Mount node sits squarely on the CHFR top deck at X=-0.644 m (11.3 cm inside -0.757 m rim); inner wall (X=-0.452 m) clears B-3K (-0.313 m) by +14.0 cm",
+        "Moment (-0.322 t·m) + -X DTS-J1 (-0.049 t·m) = -0.371 t·m, canceling +X VS-3 (+0.371 t·m) to 0.00 cm X CoM offset"
+      ],
+      "why": "Heaviest payload scanner (0.50 t) placed upright solidly on the -X CHFR top deck so it balances the opposite +X VS-3 imager to 0.00 cm lateral X CoM error."
+    },
+    {
+      "id": "probe_core",
+      "callout": 4,
+      "part_name": "nfex-probe-chfr-1",
+      "title": "Probodobodyne CHFR",
+      "category": "Pods",
+      "tech_node": "Unmanned Tech",
+      "symmetry": "1× (ROOT — Chamfered Core)",
+      "count": 1,
+      "dry_mass_t": 0.200,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 5200,
+      "z_com_m": 4.281,
+      "resources": { "ElectricCharge": 1250.0 },
+      "fuel_config": "1,250 EC Built-In | 5.0 kNm Reaction Wheels | Full SAS + KerbNet",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 4.281, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.781,
+            "y": 3.843,
+            "w": 1.562,
+            "h": 0.866,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.4
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set as ROOT part of Argus-Duna Pro subassembly (control point stays fixed on probe core after carrier separation)",
+        "B9 Surface Switch: Gold Foil (matches CHFR Bus, CHFR Compact Bus, MLT-240, and MLT-120)",
+        "5.0 kNm internal reaction wheels provide crisp polar-orbit attitude control without needing monopropellant RCS"
+      ],
+      "why": "1.875m-class chamfered octagonal probe core supplies 5 kNm reaction wheels, 1,250 EC, and four wide flat cardinal mounting decks for the Gen-2 SCANsat suite."
+    },
+    {
+      "id": "vs3_imager",
+      "callout": 5,
+      "part_name": "scansat-recon-worldview-3-1",
+      "title": "VS-3 Advanced High Resolution Imager",
+      "category": "Science",
+      "tech_node": "Unmanned Tech",
+      "symmetry": "1× (+X Bus Wall)",
+      "count": 1,
+      "dry_mass_t": 0.300,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 18400,
+      "z_com_m": 3.850,
+      "resources": {},
+      "fuel_config": "VisHi + Anomaly High-Res Optical Imager (2.5° FOV) • Balances -X SCAN-RX + DTS-J1",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [1.235, 3.850, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.785,
+            "y": 2.998,
+            "w": 0.872,
+            "h": 1.561,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach upright parallel to +X flat gold wall of CHFR / CHFR Bus (X=+1.235 m, Y=3.850 m; inner hull sits cleanly outside CHFR_Common rim at X=+0.785 m)",
+        "Vertical span [3.00, 4.56 m] stays +1.05 m above 4× OX-10L solar panels and +10.4 cm below CHFR top deck",
+        "Moment (+0.3705 t·m) cancels -X SCAN-RX (-0.3220 t·m) + DTS-J1 (-0.0487 t·m) to 0.00 cm lateral X CoM offset"
+      ],
+      "why": "Delivers 2.5° wide-FOV high-resolution visual and anomaly mapping for both Duna and Ike while counter-balancing SCAN-RX and DTS-J1 across the X axis."
+    },
+    {
+      "id": "dts_j1",
+      "callout": 6,
+      "part_name": "restock-antenna-stack-2",
+      "title": "Communotron DTS-J1",
+      "category": "Communication",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "1× (-X Bus Wall HGA)",
+      "count": 1,
+      "dry_mass_t": 0.055,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 900,
+      "z_com_m": 3.900,
+      "resources": {},
+      "fuel_config": "Variant: Gold | 5G Fixed Direct HGA (No Deploy Required) • Zero Clearance Conflicts",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Gold",
+      "pos3d": [-0.885, 3.900, 0.0],
+      "rot3d_deg": [0.0, 0.0, 90.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.144,
+            "y": 3.431,
+            "w": 0.384,
+            "h": 0.982,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fbbf24",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach onto open -X flat wall of CHFR / CHFR Bus at Y=3.900 m (rotated +90° about Z so fixed dish faces outward along -X)",
+        "Variant: Gold (matches CHFR/MLT bus); base seats cleanly against -X wall with zero overlap against CHFR_Common",
+        "Spans Y=[3.39, 4.37 m] and Z=[-0.47, +0.47 m] -> +29 cm below SCAN-RX, +1.44 m above OX-10L, and +29 cm clear of both MS-2A and R-EO-1"
+      ],
+      "why": "Fixed 5G gold-foil direct antenna gives strong science transmission throughput through the Iris-Duna relay ring with zero moving parts and wide clearance on the open -X wall."
+    },
+    {
+      "id": "ms2a_scanner",
+      "callout": 7,
+      "part_name": "scansat-multi-msi-1",
+      "title": "MS-2A Advanced Multispectral Scanner",
+      "category": "Science",
+      "tech_node": "Advanced Science Tech",
+      "symmetry": "1× (+Z Bus Wall)",
+      "count": 1,
+      "dry_mass_t": 0.250,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 15000,
+      "z_com_m": 3.850,
+      "resources": {},
+      "fuel_config": "Variant: Gold | VisLo + Biome + ResLo Multispectral (4.0° FOV) • Balances -Z Radar Stack",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Gold",
+      "pos3d": [0.0, 3.850, 1.235],
+      "rot3d_deg": [0.0, 180.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.523,
+            "y": 3.115,
+            "w": 0.973,
+            "h": 1.402,
+            "fill": "url(#vab-gold)",
+            "stroke": "#f59e0b",
+            "stroke_width": 1.1,
+            "opacity": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach flush by its rear mount onto +Z flat wall of CHFR / CHFR Bus (Z=+1.235 m, Y=3.850 m, rotated 180° around Y)",
+        "Variant: Gold Insulation (default, matches CHFR bus); outer face at Z=+1.833 m leaves +0.57 m radial margin inside 5m fairing",
+        "Moment (+0.3088 t·m) balances -Z R-EO-1 + SAR-X + 16-S (-0.2700 t·m) to 0.79 cm wet / 1.24 cm dry Z CoM offset (<< 2 cm)"
+      ],
+      "why": "Wide 4.0° FOV Gen-2 multispectral imager knocks out Duna and Ike biome + low-res visual + low-res resource surveys simultaneously."
+    },
+    {
+      "id": "reo1_radar",
+      "callout": 8,
+      "part_name": "scansat-radar-seasat-1",
+      "title": "R-EO-1 Radar Antenna",
+      "category": "Science",
+      "tech_node": "Electrics",
+      "symmetry": "1× (-Z Bus Wall, Inverted)",
+      "count": 1,
+      "dry_mass_t": 0.125,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 5500,
+      "z_com_m": 3.380,
+      "resources": {},
+      "fuel_config": "AltLo Folding Radar Altimeter (3.5° FOV) • Inverted -Z Mount (Zero Stowed/Deployed Clipping)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 3.380, -0.865],
+      "rot3d_deg": [180.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.565,
+            "y": 2.909,
+            "w": 1.175,
+            "h": 2.553,
+            "fill": "#475569",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach INVERTED (rotated 180° about X) onto -Z flat wall of Probodobodyne CHFR Bus at Y=3.380 m (Z=-0.865 m)",
+        "Inverted orientation raises the folded SeaSat pack above CHFR (Y=[2.91, 5.46 m], strictly below M700 and +29 cm clear of B-3K) with ZERO wall clipping",
+        "When deployed via craft.start_scansat(), the 5.1 m radar boom swings cleanly outward along -Z at Y=[2.55, 3.58 m] (+61 cm above OX-10L, +15 cm above 16-S)"
+      ],
+      "why": "3.5° wide-FOV low-resolution altimetry radar mounted inverted on the -Z CHFR Bus wall so both its stowed folded pack and its deployed 5.1 m boom clear every part on the spacecraft."
+    },
+    {
+      "id": "bus_main",
+      "callout": 9,
+      "part_name": "nfex-bus-chfr-1",
+      "title": "Probodobodyne CHFR Bus",
+      "category": "Payload",
+      "tech_node": "Unmanned Tech",
+      "symmetry": "1× (Upper Hollow Bay)",
+      "count": 1,
+      "dry_mass_t": 0.090,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1200,
+      "z_com_m": 3.469,
+      "resources": {},
+      "fuel_config": "Gold Foil Hollow Bus • Upper Half of Combined 1.12 m Internal B-6K Battery Bay",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 3.469, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.757,
+            "y": 3.070,
+            "w": 1.515,
+            "h": 0.799,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath Probodobodyne CHFR bottom stack node (Y=3.849 m)",
+        "B9 Surface Switch: Gold; Endcap Switch: None (keeps combined 1.12 m hollow cavity open into CHFR Compact Bus for B-6K!)",
+        "1.48 m inner bore gives +11.6 cm radial clearance and +11.2 cm top headroom around internal B-6K battery"
+      ],
+      "why": "Combines seamlessly with CHFR Compact Bus (Endcap: None) to enclose the 1.04 m tall B-6K battery completely internally with zero clipping while forming wide flat scanner walls."
+    },
+    {
+      "id": "battery_main",
+      "callout": 10,
+      "part_name": "battery-125",
+      "title": "B-6K Rechargeable Battery Bank",
+      "category": "Electrical",
+      "tech_node": "Specialized Electrics",
+      "symmetry": "1× (Internal to CHFR Bus Bay)",
+      "count": 1,
+      "dry_mass_t": 0.320,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 7200,
+      "z_com_m": 3.239,
+      "resources": { "ElectricCharge": 6400.0 },
+      "fuel_config": "6,400 EC Main Bank • Snapped Internally onto CHFR Compact Bus bottom01 (100% Enclosed)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 3.239, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 2.716,
+            "w": 1.250,
+            "h": 1.040,
+            "fill": "#1e293b",
+            "stroke": "#facc15",
+            "stroke_width": 1.0,
+            "stroke_dasharray": "4,3"
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap node_stack_bottom onto CHFR Compact Bus internal node_stack_bottom01 (Y=2.729 m) BEFORE closing stack with CHFR Bus (Endcap: None)",
+        "1.25 m dia × 1.04 m tall fits 100% inside the 1.48 m × 1.12 m combined CHFR Compact Bus + CHFR Bus hollow cavity (+11.6 cm radial / +11.2 cm vertical margin)",
+        "Provides 6,400 EC primary eclipse storage on exact centerline (0.000 t·m lateral CoM offset)"
+      ],
+      "why": "Primary 6,400 EC battery bank stows 100% internally inside the combined CHFR Bus + Compact Bus bay, saving 1.04 m of overall rocket height and protecting the cell stack."
+    },
+    {
+      "id": "bus_compact",
+      "callout": 11,
+      "part_name": "nfex-bus-chfr-2",
+      "title": "Probodobodyne CHFR Compact Bus",
+      "category": "Payload",
+      "tech_node": "Unmanned Tech",
+      "symmetry": "1× (Lower Hollow Bay)",
+      "count": 1,
+      "dry_mass_t": 0.045,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 2.899,
+      "resources": {},
+      "fuel_config": "Gold Foil Lower Bus • Internal Floor Node Holds B-6K Battery Bank",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 2.899, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.757,
+            "y": 2.697,
+            "w": 1.515,
+            "h": 0.413,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath Probodobodyne CHFR Bus bottom node (Y=3.090 m)",
+        "B9 Surface Switch: Gold; Endcap Switch: None (clean mate onto MLT-240 top ring)",
+        "Internal node_stack_bottom01 (Y=2.729 m) anchors B-6K Rechargeable Battery Bank squarely inside the combined 1.12 m bay"
+      ],
+      "why": "Extends the hollow CHFR bus from 0.76 m to 1.13 m so the 1.04 m B-6K battery fits completely inside with zero clipping, and keeps all upper scanners >1.0 m clear of the solar array band."
+    },
+    {
+      "id": "comm_16s",
+      "callout": 12,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "Start",
+      "symmetry": "1× (-Z MLT-240 Backup Omni)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 2.350,
+      "resources": {},
+      "fuel_config": "250k Fixed Omni Backup Antenna • Zero-Deploy Carrier/Relay Link",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 2.350, -0.835],
+      "rot3d_deg": [90.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.593,
+            "y": 2.304,
+            "w": 1.187,
+            "h": 0.092,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach horizontally on the upper -Z face of MLT-240 at Y=2.350 m (rotated +90° about X so dipole faces outward along -Z)",
+        "Spans Y=[2.30, 2.40 m] -> +36 cm strictly above OX-10L (1.94 m), +15 cm below deployed R-EO-1 (2.55 m), and +51 cm below stowed R-EO-1 (2.91 m)",
+        "Always-on fixed omni guarantees uninterrupted command authority during carrier staging and local Iris-Duna passes"
+      ],
+      "why": "Lightweight 0.015 t indestructible fixed backup omni ensures zero comms blackout during carrier separation and local Duna/Ike relay passes while adding trim mass on -Z."
+    },
+    {
+      "id": "tank_upper",
+      "callout": 13,
+      "part_name": "nfex-fueltank-stack-medium-1",
+      "title": "MLT-240 Multipurpose Fuel Tank Cluster",
+      "category": "FuelTank",
+      "tech_node": "Precision Propulsion",
+      "symmetry": "1× (Upper Propulsion Cluster)",
+      "count": 1,
+      "dry_mass_t": 0.150,
+      "fuel_mass_t": 1.200,
+      "thrust_kn": 0.0,
+      "cost": 1360,
+      "z_com_m": 1.991,
+      "resources": { "LiquidFuel": 108.0, "Oxidizer": 132.0 },
+      "fuel_config": "100% FULL Non-Cryo LFO — 108 LF / 132 Ox (1.200 t) • Hosts 4× OX-10L Solar Panels",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 1.991, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.740,
+            "y": 1.219,
+            "w": 1.475,
+            "h": 1.500,
+            "fill": "url(#vab-gold)",
+            "stroke": "#f59e0b",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath Probodobodyne CHFR Compact Bus bottom node (Y=2.718 m)",
+        "B9 Fuel Switch: LF/O (108 LF / 132 Ox, zero multi-year boiloff); Surface: Gold Foil; Structure: Stack",
+        "Lower structural ring (Y=1.430 m) carries the 4× radial OX-10L solar panels strictly below all upper CHFR scanners"
+      ],
+      "why": "Primary 1.20 t zero-boiloff LF/Ox propellant cluster matching the 1.875m CHFR bus diameter and providing clean 4-way solar array mounting well clear of all six scanners."
+    },
+    {
+      "id": "solar_1",
+      "callout": 14,
+      "part_name": "solarPanelOX10L",
+      "title": "OX-10L 1x5 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "High-Power Electrics",
+      "symmetry": "1× of 4× Radial (-X/-Z 45°)",
+      "count": 1,
+      "dry_mass_t": 0.090,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1200,
+      "z_com_m": 1.430,
+      "resources": {},
+      "fuel_config": "3.22 EC/s @ Duna Aphelion (12.87 EC/s ×4 vs 7.80 EC/s Draw) • 45° Diagonal Mount",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.520, 1.430, -0.520],
+      "rot3d_deg": [0.0, 45.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.117,
+            "y": 0.918,
+            "w": 0.597,
+            "h": 1.025,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach in 4× Radial symmetry on MLT-240 lower structural band at Y=1.430 m, clocked at 45° diagonals (clear of cardinal scanners)",
+        "Stowed vertical span [0.917, 1.943 m] clears SAR-X below (Y_max=0.891 m) by +2.6 cm, 16-S above (Y_min=2.304 m) by +36.1 cm, and deployed R-EO-1 (Y_min=2.550 m) by +60.7 cm",
+        "Stowed outer corner radius R=1.23 m (2.45 m dia) tucks tightly inside 5m fairing; 4× wings deliver 12.87 EC/s at Duna aphelion"
+      ],
+      "why": "Quad sun-tracking 1x5 arrays sustain all 6 active SCANsat/M700 scanners (7.80 EC/s continuous) at Duna aphelion (0.39× solar flux) and rapidly recharge the 10,450 EC bank post-eclipse."
+    },
+    {
+      "id": "solar_2",
+      "callout": 14,
+      "part_name": "solarPanelOX10L",
+      "title": "OX-10L 1x5 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "High-Power Electrics",
+      "symmetry": "2× of 4× Radial (+X/-Z 135°)",
+      "count": 1,
+      "dry_mass_t": 0.090,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1200,
+      "z_com_m": 1.430,
+      "resources": {},
+      "fuel_config": "3.22 EC/s @ Duna Aphelion (12.87 EC/s ×4) • 4× Radial Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.520, 1.430, -0.520],
+      "rot3d_deg": [0.0, 135.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.520,
+            "y": 0.918,
+            "w": 0.597,
+            "h": 1.025,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4× Radial symmetry with solar_1 at Y=1.430 m (+X/-Z 45° diagonal)"
+      ],
+      "why": "2nd of 4 radially symmetric OX-10L solar wings on the lower MLT-240 propulsion deck."
+    },
+    {
+      "id": "solar_3",
+      "callout": 14,
+      "part_name": "solarPanelOX10L",
+      "title": "OX-10L 1x5 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "High-Power Electrics",
+      "symmetry": "3× of 4× Radial (+X/+Z 225°)",
+      "count": 1,
+      "dry_mass_t": 0.090,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1200,
+      "z_com_m": 1.430,
+      "resources": {},
+      "fuel_config": "3.22 EC/s @ Duna Aphelion (12.87 EC/s ×4) • 4× Radial Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.520, 1.430, 0.520],
+      "rot3d_deg": [0.0, -135.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.520,
+            "y": 0.918,
+            "w": 0.597,
+            "h": 1.025,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.9,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4× Radial symmetry with solar_1 at Y=1.430 m (+X/+Z 45° diagonal)"
+      ],
+      "why": "3rd of 4 radially symmetric OX-10L solar wings on the lower MLT-240 propulsion deck."
+    },
+    {
+      "id": "solar_4",
+      "callout": 14,
+      "part_name": "solarPanelOX10L",
+      "title": "OX-10L 1x5 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "High-Power Electrics",
+      "symmetry": "4× of 4× Radial (-X/+Z 315°)",
+      "count": 1,
+      "dry_mass_t": 0.090,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1200,
+      "z_com_m": 1.430,
+      "resources": {},
+      "fuel_config": "3.22 EC/s @ Duna Aphelion (12.87 EC/s ×4) • 4× Radial Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.520, 1.430, 0.520],
+      "rot3d_deg": [0.0, -45.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.117,
+            "y": 0.918,
+            "w": 0.597,
+            "h": 1.025,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.9,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4× Radial symmetry with solar_1 at Y=1.430 m (-X/+Z 45° diagonal)"
+      ],
+      "why": "4th of 4 radially symmetric OX-10L solar wings completing exact zero-offset solar array symmetry."
+    },
+    {
+      "id": "tank_lower",
+      "callout": 15,
+      "part_name": "nfex-fueltank-stack-medium-2",
+      "title": "MLT-120 Multipurpose Fuel Tank Cluster",
+      "category": "FuelTank",
+      "tech_node": "Precision Propulsion",
+      "symmetry": "1× (Lower Propulsion Cluster)",
+      "count": 1,
+      "dry_mass_t": 0.075,
+      "fuel_mass_t": 0.600,
+      "thrust_kn": 0.0,
+      "cost": 680,
+      "z_com_m": 0.787,
+      "resources": { "LiquidFuel": 54.0, "Oxidizer": 66.0 },
+      "fuel_config": "100% FULL Non-Cryo LFO — 54 LF / 66 Ox (0.600 t) • Combined 1,424 m/s Vac Δv",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 0.787, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.740,
+            "y": 0.400,
+            "w": 1.475,
+            "h": 0.821,
+            "fill": "url(#vab-gold)",
+            "stroke": "#f59e0b",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath MLT-240 bottom stack node (Y=1.220 m)",
+        "B9 Fuel Switch: LF/O (54 LF / 66 Ox, zero multi-year boiloff); Surface: Gold Foil; Structure: Stack",
+        "Adds +475 m/s over MLT-240 alone so Argus-Duna Pro completes Duna polar mapping (377 m/s) + Stage-2 Ike transfer & polar capture (445 m/s) with 602 m/s spare"
+      ],
+      "why": "Completes the 1.80 t zero-boiloff propellant load needed to perform both Duna polar orbit insertion from Carrier Ap and the subsequent Stage-2 Ike polar mapping hop with >600 m/s margin."
+    },
+    {
+      "id": "sarx_radar",
+      "callout": 16,
+      "part_name": "scansat-sar-paz-1",
+      "title": "SAR-X Antenna",
+      "category": "Science",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "1× (-Z MLT-120 Wall)",
+      "count": 1,
+      "dry_mass_t": 0.180,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 8000,
+      "z_com_m": 0.655,
+      "resources": {},
+      "fuel_config": "AltHi X-Band SAR Plank (1.5° FOV) • Flush Horizontal Mount Below Solar Band",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 0.655, -0.830],
+      "rot3d_deg": [-90.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.870,
+            "y": 0.419,
+            "w": 1.740,
+            "h": 0.473,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach horizontally against -Z face of MLT-120 at Y=0.655 m (rotated -90° about X so flat radiating face points -Z, 10.8 cm thin)",
+        "Vertical span [0.419, 0.891 m] clears Spark engine top (0.400 m) by +1.9 cm and 4× OX-10L bottom (0.917 m) by +2.6 cm",
+        "Contributes -0.1494 t·m toward balancing +Z MS-2A (+0.3088 t·m) together with R-EO-1 and 16-S"
+      ],
+      "why": "Ultra-slim 10.8 cm fixed X-band high-resolution altimetry radar tucks cleanly beneath the solar array band on the -Z tank wall and balances MS-2A across the Z axis."
+    },
+    {
+      "id": "engine",
+      "callout": 17,
+      "part_name": "liquidEngineMini_v2",
+      "title": "48-7S \"Spark\" Liquid Fuel Engine",
+      "category": "Engine",
+      "tech_node": "Propulsion Systems",
+      "symmetry": "1× (Stage 0 Orbital Engine)",
+      "count": 1,
+      "dry_mass_t": 0.130,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 20.0,
+      "cost": 240,
+      "z_com_m": 0.250,
+      "resources": {},
+      "fuel_config": "STAGE 0: 20 kN Vac | 320 s Isp | 3° Gimbal | 1.38 Duna TWR (2.17 Burnout)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "rocket_engine",
+      "variant_name": "Compact",
+      "pos3d": [0.0, 0.400, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "z0": 0.076,
+        "z1": 0.400,
+        "r_throat": 0.08,
+        "r_bell": 0.15
+      },
+      "paw_tweaks": [
+        "Snap directly beneath MLT-120 bottom stack node (Y=0.400 m); Variant: Compact",
+        "Bottom stack node at Y=0.000 m (+7.6 cm strictly below nozzle exit and +41.9 cm below SAR-X) mates directly onto TD-12 decoupler atop Iris-Duna carrier",
+        "Gimbal: ENABLED (3°); lateral CoM offset 0.79 cm wet / 1.24 cm dry ensures crisp straight burns with <0.3° gimbal trim"
+      ],
+      "why": "Proven 320 s vac gimbaled orbital engine delivers 1.38 Duna TWR (0.41 Kerbin TWR), clean sub-2-minute polar insertion burns, and effortless fine orbital-period tuning."
+    }
+  ],
+  "checklist": [
+    {
+      "id": "core_stack_internal_batt",
+      "title": "Build Gold-Foil CHFR Spine with Internal B-6K & Top B-3K",
+      "detail": "Start with Probodobodyne CHFR (ROOT, B9 Surface: Gold). Snap Probodobodyne CHFR Bus underneath (Surface: Gold, Endcap: None) -> Probodobodyne CHFR Compact Bus (Surface: Gold, Endcap: None). BEFORE attaching fuel tanks, snap B-6K Rechargeable Battery Bank (6,400 EC) internally onto CHFR Compact Bus's bottom01 node so it sits 100% enclosed inside the combined 1.12 m bay. Below Compact Bus, snap MLT-240 (LF/O 108/132, Gold, Stack) -> MLT-120 (LF/O 54/66, Gold, Stack) -> 48-7S \"Spark\" (Variant: Compact). Atop CHFR top node, snap B-3K (2,800 EC) -> M700 Survey Scanner (Variant: Size0)."
+    },
+    {
+      "id": "solar_ring",
+      "title": "Mount 4× Radial OX-10L Solar Panels on MLT-240 (45° Diagonals)",
+      "detail": "Switch to 4× Radial symmetry and surface-attach 4× OX-10L 1x5 Photovoltaic Panels on the lower structural band of MLT-240 (Y=1.43 m), clocked at the 45°/135°/225°/315° diagonals. Confirm vertical band [0.92, 1.94 m] clears SAR-X below, 16-S above, and deployed R-EO-1."
+    },
+    {
+      "id": "x_axis_scanners",
+      "title": "Balance X-Axis: +X VS-3 vs -X SCAN-RX & DTS-J1",
+      "detail": "On the +X flat wall of CHFR/CHFR Bus (Y=3.85 m), surface-attach VS-3 Advanced High Resolution Imager upright parallel to the hull. On the -X shelf of CHFR top deck (X=-0.64 m, rotated 90° about Y so 0.40 m thin side faces ±X), surface-attach SCAN-RX Hyperspectral Resource Mapper upright (+14 cm clear of B-3K, strictly below M700). On the open -X wall of CHFR/CHFR Bus (Y=3.90 m), mount Communotron DTS-J1 (Variant: Gold) facing outward along -X. Confirm X CoM offset = 0.00 cm."
+    },
+    {
+      "id": "z_axis_scanners",
+      "title": "Balance Z-Axis: +Z MS-2A vs -Z R-EO-1 (Inverted), SAR-X & 16-S",
+      "detail": "On the +Z flat wall of CHFR/CHFR Bus (Y=3.85 m), surface-attach MS-2A Advanced Multispectral Scanner (Variant: Gold). On the -Z face: mount R-EO-1 Radar Antenna INVERTED (rotated 180° about X) on CHFR Bus at Y=3.38 m so its folded pack rises clear of the bus and its deployed boom swings cleanly below CHFR top deck; mount Communotron 16-S horizontally on upper MLT-240 at Y=2.35 m; mount SAR-X Antenna horizontally on MLT-120 at Y=0.655 m (below OX-10L, above Spark). Confirm Z CoM offset = 0.79 cm wet / 1.24 cm dry."
+    },
+    {
+      "id": "fairing_integration",
+      "title": "Verify CoM, Save Subassembly & Mate to Iris-Duna Carrier",
+      "detail": "Toggle VAB CoM indicator and confirm thrust vector passes cleanly through CoM (0.79 cm wet / 1.24 cm dry lateral offset). Enable Autostrut -> Grandparent on B-3K, M700, MLT-240, and MLT-120. Save as 'Argus-Duna Pro' subassembly (20 parts, 4.935 t wet / 3.135 t dry, 1,424 m/s vac Δv, 10,450 EC, 7.74 m H × 3.67 m max dia) and attach Spark bottom node (Y=0.00 m) onto TD-12 decoupler (arrow UP, Crossfeed OFF) inside Kronos 1's 5m fairing."
+    }
+  ]
+}
