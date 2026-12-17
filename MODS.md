@@ -26,7 +26,7 @@ All local fixes live in `GameData/OOPS_Patches/` so original mod files remain un
 | `MechJebUnlocked` | Unlocks all MechJeb2 modules from Career start | Manual / Local | Required for full FSW automation from Day 1 |
 
 <!-- BEGIN CKAN -->
-## 3. CKAN-Managed Mods (70 User-Selected)
+## 3. CKAN-Managed Mods (68 User-Selected)
 
 Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` (excluding `43` auto-installed dependencies and `10` DLC/texture/config sub-packs).
 
@@ -88,8 +88,6 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 | **Near Future Propulsion** | `NearFuturePropulsion` | `1.3.6` | Advanced electric engines and two new fuel types in a fully developed stockalike aesthetic. |
 | **Near Future Solar** | `NearFutureSolar` | `1.3.3` | New solar panels in a variety of sizes and types |
 | **Near Future Spacecraft** | `NearFutureSpacecraft` | `1.4.6` | New command pods, control systems and engines for crewed spacecraft |
-| **OPT Reconfig** | `OPTReconfig` | `3.4.1` | Keeps OPT Spaceplane Parts useful and relevant in today's KSP. |
-| **OPT Spaceplane Continued** | `OPTSpacePlaneMain` | `1:3.1.1` | The "Main" pack from OPT. |
 | **Planetside Exploration Technologies** | `PlanetsideExplorationTechnologies` | `1.0.2` | Surface base, MMSEV, & wind turbine parts |
 | **ReStock** | `ReStock` | `1.5.1` | A community-built replacement for KSP's part models and textures. |
 | **ReStock+** | `ReStockPlus` | `1.5.1` | A carefully curated set of new parts that fill gaping holes in the stock lineup, adding for… |
