@@ -1,0 +1,2019 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "ares_3_hub",
+  "name": "Ares 3 Mini-Hub + Poodle Capture Stage",
+  "designation": "OOPS-ARES3-HUB-01",
+  "subtitle": "Permanent 100 km Duna LDO Hub (0 Crew, 0 Relays, 4 t LFO + 120 MP Depot, 2\u00d7 ESU Vault, 6 Ports) + Smart Self-Disposing Poodle Capture Stage (1011 m/s w/ 13 t Cargo)",
+  "program": "Ares 3",
+  "facility": "VAB",
+  "gravity_ms2": 2.943,
+  "dimensions": {
+    "length_m": 8.235,
+    "standing_height_m": 8.235,
+    "stowed_width_m": 3.072,
+    "stowed_depth_m": 3.072,
+    "stowed_radius_max_m": 1.599,
+    "stowed_diameter_m": 3.198,
+    "fairing_bay_id_m": 3.4,
+    "nozzle_clearance_m": 0.076
+  },
+  "staging": [
+    {
+      "stage": 1,
+      "name": "Poodle Capture Stage \u2014 Sun MCC + 100 km Duna LDO Capture (Loaded w/ 13.0 t Cargo)",
+      "engine": "RE-L10 \"Poodle\" (250 kN vac, 350 s vac Isp, 5\u00b0 gimbal, TwoBell)",
+      "propellant": "720 LF / 880 Ox (8.000 t zero-boiloff LFO in Rockomax X200-16)",
+      "capture_stage_wet_mass_t": 11.168,
+      "capture_stage_dry_mass_t": 3.168,
+      "mini_hub_wet_mass_t": 7.19,
+      "extra_cargo_mass_t": 13.0,
+      "wet_mass_t": 31.358,
+      "burnout_mass_t": 23.358,
+      "dry_mass_t": 23.358,
+      "vac_dv_ms": 1011,
+      "mcc_capture_budget_ms": 670,
+      "spare_dv_ms": 341,
+      "solo_disposal_dv_ms": 1960,
+      "duna_twr": 2.71,
+      "kerbin_twr": 0.81
+    },
+    {
+      "stage": 0,
+      "name": "Ares 3 Mini-Hub \u2014 Permanent 100 km Equatorial Duna LDO Depot & Science Vault",
+      "engine": "4\u00d7 RV-105 RCS Thruster Blocks (1.0 kN each, 240 s Isp) + 40 kNm Reaction Wheels",
+      "propellant": "360 LF / 440 Ox (4.000 t LFO Depot) + 120 MP (0.480 t RCS Depot)",
+      "wet_mass_t": 7.19,
+      "dry_mass_t": 2.71,
+      "ec_capacity": 5250,
+      "solar_duna_aphelion_ec_s": 13.62,
+      "solar_duna_mean_ec_s": 14.94,
+      "berths": "1\u00d7 Top 1.25m (Return Pod) + 4\u00d7 Cardinal Radial 1.25m (Phoebe-Duna-P, Phoebe-Ike-P, 2\u00d7 Spare) + 1\u00d7 Aft 2.5m Sr. (Ares 4 Lab)"
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "ARES 3 MINI-HUB + POODLE CAPTURE STAGE \u2014 VERTICAL ELEVATION (KRONOS 1 3.75m AE-FF3 FIT)",
+      "subtitle": "39 Parts \u2022 Hub 7.19 t + Cap 11.17 t (18.36 t) \u2022 1011 m/s w/ 13 t Cargo \u2022 D_max 3.20 m (< 3.40 m)",
+      "y_min": -2.0,
+      "y_max": 2.0,
+      "z_min": -0.3,
+      "z_max": 8.8
+    }
+  },
+  "parts": [
+    {
+      "id": "dock_top",
+      "callout": 1,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "Specialized Construction",
+      "symmetry": "1\u00d7 (Top Axial 1.25m Return Pod Berth)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 8.025,
+      "resources": {},
+      "fuel_config": "1.25m Axial Berth for 4-ESU Return Pod (~2.3 t inline on launch)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        8.0251,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.623,
+            "y": 7.717,
+            "w": 1.245,
+            "h": 0.594,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap node_stack_bottom directly onto FL-XA15 Adapter top stack node (Y=8.025 m)",
+        "Inline launch mate for Ares 3 Return Pod (~2.3 t); docking face sits at Y=8.308 m (+35.6 cm above stowed OX-10L tips)"
+      ],
+      "why": "Provides the inline 1.25m top axial berth for the 4-ESU Return Pod during Kerbin launch, Duna transfer, and post-sortie science collection."
+    },
+    {
+      "id": "adapter_top",
+      "callout": 2,
+      "part_name": "restock-adapter-1875-125-1",
+      "title": "FL-XA15 Adapter",
+      "category": "Structural",
+      "tech_node": "General Construction",
+      "symmetry": "1\u00d7 (1.25m -> 1.875m Top Bulkhead)",
+      "count": 1,
+      "dry_mass_t": 0.06,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 400,
+      "z_com_m": 7.927,
+      "resources": {},
+      "fuel_config": "Low-profile 13.8 cm structural bulkhead (1.25m top to 1.875m CYL core)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        7.9271,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.939,
+            "y": 7.865,
+            "w": 1.878,
+            "h": 0.19,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly onto Probodobodyne CYL top stack node (Y=7.887 m)"
+      ],
+      "why": "Minimal-mass, low-profile structural transition from the 1.875m Probodobodyne CYL avionics tower to the top 1.25m Return Pod docking port."
+    },
+    {
+      "id": "probe_core",
+      "callout": 3,
+      "part_name": "nfex-probe-cyl-1",
+      "title": "Probodobodyne CYL",
+      "category": "Pods",
+      "tech_node": "Large Probes",
+      "symmetry": "1\u00d7 (ROOT \u2014 1.875m Station Core)",
+      "count": 1,
+      "dry_mass_t": 0.25,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6100,
+      "z_com_m": 7.484,
+      "resources": {
+        "ElectricCharge": 2750.0
+      },
+      "fuel_config": "2,750 EC Built-In (5,250 EC Mini-Hub Total) | 10 kNm RW | Full SAS | INTERNAL 5k (0 Relay, 0 Crew)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        7.484,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.943,
+            "y": 7.053,
+            "w": 1.89,
+            "h": 0.912,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set as ROOT part of Ares 3 Mini-Hub so flight control stays locked on Mini-Hub after Capture Stage separation",
+        "0 crew capacity & INTERNAL-only antenna -> preserves Explore Duna (Probe) contract compliance",
+        "1.875m radius (0.938 m) lets 4x OX-10L solar wings and HG-55 dish stow strictly under 2.90 m dia inside Kronos 1 3.75m AE-FF3 fairing"
+      ],
+      "why": "High-capacity uncrewed 1.875m station brain providing 2,750 EC, 10 kNm torque, and a compact recessed diameter that keeps solar wings and HG-55 well inside the 3.4 m AE-FF3 fairing limit."
+    },
+    {
+      "id": "solar_1",
+      "callout": 4,
+      "part_name": "solarPanelOX10L",
+      "title": "OX-10L 1x5 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "High-Power Electrics",
+      "symmetry": "1\u00d7 of 4\u00d7 Radial (-X/-Z 45\u00b0 on CYL)",
+      "count": 1,
+      "dry_mass_t": 0.09,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1200,
+      "z_com_m": 7.44,
+      "resources": {},
+      "fuel_config": "3.22 EC/s @ Duna Aphelion (12.87 EC/s \u00d74 + 0.75 RTG = 13.62 EC/s; 14.94 EC/s Mean)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.6633,
+        7.44,
+        -0.6633
+      ],
+      "rot3d_deg": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.977,
+            "y": 7.403,
+            "w": 1.317,
+            "h": 0.075,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach in 4x Radial symmetry at 45 deg diagonals on Probodobodyne CYL (Y=7.440 m)",
+        "Stowed corner radius R=1.419 m (2.84 m dia << 3.40 m AE-FF3 limit); +2.255 m above radial docking centerline AND 45 deg azimuthally clear of all 4 cardinal docking corridors"
+      ],
+      "why": "Quad Duna-sized sun-tracking solar wings deliver 13.6-14.9 EC/s (enough to power future Ares 4 Lab research) while remaining >2.2 m above and 45 deg clear of all 4 radial lander berths."
+    },
+    {
+      "id": "solar_2",
+      "callout": 4,
+      "part_name": "solarPanelOX10L",
+      "title": "OX-10L 1x5 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "High-Power Electrics",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (+X/-Z 135\u00b0 on CYL)",
+      "count": 1,
+      "dry_mass_t": 0.09,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1200,
+      "z_com_m": 7.44,
+      "resources": {},
+      "fuel_config": "3.22 EC/s @ Duna Aphelion \u2022 4\u00d7 Radial Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.6633,
+        7.44,
+        -0.6633
+      ],
+      "rot3d_deg": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.34,
+            "y": 7.403,
+            "w": 1.317,
+            "h": 0.075,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4x Radial symmetry with solar_1"
+      ],
+      "why": "2nd of 4 symmetric OX-10L solar wings on the upper 1.875m avionics tower."
+    },
+    {
+      "id": "solar_3",
+      "callout": 4,
+      "part_name": "solarPanelOX10L",
+      "title": "OX-10L 1x5 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "High-Power Electrics",
+      "symmetry": "3\u00d7 of 4\u00d7 Radial (+X/+Z 225\u00b0 on CYL)",
+      "count": 1,
+      "dry_mass_t": 0.09,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1200,
+      "z_com_m": 7.44,
+      "resources": {},
+      "fuel_config": "3.22 EC/s @ Duna Aphelion \u2022 4\u00d7 Radial Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.6633,
+        7.44,
+        0.6633
+      ],
+      "rot3d_deg": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.34,
+            "y": 7.403,
+            "w": 1.317,
+            "h": 0.075,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4x Radial symmetry with solar_1"
+      ],
+      "why": "3rd of 4 symmetric OX-10L solar wings on the upper 1.875m avionics tower."
+    },
+    {
+      "id": "solar_4",
+      "callout": 4,
+      "part_name": "solarPanelOX10L",
+      "title": "OX-10L 1x5 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "High-Power Electrics",
+      "symmetry": "4\u00d7 of 4\u00d7 Radial (-X/+Z 315\u00b0 on CYL)",
+      "count": 1,
+      "dry_mass_t": 0.09,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1200,
+      "z_com_m": 7.44,
+      "resources": {},
+      "fuel_config": "3.22 EC/s @ Duna Aphelion \u2022 4\u00d7 Radial Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.6633,
+        7.44,
+        0.6633
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.977,
+            "y": 7.403,
+            "w": 1.317,
+            "h": 0.075,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4x Radial symmetry with solar_1"
+      ],
+      "why": "4th of 4 symmetric OX-10L solar wings completing exact zero-offset solar array symmetry."
+    },
+    {
+      "id": "comm_hg55",
+      "callout": 5,
+      "part_name": "HighGainAntenna",
+      "title": "Communotron HG-55",
+      "category": "Communication",
+      "tech_node": "High-Power Electrics",
+      "symmetry": "1\u00d7 (-Z CYL/CYL-Bus Wall, DIRECT)",
+      "count": 1,
+      "dry_mass_t": 0.075,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2400,
+      "z_com_m": 7.15,
+      "resources": {},
+      "fuel_config": "25G DIRECT Dish (ZERO RELAY) \u2022 Stowed Vertical on -Z (R=1.441 m -> 2.88 m dia)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        7.15,
+        -0.938
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.909,
+            "y": 6.945,
+            "w": 1.109,
+            "h": 0.4,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach vertically on -Z wall of Probodobodyne CYL / CYL Bus (Y=7.150 m, rot=[90,0,0] so stowed boom lies flat along Y=[6.30, 7.83 m])",
+        "DIRECT antenna only (zero RELAY antennas on Mini-Hub); counter-balanced by +Z PB-NUK RTG"
+      ],
+      "why": "25G high-bandwidth direct dish handles direct-to-Kerbin backup comms and high-speed orbital science transmission without violating the zero-relay contract rule.",
+      "variant_name": "Axial"
+    },
+    {
+      "id": "rtg_backup",
+      "callout": 6,
+      "part_name": "rtg",
+      "title": "PB-NUK Radioisotope Thermoelectric Generator",
+      "category": "Electrical",
+      "tech_node": "Experimental Electrics",
+      "symmetry": "1\u00d7 (+Z CYL Wall, Balances HG-55)",
+      "count": 1,
+      "dry_mass_t": 0.08,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 23300,
+      "z_com_m": 7.5,
+      "resources": {},
+      "fuel_config": "0.75 EC/s Permanent Uninterruptible Baseline Power \u2022 Counter-Balances -Z HG-55",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        7.5,
+        1.138
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.2,
+            "y": 7.172,
+            "w": 0.4,
+            "h": 0.656,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount upright flush against +Z wall of Probodobodyne CYL (Y=7.500 m, Z=+1.138 m; R_outer=1.338 m)",
+        "Sits +2.32 m above +Z radial docking axis and balances -Z HG-55 to <0.2 cm Z CoM error"
+      ],
+      "why": "Guarantees the permanent Duna Mini-Hub can never suffer a dead-battery hibernation blackout during eclipses or stowed launches while balancing the opposite HG-55 dish."
+    },
+    {
+      "id": "comm_16s_hub",
+      "callout": 7,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "Start",
+      "symmetry": "1\u00d7 (+Z CYL Bus Backup Omni)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 6.62,
+      "resources": {},
+      "fuel_config": "250k Fixed Omni DIRECT (99.7% Link via Iris-Duna Relay Ring)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        6.62,
+        0.988
+      ],
+      "rot3d_deg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.593,
+            "y": 6.574,
+            "w": 1.187,
+            "h": 0.092,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach horizontally on +Z wall of Probodobodyne CYL Bus (Y=6.620 m, strictly below stowed solar panels Y_min=6.928 m)",
+        "Indestructible always-on fixed omni guarantees uninterrupted command link during fairing jettison and capture burn"
+      ],
+      "why": "Always-on fixed direct omni provides 99.7% 24/7 command authority through the Iris-Duna 5,000 km relay ring even with HG-55 stowed."
+    },
+    {
+      "id": "mag_boom",
+      "callout": 8,
+      "part_name": "Magnetometer",
+      "title": "Magnetometer Boom",
+      "category": "Science",
+      "tech_node": "General Construction",
+      "symmetry": "1\u00d7 (-X Upper CYL Wall)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2200,
+      "z_com_m": 7.56,
+      "resources": {},
+      "fuel_config": "Orbital Magnetometer Science (Duna InSpaceLow + InSpaceHigh)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.938,
+        7.56,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.175,
+            "y": 7.42,
+            "w": 0.368,
+            "h": 0.28,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach on -X wall of Probodobodyne CYL at Y=7.560 m (+2.38 m above -X radial docking axis; +49 cm above -X ScienceBox)",
+        "Stowed R_outer = 1.389 m (2.78 m dia << 3.40 m limit); deploys outward along -X high above docked landers"
+      ],
+      "why": "Captures passive Duna low/high-orbit magnetometer science directly from Mini-Hub and feeds it into the internal Experiment Storage Units."
+    },
+    {
+      "id": "gravioli",
+      "callout": 9,
+      "part_name": "sensorGravimeter",
+      "title": "GRAVMAX Negative Gravioli Detector",
+      "category": "Science",
+      "tech_node": "Electronics",
+      "symmetry": "1\u00d7 (+X Upper CYL Wall)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 8800,
+      "z_com_m": 7.56,
+      "resources": {},
+      "fuel_config": "Biome-Specific Orbital Gravity Sweeper (Duna InSpaceLow Biomes)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.938,
+        7.56,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.904,
+            "y": 7.438,
+            "w": 0.167,
+            "h": 0.243,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach on +X wall of Probodobodyne CYL at Y=7.560 m (opposite Magnetometer Boom, +49 cm above +X ScienceBox)"
+      ],
+      "why": "Enables Mini-Hub to sweep untouched biome-specific Duna InSpaceLow gravity science while parked at 100 km equatorial LDO."
+    },
+    {
+      "id": "esu_port",
+      "callout": 10,
+      "part_name": "ScienceBox",
+      "title": "Experiment Storage Unit",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "1\u00d7 of 2\u00d7 Mirror (-X CYL Bus Vault)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 6.67,
+      "resources": {},
+      "fuel_config": "Permanent Set 1 Science Vault #1 (Awaits Ares 4 Mobile Processing Lab)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.188,
+        6.67,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.448,
+            "y": 6.27,
+            "w": 0.515,
+            "h": 0.8,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach flush on -X wall of Probodobodyne CYL Bus at Y=6.670 m (R_outer=1.448 m -> 2.90 m dia)",
+        "Paired symmetrically with esu_stbd on +X for exact 0.00 cm X CoM balance; holds full Set 1 Duna + Ike lab copy"
+      ],
+      "why": "Stores duplicate Set 1 Duna and Ike surface/orbital science permanently on Mini-Hub so crewed Ares 4's Lab can immediately start cooking data on arrival."
+    },
+    {
+      "id": "esu_stbd",
+      "callout": 10,
+      "part_name": "ScienceBox",
+      "title": "Experiment Storage Unit",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "2\u00d7 of 2\u00d7 Mirror (+X CYL Bus Vault)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 6.67,
+      "resources": {},
+      "fuel_config": "Permanent Set 1 Science Vault #2 (Secondary Lab Copy / Orbital Sweep Stash)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.188,
+        6.67,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.933,
+            "y": 6.27,
+            "w": 0.515,
+            "h": 0.8,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed in 2x mirror symmetry opposite esu_port on +X wall of CYL Bus (Y=6.670 m)"
+      ],
+      "why": "Second permanent Experiment Storage Unit allowing duplicate experiment storage (e.g., dual-sortie Ike + Duna science vault) while balancing esu_port to 0.00 cm X offset."
+    },
+    {
+      "id": "cyl_bus",
+      "callout": 11,
+      "part_name": "nfex-bus-cyl-1",
+      "title": "Probodobodyne CYL Bus",
+      "category": "Payload",
+      "tech_node": "Large Probes",
+      "symmetry": "1\u00d7 (Hollow 1.875m MP Bay)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1400,
+      "z_com_m": 6.669,
+      "resources": {},
+      "fuel_config": "1.875m Hollow Structural Bus \u2022 Encloses Internal FL-R120 (120 MP) Tank",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        6.669,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.938,
+            "y": 6.273,
+            "w": 1.875,
+            "h": 0.792,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap beneath Probodobodyne CYL bottom node (Y=7.055 m); Endcap Switch: None",
+        "Internal 1.70 m x 0.74 m hollow bay encloses the 1.25 m x 0.59 m FL-R120 RCS tank with +22 cm radial and +17 cm top clearance"
+      ],
+      "why": "Eliminates any skinny 1.25m structural neck by enclosing the 120 MP RCS propellant tank completely inside a rigid 1.875m outer shell."
+    },
+    {
+      "id": "mp_tank",
+      "callout": 12,
+      "part_name": "RCSFuelTank",
+      "title": "FL-R120 RCS Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Fuel Systems",
+      "symmetry": "1\u00d7 (Internal to CYL Bus)",
+      "count": 1,
+      "dry_mass_t": 0.08,
+      "fuel_mass_t": 0.48,
+      "thrust_kn": 0.0,
+      "cost": 330,
+      "z_com_m": 6.584,
+      "resources": {
+        "MonoPropellant": 120.0
+      },
+      "fuel_config": "120 MP (0.480 t) \u2014 Station Attitude + Lander Docking RCS Refuel Depot",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        6.5843,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.623,
+            "y": 6.29,
+            "w": 1.25,
+            "h": 0.588,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap node_stack_bottom onto Probodobodyne CYL Bus internal node_stack_bottom01 (Y=6.299 m)",
+        "100% enclosed inside CYL Bus (zero radial protrusion, zero structural neck); refills Phoebe-Duna-P & Phoebe-Ike-P RCS"
+      ],
+      "why": "Stock FL-R25-class (ReStock FL-R120) 120 MP tank stowed cleanly inside CYL Bus supplies station-keeping RCS and full lander monopropellant top-offs."
+    },
+    {
+      "id": "battery_25k",
+      "callout": 13,
+      "part_name": "restock-battery-1875-1",
+      "title": "Z-2.5K Rechargeable Battery Bank",
+      "category": "Electrical",
+      "tech_node": "High-Power Electrics",
+      "symmetry": "1\u00d7 (1.875m Inline Battery Ring)",
+      "count": 1,
+      "dry_mass_t": 0.125,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2800,
+      "z_com_m": 6.175,
+      "resources": {
+        "ElectricCharge": 2500.0
+      },
+      "fuel_config": "2,500 EC Bank (5,250 EC Total Mini-Hub Reserve -> +31% Over 4,000 EC Requirement)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        6.1745,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.938,
+            "y": 6.064,
+            "w": 1.875,
+            "h": 0.222,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath Probodobodyne CYL Bus bottom node (Y=6.283 m)"
+      ],
+      "why": "Pairs with Probodobodyne CYL (2,750 EC) to deliver 5,250 EC eclipse & science-transmission storage in a slim 21.7 cm inline 1.875m ring."
+    },
+    {
+      "id": "adapter_mid",
+      "callout": 14,
+      "part_name": "restock-adapter-1875-25-1",
+      "title": "FL-XA30 Adapter",
+      "category": "Structural",
+      "tech_node": "Advanced Construction",
+      "symmetry": "1\u00d7 (1.875m -> 2.5m Transition)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 500,
+      "z_com_m": 5.93,
+      "resources": {},
+      "fuel_config": "17.6 cm rigid structural transition from 1.875m avionics tower to 2.5m depot core",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        5.9301,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.259,
+            "y": 5.846,
+            "w": 2.517,
+            "h": 0.242,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath Z-2.5K battery bank (Y=6.066 m)"
+      ],
+      "why": "Ultra-compact rigid adapter uniting the recessed 1.875m upper avionics/solar tower with the 2.5m LFO depot and berthing bay below."
+    },
+    {
+      "id": "hub_rw",
+      "callout": 15,
+      "part_name": "asasmodule1-2",
+      "title": "Advanced Reaction Wheel Module, Large",
+      "category": "Control",
+      "tech_node": "Specialized Control",
+      "symmetry": "1\u00d7 (2.5m Attitude Control Ring)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2100,
+      "z_com_m": 5.64,
+      "resources": {},
+      "fuel_config": "30 kNm Torque (40 kNm Combined with CYL) \u2022 Hosts 4\u00d7 RV-105 RCS Thrusters",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        5.64,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 5.375,
+            "w": 2.5,
+            "h": 0.529,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap beneath FL-XA30 Adapter (Y=5.890 m); combines with X200-8 below into a 1.41 m solid 2.5m berthing wall",
+        "Provides crisp zero-propellant attitude authority when holding station for docking landers and future Ares 4 Lab"
+      ],
+      "why": "Adds 30 kNm of reaction wheel torque for effortless station-keeping during multi-craft docking and completes the 1.41 m solid 2.5m wall backing the 4 radial docking ports."
+    },
+    {
+      "id": "lfo_depot",
+      "callout": 16,
+      "part_name": "Rockomax8BW",
+      "title": "Rockomax X200-8 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Heavy Rocketry",
+      "symmetry": "1\u00d7 (2.5m LFO Depot Core)",
+      "count": 1,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 4.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 4.935,
+      "resources": {
+        "LiquidFuel": 360.0,
+        "Oxidizer": 440.0
+      },
+      "fuel_config": "100% FULL Non-Cryo LFO \u2014 360 LF / 440 Ox (4.000 t) \u2022 Refuels Phoebe-Ike-P Sortie 2!",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        4.935,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 4.44,
+            "w": 2.5,
+            "h": 0.99,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap beneath Advanced Reaction Wheel Module, Large (Y=5.390 m)",
+        "Set Flow Priority lower (or lock tanks until LDO arrival!) so Capture Stage Poodle cannot accidentally drain Mini-Hub depot fuel!"
+      ],
+      "why": "4.00 t zero-boiloff LF/Ox orbital depot refuels Phoebe-Ike-P in Duna LDO for Sortie 2 to Ike H2 with generous margin left over for future Ares 4 operations."
+    },
+    {
+      "id": "dock_rad_px",
+      "callout": 17,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "Specialized Construction",
+      "symmetry": "1\u00d7 of 4\u00d7 Radial (+X Cardinal Berth)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 5.185,
+      "resources": {},
+      "fuel_config": "1.25m Radial Berth #1 (+X \u2014 Phoebe-Duna-P) \u2022 Outer R=1.536 m (3.07 m dia < 3.40 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.25,
+        5.185,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.942,
+            "y": 4.562,
+            "w": 0.594,
+            "h": 1.245,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach in 4x Radial symmetry on cardinal axes (\u00b1X, \u00b1Z) of X200-8 at Y=5.185 m (recessed skirt seats seamlessly on 2.5m wall)",
+        "Outer docking face at R=1.536 m (3.072 m dia -> +32.8 cm clear inside Kronos 1 3.75m AE-FF3 fairing)",
+        "Sits 2.255 m strictly below 4x OX-10L solar panels (45 deg offset) -> wide unobstructed docking corridor for Phoebe-Duna-P"
+      ],
+      "why": "Direct-mounted cardinal 1.25m docking berth for Phoebe-Duna-P; saves 1.50 t of HubMax deadweight while keeping stowed width at 3.07 m (< 3.40 m)."
+    },
+    {
+      "id": "dock_rad_nx",
+      "callout": 17,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "Specialized Construction",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (-X Cardinal Berth)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 5.185,
+      "resources": {},
+      "fuel_config": "1.25m Radial Berth #2 (-X \u2014 Phoebe-Ike-P) \u2022 Clear Docking Corridor",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.25,
+        5.185,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.536,
+            "y": 4.562,
+            "w": 0.594,
+            "h": 1.245,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4x Radial symmetry with dock_rad_px on -X cardinal axis (Y=5.185 m)"
+      ],
+      "why": "Opposing cardinal 1.25m radial docking berth for Phoebe-Ike-P enabling simultaneous symmetric berthing of both landers."
+    },
+    {
+      "id": "dock_rad_pz",
+      "callout": 17,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "Specialized Construction",
+      "symmetry": "3\u00d7 of 4\u00d7 Radial (+Z Cardinal Berth)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 5.185,
+      "resources": {},
+      "fuel_config": "1.25m Radial Berth #3 (+Z \u2014 Spare / Future Ares 4 Tanker or Lander)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        5.185,
+        1.25
+      ],
+      "rot3d_deg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.623,
+            "y": 4.562,
+            "w": 1.245,
+            "h": 1.245,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4x Radial symmetry with dock_rad_px on +Z cardinal axis (Y=5.185 m)"
+      ],
+      "why": "3rd cardinal 1.25m radial berth giving permanent expansion capacity for crewed Ares 4 landers and propellant tankers."
+    },
+    {
+      "id": "dock_rad_nz",
+      "callout": 17,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "Specialized Construction",
+      "symmetry": "4\u00d7 of 4\u00d7 Radial (-Z Cardinal Berth)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 5.185,
+      "resources": {},
+      "fuel_config": "1.25m Radial Berth #4 (-Z \u2014 Spare / Future Ares 4 Lander)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        5.185,
+        -1.25
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.623,
+            "y": 4.562,
+            "w": 1.245,
+            "h": 1.245,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4x Radial symmetry with dock_rad_px on -Z cardinal axis (Y=5.185 m)"
+      ],
+      "why": "4th cardinal 1.25m radial berth completing a 6-port Duna orbital hub (1 top + 4 radial 1.25m + 1 aft 2.5m Sr.)."
+    },
+    {
+      "id": "rcs_1",
+      "callout": 18,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "1\u00d7 of 4\u00d7 Radial (-X/-Z 45\u00b0 on RW Ring)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 5.64,
+      "resources": {},
+      "fuel_config": "4-Way 1.0 kN RCS Quad at Mini-Hub CoM Plane (120 MP Depot -> 150+ m/s Station RCS)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.8839,
+        5.64,
+        -0.8839
+      ],
+      "rot3d_deg": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.155,
+            "y": 5.409,
+            "w": 0.403,
+            "h": 0.459,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach in 4x Radial symmetry at 45 deg diagonals on Advanced Reaction Wheel Module, Large (Y=5.640 m)",
+        "Sits within ~15 cm of Mini-Hub Wet CoM and clear of the 4 cardinal radial docking ports"
+      ],
+      "why": "Provides balanced 6-DOF translation and attitude backup for docking alignment and orbit trim using the internal 120 MP reserve."
+    },
+    {
+      "id": "rcs_2",
+      "callout": 18,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (+X/-Z 135\u00b0 on RW Ring)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 5.64,
+      "resources": {},
+      "fuel_config": "4-Way 1.0 kN RCS Quad \u2022 4\u00d7 Radial Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.8839,
+        5.64,
+        -0.8839
+      ],
+      "rot3d_deg": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.751,
+            "y": 5.409,
+            "w": 0.403,
+            "h": 0.459,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4x Radial symmetry with rcs_1"
+      ],
+      "why": "2nd of 4 symmetric RV-105 RCS thruster quads on the 2.5m RW ring."
+    },
+    {
+      "id": "rcs_3",
+      "callout": 18,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "3\u00d7 of 4\u00d7 Radial (+X/+Z 225\u00b0 on RW Ring)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 5.64,
+      "resources": {},
+      "fuel_config": "4-Way 1.0 kN RCS Quad \u2022 4\u00d7 Radial Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.8839,
+        5.64,
+        0.8839
+      ],
+      "rot3d_deg": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.751,
+            "y": 5.409,
+            "w": 0.403,
+            "h": 0.459,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4x Radial symmetry with rcs_1"
+      ],
+      "why": "3rd of 4 symmetric RV-105 RCS thruster quads on the 2.5m RW ring."
+    },
+    {
+      "id": "rcs_4",
+      "callout": 18,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "4\u00d7 of 4\u00d7 Radial (-X/+Z 315\u00b0 on RW Ring)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 5.64,
+      "resources": {},
+      "fuel_config": "4-Way 1.0 kN RCS Quad \u2022 4\u00d7 Radial Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.8839,
+        5.64,
+        0.8839
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.154,
+            "y": 5.409,
+            "w": 0.403,
+            "h": 0.459,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4x Radial symmetry with rcs_1"
+      ],
+      "why": "4th of 4 symmetric RV-105 RCS thruster quads completing 6-DOF Mini-Hub maneuvering."
+    },
+    {
+      "id": "dock_aft_sr",
+      "callout": 19,
+      "part_name": "dockingPortLarge",
+      "title": "Clamp-O-Tron Docking Port Sr.",
+      "category": "Coupling",
+      "tech_node": "Composites",
+      "symmetry": "1\u00d7 (Aft 2.5m Port \u2014 Inverted Facing -Y)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 980,
+      "z_com_m": 4.48,
+      "resources": {},
+      "fuel_config": "Permanent Aft 2.5m Inline Expansion Berth for Crewed Ares 4 Lab Station (Crossfeed OFF on Launch!)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        4.48,
+        0.0
+      ],
+      "rot3d_deg": [
+        180.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 4.17,
+            "w": 2.5,
+            "h": 0.429,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Flip 180 deg so docking face points aft (-Y); snap node_stack_bottom onto Rockomax X200-8 bottom node (Y=4.480 m)",
+        "DISABLE Crossfeed in VAB so Capture Stage Poodle cannot pull LFO out of Mini-Hub X200-8 depot!",
+        "Stays permanently open at Y=4.190 m after TD-25 separates Capture Stage in 100 km Duna LDO"
+      ],
+      "why": "Provides a rigid 2.5m structural docking collar permanently exposed on Mini-Hub's aft bulkhead so crewed Ares 4's Lab Station can dock inline in Duna orbit."
+    },
+    {
+      "id": "sep_decoupler",
+      "callout": 20,
+      "part_name": "Decoupler_2",
+      "title": "TD-25 Decoupler",
+      "category": "Coupling",
+      "tech_node": "Specialized Construction",
+      "symmetry": "1\u00d7 (LDO Capture Stage Separation)",
+      "count": 1,
+      "dry_mass_t": 0.16,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 4.09,
+      "resources": {},
+      "fuel_config": "Upright Separation Decoupler (Stays With Capture Stage \u2014 Leaves Clamp-O-Tron Sr. 100% Clean)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        4.09,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 3.989,
+            "w": 2.5,
+            "h": 0.2,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap upright (arrow pointing UP toward Mini-Hub) directly onto inverted Clamp-O-Tron Sr. docking face (Y=4.190 m)",
+        "Crossfeed OFF; when fired in 100 km Duna LDO, TD-25 stays attached to Capture Stage and crashes into Duna (zero debris)"
+      ],
+      "why": "Cleanly separates the spent Poodle Capture Stage from the aft Clamp-O-Tron Sr. without leaving a decoupler ring blocking future Ares 4 docking."
+    },
+    {
+      "id": "cap_bay",
+      "callout": 21,
+      "part_name": "Tube2",
+      "title": "T-25 Structural Tube",
+      "category": "Structural",
+      "tech_node": "Specialized Construction",
+      "symmetry": "1\u00d7 (2.5m Capture Avionics Bay, Short)",
+      "count": 1,
+      "dry_mass_t": 0.133,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 453,
+      "z_com_m": 3.99,
+      "resources": {},
+      "fuel_config": "Variant: Short (0.625 m) \u2022 Encloses Upright OKTO2 + 5 kNm RW + Z-200 on Exact Centerline",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        3.99,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 3.318,
+            "w": 2.5,
+            "h": 0.716,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Short (0.625 m length, 0.075+0.058=0.133 t); snap node_stack_top2 beneath TD-25 (Y=3.990 m)",
+        "Preserves 100% rigid 2.5m load path while enclosing the disposal avionics stack strictly inside the 2.5m envelope"
+      ],
+      "why": "Lightest rigid 2.5m enclosure (0.133 t) for housing the upright disposal OKTO2, 5 kNm reaction wheel, and Z-200 battery on exact centerline with zero radial width penalty.",
+      "variant_name": "Short"
+    },
+    {
+      "id": "cap_bat",
+      "callout": 22,
+      "part_name": "batteryBankMini",
+      "title": "Z-200 Rechargeable Battery Bank",
+      "category": "Electrical",
+      "tech_node": "Survivability",
+      "symmetry": "1\u00d7 (Internal to T-25 Tube)",
+      "count": 1,
+      "dry_mass_t": 0.01,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 360,
+      "z_com_m": 3.769,
+      "resources": {
+        "ElectricCharge": 200.0
+      },
+      "fuel_config": "200 EC Aux Bank (700 EC Total Capture Stage Reserve for Post-Sep Retrograde Slew & Crash)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        3.7694,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.312,
+            "y": 3.666,
+            "w": 0.625,
+            "h": 0.206,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap atop OKTO2 inside T-25 Structural Tube Short (top at Y=3.869 m -> +12.1 cm clear below TD-25)"
+      ],
+      "why": "Supplements OKTO2's 500 EC to 700 EC so the detached Capture Stage has ample eclipse power to slew retrograde and execute its ~60 m/s Duna disposal burn."
+    },
+    {
+      "id": "cap_okto2",
+      "callout": 23,
+      "part_name": "probeCoreOcto2_v2",
+      "title": "Probodobodyne OKTO2",
+      "category": "Pods",
+      "tech_node": "Precision Engineering",
+      "symmetry": "1\u00d7 (Internal to T-25 Tube, Upright +Y)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1480,
+      "z_com_m": 3.608,
+      "resources": {
+        "ElectricCharge": 500.0
+      },
+      "fuel_config": "500 EC | SAS Level 2 (Retrograde Hold) | Upright +Y Aligned With Poodle Thrust Axis",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        3.6083,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.292,
+            "y": 3.517,
+            "w": 0.585,
+            "h": 0.184,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap upright atop Small Inline Reaction Wheel inside T-25 Structural Tube (Y=3.608 m)",
+        "Upright centerline orientation ensures MechJeb / SAS Retrograde aligns 100% with Poodle thrust vector for disposal burn"
+      ],
+      "why": "Ultra-light 0.04 t SAS-L2 probe core gives the detached Capture Stage full autonomous Retrograde hold and MechJeb node execution for zero-debris Duna impact disposal."
+    },
+    {
+      "id": "cap_rw",
+      "callout": 24,
+      "part_name": "sasModule",
+      "title": "Small Inline Reaction Wheel",
+      "category": "Control",
+      "tech_node": "Stability",
+      "symmetry": "1\u00d7 (Internal to T-25 Tube)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 3.456,
+      "resources": {},
+      "fuel_config": "5.0 kNm Torque (Fast Retrograde Slew for Spent ~5 t Capture Stage)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        3.4561,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.312,
+            "y": 3.365,
+            "w": 0.625,
+            "h": 0.183,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap onto T-25 Structural Tube internal node_stack_bottom1 (Y=3.365 m) inside the cavity"
+      ],
+      "why": "OKTO2 has zero built-in reaction wheels; this 0.05 t wheel provides 5.0 kNm torque to turn the spent Capture Stage cleanly to retrograde before its crash burn."
+    },
+    {
+      "id": "cap_tank",
+      "callout": 25,
+      "part_name": "Rockomax16_BW",
+      "title": "Rockomax X200-16 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Adv. Fuel Systems",
+      "symmetry": "1\u00d7 (Capture Stage Primary LFO Tank)",
+      "count": 1,
+      "dry_mass_t": 1.0,
+      "fuel_mass_t": 8.0,
+      "thrust_kn": 0.0,
+      "cost": 1550,
+      "z_com_m": 2.445,
+      "resources": {
+        "LiquidFuel": 720.0,
+        "Oxidizer": 880.0
+      },
+      "fuel_config": "720 LF / 880 Ox (8.000 t LFO) -> 1,011 m/s Vac \u0394v Pushing 20.19 t Upper Stack (Mini-Hub + 13 t Cargo)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.445,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 1.485,
+            "w": 2.5,
+            "h": 1.92,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap beneath T-25 Structural Tube Short bottom node (Y=3.365 m)",
+        "Delivers 1,011 m/s pushing full 20.19 t stack (50 MCC + 620 LDO capture = 670 m/s -> +341 m/s reserve; 1,957 m/s solo left for 60 m/s Duna crash)"
+      ],
+      "why": "Sized cleanly for >1,000 m/s loaded Vac \u0394v pushing Mini-Hub plus all 13 t of Return Pod + Phoebe landers while keeping total stack mass at 31.36 t (4.64 t under the 36 t cap)."
+    },
+    {
+      "id": "cap_solar_l",
+      "callout": 26,
+      "part_name": "solarPanels5",
+      "title": "OX-STAT Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Survivability",
+      "symmetry": "1\u00d7 of 2\u00d7 Mirror (-X X200-16 Wall)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 2.445,
+      "resources": {},
+      "fuel_config": "Fixed Backup Solar (0.15 EC/s @ Duna -> Keeps Disposal OKTO2 Powered Indefinitely)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.25,
+        2.445,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.315,
+            "y": 2.208,
+            "w": 0.067,
+            "h": 0.475,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach in 2x symmetry on \u00b1X walls of X200-16 (Y=2.445 m; flush 6.5 cm profile, R=1.315 m)"
+      ],
+      "why": "Zero-deploy fixed backup solar keeps Capture Stage OKTO2 alive post-separation even if disposal waits several orbits."
+    },
+    {
+      "id": "cap_solar_r",
+      "callout": 26,
+      "part_name": "solarPanels5",
+      "title": "OX-STAT Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Survivability",
+      "symmetry": "2\u00d7 of 2\u00d7 Mirror (+X X200-16 Wall)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 2.445,
+      "resources": {},
+      "fuel_config": "Fixed Backup Solar \u2022 2\u00d7 Mirror Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.25,
+        2.445,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.248,
+            "y": 2.208,
+            "w": 0.067,
+            "h": 0.475,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 2x mirror symmetry opposite cap_solar_l on +X wall of X200-16"
+      ],
+      "why": "Opposing fixed solar panel guaranteeing sun capture regardless of Capture Stage roll orientation."
+    },
+    {
+      "id": "cap_comm_16s",
+      "callout": 27,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "Start",
+      "symmetry": "1\u00d7 (-Z X200-16 Wall, Vertical Dipole)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 2.445,
+      "resources": {},
+      "fuel_config": "250k Fixed Omni DIRECT (99.7% Signal via Iris-Duna 5,000 km Relay Ring for Crash Disposal)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.445,
+        -1.3
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.046,
+            "y": 1.852,
+            "w": 0.092,
+            "h": 1.187,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach vertically on -Z wall of X200-16 (Y=2.445 m, R_outer=1.368 m -> 2.74 m dia)"
+      ],
+      "why": "Gives the detached Capture Stage 99.7% continuous command authority through the Iris-Duna relay ring to execute its autonomous Duna deorbit burn."
+    },
+    {
+      "id": "cap_engine",
+      "callout": 28,
+      "part_name": "liquidEngine2-2_v2",
+      "title": "RE-L10 \"Poodle\" Liquid Fuel Engine",
+      "category": "Engine",
+      "tech_node": "Heavy Rocketry",
+      "symmetry": "1\u00d7 (Capture & Disposal Main Engine)",
+      "count": 1,
+      "dry_mass_t": 1.75,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 250.0,
+      "cost": 1300,
+      "z_com_m": 1.525,
+      "resources": {},
+      "fuel_config": "250 kN Vac / 350 s Vac Isp / 5\u00b0 Gimbal \u2022 Variant: TwoBell (Short 1.45 m Bell Envelope)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        1.525,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.251,
+            "y": 0.076,
+            "w": 2.5,
+            "h": 1.658,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap beneath Rockomax X200-16 bottom node (Y=1.525 m); Variant: TwoBell (saves 1.2 m length vs SingleBell)",
+        "Bottom stack node connects to Kronos 1 3.75m -> 2.5m payload adapter inside the AE-FF3 fairing"
+      ],
+      "why": "Highest-efficiency 2.5m LFO vacuum engine (350 s Isp, 250 kN -> 0.81 Kerbin TWR / 2.71 Duna TWR pushing full 31.36 t stack) delivering crisp 73 s Duna capture burns.",
+      "variant_name": "TwoBell"
+    }
+  ]
+}

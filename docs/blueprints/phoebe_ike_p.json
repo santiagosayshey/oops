@@ -1,0 +1,1315 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "phoebe_ike_p",
+  "name": "Phoebe-Ike-P — Reusable Single-Stage Airless Ike Shuttle",
+  "designation": "OOPS-PHOEBE-IKE-P",
+  "subtitle": "Refuelable Ike P2 & H2 Science Shuttle • 5.493 t Wet • 2,540 m/s Vac Δv (3,404 m/s Full Refill) • 9.93 Ike TWR • 2× ESU Dual-Set",
+  "program": "Ares 3",
+  "facility": "VAB",
+  "gravity_ms2": 1.10,
+  "dimensions": {
+    "length_m": 3.993,
+    "standing_height_m": 3.993,
+    "stowed_diameter_m": 3.296,
+    "deployed_stance_m": 5.876,
+    "nozzle_clearance_m": 0.770,
+    "fairing_bay_id_m": 3.350,
+    "tip_over_half_angle_deg": 52.6
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "Single-Stage Reusable Ike Shuttle (100 km LDO -> Ike P2 -> 100 km LDO -> Mini-Hub Refuel -> Ike H2)",
+      "engine": "LV-909 \"Terrier\" (60.0 kN vac, 345 s vac Isp, 4° gimbal, Compact)",
+      "propellant": "261 LF / 319 Ox (2.900 t launch load: X200-8 @ 60% + FL-T100 @ 100%; 4.500 t max refueled) + 15.0 MP (0.060 t)",
+      "wet_mass_t": 5.493,
+      "burnout_mass_t": 2.593,
+      "dry_mass_t": 2.533,
+      "vac_dv_ms": 2540,
+      "refueled_max_dv_ms": 3404,
+      "rcs_dv_ms": 55,
+      "ike_surface_twr": 9.93,
+      "ike_burnout_twr": 21.04,
+      "duna_orbital_twr": 3.71
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "PHOEBE-IKE-P — VERTICAL ELEVATION (IKE P2 / H2 DEPLOYED STANCE)",
+      "subtitle": "32 Parts • 5.493 t Wet / 2.533 t Dry • 2,540 m/s Vac Δv (+800 m/s Margin) • 9.93 Ike TWR • 3.30 m Stowed Dia",
+      "y_min": -3.6,
+      "y_max": 3.6,
+      "z_min": -0.4,
+      "z_max": 4.6
+    }
+  },
+  "parts": [
+    {
+      "id": "docking_port",
+      "callout": 1,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "Specialized Construction",
+      "symmetry": "1× (Top Axial — Highest Point)",
+      "count": 1,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 3.851,
+      "resources": {},
+      "fuel_config": "1.25m Axial Port — Mini-Hub Docking, Refueling & Science Transfer (Sorties 1 & 2)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 3.710, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-0.62, 3.710], [-0.56, 3.993], [0.56, 3.993], [0.62, 3.710]],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly atop RC-001S top node (Y=3.710 m); docking face at Y=3.993 m sits +52.7 cm strictly above SC-9001R bays and +14 cm above stowed SP-W solar shrouds",
+        "Use 'Control From Here' on this port for MechJeb Docking Autopilot onto Mini-Hub between Ike P2 and Ike H2 sorties",
+        "Zero crew capacity; mates inline inside Kronos 1 3.75m AE-FF3 fairing"
+      ],
+      "why": "Standard 1.25m nose docking ring enables clean inline fairing packing, Mini-Hub science dropoff, and LFO/MP refueling for Sortie 2."
+    },
+    {
+      "id": "probe_core",
+      "callout": 2,
+      "part_name": "probeStackSmall",
+      "title": "RC-001S Remote Guidance Unit",
+      "category": "Pods",
+      "tech_node": "Unmanned Tech",
+      "symmetry": "1× (ROOT — Shuttle Avionics)",
+      "count": 1,
+      "dry_mass_t": 0.100,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2250,
+      "z_com_m": 3.610,
+      "resources": { "ElectricCharge": 1000.0 },
+      "fuel_config": "0 Crew | 1,000 EC (Backed 24/7 by 0.25 EC/s PB-ACK RTG) | Full SAS | 0.5 kNm RW | ROOT",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 3.610, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 3.510,
+            "w": 1.250,
+            "h": 0.200,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set as ROOT part of Phoebe-Ike-P (zero crew capacity, zero relay capability)",
+        "1,000 EC internal buffer stays 100% topped off across Ike's 9.1 h night by the always-on 0.25 EC/s PB-ACK RTG (5× idle draw)"
+      ],
+      "why": "Flush 1.25m probe core gives full SAS and 1,000 EC in just 0.20 m height, keeping the shuttle squat and untippable."
+    },
+    {
+      "id": "reaction_wheel",
+      "callout": 3,
+      "part_name": "advSasModule",
+      "title": "Advanced Inline Stabilizer",
+      "category": "Control",
+      "tech_node": "Flight Control",
+      "symmetry": "1× (Inline 1.25m Torque Module)",
+      "count": 1,
+      "dry_mass_t": 0.100,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1200,
+      "z_com_m": 3.311,
+      "resources": {},
+      "fuel_config": "15.0 kNm Reaction Wheel (15.5 kNm Combined) — Zero-MP Attitude Slews on 5.5-7.1 t Shuttle",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 3.311, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 3.112,
+            "w": 1.250,
+            "h": 0.398,
+            "fill": "#334155",
+            "stroke": "#f59e0b",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap inline between RC-001S bottom node and FL-T100 top node (exact 1.25m flush spine)",
+        "15 kNm torque handles rapid Ike landing pitch-overs and Mini-Hub docking alignment without wasting monopropellant",
+        "Elevates Clamp-O-Tron docking face to Y=3.993 m (+52.7 cm clear of ±Z SC-9001R bays)"
+      ],
+      "why": "Gives the 5.5 t reusable Ike shuttle authoritative zero-propellant attitude control across both sorties while elevating the nose docking cone strictly clear of the science deck."
+    },
+    {
+      "id": "upper_tank",
+      "callout": 4,
+      "part_name": "fuelTankSmallFlat",
+      "title": "FL-T100 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Basic Rocketry",
+      "symmetry": "1× (Inline 1.25m Upper Tank)",
+      "count": 1,
+      "dry_mass_t": 0.0625,
+      "fuel_mass_t": 0.500,
+      "thrust_kn": 0.0,
+      "cost": 150,
+      "z_com_m": 2.800,
+      "resources": { "LiquidFuel": 45.0, "Oxidizer": 55.0 },
+      "fuel_config": "100% FULL — 45 LF / 55 Ox (0.500 t; Combines w/ X200-8 for 2.900 t Launch / 4.500 t Max Refill)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "White",
+      "pos3d": [0.0, 2.7995, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 2.487,
+            "w": 1.250,
+            "h": 0.625,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap inline between advSasModule bottom node and Rockomax X200-8 top node; keep 100% FULL (45 LF / 55 Ox); Variant: White",
+        "Narrow 1.25m waist provides +3.5 cm clearance to the ±Z SC-9001R bays and hosts the ±X dual ScienceBoxes"
+      ],
+      "why": "Productive structural riser adding 0.50 t of usable propellant (instead of dead adapter mass) while framing a clean 1.25m spine for the dual ESUs and SC-9001R bays."
+    },
+    {
+      "id": "esu_pair",
+      "callout": 5,
+      "part_name": "ScienceBox",
+      "title": "Experiment Storage Unit",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "2× Mirror (±X Walls of FL-T100 — Dual-Set Vaults)",
+      "count": 2,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 2.900,
+      "resources": {},
+      "fuel_config": "DUAL-SET SCIENCE VAULTS: ESU #1 -> Mini-Hub Lab Vault | ESU #2 -> 4-ESU Return Pod",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.875, 2.900, 0.0],
+      "rot3d_deg": [0.0, -90.0, 0.0],
+      "rot3d_deg_r": [0.0, 90.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.135,
+            "y": 2.500,
+            "w": 0.510,
+            "h": 0.800,
+            "fill": "#1e293b",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.1
+          },
+          {
+            "type": "rect",
+            "x": 0.625,
+            "y": 2.500,
+            "w": 0.510,
+            "h": 0.800,
+            "fill": "#1e293b",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 2× symmetry on ±X walls of FL-T100 centered at Y=2.900 m (Y=[2.50, 3.30 m]; outer |X|=1.135 m <= 1.25 m X200-8 rim)",
+        "Clears ±Z SC-9001R bays (|Z|>=0.660 m) by +40.6 cm and clears SP-W solar shrouds above (Y_min=3.33 m) by +3 cm",
+        "Collect Set 1 Ike science into ESU #1 and Set 2 into ESU #2 on Sortie 1 (Ike P2), offload both at Mini-Hub, then repeat repeatable suite on Sortie 2 (Ike H2)!"
+      ],
+      "why": "Dual Experiment Storage Units return two full sets of every Ike biome (0/8 done) — stocking both Mini-Hub's Ares 4 Lab vault and the Kerbin Return Pod."
+    },
+    {
+      "id": "solar_arrays",
+      "callout": 6,
+      "part_name": "solarPanels1",
+      "title": "SP-W 3x2 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "2× Mirror (±X Walls of advSasModule/RC-001S)",
+      "count": 2,
+      "dry_mass_t": 0.025,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 440,
+      "z_com_m": 3.580,
+      "resources": {},
+      "fuel_config": "Shrouded Sun-Tracking 3x2 • 1.40 EC/s Combined @ Duna/Ike Sunlight (28× Idle Draw)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.625, 3.580, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "rot3d_deg_r": [0.0, 180.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.775,
+            "y": 3.330,
+            "w": 0.288,
+            "h": 0.525,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 0.487,
+            "y": 3.330,
+            "w": 0.288,
+            "h": 0.525,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 2× symmetry on ±X walls of upper advSasModule / RC-001S at Y=3.580 m (Y=[3.33, 3.855 m] -> +3 cm above ScienceBox, -14 cm below Clamp-O-Tron face!)",
+        "Stowed outer |X|=0.775 m (well inside 1.25 m X200-8 radius); deploy outward along ±X in vacuum via craft.deploy_payload()",
+        "Shrouded casing protects arrays during Mini-Hub docking; retract before docking approach"
+      ],
+      "why": "Shrouded sun-tracking solar wings rapidly recharge the 1,000 EC bank after burns and science transmissions in Ike sunlight."
+    },
+    {
+      "id": "mp_tank_fwd",
+      "callout": 7,
+      "part_name": "monopropMiniSphere",
+      "title": "Stratus-V Minified Monopropellant Tank",
+      "category": "Propulsion",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "1× of 2× Opposing (+Z Wall of RC-001S)",
+      "count": 1,
+      "dry_mass_t": 0.010,
+      "fuel_mass_t": 0.030,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 3.660,
+      "resources": { "MonoPropellant": 7.5 },
+      "fuel_config": "7.5 MP (15.0 MP Pair = 0.060 t -> 55 m/s RCS Δv per Sortie; Refuelable at Mini-Hub)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 3.660, 0.805],
+      "rot3d_deg": [0.0, -90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "circle",
+            "cx": 0.0,
+            "cy": 3.660,
+            "r": 0.175,
+            "fill": "#cbd5e1",
+            "stroke": "#f8fafc",
+            "stroke_width": 1.0,
+            "opacity": 0.85
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 2× symmetry on +Z and -Z walls of RC-001S at Y=3.660 m",
+        "Lower dome sits at Y=3.485 m (+1.9 cm strictly above SC-9001R top at Y=3.466 m); upper dome sits at Y=3.835 m (-15.8 cm below docking face)"
+      ],
+      "why": "Forward half of the balanced 15 MP monopropellant supply powering crisp MechJeb docking to Mini-Hub (refilled between Sorties 1 and 2)."
+    },
+    {
+      "id": "mp_tank_aft",
+      "callout": 7,
+      "part_name": "monopropMiniSphere",
+      "title": "Stratus-V Minified Monopropellant Tank",
+      "category": "Propulsion",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2× of 2× Opposing (-Z Wall of RC-001S)",
+      "count": 1,
+      "dry_mass_t": 0.010,
+      "fuel_mass_t": 0.030,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 3.660,
+      "resources": { "MonoPropellant": 7.5 },
+      "fuel_config": "7.5 MP (Aft Twin of 15.0 MP Pair)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 3.660, -0.805],
+      "rot3d_deg": [0.0, 90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "circle",
+            "cx": 0.0,
+            "cy": 3.660,
+            "r": 0.175,
+            "fill": "#cbd5e1",
+            "stroke": "#f8fafc",
+            "stroke_width": 0.9,
+            "opacity": 0.65
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically in 2× symmetry opposite mp_tank_fwd on -Z wall of RC-001S (Y=3.660 m)"
+      ],
+      "why": "Aft monopropellant twin preserving exact 0.00 cm lateral CoM symmetry."
+    },
+    {
+      "id": "comms_omni_1",
+      "callout": 8,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "Start",
+      "symmetry": "1× of 2× Opposing (+45° Vertical on Upper Spine)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 3.120,
+      "resources": {},
+      "fuel_config": "Fixed Indestructible DIRECT Omni (420k Combined Pair -> >158,000 km Link to Iris-Duna; ZERO Relay)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.470, 3.120, 0.470],
+      "rot3d_deg": [0.0, -45.0, 90.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.42,
+            "y": 2.527,
+            "w": 0.11,
+            "h": 1.187,
+            "fill": "#e2e8f0",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 2× opposing symmetry vertically along the +45° and -135° diagonals of FL-T100/advSasModule (Y=[2.53, 3.71 m]; R=0.69 m)",
+        "Clears ±X ScienceBox by +17 cm, ±Z SC-9001R by +14 cm, and stays -28 cm below Clamp-O-Tron docking face",
+        "Zero RELAY capability — maintains 99%+ link to 5,000 km Iris-Duna ring from all Ike surface sites"
+      ],
+      "why": "Fixed DIRECT omni antenna maintains uninterrupted Duna-Ike CommNet link with zero deployment snag hazard during Mini-Hub docking."
+    },
+    {
+      "id": "comms_omni_2",
+      "callout": 8,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "Start",
+      "symmetry": "2× of 2× Opposing (-135° Vertical on Upper Spine)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 3.120,
+      "resources": {},
+      "fuel_config": "Opposing Fixed DIRECT Omni Twin (Zero CoM Offset)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.470, 3.120, -0.470],
+      "rot3d_deg": [0.0, 135.0, 90.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.53,
+            "y": 2.527,
+            "w": 0.11,
+            "h": 1.187,
+            "fill": "#cbd5e1",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.8,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically in 2× opposing symmetry at -135° opposite comms_omni_1"
+      ],
+      "why": "Opposing DIRECT omni twin keeping lateral CoM at 0.00 cm and boosting combined antenna power to 420k."
+    },
+    {
+      "id": "main_tank",
+      "callout": 9,
+      "part_name": "Rockomax8BW",
+      "title": "Rockomax X200-8 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Heavy Rocketry",
+      "symmetry": "1× (Main 2.5m Squat Propellant Base)",
+      "count": 1,
+      "dry_mass_t": 0.500,
+      "fuel_mass_t": 2.400,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 2.032,
+      "resources": { "LiquidFuel": 216.0, "Oxidizer": 264.0 },
+      "fuel_config": "60% LAUNCH TRIM — 216 LF / 264 Ox (2.400 t -> 2,540 m/s Vac Δv; Refills to 100% @ Mini-Hub -> 3,404 m/s!)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Orange",
+      "pos3d": [0.0, 2.032, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.250,
+            "y": 1.577,
+            "w": 2.500,
+            "h": 0.910,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.4
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Trim to 60% (216 LF / 264 Ox = 2.400 t) at Kerbin launch -> 5.493 t total wet mass (<= 5.5 t target) and 2,540 m/s vac Δv (+800 m/s over Ike P2 round-trip!)",
+        "Refuelable at Mini-Hub in 100 km LDO: 60% refill = 2,540 m/s for Sortie 2 Ike H2; 100% refill (360/440) = 3,404 m/s for multi-biome Ike hopping!",
+        "Variant: Orange; wide 2.5m hull puts wet CoM at Y=2.14 m for a boulder-proof 53.5° tip-over half-angle"
+      ],
+      "why": "Low-profile 2.5m tank gives Phoebe-Ike-P an ultra-low CoM, 5.88 m LT-2 leg stance, and generous refuelable tankage for Sortie 1 (Ike P2) and Sortie 2 (Ike H2)."
+    },
+    {
+      "id": "main_engine",
+      "callout": 10,
+      "part_name": "liquidEngine3_v2",
+      "title": "LV-909 \"Terrier\" Liquid Fuel Engine",
+      "category": "Engine",
+      "tech_node": "Advanced Rocketry",
+      "symmetry": "1× (Stage 0 Reusable Vacuum Engine)",
+      "count": 1,
+      "dry_mass_t": 0.500,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 60.0,
+      "cost": 390,
+      "z_com_m": 1.230,
+      "resources": {},
+      "fuel_config": "STAGE 0: 60.0 kN Vac | 345 s Isp | 4° Gimbal | 9.93 Ike Surface TWR | 3.71 Duna Orbital TWR",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "rocket_engine",
+      "variant_name": "Compact",
+      "pos3d": [0.0, 1.577, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "z0": 0.770,
+        "z1": 1.577,
+        "r_throat": 0.30,
+        "r_bell": 0.58
+      },
+      "paw_tweaks": [
+        "Variant: Compact; nozzle exit at Y=+0.770 m sits +0.770 m strictly above deployed LT-2 footpads (zero Ike boulder strike risk!)",
+        "60 kN vac / 345 s Isp gives 9.93 Ike surface TWR (21.04 at burnout) for ultra-efficient gravity-loss-free Ike landings and liftoffs",
+        "Gimbal: ENABLED (4°); bottom axial node mates cleanly inside Kronos 1 / Ares 3 interstage"
+      ],
+      "why": "345 s vacuum Isp and 60 kN gimbaled thrust deliver 2,540 m/s round-trip capability and 9.93 Ike TWR on a single reusable stage."
+    },
+    {
+      "id": "legs_fwd",
+      "callout": 11,
+      "part_name": "landingLeg1-2",
+      "title": "LT-2 Landing Strut",
+      "category": "Ground",
+      "tech_node": "Advanced Landing",
+      "symmetry": "2× of 4× Radial (Front ±45° — 5.88 m Stance)",
+      "count": 2,
+      "dry_mass_t": 0.100,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 340,
+      "z_com_m": 1.699,
+      "resources": {},
+      "fuel_config": "Stowed Dia 3.296 m (<=3.30 m) | Deployed Stance 5.88 m | +0.77 m Nozzle Clearance",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.0405, 1.6993, 1.0405],
+      "rot3d_deg": [-35.0, -135.0, 0.0],
+      "rot3d_deg_r": [-35.0, 135.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-1.18, 2.24], [-1.32, 2.12], [-2.88, 0.08], [-2.74, 0.02]],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "rect",
+            "x": -3.02,
+            "y": 0.0,
+            "w": 0.44,
+            "h": 0.10,
+            "fill": "#f59e0b",
+            "stroke": "#fef3c7",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "polygon",
+            "points": [[1.18, 2.24], [1.32, 2.12], [2.88, 0.08], [2.74, 0.02]],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "rect",
+            "x": 2.58,
+            "y": 0.0,
+            "w": 0.44,
+            "h": 0.10,
+            "fill": "#f59e0b",
+            "stroke": "#fef3c7",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4× Radial at ±45°/±135° on Rockomax X200-8 wall (+0.15 m above center, tucked 2 cm inward; RETRACTED in VAB -> 3.296 m stowed dia <= 3.30 m)",
+        "Deployed stance = 5.88 m wide (53.5° tip-over cone), footpads sit +0.770 m strictly below Terrier bell",
+        "Spring/Damper: Override -> Spring 0.9 / Damper 1.8 (zero Ike 0.11g bounce on touchdown!)"
+      ],
+      "why": "Front pair of 4× LT-2 struts provides boulder-proof clearance and a 53.5° stability cone on Ike's cratered highlands while fitting inside Kronos 1's 3.75m fairing."
+    },
+    {
+      "id": "legs_aft",
+      "callout": 11,
+      "part_name": "landingLeg1-2",
+      "title": "LT-2 Landing Strut",
+      "category": "Ground",
+      "tech_node": "Advanced Landing",
+      "symmetry": "2× of 4× Radial (Aft ±45° — 5.88 m Stance)",
+      "count": 2,
+      "dry_mass_t": 0.100,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 340,
+      "z_com_m": 1.699,
+      "resources": {},
+      "fuel_config": "Aft Pair of 4× LT-2 Quad • Spring 0.9 / Damper 1.8",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.0405, 1.6993, -1.0405],
+      "rot3d_deg": [-35.0, -45.0, 0.0],
+      "rot3d_deg_r": [-35.0, 45.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-0.95, 2.18], [-1.06, 2.08], [-2.12, 0.06], [-2.00, 0.02]],
+            "fill": "#475569",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.9,
+            "opacity": 0.7
+          },
+          {
+            "type": "polygon",
+            "points": [[0.95, 2.18], [1.06, 2.08], [2.12, 0.06], [2.00, 0.02]],
+            "fill": "#475569",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.9,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Aft diagonal pair completing the 4× LT-2 quad; retracted struts clear ±Z horizontal SC-9001R bays by +17.3 cm"
+      ],
+      "why": "Completes the symmetric 4-leg Ike landing undercarriage."
+    },
+    {
+      "id": "rcs_1",
+      "callout": 12,
+      "part_name": "RCSblock_01_small",
+      "title": "RV-1X Variable Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "1× of 4× Radial (20° X200-8 Wall @ Burnout CoM)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 2.300,
+      "resources": {},
+      "fuel_config": "Variant: 4Horn (Orthogonal 4-Way) | 4× Radial @ 20°/110°/200°/290° on X200-8 Burnout CoM Plane",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "4Horn",
+      "pos3d": [0.428, 2.300, 1.175],
+      "rot3d_deg": [0.0, -70.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.38,
+            "y": 2.175,
+            "w": 0.10,
+            "h": 0.150,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4× Radial at 20°/110°/200°/290° on Rockomax X200-8 wall at Y=2.250 m (exact shuttle burnout CoM -> zero docking torque!)",
+        "Variant: 4Horn (Orthogonal 4-horn); R_max=1.31 m (strictly inside fairing); clears LT-2 legs by 25° (+54 cm) and Goo/Mag/RTG by 20° (+44 cm)"
+      ],
+      "why": "1st of 4 CoM-plane orthogonal micro-RCS thrusters providing wide-arm torque-free 6-DOF Mini-Hub docking."
+    },
+    {
+      "id": "rcs_2",
+      "callout": 12,
+      "part_name": "RCSblock_01_small",
+      "title": "RV-1X Variable Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2× of 4× Radial (110° X200-8 Wall @ Burnout CoM)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 2.300,
+      "resources": {},
+      "fuel_config": "Variant: 4Horn • 4× Radial Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "4Horn",
+      "pos3d": [1.175, 2.300, -0.428],
+      "rot3d_deg": [0.0, -160.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.15,
+            "y": 2.175,
+            "w": 0.10,
+            "h": 0.150,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4× Radial symmetry with rcs_1 at 110° on X200-8 wall (Y=2.250 m)"
+      ],
+      "why": "2nd of 4 CoM-plane orthogonal micro-RCS blocks."
+    },
+    {
+      "id": "rcs_3",
+      "callout": 12,
+      "part_name": "RCSblock_01_small",
+      "title": "RV-1X Variable Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "3× of 4× Radial (200° X200-8 Wall @ Burnout CoM)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 2.300,
+      "resources": {},
+      "fuel_config": "Variant: 4Horn • 4× Radial Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "4Horn",
+      "pos3d": [-0.428, 2.300, -1.175],
+      "rot3d_deg": [0.0, 110.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.48,
+            "y": 2.175,
+            "w": 0.10,
+            "h": 0.150,
+            "fill": "#64748b",
+            "stroke": "#cbd5e1",
+            "stroke_width": 0.7,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4× Radial symmetry with rcs_1 at 200° on X200-8 wall (Y=2.250 m)"
+      ],
+      "why": "3rd of 4 CoM-plane orthogonal micro-RCS blocks."
+    },
+    {
+      "id": "rcs_4",
+      "callout": 12,
+      "part_name": "RCSblock_01_small",
+      "title": "RV-1X Variable Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "4× of 4× Radial (290° X200-8 Wall @ Burnout CoM)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 2.300,
+      "resources": {},
+      "fuel_config": "Variant: 4Horn • 4× Radial Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "4Horn",
+      "pos3d": [-1.175, 2.300, 0.428],
+      "rot3d_deg": [0.0, 20.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 2.175,
+            "w": 0.10,
+            "h": 0.150,
+            "fill": "#64748b",
+            "stroke": "#cbd5e1",
+            "stroke_width": 0.7,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4× Radial symmetry with rcs_1 at 290° on X200-8 wall (Y=2.250 m)"
+      ],
+      "why": "4th of 4 CoM-plane orthogonal micro-RCS blocks completing exact zero-offset symmetry."
+    },
+    {
+      "id": "science_jr_aft",
+      "callout": 13,
+      "part_name": "restock-materialbay-radial-1",
+      "title": "SC-9001R Radial Science Jr.",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "1× of 2× Opposing (-Z Top Deck of X200-8 — Horizontal)",
+      "count": 1,
+      "dry_mass_t": 0.200,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1800,
+      "z_com_m": 2.977,
+      "resources": {},
+      "fuel_config": "Variant: Compact | Horizontal 0.98 m Tall | Set 1 Ike Materials (ESU #1 -> Mini-Hub Lab Vault)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Compact",
+      "pos3d": [0.0, 2.977, -1.004],
+      "rot3d_deg": [0.0, 180.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.707,
+            "y": 2.487,
+            "w": 1.414,
+            "h": 0.979,
+            "fill": "#1e293b",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.1,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Compact; mount horizontally (default 0.979 m tall, 1.414 m wide across X) on ±Z top decks of Rockomax X200-8",
+        "Back plate at |Z|=0.660 m (+3.5 cm clear of FL-T100/advSasModule; +17.3 cm clear of retracted LT-2 legs; R_corner=1.639 m -> D=3.278 m <= 3.30 m!)",
+        "Low 0.98 m profile stops at Y=3.466 m (-52.7 cm strictly below Clamp-O-Tron docking face for wide-open Mini-Hub docking clearance!)"
+      ],
+      "why": "Horizontal Compact mounting keeps the Clamp-O-Tron docking cone completely clear while allowing two Materials Bays (Sortie 1 dual-set OR Sortie 1 + Sortie 2 biomes)."
+    },
+    {
+      "id": "science_jr_fwd",
+      "callout": 13,
+      "part_name": "restock-materialbay-radial-1",
+      "title": "SC-9001R Radial Science Jr.",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "2× of 2× Opposing (+Z Top Deck of X200-8 — Horizontal)",
+      "count": 1,
+      "dry_mass_t": 0.200,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1800,
+      "z_com_m": 2.977,
+      "resources": {},
+      "fuel_config": "Variant: Compact | Horizontal 0.98 m Tall | Set 2 Ike Materials (ESU #2 -> Return Pod, or Sortie 2 Ike H2)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Compact",
+      "pos3d": [0.0, 2.977, 1.004],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.707,
+            "y": 2.487,
+            "w": 1.414,
+            "h": 0.979,
+            "fill": "#1e293b",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.1,
+            "opacity": 0.55
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically in 2× symmetry opposite science_jr_aft on +Z top deck of X200-8 (exact 0.00 cm Z CoM balance)"
+      ],
+      "why": "Opposing Materials Bay twin balancing 0.20 t across ±Z and doubling single-use Materials capacity across Ike P2 and H2."
+    },
+    {
+      "id": "mystery_goo_fwd",
+      "callout": 14,
+      "part_name": "GooExperiment",
+      "title": "Mystery Goo™ Containment Unit",
+      "category": "Science",
+      "tech_node": "Start",
+      "symmetry": "1× of 2× Opposing (+Z Wall of X200-8)",
+      "count": 1,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 2.032,
+      "resources": {},
+      "fuel_config": "Variant: Compact | Set 1 Ike Mystery Goo (ESU #1 -> Mini-Hub Vault)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Compact",
+      "pos3d": [0.0, 2.032, 1.250],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.118,
+            "y": 1.709,
+            "w": 0.235,
+            "h": 0.647,
+            "fill": "#334155",
+            "stroke": "#a855f7",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Compact; mount in 2× symmetry on +Z and -Z cardinal walls of Rockomax X200-8 (Y=2.032 m; R_max=1.546 m -> D=3.09 m <= 3.30 m)",
+        "45° away from LT-2 legs and 20° (+44 cm) clear of CoM-plane RV-1X RCS blocks"
+      ],
+      "why": "First of two symmetric Mystery Goo canisters for Ike P2 dual-set (or P2 + H2) surface science."
+    },
+    {
+      "id": "mystery_goo_aft",
+      "callout": 14,
+      "part_name": "GooExperiment",
+      "title": "Mystery Goo™ Containment Unit",
+      "category": "Science",
+      "tech_node": "Start",
+      "symmetry": "2× of 2× Opposing (-Z Wall of X200-8)",
+      "count": 1,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 2.032,
+      "resources": {},
+      "fuel_config": "Variant: Compact | Set 2 Ike Mystery Goo (ESU #2 -> Return Pod)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Compact",
+      "pos3d": [0.0, 2.032, -1.250],
+      "rot3d_deg": [0.0, 180.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.118,
+            "y": 1.709,
+            "w": 0.235,
+            "h": 0.647,
+            "fill": "#334155",
+            "stroke": "#a855f7",
+            "stroke_width": 0.9,
+            "opacity": 0.65
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically in 2× symmetry opposite mystery_goo_fwd on -Z cardinal wall of X200-8"
+      ],
+      "why": "Opposing Mystery Goo twin preserving exact 0.00 cm lateral CoM balance."
+    },
+    {
+      "id": "magnetometer",
+      "callout": 15,
+      "part_name": "Magnetometer",
+      "title": "Magnetometer Boom",
+      "category": "Science",
+      "tech_node": "General Construction",
+      "symmetry": "1× (+X Wall of X200-8 — Counterbalances RTG + 4 Sensors)",
+      "count": 1,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2200,
+      "z_com_m": 2.032,
+      "resources": {},
+      "fuel_config": "Repeatable High/Low Ike Space Magnetometer Boom • 0.050 t Balances -X RTG (0.030 t) + 4 Sensors (0.020 t)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [1.390, 2.032, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.250,
+            "y": 1.703,
+            "w": 0.280,
+            "h": 0.780,
+            "fill": "#1e293b",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach vertically on +X cardinal wall of Rockomax X200-8 (R_max=1.530 m -> D=3.06 m <= 3.30 m; stowed flush inside fairing)",
+        "0.050 t moment (+0.0695 t·m) counterbalances -X PB-ACK RTG (0.030 t) + 4 sensors (0.020 t) = -0.0667 t·m -> <0.12 cm lateral CoM error!",
+        "Deploy in Ike space (High & Low) for extra science before retracting for landing/docking"
+      ],
+      "why": "Harvests fresh Ike high/low-space magnetic science while acting as an exact 0.050 t counterweight to the -X RTG and sensor cluster."
+    },
+    {
+      "id": "rtg_power",
+      "callout": 16,
+      "part_name": "nfe-rtg-snap27-1",
+      "title": "PB-ACK Radioisotope Generator",
+      "category": "Electrical",
+      "tech_node": "Specialized Electrics",
+      "symmetry": "1× (-X Wall of X200-8 — 24/7 Ike Night Power)",
+      "count": 1,
+      "dry_mass_t": 0.030,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6400,
+      "z_com_m": 2.100,
+      "resources": {},
+      "fuel_config": "0.25 EC/s Continuous 24/7 (5× RC-001S Idle Draw -> Infinite 9.1 h Ike Night & Duna Eclipse Survival)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.390, 2.100, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.521,
+            "y": 1.942,
+            "w": 0.262,
+            "h": 0.372,
+            "fill": "#475569",
+            "stroke": "#facc15",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount vertically on -X cardinal wall of Rockomax X200-8 (X_min=-1.521 m -> D=3.04 m <= 3.30 m)",
+        "0.25 EC/s constant output keeps RC-001S (0.05 EC/s idle) at 100% EC through Ike's 9.1 h night and Duna eclipses",
+        "Together with the 4× -X sensors (0.020 t), balances the +X Magnetometer Boom (0.050 t) to ~1 mm"
+      ],
+      "why": "Ultra-light 0.030 t RTG guarantees indefinite power through Ike's 9.1-hour tidally locked nights without needing heavy auxiliary batteries."
+    },
+    {
+      "id": "gravimax",
+      "callout": 17,
+      "part_name": "sensorGravimeter",
+      "title": "GRAVMAX Negative Gravioli Detector",
+      "category": "Science",
+      "tech_node": "Electronics",
+      "symmetry": "1× (-X Wall of X200-8 — Upper Port)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 8800,
+      "z_com_m": 2.220,
+      "resources": {},
+      "fuel_config": "Repeatable Biome-Specific Ike Surface & Low/High-Space Gravity Scan (Both Sorties!)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.250, 2.220, -0.220],
+      "rot3d_deg": [0.0, 90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.39,
+            "y": 2.10,
+            "w": 0.14,
+            "h": 0.24,
+            "fill": "#0ea5e9",
+            "stroke": "#e0f2fe",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on -X wall of Rockomax X200-8 flanking PB-ACK RTG; runs repeatably across Ike Low/High space, Ike P2, and Sortie 2 Ike H2"
+      ],
+      "why": "Highest-value repeatable biome science sensor across all Ike surface and orbital sorties."
+    },
+    {
+      "id": "seismic",
+      "callout": 18,
+      "part_name": "sensorAccelerometer",
+      "title": "Double-C Seismic Accelerometer",
+      "category": "Science",
+      "tech_node": "Landing",
+      "symmetry": "1× (-X Wall of X200-8 — Upper Starboard)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6000,
+      "z_com_m": 2.220,
+      "resources": {},
+      "fuel_config": "Repeatable Surface-Only Ike Seismic Scan (Ike P2 + Sortie 2 Ike H2)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.250, 2.220, 0.220],
+      "rot3d_deg": [0.0, 90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.42,
+            "y": 2.10,
+            "w": 0.17,
+            "h": 0.24,
+            "fill": "#f97316",
+            "stroke": "#ffedd5",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on -X wall of Rockomax X200-8 flanking PB-ACK RTG; collect dual sets on Ike P2 and Ike H2"
+      ],
+      "why": "High-value landed-only seismic sensor usable across every Ike sortie."
+    },
+    {
+      "id": "thermometer",
+      "callout": 19,
+      "part_name": "sensorThermometer",
+      "title": "2HOT Thermometer",
+      "category": "Science",
+      "tech_node": "Start",
+      "symmetry": "1× (-X Wall of X200-8 — Lower Port)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 900,
+      "z_com_m": 1.840,
+      "resources": {},
+      "fuel_config": "Repeatable Ike Surface & Low-Space Temperature Scan",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.250, 1.840, -0.220],
+      "rot3d_deg": [0.0, 90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.36,
+            "y": 1.71,
+            "w": 0.11,
+            "h": 0.26,
+            "fill": "#ef4444",
+            "stroke": "#fecaca",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount below GRAVMAX on -X wall of Rockomax X200-8"
+      ],
+      "why": "Repeatable temperature sensor for Ike orbital and multi-sortie surface science."
+    },
+    {
+      "id": "barometer",
+      "callout": 20,
+      "part_name": "sensorBarometer",
+      "title": "PresMat Barometer",
+      "category": "Science",
+      "tech_node": "Stability",
+      "symmetry": "1× (-X Wall of X200-8 — Lower Starboard)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 880,
+      "z_com_m": 1.840,
+      "resources": {},
+      "fuel_config": "Standard Science Sensor Completing Balanced 0.050 t -X Cluster",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.250, 1.840, 0.220],
+      "rot3d_deg": [0.0, 90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.38,
+            "y": 1.72,
+            "w": 0.13,
+            "h": 0.24,
+            "fill": "#22c55e",
+            "stroke": "#dcfce7",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount below Double-C Seismic on -X wall of Rockomax X200-8 completing the 0.050 t -X balance against +X Magnetometer"
+      ],
+      "why": "Rounds out the standard repeatable OOPS surface science cluster."
+    }
+  ],
+  "checklist": [
+    {
+      "id": "core_stack",
+      "title": "Assemble Single-Stage Squat Shuttle Spine (Top -> Bottom)",
+      "detail": "Start with RC-001S Remote Guidance Unit (ROOT — 0 crew, 1,000 EC). Top node: Clamp-O-Tron Docking Port (1.25 m). Bottom node: Advanced Inline Stabilizer (15 kNm RW) -> FL-T100 Fuel Tank (100% FULL: 45 LF / 55 Ox) -> Rockomax X200-8 Fuel Tank (Variant: Orange, LAUNCH TRIM 60%: 216 LF / 264 Ox = 2.400 t; refuelable to 100% at Mini-Hub!) -> LV-909 \"Terrier\" (Variant: Compact)."
+    },
+    {
+      "id": "upper_bus",
+      "title": "Mount Dual ESUs, Shrouded Solar Wings, MP Spheres & Fixed 16-S Omnis",
+      "detail": "On FL-T100 ±X walls: 2× Mirror Experiment Storage Units (Y=2.90 m). On upper advSasModule/RC-001S ±X walls: 2× Mirror SP-W 3x2 Photovoltaic Panels (Y=3.58 m, stowed flush below docking face). On RC-001S ±Z walls: 2× Opposing Stratus-V Minified MP tanks (15.0 MP). On +45°/-135° diagonals of FL-T100/advSasModule: 2× Opposing Communotron 16-S fixed DIRECT omnis mounted vertically (ZERO relay antennas!)."
+    },
+    {
+      "id": "legs_and_rcs",
+      "title": "Install 4× LT-2 Legs & 4× CoM-Plane Micro-RCS on X200-8",
+      "detail": "Mount 4× Radial LT-2 Landing Struts at ±45°/±135° on X200-8 wall (+0.15 m above center, tucked 2 cm inward; RETRACTED in VAB -> 3.296 m stowed dia <= 3.30 m; deployed +0.77 m below Terrier bell; Spring 0.9 / Damper 1.8 for zero 0.11g bounce). Mount 4× Radial RV-1X (Variant: 4Horn) at 20°/110°/200°/290° on X200-8 wall at Y=2.25 m (exact burnout CoM plane -> torque-free Mini-Hub docking!)."
+    },
+    {
+      "id": "science_and_rtg",
+      "title": "Mount Balanced Ike Science Suite & 24/7 PB-ACK RTG",
+      "detail": "On ±Z top decks of X200-8: 2× Opposing SC-9001R Radial Science Jr. (Variant: Compact, HORIZONTAL default 0.98 m height, backplate at |Z|=0.66 m -> 3.28 m max dia and -53 cm strictly below docking port!). On ±Z walls of X200-8: 2× Opposing Mystery Goo (Compact). On +X wall: 1× Magnetometer Boom vertical (0.050 t). On -X wall: 1× PB-ACK RTG vertical (0.030 t, 0.25 EC/s 24/7) flanked by GRAVMAX + Double-C Seismic + 2HOT + PresMat (0.020 t) -> <1.2 mm lateral CoM balance!"
+    },
+    {
+      "id": "verify_and_save",
+      "title": "Verify Staging, Zero-Relay Compliance & Subassembly Save",
+      "detail": "Confirm 32 parts, 5.493 t wet / 2.533 t dry, $40,790 cost, 0 crew, 0 relay antennas. Stage 0: LV-909 Terrier (2,540 m/s vac @ 60% X200-8 launch load, 9.93 Ike surface TWR, 3,404 m/s vac when 100% refueled at Mini-Hub). Save as 'Phoebe-Ike-P' subassembly for Ares 3 Kronos 1 fairing stack."
+    }
+  ]
+}

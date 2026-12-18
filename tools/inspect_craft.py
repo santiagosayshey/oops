@@ -87,6 +87,87 @@ def pick_craft(query: str | None) -> Path:
     raise FileNotFoundError(f"No craft matching '{query}'. Available: {[c.stem for c in crafts[:10]]}")
 
 
+def _parse_kv_top_level(blk: str) -> dict[str, str]:
+    """Parse top-level `key = value` pairs in a ConfigNode block, skipping nested subblocks."""
+    kv: dict[str, str] = {}
+    depth = 0
+    for raw in blk.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if "{" in line or "}" in line:
+            depth += line.count("{") - line.count("}")
+            if depth < 0:
+                depth = 0
+            continue
+        if depth == 0 and "=" in line:
+            k, v = line.split("=", 1)
+            kv[k.strip()] = v.strip()
+    return kv
+
+
+def _safe_float(val: str | None, default: float = 0.0) -> float:
+    if val is None or val == "":
+        return default
+    try:
+        return float(val)
+    except ValueError:
+        return default
+
+
+_RC_TYPE_MAP = {0: "main", 1: "drogue", 2: "drag"}
+
+
+def _parse_realchute(rc_mblk: str, proc_mblk: str | None) -> dict:
+    """Extract RealChuteModule settings and per-canopy PARACHUTE parameters."""
+    kv = _parse_kv_top_level(rc_mblk)
+    proc_types: list[str | None] = []
+    if proc_mblk:
+        for cblk in _extract_subblocks(proc_mblk, "CHUTE"):
+            ckv = _parse_kv_top_level(cblk)
+            tid_raw = ckv.get("typeID")
+            try:
+                proc_types.append(_RC_TYPE_MAP.get(int(tid_raw)) if tid_raw is not None else None)
+            except ValueError:
+                proc_types.append(None)
+
+    canopies: list[dict] = []
+    for idx, pblk in enumerate(_extract_subblocks(rc_mblk, "PARACHUTE")):
+        pkv = _parse_kv_top_level(pblk)
+        material = pkv.get("material", "?")
+        ctype = proc_types[idx] if idx < len(proc_types) and proc_types[idx] else None
+        if ctype is None:
+            mat_l = material.lower()
+            if "kevlar" in mat_l:
+                ctype = "drogue"
+            elif "silk" in mat_l:
+                ctype = "drag"
+            else:
+                ctype = "main"
+        canopies.append(
+            {
+                "type": ctype,
+                "material": material,
+                "min_is_pressure": pkv.get("minIsPressure", "False").lower() == "true",
+                "min_deployment": _safe_float(pkv.get("minDeployment"), 0.0),
+                "min_pressure": _safe_float(pkv.get("minPressure"), 0.0),
+                "deployment_alt": _safe_float(pkv.get("deploymentAlt"), 0.0),
+                "cut_alt": _safe_float(pkv.get("cutAlt"), -1.0),
+                "pre_diam": _safe_float(pkv.get("preDeployedDiameter"), 0.0),
+                "dep_diam": _safe_float(pkv.get("deployedDiameter"), 0.0),
+                "canopy_count": int(_safe_float(pkv.get("canopyCount"), 1.0)),
+            }
+        )
+
+    return {
+        "must_go_down": kv.get("mustGoDown", "True").lower() == "true",
+        "cut_speed": _safe_float(kv.get("cutSpeed"), 0.5),
+        "deploy_on_ground": kv.get("deployOnGround", "False").lower() == "true",
+        "staging_enabled": kv.get("stagingEnabled", "True").lower() == "true",
+        "canopies": canopies,
+    }
+
+
 def _parse_abort_actions(actions_blk: str) -> set[str]:
     """Return action names inside an ACTIONS { ... } block whose actionGroup includes Abort."""
     bound: set[str] = set()
@@ -139,6 +220,8 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
         modules: set[str] = set()
         abort_actions: dict[str, set[str]] = defaultdict(set)
         fairing_interstage_id = ""
+        rc_mblk: str | None = None
+        proc_mblk: str | None = None
         for mblk in _extract_subblocks(block, "MODULE"):
             m_name = re.search(r"^\s*name\s*=\s*(\S+)", mblk, re.M)
             mod_name = m_name.group(1).strip() if m_name else ""
@@ -152,11 +235,16 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
                 m_ic = re.search(r"^\s*interstageCraftID\s*=\s*(\S+)", mblk, re.M)
                 if m_ic and m_ic.group(1).strip() not in ("", "0"):
                     fairing_interstage_id = m_ic.group(1).strip()
+            elif mod_name == "RealChuteModule":
+                rc_mblk = mblk
+            elif mod_name == "ProceduralChute":
+                proc_mblk = mblk
             if mod_name:
                 for ablk in _extract_subblocks(mblk, "ACTIONS"):
                     bound = _parse_abort_actions(ablk)
                     if bound:
                         abort_actions[mod_name].update(bound)
+        realchute = _parse_realchute(rc_mblk, proc_mblk) if rc_mblk is not None else None
 
         resources: dict[str, float] = {}
         for rblk in _extract_subblocks(block, "RESOURCE"):
@@ -194,6 +282,7 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
                 "decoupled_child": bottom_child if is_engine_plate else None,
                 "is_clamp": bool(spec.get("is_clamp", False)),
                 "is_fairing": bool(spec.get("is_fairing", False)),
+                "realchute": realchute,
             }
         )
     return parsed
@@ -651,6 +740,118 @@ def _check_les_abort(
     return f"OK ({'; '.join(details)})"
 
 
+def _audit_realchutes(
+    parts: list[dict],
+    body_name: str,
+    blockers: list[str],
+    warnings: list[str],
+) -> list[str]:
+    """Audit RealChuteModule parts and append any blockers/warnings; returns formatted report lines."""
+    rc_parts = [p for p in parts if p.get("realchute")]
+    if not rc_parts:
+        return []
+    rc_parts.sort(key=lambda p: (-p["y"], p["base"], p["uid"]))
+
+    part_w = max(10, max(len(p["base"]) for p in rc_parts))
+    lines = [
+        f"  {'Part':<{part_w}s} | Stg | Type   | Mat    | GoDown | MinP  | MinTrig    | DepAlt | CutAlt | PreD   | DepD",
+        f"  {'-' * part_w}-+-----+--------+--------+--------+-------+------------+--------+--------+--------+-------",
+    ]
+
+    blocker_counts: dict[tuple[str, int, str], int] = defaultdict(int)
+    warning_counts: dict[tuple[str, int, str], int] = defaultdict(int)
+
+    for p in rc_parts:
+        rc = p["realchute"]
+        base = p["base"]
+        stg = p["istg"]
+        go_down = rc["must_go_down"]
+        if not go_down:
+            blocker_counts[(base, stg, "mustGoDown = False — parachute can pre-deploy on ascent!")] += 1
+
+        for can in rc["canopies"]:
+            ctype = can["type"]
+            mat = can["material"]
+            min_is_p = can["min_is_pressure"]
+            min_dep = can["min_deployment"]
+            min_p = can["min_pressure"]
+            dep_alt = can["deployment_alt"]
+            cut_alt = can["cut_alt"]
+            pre_d = can["pre_diam"]
+            dep_d = can["dep_diam"]
+
+            trig_s = f"{min_p:.3g} atm" if min_is_p else f"{min_dep:.0f} m"
+            cut_s = f"{cut_alt:.0f} m" if cut_alt > 0.0 else "off"
+            lines.append(
+                f"  {base:<{part_w}s} | {stg:3d} | {ctype:<6s} | {mat:<6s} | "
+                f"{str(go_down):<6s} | {str(min_is_p):<5s} | {trig_s:<10s} | "
+                f"{dep_alt:4.0f} m | {cut_s:>6s} | {pre_d:4.1f} m | {dep_d:4.1f} m"
+            )
+
+            if cut_alt > 0.0 and cut_alt >= dep_alt:
+                warning_counts[
+                    (
+                        base,
+                        stg,
+                        f"({ctype}) cutAlt ({cut_alt:.0f} m) >= deploymentAlt ({dep_alt:.0f} m) "
+                        "— chute would cut before full inflation.",
+                    )
+                ] += 1
+
+            if body_name == "Duna":
+                if min_is_p and min_p > 0.04:
+                    blocker_counts[
+                        (
+                            base,
+                            stg,
+                            f"({ctype}) minIsPressure = True with minPressure = {min_p:.3g} atm "
+                            "(> 0.04 atm on Duna; datum surface is 0.067 atm — chute may fail to open in time!).",
+                        )
+                    ] += 1
+                elif min_is_p:
+                    warning_counts[
+                        (
+                            base,
+                            stg,
+                            f"({ctype}) minIsPressure = True ({min_p:.3g} atm) on Duna — prefer altitude trigger (minIsPressure = False).",
+                        )
+                    ] += 1
+                if ctype == "main" and dep_alt < 800.0:
+                    warning_counts[
+                        (
+                            base,
+                            stg,
+                            f"(main) deploymentAlt = {dep_alt:.0f} m (< 800 m on Duna — low inflation margin in thin air).",
+                        )
+                    ] += 1
+                if ctype == "main" and dep_d < 20.0:
+                    warning_counts[
+                        (
+                            base,
+                            stg,
+                            f"(main) deployedDiameter = {dep_d:.1f} m (< 20 m on Duna — high terminal velocity in thin air).",
+                        )
+                    ] += 1
+            elif body_name == "Kerbin":
+                if ctype != "drag" and dep_alt < 400.0:
+                    warning_counts[
+                        (
+                            base,
+                            stg,
+                            f"({ctype}) deploymentAlt = {dep_alt:.0f} m (< 400 m on Kerbin — low inflation margin).",
+                        )
+                    ] += 1
+
+    for (base, stg, detail), cnt in blocker_counts.items():
+        prefix = f"{cnt}x " if cnt > 1 else ""
+        blockers.append(f"RealChute {prefix}{base} (Stage {stg}): {detail}")
+    for (base, stg, detail), cnt in warning_counts.items():
+        prefix = f"{cnt}x " if cnt > 1 else ""
+        warnings.append(f"RealChute {prefix}{base} (Stage {stg}): {detail}")
+
+    return lines
+
+
 def _fuel_label(resources: dict[str, float]) -> str:
     if "LqdMethane" in resources and "Oxidizer" in resources:
         return "LCH4/Ox"
@@ -837,6 +1038,12 @@ def inspect_craft(path: Path, payload_t: float = 0.0, body: str = "Kerbin") -> i
         print("\nPayload / Power / Comms:")
         for y, name in sorted(payload_parts, reverse=True):
             print(f"    y={y:6.2f}  {name}")
+
+    rc_lines = _audit_realchutes(parts, body_name, blockers, warnings)
+    if rc_lines:
+        print("\nRealChute Audit:")
+        for line in rc_lines:
+            print(line)
 
     fairing_parts = [p for p in parts if "fairing" in p["uid"].lower()]
     decoupler_parts = [p for p in parts if p["is_decoupler"] and "radial" not in p["uid"].lower()]

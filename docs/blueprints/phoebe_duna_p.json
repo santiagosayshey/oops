@@ -1,0 +1,1560 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "phoebe_duna_p",
+  "name": "Phoebe-Duna-P — 2-Stage Uncrewed Duna LOR Lander",
+  "designation": "OOPS-PHOEBE-DUNA-P",
+  "subtitle": "Chute-Assisted Duna P4 Lander • 5.150 t Wet • 2× ESU Dual-Set Science • 2,771 m/s Ascent + 730 m/s Descent • 3.30 m AE-FF3 Fit",
+  "program": "Ares 3",
+  "facility": "VAB",
+  "gravity_ms2": 2.943,
+  "dimensions": {
+    "length_m": 4.802,
+    "standing_height_m": 4.802,
+    "stowed_diameter_m": 3.296,
+    "deployed_stance_m": 5.876,
+    "nozzle_clearance_m": 0.770,
+    "fairing_bay_id_m": 3.350,
+    "tip_over_half_angle_deg": 48.5
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "Ascent Stage (Duna P4 560 m -> 100 km LDO + LOR Dock + Impact Disposal)",
+      "engine": "48-7S \"Spark\" (20.0 kN vac / 19.79 kN Duna 560 m, 320 s vac / 316.6 s Duna SL, 3° gimbal, Compact)",
+      "propellant": "90 LF / 110 Ox (1.000 t in FL-T200) + 15.0 MP (0.060 t in 2× Stratus-V Minified)",
+      "wet_mass_t": 1.705,
+      "burnout_mass_t": 0.705,
+      "dry_mass_t": 0.645,
+      "vac_dv_ms": 2771,
+      "rcs_dv_ms": 210,
+      "duna_surface_twr": 3.94,
+      "duna_vac_twr": 3.99,
+      "duna_burnout_twr": 9.64
+    },
+    {
+      "stage": 1,
+      "name": "Descent Stage (6.6° Plane Align, Pe 13 km Deorbit, OOPS Duna Chutes & Touchdown Cushion)",
+      "engine": "LV-909 \"Terrier\" (60.0 kN vac / 57.2 kN Duna 560 m, 345 s vac / 329 s Duna SL, 4° gimbal, Compact)",
+      "propellant": "90 LF / 110 Ox (1.000 t in Rockomax X200-8 @ 25% trim; +129 m/s optional @ 30% trim)",
+      "wet_mass_t": 5.150,
+      "burnout_mass_t": 4.150,
+      "stage_dry_mass_t": 2.445,
+      "vac_dv_ms": 730,
+      "vac_dv_with_rc_canopies_ms": 694,
+      "duna_surface_twr": 3.77,
+      "duna_vac_twr": 3.96,
+      "duna_burnout_twr": 4.68
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "PHOEBE-DUNA-P — VERTICAL ELEVATION (DUNA P4 DEPLOYED STANCE)",
+      "subtitle": "41 Parts • 5.150 t Wet (~5.40 t w/ RC Canopies) / 3.090 t Dry • 2,771 m/s Ascent + 730 m/s Descent • 3.30 m Stowed Dia",
+      "y_min": -3.6,
+      "y_max": 3.6,
+      "z_min": -0.4,
+      "z_max": 5.4
+    }
+  },
+  "parts": [
+    {
+      "id": "docking_port",
+      "callout": 1,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "Specialized Construction",
+      "symmetry": "1× (Top Axial — Highest Point)",
+      "count": 1,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 4.661,
+      "resources": {},
+      "fuel_config": "1.25m Axial Port — Mates w/ Mini-Hub 1.25m Ports & Kronos 1 Inline Stack",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 4.5192, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-0.62, 4.519], [-0.56, 4.802], [0.56, 4.802], [0.62, 4.519]],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly atop RC-001S Remote Guidance Unit top node (Y=4.519 m); docking face at Y=4.802 m clears all payload hardware by >41 cm",
+        "Use 'Control From Here' on this port for MechJeb Docking Autopilot onto Mini-Hub in 100 km LDO",
+        "Zero crew capacity; mates inline inside Kronos 1 3.75m AE-FF3 fairing"
+      ],
+      "why": "Standard 1.25m nose docking ring enables inline Kronos 1 fairing stacking and clean MechJeb LOR redocking to Mini-Hub."
+    },
+    {
+      "id": "probe_core",
+      "callout": 2,
+      "part_name": "probeStackSmall",
+      "title": "RC-001S Remote Guidance Unit",
+      "category": "Pods",
+      "tech_node": "Unmanned Tech",
+      "symmetry": "1× (ROOT — Ascent Avionics)",
+      "count": 1,
+      "dry_mass_t": 0.100,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2250,
+      "z_com_m": 4.419,
+      "resources": { "ElectricCharge": 1000.0 },
+      "fuel_config": "0 Crew | 1,000 EC (2,000 EC w/ Z-1k) | Full SAS | 0.5 kNm RW | ROOT Part",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 4.4192, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 4.319,
+            "w": 1.250,
+            "h": 0.200,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set as ROOT part of Phoebe-Duna-P so KSP focus stays locked on the Ascent Stage at Stage 0 TD-12 separation",
+        "Zero crew capacity and zero relay module — satisfies KARA Explore Duna (Probe) vessel constraints",
+        "Pairs with Spark 3° gimbal and 4× CoM-plane RV-1X RCS for crisp Duna ascent and LOR docking"
+      ],
+      "why": "Ultra-compact 0.20 m tall 1.25m probe core supplies full SAS, 1,000 EC, and 0.10 t mass without adding neck adapters."
+    },
+    {
+      "id": "ascent_battery",
+      "callout": 3,
+      "part_name": "batteryBank",
+      "title": "Z-1k Rechargeable Battery Bank",
+      "category": "Electrical",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "1× (Inline 1.25m Ascent Power Ring)",
+      "count": 1,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 880,
+      "z_com_m": 4.208,
+      "resources": { "ElectricCharge": 1000.0 },
+      "fuel_config": "1,000 EC Inline Bank (2,000 EC Total Ascent Reserve -> >11 h Duna Night Autonomy)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 4.2084, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 4.098,
+            "w": 1.250,
+            "h": 0.222,
+            "fill": "#1e293b",
+            "stroke": "#22c55e",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap inline between RC-001S bottom node and FL-T200 top node (exact 1.25m flush cylinder)",
+        "2,000 EC total (1,000 RC-001S + 1,000 Z-1k) easily spans a full 9.1 h Duna nightside surface stay plus LOR phasing",
+        "Doubles as a clean upper mounting ring for ±Z Stratus-V Minified MP spheres and ±X Communotron 16-S antennas (+13 cm above SC-9001R)"
+      ],
+      "why": "Flush 0.05 t inline battery bank doubles EC reserve to 2,000 EC while giving the MP tanks and 16-S antennas an unobstructed mounting ring above the Descent science deck."
+    },
+    {
+      "id": "mp_tank_fwd",
+      "callout": 4,
+      "part_name": "monopropMiniSphere",
+      "title": "Stratus-V Minified Monopropellant Tank",
+      "category": "Propulsion",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "1× of 2× Opposing (+Z Wall of Z-1k)",
+      "count": 1,
+      "dry_mass_t": 0.010,
+      "fuel_mass_t": 0.030,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 4.208,
+      "resources": { "MonoPropellant": 7.5 },
+      "fuel_config": "7.5 MP (15.0 MP Pair = 0.060 t -> 210 m/s Ascent LOR Docking RCS Δv)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 4.2084, 0.805],
+      "rot3d_deg": [0.0, -90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "circle",
+            "cx": 0.0,
+            "cy": 4.208,
+            "r": 0.175,
+            "fill": "#cbd5e1",
+            "stroke": "#f8fafc",
+            "stroke_width": 1.0,
+            "opacity": 0.85
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 2× symmetry on +Z and -Z walls of Z-1k at Y=4.208 m",
+        "Lower dome sits at Y=4.034 m (+13.3 cm strictly above SC-9001R top at Y=3.901 m); upper dome sits at Y=4.383 m (-42 cm below docking port)"
+      ],
+      "why": "Forward half of the balanced 15 MP monopropellant supply providing 210 m/s of Ascent Stage RCS docking Δv."
+    },
+    {
+      "id": "mp_tank_aft",
+      "callout": 4,
+      "part_name": "monopropMiniSphere",
+      "title": "Stratus-V Minified Monopropellant Tank",
+      "category": "Propulsion",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2× of 2× Opposing (-Z Wall of Z-1k)",
+      "count": 1,
+      "dry_mass_t": 0.010,
+      "fuel_mass_t": 0.030,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 4.208,
+      "resources": { "MonoPropellant": 7.5 },
+      "fuel_config": "7.5 MP (Aft Twin of 15.0 MP Pair)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 4.2084, -0.805],
+      "rot3d_deg": [0.0, 90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "circle",
+            "cx": 0.0,
+            "cy": 4.208,
+            "r": 0.175,
+            "fill": "#cbd5e1",
+            "stroke": "#f8fafc",
+            "stroke_width": 0.9,
+            "opacity": 0.65
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically in 2× symmetry opposite mp_tank_fwd on the -Z wall of Z-1k (Y=4.208 m)"
+      ],
+      "why": "Aft twin preserving exact 0.00 cm lateral CoM symmetry."
+    },
+    {
+      "id": "comms_omni",
+      "callout": 5,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "Start",
+      "symmetry": "2× Mirror (±X Horizontal Tangent on Z-1k)",
+      "count": 2,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 4.208,
+      "resources": {},
+      "fuel_config": "Fixed Indestructible DIRECT Omni (250k × 2^0.75 = 420k -> >158,000 km Link to Iris-Duna RA-100; ZERO Relay)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.675, 4.2084, 0.0],
+      "rot3d_deg": [0.0, 90.0, 90.0],
+      "rot3d_deg_r": [0.0, -90.0, -90.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.74,
+            "y": 4.162,
+            "w": 0.11,
+            "h": 0.092,
+            "fill": "#e2e8f0",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 0.63,
+            "y": 4.162,
+            "w": 0.11,
+            "h": 0.092,
+            "fill": "#e2e8f0",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 2× symmetry horizontally tangent on ±X walls of Z-1k (Y=4.208 m; dipole runs along Z=[-0.59, +0.59 m], max R=0.95 m)",
+        "Fixed surface-mount DIRECT omni — never snaps during Duna entry, chute opening, or ascent",
+        "Zero RELAY capability (strictly complies with Explore Duna Probe rules) while maintaining 99%+ link to 5,000 km Iris-Duna ring"
+      ],
+      "why": "Balanced pair of fixed aero-indestructible DIRECT omnis maintains continuous 99%+ telemetry through Iris-Duna with 0.00 cm CoM offset."
+    },
+    {
+      "id": "ascent_tank",
+      "callout": 6,
+      "part_name": "fuelTankSmall",
+      "title": "FL-T200 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "General Rocketry",
+      "symmetry": "1× (Inline Ascent Propellant Core)",
+      "count": 1,
+      "dry_mass_t": 0.125,
+      "fuel_mass_t": 1.000,
+      "thrust_kn": 0.0,
+      "cost": 275,
+      "z_com_m": 3.542,
+      "resources": { "LiquidFuel": 90.0, "Oxidizer": 110.0 },
+      "fuel_config": "100% FULL — 90 LF / 110 Ox (1.000 t -> 2,771 m/s Ascent Vac Δv)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "White",
+      "pos3d": [0.0, 3.5423, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 2.987,
+            "w": 1.250,
+            "h": 1.111,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Keep 100% FULL (90 LF / 110 Ox = 1.000 t); Variant: White",
+        "Delivers 2,771 m/s vac Δv (+771 m/s over the 2,000 m/s target) for Duna P4 liftoff -> 100 km LDO -> 6.6° plane align -> Mini-Hub LOR dock -> Duna impact disposal",
+        "Isolated from Descent Terrier by TD-12 Crossfeed OFF"
+      ],
+      "why": "High 8:1 mass ratio 1.25m tank gives Phoebe-Duna-P's Ascent Stage 2,771 m/s vac Δv and 3.94 Duna surface TWR in a stubby 1.11 m frame."
+    },
+    {
+      "id": "esu_pair",
+      "callout": 7,
+      "part_name": "ScienceBox",
+      "title": "Experiment Storage Unit",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "2× Mirror (±X Walls of FL-T200 — Dual-Set Vaults)",
+      "count": 2,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 3.542,
+      "resources": {},
+      "fuel_config": "DUAL-SET SCIENCE VAULTS: ESU #1 -> Mini-Hub Lab Vault | ESU #2 -> 4-ESU Return Pod",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.875, 3.5423, 0.0],
+      "rot3d_deg": [0.0, -90.0, 0.0],
+      "rot3d_deg_r": [0.0, 90.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.135,
+            "y": 3.142,
+            "w": 0.510,
+            "h": 0.800,
+            "fill": "#1e293b",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.1
+          },
+          {
+            "type": "rect",
+            "x": 0.625,
+            "y": 3.142,
+            "w": 0.510,
+            "h": 0.800,
+            "fill": "#1e293b",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 2× symmetry centered on ±X walls of FL-T200 (Y=3.542 m, outer |X|=1.135 m <= 1.25 m X200-8 radius)",
+        "Clears ±Z SC-9001R bays (|Z|>=0.660 m) by +40.6 cm and clears X200-8 top deck instruments (Y_max=2.85 m) by +29 cm",
+        "Run Set 1 experiments -> Collect All into ESU #1; run Set 2 (2nd Goo + 2nd SC-9001R + repeatables) -> Collect All into ESU #2 before Stage 0 liftoff!"
+      ],
+      "why": "Two Experiment Storage Units on the Ascent Stage return two complete copies of Duna Flying + Surface science (one for Mini-Hub's Ares 4 Lab cache, one for Kerbin Return Pod)."
+    },
+    {
+      "id": "rcs_fwd",
+      "callout": 8,
+      "part_name": "RCSblock_01_small",
+      "title": "RV-1X Variable Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2× of 4× Radial (Front ±45° @ Ascent Burnout CoM)",
+      "count": 2,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 3.740,
+      "resources": {},
+      "fuel_config": "Variant: 4Horn (Orthogonal 4-Way) | Aligned w/ Ascent Burnout CoM (Y=3.74 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "4Horn",
+      "pos3d": [-0.442, 3.740, 0.442],
+      "rot3d_deg": [0.0, -45.0, 0.0],
+      "rot3d_deg_r": [0.0, -135.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.52,
+            "y": 3.665,
+            "w": 0.10,
+            "h": 0.150,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "rect",
+            "x": 0.42,
+            "y": 3.665,
+            "w": 0.10,
+            "h": 0.150,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4× Radial at ±45°/±135° on FL-T200 at Y=3.740 m (exact Ascent burnout CoM -> zero translation torque!)",
+        "Variant: 4Horn (Orthogonal 4-horn); compact 0.15 m block clears ±X ScienceBox by +13.6 cm and ±Z SC-9001R backplate by +12.2 cm",
+        "0.4 kN per axis on 0.705 t burnout mass = 0.57 m/s² crisp MechJeb Docking Autopilot acceleration"
+      ],
+      "why": "Front pair of 4× CoM-plane micro-RCS blocks delivers torque-free 6-DOF LOR docking to Mini-Hub while saving 0.14 t of Ascent dry mass over RV-105."
+    },
+    {
+      "id": "rcs_aft",
+      "callout": 8,
+      "part_name": "RCSblock_01_small",
+      "title": "RV-1X Variable Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2× of 4× Radial (Aft ±45° @ Ascent Burnout CoM)",
+      "count": 2,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 3.740,
+      "resources": {},
+      "fuel_config": "Variant: 4Horn (Aft Pair of 4× Radial CoM-Plane RCS)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "4Horn",
+      "pos3d": [-0.442, 3.740, -0.442],
+      "rot3d_deg": [0.0, 45.0, 0.0],
+      "rot3d_deg_r": [0.0, 135.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.50,
+            "y": 3.67,
+            "w": 0.09,
+            "h": 0.14,
+            "fill": "#64748b",
+            "stroke": "#cbd5e1",
+            "stroke_width": 0.7,
+            "opacity": 0.75
+          },
+          {
+            "type": "rect",
+            "x": 0.41,
+            "y": 3.67,
+            "w": 0.09,
+            "h": 0.14,
+            "fill": "#64748b",
+            "stroke": "#cbd5e1",
+            "stroke_width": 0.7,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4× Radial symmetry with rcs_fwd on FL-T200 at Y=3.740 m"
+      ],
+      "why": "Aft pair completing balanced 4× CoM-plane 6-DOF RCS docking authority."
+    },
+    {
+      "id": "solar_fwd",
+      "callout": 9,
+      "part_name": "solarPanels5",
+      "title": "OX-STAT Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Survivability",
+      "symmetry": "2× of 4× Radial (Front ±45° Lower FL-T200)",
+      "count": 2,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 3.280,
+      "resources": {},
+      "fuel_config": "4× Fixed Aero-Proof Panels (0.58 EC/s Illuminated @ Duna = 11.6× Idle Draw)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.442, 3.280, 0.442],
+      "rot3d_deg": [0.0, 135.0, 0.0],
+      "rot3d_deg_r": [0.0, -135.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.56,
+            "y": 3.043,
+            "w": 0.14,
+            "h": 0.475,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 0.42,
+            "y": 3.043,
+            "w": 0.14,
+            "h": 0.475,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4× Radial at ±45°/±135° on lower FL-T200 at Y=3.280 m (+13.5 cm below RV-1X RCS, +6.6 cm clear of ScienceBox, +4.8 cm clear of SC-9001R)",
+        "Fixed flush panels cannot snap during Duna supersonic entry, chute opening, or atmospheric ascent"
+      ],
+      "why": "Fixed aero-proof solar panels provide 360° recharge on Duna surface and in LDO without any deploy/retract breakage risk in Duna's atmosphere."
+    },
+    {
+      "id": "solar_aft",
+      "callout": 9,
+      "part_name": "solarPanels5",
+      "title": "OX-STAT Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Survivability",
+      "symmetry": "2× of 4× Radial (Aft ±45° Lower FL-T200)",
+      "count": 2,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 3.280,
+      "resources": {},
+      "fuel_config": "Aft Pair of 4× Radial Aero-Proof OX-STAT Panels",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.442, 3.280, -0.442],
+      "rot3d_deg": [0.0, 45.0, 0.0],
+      "rot3d_deg_r": [0.0, -45.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.54,
+            "y": 3.05,
+            "w": 0.12,
+            "h": 0.46,
+            "fill": "url(#vab-solar)",
+            "stroke": "#60a5fa",
+            "stroke_width": 0.8,
+            "opacity": 0.7
+          },
+          {
+            "type": "rect",
+            "x": 0.42,
+            "y": 3.05,
+            "w": 0.12,
+            "h": 0.46,
+            "fill": "url(#vab-solar)",
+            "stroke": "#60a5fa",
+            "stroke_width": 0.8,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4× Radial symmetry with solar_fwd on lower FL-T200 (Y=3.280 m)"
+      ],
+      "why": "Completes 360° sun coverage around the Ascent Stage regardless of Duna surface azimuth."
+    },
+    {
+      "id": "ascent_engine",
+      "callout": 10,
+      "part_name": "liquidEngineMini_v2",
+      "title": "48-7S \"Spark\" Liquid Fuel Engine",
+      "category": "Engine",
+      "tech_node": "Propulsion Systems",
+      "symmetry": "1× (Stage 0 Ascent Engine)",
+      "count": 1,
+      "dry_mass_t": 0.130,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 240,
+      "z_com_m": 2.830,
+      "resources": {},
+      "fuel_config": "STAGE 0: 20.0 kN Vac / 19.79 kN Duna 560 m | 320 s Vac | 3° Gimbal | Duna Surface TWR 3.94",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "rocket_engine",
+      "variant_name": "Compact",
+      "pos3d": [0.0, 2.987, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "z0": 2.663,
+        "z1": 2.987,
+        "r_throat": 0.08,
+        "r_bell": 0.15
+      },
+      "paw_tweaks": [
+        "Snap under FL-T200 bottom node; Variant: Compact; Stage 0 fires simultaneously with TD-12 Decoupler separation",
+        "Gimbal: ENABLED (3°); thrust_kn=0 in combined-stage sum so studio metrics reflect active Descent Terrier",
+        "Ascent performance: 19.79 kN / 1.705 t / 2.943 = 3.94 Duna surface TWR, 2,771 m/s vac Δv"
+      ],
+      "why": "Lightweight 0.13 t gimbaled engine retains 99% of vacuum thrust/Isp at Duna's 0.062 atm P4 surface while delivering 3.94 Duna TWR and 2,771 m/s vac Δv."
+    },
+    {
+      "id": "stage_decoupler",
+      "callout": 11,
+      "part_name": "Decoupler_1",
+      "title": "TD-12 Decoupler",
+      "category": "Coupling",
+      "tech_node": "Engineering 101",
+      "symmetry": "1× (Stage 0/1 Separator)",
+      "count": 1,
+      "dry_mass_t": 0.040,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 2.537,
+      "resources": {},
+      "fuel_config": "Arrow UP (+Y) • Crossfeed DISABLED • Stays Bolted to Duna Descent Monument",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 2.537, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 2.487,
+            "w": 1.250,
+            "h": 0.100,
+            "fill": "#f59e0b",
+            "stroke": "#fef3c7",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap between 48-7S Spark bottom node and Rockomax X200-8 top node with arrow pointing UP (+Y)",
+        "Crossfeed: DISABLED (prevents Descent Terrier from draining Ascent FL-T200!)",
+        "Ejection Force: 35% (clean vertical separation from Duna P4 surface); Stage 0 pairs TD-12 + Spark ignition"
+      ],
+      "why": "Cleanly isolates Descent and Ascent propellant while remaining attached to the spent Descent Stage monument on Duna liftoff."
+    },
+    {
+      "id": "descent_tank",
+      "callout": 12,
+      "part_name": "Rockomax8BW",
+      "title": "Rockomax X200-8 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Heavy Rocketry",
+      "symmetry": "1× (Descent Stage Core — 2.5m Squat Base)",
+      "count": 1,
+      "dry_mass_t": 0.500,
+      "fuel_mass_t": 1.000,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 2.032,
+      "resources": { "LiquidFuel": 90.0, "Oxidizer": 110.0 },
+      "fuel_config": "25% TRIM — 90 LF / 110 Ox (1.000 t -> 730 m/s Vac / ~694 m/s w/ RC Canopies)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Orange",
+      "pos3d": [0.0, 2.032, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.250,
+            "y": 1.577,
+            "w": 2.500,
+            "h": 0.910,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.4
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Trim propellant to 25% (90 LF / 110 Ox = 1.000 t) for 5.150 t blueprint wet mass (~5.40 t VAB wet with RealChute canopies) and 730 m/s vac Δv",
+        "Optional: bumping trim to 30% (108 LF / 132 Ox = 1.200 t) adds +129 m/s Descent Δv for +0.20 t (still well inside 5.0-6.5 t target)",
+        "Variant: Orange; wide 2.5m cylindrical hull keeps CoM super low (51° tip-over half-angle) and hosts all chutes, legs, and Descent science"
+      ],
+      "why": "Squat 2.5m tank gives LT-2 struts a rock-solid 5.88 m stance on Duna slopes and provides ample top/wall real estate for dual SC-9001R bays and 6× RealChute pods."
+    },
+    {
+      "id": "descent_engine",
+      "callout": 13,
+      "part_name": "liquidEngine3_v2",
+      "title": "LV-909 \"Terrier\" Liquid Fuel Engine",
+      "category": "Engine",
+      "tech_node": "Advanced Rocketry",
+      "symmetry": "1× (Stage 1 Descent Engine)",
+      "count": 1,
+      "dry_mass_t": 0.500,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 60.0,
+      "cost": 390,
+      "z_com_m": 1.230,
+      "resources": {},
+      "fuel_config": "STAGE 1: 60.0 kN Vac / 57.2 kN Duna 560 m | 345 s Vac / 329 s Duna SL | 4° Gimbal | Duna SL TWR 3.77",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "rocket_engine",
+      "variant_name": "Compact",
+      "pos3d": [0.0, 1.577, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "z0": 0.770,
+        "z1": 1.577,
+        "r_throat": 0.30,
+        "r_bell": 0.58
+      },
+      "paw_tweaks": [
+        "Variant: Compact; nozzle exit sits at Y=+0.770 m strictly above deployed LT-2 footpads (+0.77 m Duna rock clearance!)",
+        "At Duna P4 (560 m, 0.062 atm), Terrier retains 95.3% thrust (57.2 kN) and 329 s Isp -> 3.77 Duna surface TWR for crisp final touchdown cushion",
+        "Gimbal: ENABLED (4°); clean bottom node mates to Kronos 1 / Ares 3 interstage decoupler"
+      ],
+      "why": "345 s vac Isp and 57.2 kN Duna surface thrust provide authoritative plane-change, deorbit, and soft-touchdown cushion beneath the OOPS Duna parachute canopy."
+    },
+    {
+      "id": "legs_fwd",
+      "callout": 14,
+      "part_name": "landingLeg1-2",
+      "title": "LT-2 Landing Strut",
+      "category": "Ground",
+      "tech_node": "Advanced Landing",
+      "symmetry": "2× of 4× Radial (Front ±45° — 5.88 m Stance)",
+      "count": 2,
+      "dry_mass_t": 0.100,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 340,
+      "z_com_m": 1.699,
+      "resources": {},
+      "fuel_config": "Stowed Dia 3.296 m (<=3.30 m) | Deployed Stance 5.88 m | +0.77 m Nozzle Clearance",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.0405, 1.6993, 1.0405],
+      "rot3d_deg": [-35.0, -135.0, 0.0],
+      "rot3d_deg_r": [-35.0, 135.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-1.18, 2.24], [-1.32, 2.12], [-2.88, 0.08], [-2.74, 0.02]],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "rect",
+            "x": -3.02,
+            "y": 0.0,
+            "w": 0.44,
+            "h": 0.10,
+            "fill": "#f59e0b",
+            "stroke": "#fef3c7",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "polygon",
+            "points": [[1.18, 2.24], [1.32, 2.12], [2.88, 0.08], [2.74, 0.02]],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "rect",
+            "x": 2.58,
+            "y": 0.0,
+            "w": 0.44,
+            "h": 0.10,
+            "fill": "#f59e0b",
+            "stroke": "#fef3c7",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4× Radial at ±45°/±135° on Rockomax X200-8 wall (+0.15 m above tank center, tucked 2 cm inward — identical to proven Phoebe 1 geometry)",
+        "Start RETRACTED in VAB for 3.296 m stowed diameter (fits Kronos 1 3.75m AE-FF3 3.35 m ID cleanly)",
+        "Deployed footpads reach Y=0.000 m (+0.770 m strictly below Terrier bell!) with 5.88 m stance (51° tip-over cone)",
+        "Spring/Damper: Override -> Spring 1.2 / Damper 1.8 for firm zero-bounce Duna 0.30g touchdown"
+      ],
+      "why": "Front pair of 4× LT-2 struts gives a wide boulder-proof 5.88 m footprint with +0.77 m nozzle clearance while stowing strictly under 3.30 m."
+    },
+    {
+      "id": "legs_aft",
+      "callout": 14,
+      "part_name": "landingLeg1-2",
+      "title": "LT-2 Landing Strut",
+      "category": "Ground",
+      "tech_node": "Advanced Landing",
+      "symmetry": "2× of 4× Radial (Aft ±45° — 5.88 m Stance)",
+      "count": 2,
+      "dry_mass_t": 0.100,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 340,
+      "z_com_m": 1.699,
+      "resources": {},
+      "fuel_config": "Aft Pair of 4× LT-2 Quad • Spring 1.2 / Damper 1.8",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.0405, 1.6993, -1.0405],
+      "rot3d_deg": [-35.0, -45.0, 0.0],
+      "rot3d_deg_r": [-35.0, 45.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-0.95, 2.18], [-1.06, 2.08], [-2.12, 0.06], [-2.00, 0.02]],
+            "fill": "#475569",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.9,
+            "opacity": 0.7
+          },
+          {
+            "type": "polygon",
+            "points": [[0.95, 2.18], [1.06, 2.08], [2.12, 0.06], [2.00, 0.02]],
+            "fill": "#475569",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.9,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Aft diagonal pair completing the 4× LT-2 quad; retracted struts clear both ±Z SC-9001R bays by +17 cm"
+      ],
+      "why": "Completes the symmetric 4-leg Duna landing undercarriage."
+    },
+    {
+      "id": "chutes_main_x",
+      "callout": 15,
+      "part_name": "RC_radial",
+      "title": "RealChute Radial Chute",
+      "category": "Utility",
+      "tech_node": "Enhanced Survivability",
+      "symmetry": "2× of 4× Radial Main (±X Walls of X200-8)",
+      "count": 2,
+      "dry_mass_t": 0.080,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 0,
+      "z_com_m": 2.100,
+      "resources": {},
+      "fuel_config": "OOPS DUNA MAIN (4× Total): Nylon | 40 m Canopy | Pre-Deploy 5.0 km / Full Deploy 1.8 km | ~6.5-7.2 m/s Terminal @ 5.5 t",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.250, 2.100, 0.0],
+      "rot3d_deg": [0.0, -90.0, 0.0],
+      "rot3d_deg_r": [0.0, 90.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.345,
+            "y": 1.800,
+            "w": 0.125,
+            "h": 0.600,
+            "fill": "#dc2626",
+            "stroke": "#fecaca",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 1.220,
+            "y": 1.800,
+            "w": 0.125,
+            "h": 0.600,
+            "fill": "#dc2626",
+            "stroke": "#fecaca",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4× Radial at 0°/90°/180°/270° cardinal walls of Rockomax X200-8 (Y=2.10 m; R_max=1.345 m, 45° clear of LT-2 legs!)",
+        "RealChute Config (OOPS Duna Main): Parachute Type = Main, Material = Nylon, Canopy Diameter = 40 m (or Target ~6.8 m/s on 5.5 t Duna), Pre-Deploy = 5,000 m, Deploy = 1,800 m, mustGoDown = True",
+        "Note: 0.080 t is base case mass; configured Nylon 40 m canopy adds ~0.04 t/pod (~0.16 t across 4 mains) in VAB"
+      ],
+      "why": "±X pair of the 4× OOPS Duna Nylon main parachutes bringing terminal velocity down to ~6.5-7.2 m/s before Terrier touchdown cushion."
+    },
+    {
+      "id": "chute_main_fwd",
+      "callout": 15,
+      "part_name": "RC_radial",
+      "title": "RealChute Radial Chute",
+      "category": "Utility",
+      "tech_node": "Enhanced Survivability",
+      "symmetry": "3× of 4× Radial Main (+Z Wall of X200-8)",
+      "count": 1,
+      "dry_mass_t": 0.080,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 0,
+      "z_com_m": 2.100,
+      "resources": {},
+      "fuel_config": "OOPS DUNA MAIN (+Z Cardinal): Nylon | 40 m | 5.0 km / 1.8 km",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 2.100, 1.250],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.188,
+            "y": 1.800,
+            "w": 0.375,
+            "h": 0.600,
+            "fill": "#dc2626",
+            "stroke": "#fecaca",
+            "stroke_width": 1.0,
+            "opacity": 0.85
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4× Radial symmetry with chutes_main_x on +Z cardinal wall of X200-8"
+      ],
+      "why": "Forward (+Z) unit of the symmetric 4× OOPS Duna main parachute cluster."
+    },
+    {
+      "id": "chute_main_aft",
+      "callout": 15,
+      "part_name": "RC_radial",
+      "title": "RealChute Radial Chute",
+      "category": "Utility",
+      "tech_node": "Enhanced Survivability",
+      "symmetry": "4× of 4× Radial Main (-Z Wall of X200-8)",
+      "count": 1,
+      "dry_mass_t": 0.080,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 0,
+      "z_com_m": 2.100,
+      "resources": {},
+      "fuel_config": "OOPS DUNA MAIN (-Z Cardinal): Nylon | 40 m | 5.0 km / 1.8 km",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 2.100, -1.250],
+      "rot3d_deg": [0.0, 180.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.188,
+            "y": 1.800,
+            "w": 0.375,
+            "h": 0.600,
+            "fill": "#991b1b",
+            "stroke": "#fca5a5",
+            "stroke_width": 0.9,
+            "opacity": 0.65
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4× Radial symmetry with chutes_main_x on -Z cardinal wall of X200-8"
+      ],
+      "why": "Aft (-Z) unit completing the symmetric 4× OOPS Duna main parachute cluster."
+    },
+    {
+      "id": "chute_drogue_1",
+      "callout": 16,
+      "part_name": "RC_radial",
+      "title": "RealChute Radial Chute",
+      "category": "Utility",
+      "tech_node": "Enhanced Survivability",
+      "symmetry": "1× of 2× Opposing Drogue (70° X200-8 Wall)",
+      "count": 1,
+      "dry_mass_t": 0.080,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 0,
+      "z_com_m": 2.100,
+      "resources": {},
+      "fuel_config": "OOPS DUNA DROGUE (2× Total): Kevlar | Pre-Deploy 9.0 km / Full Deploy 4.5 km | Supersonic Decel",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [1.175, 2.100, 0.428],
+      "rot3d_deg": [0.0, 70.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.12,
+            "y": 1.800,
+            "w": 0.14,
+            "h": 0.600,
+            "fill": "#f59e0b",
+            "stroke": "#fef3c7",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 2× Radial symmetry opposing at 70° and 250° on Rockomax X200-8 wall (Y=2.10 m; +25 cm clear of ±X Main chute, +36 cm clear of LT-2 leg)",
+        "RealChute Config (OOPS Duna Drogue): Parachute Type = Drogue, Material = Kevlar, Pre-Deploy = 9,000 m, Deploy = 4,500 m, Auto-Cut = 1,700 m (just below Main full deploy), mustGoDown = True",
+        "Brakes lander safely below 350 m/s ahead of Nylon main deployment at Duna P4 (560 m)"
+      ],
+      "why": "First of two high-altitude Kevlar drogues ensuring sub-350 m/s safe opening speed for the 4× Nylon mains in thin Duna air."
+    },
+    {
+      "id": "chute_drogue_2",
+      "callout": 16,
+      "part_name": "RC_radial",
+      "title": "RealChute Radial Chute",
+      "category": "Utility",
+      "tech_node": "Enhanced Survivability",
+      "symmetry": "2× of 2× Opposing Drogue (250° X200-8 Wall)",
+      "count": 1,
+      "dry_mass_t": 0.080,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 0,
+      "z_com_m": 2.100,
+      "resources": {},
+      "fuel_config": "OOPS DUNA DROGUE (250° Opposing Twin): Kevlar | 9.0 km / 4.5 km",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-1.175, 2.100, -0.428],
+      "rot3d_deg": [0.0, -110.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.26,
+            "y": 1.800,
+            "w": 0.14,
+            "h": 0.600,
+            "fill": "#d97706",
+            "stroke": "#fde68a",
+            "stroke_width": 0.9,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically in 2× Radial symmetry opposite chute_drogue_1 at 250° on X200-8 wall (Y=2.10 m)"
+      ],
+      "why": "Opposing Kevlar drogue twin keeping aerodynamic drag and dry mass 100% centered."
+    },
+    {
+      "id": "science_jr_aft",
+      "callout": 17,
+      "part_name": "restock-materialbay-radial-1",
+      "title": "SC-9001R Radial Science Jr.",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "1× of 2× Opposing (-Z Top Deck of X200-8)",
+      "count": 1,
+      "dry_mass_t": 0.200,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1800,
+      "z_com_m": 3.194,
+      "resources": {},
+      "fuel_config": "Variant: Compact | Set 1 Materials Bay (Collected into ESU #1 -> Mini-Hub Lab Vault)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Compact",
+      "pos3d": [0.0, 3.194, -1.004],
+      "rot3d_deg": [0.0, 180.0, 90.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.490,
+            "y": 2.487,
+            "w": 0.980,
+            "h": 1.414,
+            "fill": "#1e293b",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.1,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Compact; mount in 2× symmetry on -Z and +Z top decks of Rockomax X200-8, rotated 90° so narrow 0.98 m face spans X=[-0.49, +0.49]",
+        "Offset inward so back plate sits at |Z|=0.660 m (+3.5 cm clear of TD-12/FL-T200; +17 cm clear of retracted LT-2 legs; R_corner=1.558 m -> D=3.12 m <= 3.30 m!)",
+        "Left behind on Duna Descent Stage after transferring data into Ascent ESU #1 (zero Ascent dry-mass penalty)"
+      ],
+      "why": "First of two single-use Materials Bays allowing an uncrewed probe to harvest a true dual-copy Duna surface Materials dataset before discarding both bays on liftoff."
+    },
+    {
+      "id": "science_jr_fwd",
+      "callout": 17,
+      "part_name": "restock-materialbay-radial-1",
+      "title": "SC-9001R Radial Science Jr.",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "2× of 2× Opposing (+Z Top Deck of X200-8)",
+      "count": 1,
+      "dry_mass_t": 0.200,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1800,
+      "z_com_m": 3.194,
+      "resources": {},
+      "fuel_config": "Variant: Compact | Set 2 Materials Bay (Collected into ESU #2 -> Kerbin Return Pod)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Compact",
+      "pos3d": [0.0, 3.194, 1.004],
+      "rot3d_deg": [0.0, 0.0, 90.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.490,
+            "y": 2.487,
+            "w": 0.980,
+            "h": 1.414,
+            "fill": "#1e293b",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.1,
+            "opacity": 0.55
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically in 2× symmetry opposite science_jr_aft on +Z top deck of X200-8 (exact 0.00 cm Z CoM balance!)",
+        "Run Set 2 Materials study on Duna P4 surface and Collect All into Ascent ESU #2 before Stage 0 liftoff"
+      ],
+      "why": "Opposing twin of the Materials Bay pair balancing 0.20 t mass exactly across ±Z while enabling true dual-set uncrewed Materials return."
+    },
+    {
+      "id": "mystery_goo_1",
+      "callout": 18,
+      "part_name": "GooExperiment",
+      "title": "Mystery Goo™ Containment Unit",
+      "category": "Science",
+      "tech_node": "Start",
+      "symmetry": "1× of 2× Opposing (110° X200-8 Wall)",
+      "count": 1,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 2.032,
+      "resources": {},
+      "fuel_config": "Variant: Compact | Set 1 Mystery Goo (ESU #1 -> Mini-Hub Vault)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Compact",
+      "pos3d": [1.175, 2.032, -0.428],
+      "rot3d_deg": [0.0, 110.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.10,
+            "y": 1.71,
+            "w": 0.24,
+            "h": 0.65,
+            "fill": "#334155",
+            "stroke": "#a855f7",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Compact; mount in 2× Radial symmetry at 110° and 290° on Rockomax X200-8 wall (Y=2.032 m; mirrors 70°/250° drogues cleanly!)",
+        "R_max=1.546 m (D=3.09 m <= 3.30 m); +32 cm clear of ±X Main chute, +43 cm clear of LT-2 leg"
+      ],
+      "why": "Set 1 single-use Mystery Goo canister discarded on the Duna Descent Stage after transfer into Ascent ESU #1."
+    },
+    {
+      "id": "mystery_goo_2",
+      "callout": 18,
+      "part_name": "GooExperiment",
+      "title": "Mystery Goo™ Containment Unit",
+      "category": "Science",
+      "tech_node": "Start",
+      "symmetry": "2× of 2× Opposing (290° X200-8 Wall)",
+      "count": 1,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 2.032,
+      "resources": {},
+      "fuel_config": "Variant: Compact | Set 2 Mystery Goo (ESU #2 -> Kerbin Return Pod)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Compact",
+      "pos3d": [-1.175, 2.032, 0.428],
+      "rot3d_deg": [0.0, -70.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.34,
+            "y": 1.71,
+            "w": 0.24,
+            "h": 0.65,
+            "fill": "#334155",
+            "stroke": "#a855f7",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically in 2× Radial symmetry opposite mystery_goo_1 at 290° on X200-8 wall (Y=2.032 m)"
+      ],
+      "why": "Set 2 opposing Mystery Goo canister completing true dual-copy uncrewed Duna surface science with zero CoM error."
+    },
+    {
+      "id": "spectro_variometer",
+      "callout": 19,
+      "part_name": "sensorAtmosphere",
+      "title": "Atmospheric Fluid Spectro-Variometer",
+      "category": "Science",
+      "tech_node": "Aerodynamics",
+      "symmetry": "1× (+X Top Deck of X200-8)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6500,
+      "z_com_m": 2.580,
+      "resources": {},
+      "fuel_config": "Repeatable Duna Upper-Atmo, Flying-Low & Surface Atmosphere Analysis (Dual-Copy into ESU #1 & #2)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.950, 2.545, 0.0],
+      "rot3d_deg": [-90.0, -90.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.66,
+            "y": 2.487,
+            "w": 0.58,
+            "h": 0.36,
+            "fill": "#0284c7",
+            "stroke": "#bae6fd",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount flat on +X annular top deck of Rockomax X200-8 (X=[0.66, 1.24 m], Z=[-0.45, +0.45 m], Y=[2.49, 2.85 m] -> +29 cm below ScienceBox!)",
+        "Run during Duna chute descent (Upper & Lower Atmosphere) AND on surface; collect copies into both ESU #1 and ESU #2 before liftoff"
+      ],
+      "why": "Highest-value Duna atmospheric experiment, tucked flat on the +X X200-8 deck well below the Ascent ScienceBox."
+    },
+    {
+      "id": "thermometer",
+      "callout": 20,
+      "part_name": "sensorThermometer",
+      "title": "2HOT Thermometer",
+      "category": "Science",
+      "tech_node": "Start",
+      "symmetry": "1× (+X Top Deck of X200-8)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 900,
+      "z_com_m": 2.530,
+      "resources": {},
+      "fuel_config": "Repeatable Flying & Surface Temperature Scan",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.950, 2.500, 0.520],
+      "rot3d_deg": [-90.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.90,
+            "y": 2.49,
+            "w": 0.10,
+            "h": 0.12,
+            "fill": "#ef4444",
+            "stroke": "#fecaca",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on +X top deck of Rockomax X200-8 beside Spectro-Variometer (0.010 t +X balances 0.015 t -X sensors to <0.15 cm CoM error)"
+      ],
+      "why": "Repeatable flying and surface temperature sensor."
+    },
+    {
+      "id": "gravimax",
+      "callout": 21,
+      "part_name": "sensorGravimeter",
+      "title": "GRAVMAX Negative Gravioli Detector",
+      "category": "Science",
+      "tech_node": "Electronics",
+      "symmetry": "1× (-X Top Deck of X200-8)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 8800,
+      "z_com_m": 2.540,
+      "resources": {},
+      "fuel_config": "Repeatable Biome-Specific Duna Surface & Low-Orbit Gravity Scan",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.950, 2.520, -0.220],
+      "rot3d_deg": [-90.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.04,
+            "y": 2.49,
+            "w": 0.18,
+            "h": 0.17,
+            "fill": "#0ea5e9",
+            "stroke": "#e0f2fe",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on -X annular top deck of Rockomax X200-8 (clustered cleanly with Seismic and Barometer under -X ScienceBox)"
+      ],
+      "why": "Top-value biome-specific Duna surface gravity detector."
+    },
+    {
+      "id": "seismic",
+      "callout": 22,
+      "part_name": "sensorAccelerometer",
+      "title": "Double-C Seismic Accelerometer",
+      "category": "Science",
+      "tech_node": "Landing",
+      "symmetry": "1× (-X Top Deck of X200-8)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6000,
+      "z_com_m": 2.540,
+      "resources": {},
+      "fuel_config": "Repeatable Surface-Only Duna Seismic Scan",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.950, 2.520, 0.0],
+      "rot3d_deg": [-90.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.04,
+            "y": 2.49,
+            "w": 0.18,
+            "h": 0.20,
+            "fill": "#f97316",
+            "stroke": "#ffedd5",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on -X top deck of Rockomax X200-8 between GRAVMAX and Barometer; run twice on Duna P4 surface into ESU #1 and ESU #2"
+      ],
+      "why": "High-value landed-only Duna seismic instrument."
+    },
+    {
+      "id": "barometer",
+      "callout": 23,
+      "part_name": "sensorBarometer",
+      "title": "PresMat Barometer",
+      "category": "Science",
+      "tech_node": "Stability",
+      "symmetry": "1× (-X Top Deck of X200-8)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 880,
+      "z_com_m": 2.540,
+      "resources": {},
+      "fuel_config": "Repeatable Flying & Surface Duna Pressure Scan",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.950, 2.520, 0.220],
+      "rot3d_deg": [-90.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.04,
+            "y": 2.49,
+            "w": 0.18,
+            "h": 0.16,
+            "fill": "#22c55e",
+            "stroke": "#dcfce7",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on -X top deck of Rockomax X200-8 completing the balanced 5-sensor Duna science deck"
+      ],
+      "why": "Completes the full repeatable Duna atmospheric + surface science cluster."
+    }
+  ],
+  "checklist": [
+    {
+      "id": "ascent_stack",
+      "title": "Assemble Uncrewed Ascent Stage Spine (Top -> Bottom)",
+      "detail": "Start with RC-001S Remote Guidance Unit (ROOT — 0 crew, 1,000 EC). Top node: Clamp-O-Tron Docking Port (1.25 m). Bottom node: Z-1k Rechargeable Battery Bank (+1,000 EC = 2,000 EC total) -> FL-T200 Fuel Tank (100% FULL: 90 LF / 110 Ox = 1.000 t) -> 48-7S \"Spark\" (Variant: Compact)."
+    },
+    {
+      "id": "ascent_radial",
+      "title": "Mount Dual ESUs, CoM-Plane RCS, MP Spheres, Aero-Proof Solar & 16-S Omnis",
+      "detail": "On FL-T200: 2× Mirror Experiment Storage Units on ±X (Y=3.54 m), 4× Radial RV-1X (Variant: 4Horn) at ±45°/±135° at Y=3.74 m (exact Ascent burnout CoM), 4× Radial OX-STAT fixed solar panels at ±45°/±135° lower on FL-T200 (Y=3.28 m). On Z-1k: 2× Opposing Stratus-V Minified MP tanks on ±Z (15.0 MP = 210 m/s RCS), 2× Mirror Communotron 16-S fixed DIRECT omnis horizontal-tangent on ±X (ZERO relay antennas!)."
+    },
+    {
+      "id": "descent_core",
+      "title": "Attach TD-12 Separator & Squat 2.5m Descent Stage",
+      "detail": "Beneath Spark: TD-12 Decoupler (Arrow UP +Y, Crossfeed DISABLED, Ejection Force 35%) -> Rockomax X200-8 (Variant: Orange, TRIM TO 25% = 90 LF / 110 Ox = 1.000 t; optional 30% = 108/132 for +129 m/s) -> LV-909 \"Terrier\" (Variant: Compact)."
+    },
+    {
+      "id": "legs_and_chutes",
+      "title": "Install 4× LT-2 Legs & 6× OOPS Duna RealChutes",
+      "detail": "Mount 4× Radial LT-2 Landing Struts at ±45°/±135° on X200-8 wall (+0.15 m above center, tucked 2 cm inward; RETRACTED in VAB -> 3.296 m stowed dia <= 3.30 m; deployed +0.77 m below Terrier bell; Spring 1.2 / Damper 1.8). Mount 4× Radial RealChute Radial Chutes at 0°/90°/180°/270° (OOPS Duna Main: Nylon, 40 m, 5 km / 1.8 km, mustGoDown=True). Mount 2× Radial RealChute Radial Chutes at 70°/250° (OOPS Duna Drogue: Kevlar, 9 km / 4.5 km, cut 1.7 km, mustGoDown=True)."
+    },
+    {
+      "id": "descent_science",
+      "title": "Mount Dual-Set Duna Science Suite on Descent Stage",
+      "detail": "On ±Z top decks of X200-8: 2× Opposing SC-9001R Radial Science Jr. (Variant: Compact, rotated 90° narrow face across X, backplate at |Z|=0.66 m clearing FL-T200 and retracted LT-2). On 110°/290° walls of X200-8: 2× Opposing Mystery Goo (Compact). On +X top deck: Atmospheric Fluid Spectro-Variometer (flat) + 2HOT Thermometer. On -X top deck: GRAVMAX + Double-C Seismic + PresMat Barometer."
+    },
+    {
+      "id": "staging_verify",
+      "title": "Verify Staging, Zero-Relay Compliance & Subassembly Save",
+      "detail": "Confirm 41 parts, 5.150 t blueprint wet (~5.40 t VAB wet with RealChute canopies) / 3.090 t dry, 0 crew, 0 relay antennas. Stage 2: 2× Kevlar Drogues + 4× Nylon Mains (or arm via kRPC script below 350 m/s). Stage 1: LV-909 Terrier (730 m/s vac / ~694 m/s w/ canopies, 3.77 Duna SL TWR). Stage 0: TD-12 Decoupler + 48-7S Spark (2,771 m/s vac, 3.94 Duna SL TWR). Save as 'Phoebe-Duna-P' subassembly for Ares 3 Kronos 1 fairing stack."
+    }
+  ]
+}

@@ -1,0 +1,1119 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "ares_3_return_pod",
+  "name": "Ares 3 — 4-ESU Duna Science Return Pod",
+  "designation": "OOPS-ARES-03-RP",
+  "subtitle": "Uncrewed Probe Return Capsule (0 Crew, 0 Relay) • 4× ESU Inside 1.25m Heat-Shield Shadow • 2.735 t Wet • 1,428 m/s LFO + 52–83 m/s RCS",
+  "program": "Ares",
+  "facility": "VAB",
+  "gravity_ms2": 2.943,
+  "dimensions": {
+    "length_m": 4.768,
+    "standing_height_m": 4.768,
+    "capsule_height_m": 2.759,
+    "capsule_diameter_m": 1.250,
+    "heatshield_diameter_m": 1.275,
+    "esu_max_radius_m": 0.572,
+    "stowed_width_m": 2.024,
+    "stowed_depth_m": 2.117,
+    "stowed_radius_max_m": 1.128,
+    "stowed_diameter_m": 2.256,
+    "fairing_bay_id_m": 3.350,
+    "nozzle_clearance_m": 0.076
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "Kerbin Direct Reentry Capsule (Post-120 km Propulsion Sep)",
+      "engine": "Passive Ballistic Entry (Heat Shield 1.25m, 200 Ablator) + RealChute Stack Chute",
+      "propellant": "200 Ablator (0.200 t) | 1,000 EC (RC-001S ROOT)",
+      "wet_mass_t": 1.050,
+      "burnout_mass_t": 0.850,
+      "dry_mass_t": 0.850,
+      "vac_dv_ms": 0,
+      "kerbin_twr": 0.0
+    },
+    {
+      "stage": 1,
+      "name": "Duna -> Kerbin Trans-Earth Injection (TEI) & Mid-Course Propulsion Stage",
+      "engine": "48-7S \"Spark\" (20 kN vac, 320 s vac Isp, 3° gimbal, Compact) + 4× RV-1X RCS",
+      "propellant": "90 LF / 110 Ox (1.000 t LFO in FL-T200) + 15.0 MP (0.060 t in 2× Stratus-V Minified)",
+      "wet_mass_t": 2.735,
+      "burnout_mass_t": 1.735,
+      "dry_mass_t": 1.675,
+      "vac_dv_ms": 1428,
+      "rcs_dv_ms_wet": 52,
+      "rcs_dv_ms_burnout": 83,
+      "combined_dv_ms": 1480,
+      "tei_budget_dv_ms": 720,
+      "tei_burn_s": 88,
+      "duna_twr": 2.48,
+      "duna_burnout_twr": 3.92,
+      "kerbin_twr": 0.75,
+      "kerbin_burnout_twr": 1.18
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "ARES 3 RETURN POD — VERTICAL ELEVATION (NOSE CLAMP-O-TRON • 4× ESU THERMAL SHADOW)",
+      "subtitle": "27 Parts • 2.735 t Wet / 1.050 t Reentry Capsule • 1,428 m/s Vac Δv (2.0× TEI) • 0 Crew / 0 Relay",
+      "y_min": -1.5,
+      "y_max": 1.5,
+      "z_min": -0.3,
+      "z_max": 5.2
+    }
+  },
+  "parts": [
+    {
+      "id": "nose_docking_port",
+      "callout": 1,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "Specialized Construction",
+      "symmetry": "1× (Top Axial Nose Port)",
+      "count": 1,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 4.485,
+      "resources": {},
+      "fuel_config": "1.25m Axial Port — Docks Inline to Mini-Hub Top Port & Backup Kiss-Dock to Phoebe-Duna-P",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 4.4854, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-0.623, 4.485], [-0.560, 4.768], [0.560, 4.768], [0.623, 4.485]],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly atop RealChute Stack Chute top stack node (Y=4.485 m); 1.25m port faces +Y up",
+        "Max radius 0.623 m sits strictly inside Heat Shield (1.25m) 0.638 m thermal shadow (Athena 2 proven through 3,370 m/s Kerbin entry)",
+        "Use 'Control From Here' on this port for MechJeb backup kiss-docking; enables cross-port Collect All science transfer from Mini-Hub and Phoebe landers"
+      ],
+      "why": "Apollo/Athena-style nose Clamp-O-Tron allows clean centerline Spark propulsion on the aft end while docking inline onto Mini-Hub and supporting nose-to-nose backup kiss-docking with Phoebe-Duna-P."
+    },
+    {
+      "id": "reentry_chute",
+      "callout": 2,
+      "part_name": "RC_stack",
+      "title": "RealChute Stack Chute",
+      "category": "Utility",
+      "tech_node": "Specialized Control",
+      "symmetry": "1× (Inline 1.25m Recovery Chute)",
+      "count": 1,
+      "dry_mass_t": 0.100,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 0,
+      "z_com_m": 4.331,
+      "resources": {},
+      "fuel_config": "STAGE 0: RealChute 1.25m Stack Chute | Configured for 1.05 t Kerbin Reentry (Nylon Main, 6 m/s Touchdown)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 4.3310, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 4.166,
+            "w": 1.250,
+            "h": 0.329,
+            "fill": "#334155",
+            "stroke": "#f8fafc",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly atop Upper Service Bay (1.25m) top stack node (Y=4.201 m); keep size 1.25m flush with capsule hull",
+        "In Action Groups -> RealChute Editor: set Target Planet = Kerbin, Dry Mass = 1.05 t, Use Current Stage = OFF (or manual mass 1.05 t), Main Chute = Nylon, Touchdown Speed = 6.0 m/s, pre-deploy 3,000 m / full 700 m, mustGoDown = True -> Apply",
+        "Place in Stage 0; script arms chute via craft.arm_parachutes() BEFORE separating TD-12 propulsion stage at 120 km Kerbin interface (while comms are live)"
+      ],
+      "why": "Inline 1.25m RealChute carries axial docking loads cleanly into the nose Clamp-O-Tron while providing full Kerbin recovery for the 1.05 t capsule without external radial pods."
+    },
+    {
+      "id": "service_bay_upper",
+      "callout": 3,
+      "part_name": "ServiceBay_125_v2",
+      "title": "Service Bay (1.25m)",
+      "category": "Payload",
+      "tech_node": "General Construction",
+      "symmetry": "1× (Upper ESU Shield Bay — Hollow)",
+      "count": 1,
+      "dry_mass_t": 0.100,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 500,
+      "z_com_m": 3.901,
+      "resources": {},
+      "fuel_config": "Variant: Hollow (No Caps) | ModuleCargoBay Thermal & Aero Shielding (Closed Doors on Entry)",
+      "control_axis": null,
+      "is_cargo_door": true,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Hollow",
+      "pos3d": [0.0, 3.9006, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 3.601,
+            "w": 1.250,
+            "h": 0.600,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap atop Middle Service Bay (Y=3.601 m); set Variant = Hollow (No Caps) so the 1.60 m twin-tier ESU stack has continuous unobstructed vertical clearance (+14.4 cm headroom below RC_stack)",
+        "Keep Bay Doors CLOSED during launch and Kerbin reentry (craft.stow_payload(close_bays=True)) for 100% ModuleCargoBay thermal occlusion"
+      ],
+      "why": "Upper third of the continuous 1.80 m 1.25m ModuleCargoBay shell enclosing the 4× Experiment Storage Units completely inside the heat-shield wake."
+    },
+    {
+      "id": "service_bay_mid",
+      "callout": 3,
+      "part_name": "ServiceBay_125_v2",
+      "title": "Service Bay (1.25m)",
+      "category": "Payload",
+      "tech_node": "General Construction",
+      "symmetry": "1× (Middle ESU Shield Bay — Hollow)",
+      "count": 1,
+      "dry_mass_t": 0.100,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 500,
+      "z_com_m": 3.301,
+      "resources": {},
+      "fuel_config": "Variant: Hollow (No Caps) | ModuleCargoBay Thermal & Aero Shielding",
+      "control_axis": null,
+      "is_cargo_door": true,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Hollow",
+      "pos3d": [0.0, 3.3006, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 3.001,
+            "w": 1.250,
+            "h": 0.600,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap atop Lower Service Bay (Y=3.001 m); set Variant = Hollow (No Caps) so lower and upper ESU pairs pass cleanly across the mid-plane without clipping floor caps",
+        "Keep Bay Doors CLOSED during launch and Kerbin reentry"
+      ],
+      "why": "Middle third of the hollow 1.25m shielded payload compartment spanning the stack-node junction between lower and upper ESU tiers."
+    },
+    {
+      "id": "service_bay_lower",
+      "callout": 3,
+      "part_name": "ServiceBay_125_v2",
+      "title": "Service Bay (1.25m)",
+      "category": "Payload",
+      "tech_node": "General Construction",
+      "symmetry": "1× (Lower ESU Shield Bay — Hollow)",
+      "count": 1,
+      "dry_mass_t": 0.100,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 500,
+      "z_com_m": 2.701,
+      "resources": {},
+      "fuel_config": "Variant: Hollow (No Caps) | ModuleCargoBay Thermal & Aero Shielding",
+      "control_axis": null,
+      "is_cargo_door": true,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Hollow",
+      "pos3d": [0.0, 2.7006, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 2.401,
+            "w": 1.250,
+            "h": 0.600,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly atop RC-001S Remote Guidance Unit top stack node (Y=2.401 m); set Variant = Hollow (No Caps)",
+        "RC-001S solid top deck forms the flat mounting floor for the lower 2× ScienceBox pair; keep Bay Doors CLOSED for reentry"
+      ],
+      "why": "Lower third of the 1.25m ModuleCargoBay cylinder providing structural load path around the 4× ESUs and 100% thermal occlusion on Kerbin entry."
+    },
+    {
+      "id": "esu_upper",
+      "callout": 4,
+      "part_name": "ScienceBox",
+      "title": "Experiment Storage Unit",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "2× Mirror (Upper Internal Tier, ±X = ±0.256 m)",
+      "count": 2,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 3.622,
+      "resources": {},
+      "fuel_config": "ESU #3 & #4 (Duplicate / Sortie-2 / Ike Set-2 Containers) | Max Corner R = 0.572 m (-5.0 cm Inside Shield)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "shape": "custom_svg",
+      "pos3d": [-0.256, 3.6220, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "rot3d_deg_r": [0.0, 180.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.510,
+            "y": 3.222,
+            "w": 0.508,
+            "h": 0.800,
+            "fill": "#f8fafc",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.0,
+            "opacity": 0.85
+          },
+          {
+            "type": "rect",
+            "x": 0.002,
+            "y": 3.222,
+            "w": 0.508,
+            "h": 0.800,
+            "fill": "#f8fafc",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.0,
+            "opacity": 0.85
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Green-node snap directly atop the lower 2× Experiment Storage Units' node_stack_top (Y=3.222 m) — zero surface-attach alignment needed",
+        "Spans Y=[3.222, 4.022 m] (+14.4 cm headroom below RC_stack); outermost corner R=sqrt(0.510^2 + 0.260^2)=0.572 m stays 5.3 cm inside Service Bay hull and 5.0 cm inside HeatShield1 rim",
+        "Allows storing 3rd and 4th independent copies of Duna/Ike surface & orbital subjects for full 100% science recovery"
+      ],
+      "why": "Upper twin pair of Experiment Storage Units brings total independent science-container capacity to 4× while remaining strictly inside the 1.25m heat-shield shadow."
+    },
+    {
+      "id": "esu_lower",
+      "callout": 4,
+      "part_name": "ScienceBox",
+      "title": "Experiment Storage Unit",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "2× Mirror (Lower Internal Tier, ±X = ±0.256 m)",
+      "count": 2,
+      "dry_mass_t": 0.050,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 2.822,
+      "resources": {},
+      "fuel_config": "ESU #1 & #2 (Primary Duna & Ike Set-2 Containers) | Max Corner R = 0.572 m (-5.0 cm Inside Shield)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "shape": "custom_svg",
+      "pos3d": [-0.256, 2.8220, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "rot3d_deg_r": [0.0, 180.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.510,
+            "y": 2.422,
+            "w": 0.508,
+            "h": 0.800,
+            "fill": "#f8fafc",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.0,
+            "opacity": 0.85
+          },
+          {
+            "type": "rect",
+            "x": 0.002,
+            "y": 2.422,
+            "w": 0.508,
+            "h": 0.800,
+            "fill": "#f8fafc",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.0,
+            "opacity": 0.85
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Attach in 2× symmetry upright atop RC-001S flat top deck (use Offset gizmo [2] to seat bottom flush at Y=2.422 m and center at X=±0.256 m, 3.8 mm center gap)",
+        "4× ScienceBox cannot mathematically fit on a single 1.25m plane (2×2 circumradius = 0.728 m > 0.625 m); 2 tiers × 2 side-by-side keeps max corner R=0.572 m with zero overhang and zero clipping",
+        "CollectAllAction triggered via kRPC pulls all Set-2 science across the nose Clamp-O-Tron from docked Phoebe landers and Mini-Hub"
+      ],
+      "why": "Lower twin pair of Experiment Storage Units seated directly on the RC-001S bulkhead for low capsule CoM and zero-overhang 1.25m thermal protection."
+    },
+    {
+      "id": "probe_core",
+      "callout": 5,
+      "part_name": "probeStackSmall",
+      "title": "RC-001S Remote Guidance Unit",
+      "category": "Pods",
+      "tech_node": "Unmanned Tech",
+      "symmetry": "1× (ROOT — Reentry Capsule Avionics Bulkhead)",
+      "count": 1,
+      "dry_mass_t": 0.100,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2250,
+      "z_com_m": 2.301,
+      "resources": { "ElectricCharge": 1000.0 },
+      "fuel_config": "ROOT PART | 0 Crew | 1,000 EC (5.5 h Post-Sep Reserve) | 0.5 kNm RW | Full SAS L3 (Retrograde/Target) | 5k Internal Only",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 2.3006, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 2.201,
+            "w": 1.250,
+            "h": 0.200,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.4
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "SET AS ROOT PART of the Ares 3 Return Pod subassembly so vessel focus and Probe classification stay permanently on the reentry capsule after dropping TD-12 at 120 km Kerbin interface",
+        "Mounted immediately atop Heat Shield (1.25m) (not at the nose) to pull capsule reentry CoM down to 36% height (0.99 m above shield base, 38 cm below midpoint) for passive heat-shield-forward aerodynamic stability",
+        "1,000 EC built-in battery sustains stock SAS Retrograde through 3,370 m/s Kerbin plasma blackout with >40× margin; zero crew capacity satisfies Explore Duna (Probe) contract"
+      ],
+      "why": "1.25m probe guidance unit directly above the heat shield guarantees active Probe status through Kerbin splashdown, full SAS Retrograde hold during plasma blackout, and low passive-stability CoM."
+    },
+    {
+      "id": "heat_shield",
+      "callout": 6,
+      "part_name": "HeatShield1",
+      "title": "Heat Shield (1.25m)",
+      "category": "Thermal",
+      "tech_node": "Enhanced Survivability",
+      "symmetry": "1× (Capsule Thermal Base)",
+      "count": 1,
+      "dry_mass_t": 0.300,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 2.114,
+      "resources": { "Ablator": 200.0 },
+      "fuel_config": "200/200 Ablator (0.200 t Non-Fuel Ballast + 0.100 t Dry) | Shroud: ON (Auto-Fairing to TD-12) | Staging: DISABLED",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Classic",
+      "pos3d": [0.0, 2.1786, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [[-0.625, 2.201], [0.625, 2.201], [0.610, 2.080], [0.350, 2.027], [-0.350, 2.027], [-0.610, 2.080]],
+            "fill": "#7c2d12",
+            "stroke": "#fdba74",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath RC-001S bottom stack node (Y=2.201 m); keep Ablator FULL (200/200) for direct 3,370 m/s Duna -> Kerbin 35 km reentry",
+        "MANDATORY: Set 'Decoupler: Staging Disabled' in VAB PAW (HeatShield1 never jettisons; TD-12 below handles propulsion separation)",
+        "1.275 m aero diameter (R=0.638 m) cleanly shields the entire 1.25 m capsule stack (nose Clamp-O-Tron, RC_stack, 3× Service Bays, 4× ESUs, RC-001S) with zero overhang"
+      ],
+      "why": "Full-ablator 1.25m heat shield handles direct interplanetary Duna return at 35 km Kerbin periapsis while anchoring the capsule's low CoM."
+    },
+    {
+      "id": "sep_decoupler",
+      "callout": 7,
+      "part_name": "Decoupler_1",
+      "title": "TD-12 Decoupler",
+      "category": "Coupling",
+      "tech_node": "Engineering 101",
+      "symmetry": "1× (Stage 1 Capsule / Propulsion Separation)",
+      "count": 1,
+      "dry_mass_t": 0.040,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 1.959,
+      "resources": {},
+      "fuel_config": "STAGE 1: Decouple Arrow UP (Toward HeatShield1) | Crossfeed: OFF | Ejection Force: 30%",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "BlackAndWhite",
+      "pos3d": [0.0, 1.9586, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 1.909,
+            "w": 1.250,
+            "h": 0.100,
+            "fill": "#475569",
+            "stroke": "#f8fafc",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath Heat Shield (1.25m) bottom stack node (Y=2.009 m); confirm decouple arrow points UP toward the Heat Shield",
+        "Set Crossfeed = OFF, Ejection Force = 30%; place in Stage 1 (below Stage 0 RealChute)",
+        "Fired at 120 km Kerbin reentry interface AFTER locking stock SAS Retrograde, retracting HG-55/solar, and arming RealChute while live CommNet is active"
+      ],
+      "why": "Cleanly jettisons the spent propulsion stage at Kerbin atmospheric interface on a guaranteed burn-up trajectory while leaving the Heat Shield clean."
+    },
+    {
+      "id": "prop_rw",
+      "callout": 8,
+      "part_name": "advSasModule",
+      "title": "Advanced Inline Stabilizer",
+      "category": "Control",
+      "tech_node": "Flight Control",
+      "symmetry": "1× (Propulsion Stage Avionics & CoM RCS Ring)",
+      "count": 1,
+      "dry_mass_t": 0.100,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1200,
+      "z_com_m": 1.710,
+      "resources": {},
+      "fuel_config": "15.0 kNm 3-Axis RW Torque (15.5 kNm Combined w/ RC-001S) | Wet CoM Plane (Y=1.71 m vs CoM 1.78 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 1.7095, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 1.511,
+            "w": 1.250,
+            "h": 0.398,
+            "fill": "#1e293b",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath TD-12 bottom stack node (Y=1.909 m); exact 1.25m flush hull diameter",
+        "Sits within 7 cm of full-wet spacecraft CoM (Y=1.78 m), providing the ideal mounting ring for the 4× RV-1X RCS thrusters and fixed Communotron 16-S omni"
+      ],
+      "why": "Adds 15 kNm zero-propellant attitude authority for crisp MechJeb TEI node slews and docking alignment while placing the RCS ring right on the spacecraft wet CoM."
+    },
+    {
+      "id": "rcs_1",
+      "callout": 9,
+      "part_name": "RCSblock_01_small",
+      "title": "RV-1X Variable Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "1× of 4× Radial (-X/-Z 225° Diagonal, Wet CoM Ring)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 1.710,
+      "resources": {},
+      "fuel_config": "Variant: 4Horn (Orthogonal 4-Way) • 4× Radial Symmetry @ Y=1.710 m",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "4Horn",
+      "pos3d": [-0.442, 1.7100, -0.442],
+      "rot3d_deg": [0.0, 45.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.505,
+            "y": 1.635,
+            "w": 0.086,
+            "h": 0.150,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Switch to 4× Radial symmetry; surface-attach 4× RV-1X (Variant: Orthogonal 4-horn / 4Horn) on the 45° diagonals of Advanced Inline Stabilizer at Y=1.710 m (7 cm from wet CoM)",
+        "Clear of Communotron 16-S by +10 cm and HG-55 by +16 cm; provides 52 m/s wet / 83 m/s burnout RCS Δv for Mini-Hub undock and 50 m backup kiss-dock"
+      ],
+      "why": "1st of 4 CoM-plane micro-RCS thruster blocks for crisp zero-overshoot Mini-Hub undocking and backup Phoebe-Duna-P kiss-docking."
+    },
+    {
+      "id": "rcs_2",
+      "callout": 9,
+      "part_name": "RCSblock_01_small",
+      "title": "RV-1X Variable Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2× of 4× Radial (+X/-Z 135° Diagonal)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 1.710,
+      "resources": {},
+      "fuel_config": "Variant: 4Horn (Orthogonal 4-Way) • 4× Radial Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "4Horn",
+      "pos3d": [0.442, 1.7100, -0.442],
+      "rot3d_deg": [0.0, 135.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.419,
+            "y": 1.635,
+            "w": 0.086,
+            "h": 0.150,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4× Radial symmetry with rcs_1 on the +X/-Z 45° diagonal of Advanced Inline Stabilizer"
+      ],
+      "why": "2nd of 4 CoM-plane micro-RCS thruster blocks."
+    },
+    {
+      "id": "rcs_3",
+      "callout": 9,
+      "part_name": "RCSblock_01_small",
+      "title": "RV-1X Variable Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "3× of 4× Radial (+X/+Z 45° Diagonal)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 1.710,
+      "resources": {},
+      "fuel_config": "Variant: 4Horn (Orthogonal 4-Way) • 4× Radial Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "4Horn",
+      "pos3d": [0.442, 1.7100, 0.442],
+      "rot3d_deg": [0.0, -135.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.419,
+            "y": 1.635,
+            "w": 0.086,
+            "h": 0.150,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4× Radial symmetry with rcs_1 on the +X/+Z 45° diagonal of Advanced Inline Stabilizer"
+      ],
+      "why": "3rd of 4 CoM-plane micro-RCS thruster blocks."
+    },
+    {
+      "id": "rcs_4",
+      "callout": 9,
+      "part_name": "RCSblock_01_small",
+      "title": "RV-1X Variable Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "4× of 4× Radial (-X/+Z 315° Diagonal)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 1.710,
+      "resources": {},
+      "fuel_config": "Variant: 4Horn (Orthogonal 4-Way) • 4× Radial Symmetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "4Horn",
+      "pos3d": [-0.442, 1.7100, 0.442],
+      "rot3d_deg": [0.0, -45.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.505,
+            "y": 1.635,
+            "w": 0.086,
+            "h": 0.150,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4× Radial symmetry with rcs_1 on the -X/+Z 45° diagonal of Advanced Inline Stabilizer"
+      ],
+      "why": "4th of 4 CoM-plane micro-RCS thruster blocks completing 4-axis symmetry."
+    },
+    {
+      "id": "omni_antenna",
+      "callout": 10,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "Start",
+      "symmetry": "1× (-Z Dorsal Wall of advSasModule)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 1.710,
+      "resources": {},
+      "fuel_config": "DIRECT 250k Fixed Omni (0 Relay) | 99.7% Local Link to Iris-Duna 100G Ring Even With HG-55 Stowed",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 1.7100, -0.675],
+      "rot3d_deg": [-90.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.593,
+            "y": 1.685,
+            "w": 1.186,
+            "h": 0.050,
+            "fill": "#e2e8f0",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach horizontally on the -Z face of Advanced Inline Stabilizer at Y=1.710 m (100% below TD-12, +15 cm above PB-ACK RTG)",
+        "NON-RELAY DIRECT omni maintains 99.7% CommNet via Iris-Duna 100G relays during docked ops and pre-sep reentry setup without extending HG-55"
+      ],
+      "why": "Always-on fixed direct omni guarantees local Duna/Kerbin CommNet with zero deployment risk and zero relay classification."
+    },
+    {
+      "id": "prop_tank",
+      "callout": 11,
+      "part_name": "fuelTankSmall",
+      "title": "FL-T200 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "General Rocketry",
+      "symmetry": "1× (Inline 1.25m LFO Main Tank)",
+      "count": 1,
+      "dry_mass_t": 0.125,
+      "fuel_mass_t": 1.000,
+      "thrust_kn": 0.0,
+      "cost": 275,
+      "z_com_m": 0.955,
+      "resources": { "LiquidFuel": 90.0, "Oxidizer": 110.0 },
+      "fuel_config": "100% FULL Non-Cryo LFO — 90 LF / 110 Ox (1.000 t -> 1,428 m/s Vac Δv = 2.0× Ideal Duna TEI)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "BlackAndWhite",
+      "pos3d": [0.0, 0.9553, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 0.400,
+            "w": 1.250,
+            "h": 1.111,
+            "fill": "url(#vab-white)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath Advanced Inline Stabilizer bottom stack node (Y=1.511 m); pure storable LF/Ox (zero multi-year Duna boiloff)",
+        "1.000 t propellant delivers 1,428 m/s Vac Δv (with full 15 MP RCS reserve intact) — 2.0× the 720 m/s Duna->Kerbin TEI budget (+708 m/s spare)"
+      ],
+      "why": "Flush 1.25m non-cryogenic LFO tank hits the exact 1,428 m/s Vac Δv sweet spot while keeping total Return Pod wet mass compact at 2.735 t."
+    },
+    {
+      "id": "hg55_dish",
+      "callout": 12,
+      "part_name": "HighGainAntenna",
+      "title": "Communotron HG-55",
+      "category": "Communication",
+      "tech_node": "High-Power Electrics",
+      "symmetry": "1× (+Z Wall of FL-T200)",
+      "count": 1,
+      "dry_mass_t": 0.075,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2400,
+      "z_com_m": 1.080,
+      "resources": {},
+      "fuel_config": "Variant: Radial | DIRECT 25G Deep-Space Dish (0 Relay) | Full Sun-SOI Return Link to KSC 250G & Iris-Deep 169.4G",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Radial",
+      "pos3d": [0.0, 1.0800, 0.625],
+      "rot3d_deg": [90.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.226,
+            "y": 0.400,
+            "w": 0.452,
+            "h": 1.529,
+            "fill": "#f8fafc",
+            "stroke": "#f59e0b",
+            "stroke_width": 1.1,
+            "opacity": 0.80
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach on +Z wall of FL-T200 at Y=1.080 m (Variant: Radial); stays +10.0 cm below HeatShield1 and +16.0 cm clear of 45° RV-1X thrusters",
+        "NON-RELAY 25G DIRECT dish gives continuous Sun-SOI return CommNet to KSC L3 250G / Iris-Deep 169.4G without disqualifying Explore Duna (Probe) contract",
+        "Balanced laterally by PB-ACK + Z-400 + Communotron 16-S (0.065 t combined) on the opposite -Z wall (< 0.4 cm CoM offset)"
+      ],
+      "why": "25G direct high-gain dish guarantees deep-space Sun-SOI CommNet throughout the Duna -> Kerbin return cruise with zero relay antenna flag."
+    },
+    {
+      "id": "rtg_pback",
+      "callout": 13,
+      "part_name": "nfe-rtg-snap27-1",
+      "title": "PB-ACK Radioisotope Generator",
+      "category": "Electrical",
+      "tech_node": "Specialized Electrics",
+      "symmetry": "1× (-Z Upper Wall of FL-T200 — HG-55 Counterweight)",
+      "count": 1,
+      "dry_mass_t": 0.030,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6400,
+      "z_com_m": 1.380,
+      "resources": {},
+      "fuel_config": "0.35 EC/s Continuous 24/7 RTG Power (7× Idle Draw; Zero Eclipse or Attitude Vulnerability)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 1.3800, -0.775],
+      "rot3d_deg": [-90.0, 0.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.131,
+            "y": 1.249,
+            "w": 0.262,
+            "h": 0.262,
+            "fill": "#f59e0b",
+            "stroke": "#fde68a",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach on -Z upper wall of FL-T200 at Y=1.380 m (node_attach flush on tank skin, +7.4 cm above Z-400, +15.3 cm below Communotron 16-S)",
+        "Guarantees zero dead-battery risk across multi-year Duna orbit and Sun-SOI cruise regardless of solar incidence or eclipse duration"
+      ],
+      "why": "Lightweight 0.03 t RTG makes the Return Pod 100% immune to hibernation/eclipse blackouts across the entire multi-year Duna campaign."
+    },
+    {
+      "id": "prop_battery",
+      "callout": 14,
+      "part_name": "ksp_r_largeBatteryPack",
+      "title": "Z-400 Rechargeable Battery",
+      "category": "Electrical",
+      "tech_node": "Electrics",
+      "symmetry": "1× (-Z Lower Wall of FL-T200 — HG-55 Counterweight)",
+      "count": 1,
+      "dry_mass_t": 0.020,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 550,
+      "z_com_m": 0.850,
+      "resources": { "ElectricCharge": 400.0 },
+      "fuel_config": "400 EC Propulsion Buffer (1,400 EC Combined w/ RC-001S) | Balances HG-55 to <0.4 cm Lateral CoM",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [0.0, 0.8500, -0.625],
+      "rot3d_deg": [0.0, 180.0, 0.0],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.257,
+            "y": 0.504,
+            "w": 0.514,
+            "h": 0.671,
+            "fill": "#1e293b",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach flush on -Z lower wall of FL-T200 at Y=0.850 m (directly opposite HG-55)",
+        "Combined with PB-ACK (0.030 t) and Communotron 16-S (0.015 t), counterweights HG-55 (0.075 t) to 0.010 t delta (<0.36 cm burnout CoM offset)"
+      ],
+      "why": "Provides extra 400 EC buffer for high-torque RW slews and balances the +Z HG-55 dish mass to sub-centimeter centerline precision."
+    },
+    {
+      "id": "solar_arrays",
+      "callout": 15,
+      "part_name": "solarPanels1",
+      "title": "SP-W 3x2 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "2× Mirror (±X Upper Wall of FL-T200)",
+      "count": 2,
+      "dry_mass_t": 0.025,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 440,
+      "z_com_m": 1.150,
+      "resources": {},
+      "fuel_config": "2× Shrouded Sun-Tracking 3x2 Arrays • 3.28 EC/s @ Kerbin / 1.28 EC/s @ Duna",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.625, 1.1500, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "rot3d_deg_r": [0.0, 180.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.763,
+            "y": 0.900,
+            "w": 0.288,
+            "h": 0.525,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 0.475,
+            "y": 0.900,
+            "w": 0.288,
+            "h": 0.525,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach in 2× symmetry on ±X walls of FL-T200 at Y=1.150 m (+7.5 cm clear above Stratus-V MP tanks, 90° away from ±Z comms/RTG)",
+        "Shrouded panels stay compact during launch inside Kronos 1 fairing and deploy via craft.deploy_payload() in Duna orbit / cruise"
+      ],
+      "why": "Twin shrouded sun-tracking arrays supplement the PB-ACK RTG with 1.28 EC/s at Duna for rapid EC recovery during high-torque slews or orbital science transmission."
+    },
+    {
+      "id": "mp_tanks",
+      "callout": 16,
+      "part_name": "monopropMiniSphere",
+      "title": "Stratus-V Minified Monopropellant Tank",
+      "category": "Propulsion",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2× Mirror (±X Lower Wall of FL-T200)",
+      "count": 2,
+      "dry_mass_t": 0.010,
+      "fuel_mass_t": 0.030,
+      "thrust_kn": 0.0,
+      "cost": 30,
+      "z_com_m": 0.650,
+      "resources": { "MonoPropellant": 7.5 },
+      "fuel_config": "15.0 MP Total (0.060 t -> 52 m/s Wet / 83 m/s Burnout RCS Δv)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [-0.805, 0.6500, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "rot3d_deg_r": [0.0, 180.0, 0.0],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "circle",
+            "cx": -0.805,
+            "cy": 0.650,
+            "r": 0.185,
+            "fill": "#cbd5e1",
+            "stroke": "#f8fafc",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "circle",
+            "cx": 0.805,
+            "cy": 0.650,
+            "r": 0.185,
+            "fill": "#cbd5e1",
+            "stroke": "#f8fafc",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach in 2× symmetry on ±X lower wall of FL-T200 at Y=0.650 m (+7.5 cm clear below SP-W 3x2 shrouds, +7.5 cm above FL-T200 base)",
+        "15.0 MP total gives 52 m/s wet RCS Δv (3× margin for Mini-Hub undocking + 50 m backup kiss-dock with Phoebe-Duna-P)"
+      ],
+      "why": "Balanced twin micro-MP spheres supply dedicated RCS propellant for autonomous Mini-Hub undocking and contingency kiss-docking without intruding on LFO."
+    },
+    {
+      "id": "engine",
+      "callout": 17,
+      "part_name": "liquidEngineMini_v2",
+      "title": "48-7S \"Spark\" Liquid Fuel Engine",
+      "category": "Engine",
+      "tech_node": "Propulsion Systems",
+      "symmetry": "1× (Stage 1 Main TEI Engine)",
+      "count": 1,
+      "dry_mass_t": 0.130,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 20.0,
+      "cost": 240,
+      "z_com_m": 0.250,
+      "resources": {},
+      "fuel_config": "STAGE 1: 20 kN Vac | 320 s Isp | 3° Gimbal | 2.48 Duna TWR / 0.75 Kerbin TWR | 88 s for 720 m/s TEI",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "rocket_engine",
+      "variant_name": "Compact",
+      "pos3d": [0.0, 0.4000, 0.0],
+      "rot3d_deg": [0.0, 0.0, 0.0],
+      "geom": {
+        "z0": 0.076,
+        "z1": 0.400,
+        "r_throat": 0.08,
+        "r_bell": 0.15
+      },
+      "paw_tweaks": [
+        "Snap directly beneath FL-T200 bottom stack node (Y=0.400 m); Variant: Compact",
+        "Gimbal: ENABLED (3°); clean axial bottom stack node at Y=0.000 m (+7.6 cm clear below nozzle bell) if mounted aft-down on a launch decoupler, or free-hanging aft when docked nose-down to Mini-Hub",
+        "Delivers 1,428 m/s Vac Δv (88 s TEI burn at 2.48 Duna TWR) with >700 m/s reserve for plane changes and Kerbin 35 km Pe fine-tuning"
+      ],
+      "why": "Proven 320 s vac gimbaled orbital engine delivers 2.0× TEI Δv margin and brisk 88 s burn duration at just 0.13 t dry mass."
+    }
+  ],
+  "checklist": [
+    {
+      "id": "capsule_core",
+      "title": "Build Probe Reentry Capsule Around RC-001S (ROOT) & 4× ESU",
+      "detail": "Start with RC-001S Remote Guidance Unit as ROOT (0 crew, 1,000 EC). Beneath RC-001S: snap Heat Shield (1.25m) (200/200 Ablator, Staging DISABLED). Atop RC-001S flat deck: attach 2× Experiment Storage Unit (ScienceBox) in 2× symmetry upright at X=±0.256 m (bottom flush on RC-001S at Y=2.422 m), then green-node snap 2× more Experiment Storage Units directly onto their top stack nodes (4× ESU total, max corner R=0.572 m)."
+    },
+    {
+      "id": "capsule_shell_chute_port",
+      "title": "Enclose 4× ESUs in 3× Hollow 1.25m Service Bays + RealChute + Nose Port",
+      "detail": "Snap 3× Service Bay (1.25m) onto RC-001S top stack node and set ALL THREE to Variant: Hollow (No Caps) with Bay Doors CLOSED (continuous 1.80 m ModuleCargoBay cavity, +14.4 cm headroom, zero clipping). Snap RealChute Stack Chute (1.25m, Stage 0; configure in RealChute Editor for Kerbin 1.05 t Nylon Main, 6 m/s touchdown, pre-deploy 3 km / full 700 m, mustGoDown = True) atop Bay 3, then Clamp-O-Tron Docking Port on top."
+    },
+    {
+      "id": "propulsion_spine",
+      "title": "Attach TD-12, Advanced Inline Stabilizer, FL-T200 & Spark",
+      "detail": "Beneath Heat Shield (1.25m) bottom node: snap TD-12 Decoupler (Stage 1, arrow UP toward Heat Shield, Crossfeed OFF, Ejection Force 30%) -> Advanced Inline Stabilizer (15 kNm RW) -> FL-T200 Fuel Tank (90 LF / 110 Ox, pure storable LFO) -> 48-7S \"Spark\" (Variant: Compact, Gimbal ON)."
+    },
+    {
+      "id": "propulsion_radials",
+      "title": "Mount CoM RCS Ring, Direct-Only Comms, RTG & Solar (ZERO Relay Antennas)",
+      "detail": "On Advanced Inline Stabilizer (Y=1.71 m, within 7 cm of wet CoM): mount 4× RV-1X Variable Thruster Blocks (Variant: 4Horn) in 4× radial symmetry on 45° diagonals, and 1× Communotron 16-S horizontally on the -Z face. On FL-T200: mount 1× Communotron HG-55 (Variant: Radial, 25G DIRECT) on +Z at Y=1.08 m; counterbalance on -Z with 1× PB-ACK RTG at Y=1.38 m + 1× Z-400 Battery at Y=0.85 m; mount 2× SP-W 3x2 solar panels on ±X at Y=1.15 m and 2× Stratus-V Minified MP tanks on ±X at Y=0.65 m (15 MP total)."
+    },
+    {
+      "id": "verify_subassembly",
+      "title": "Verify Contract Rules, Staging & Save Subassembly",
+      "detail": "Confirm: 27 parts | 2.735 t Wet (1.050 t Capsule Reentry Mass) | 1,428 m/s Vac LFO Δv + 52–83 m/s RCS | 0.75 Kerbin / 2.48 Duna TWR | 0 crew capacity | ZERO relay antennas | Stage 0 = RealChute Stack Chute, Stage 1 = TD-12 + Spark (separate Spark to Stage 2 if launching aft-down) | Enable Autostrut -> Grandparent on Bay 3 and FL-T200. Save as 'Ares 3 Return Pod' subassembly."
+    }
+  ]
+}
