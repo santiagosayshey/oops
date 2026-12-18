@@ -233,6 +233,7 @@ class Mission:
                 setattr(ctx.mj.smart_ass, "autopilot_mode", ctx.mj.SmartASSAutopilotMode.off),
                 ctx.mj.smart_ass.update(False),
             ),
+            lambda: setattr(ctx.vessel.auto_pilot, "engaged", False),
             lambda: warp.stop(ctx),
             lambda: setattr(ctx.vessel.control, "throttle", 0.0),
         ):

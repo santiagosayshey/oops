@@ -1,0 +1,2238 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "phoebe_3",
+  "name": "Phoebe 3 \u2014 2-Stage Crewed Mun-Hopper / Duna-Ceiling LOR Lander",
+  "designation": "OOPS-PHOEBE-03",
+  "subtitle": "Mk1-3 + Thin 1.875m Ascent Trunk \u2022 19.50 t Launch (19.62 t Flight w/ 3 Crew) \u2022 1,794 m/s Ascent + 2,078 m/s Hopper Descent \u2022 7.73 m Stance",
+  "program": "Artemis / Ares",
+  "facility": "VAB",
+  "gravity_ms2": 1.6284,
+  "dimensions": {
+    "length_m": 6.86,
+    "standing_height_m": 6.86,
+    "stowed_diameter_m": 5.606,
+    "deployed_stance_m": 7.734,
+    "nozzle_clearance_m": 0.638,
+    "fairing_bay_id_m": 5.8,
+    "tip_over_half_angle_deg": 35.4
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "Ascent Stage (Mun/Duna Liftoff -> LOR Redocking w/ Athena 2 + Impact Disposal)",
+      "engine": "1\u00d7 LV-909 \"Terrier\" (60.0 kN vac / 57.0 kN Duna ASL, 345 s vac / 328 s Duna ASL, 4\u00b0 gimbal, Compact)",
+      "propellant": "270 LF / 330 Ox (3.000 t in FL-TX440 + inv. FL-A151S) + 30.0 MP (0.120 t in Mk1-3)",
+      "wet_mass_t": 7.291,
+      "launch_wet_mass_uncrewed_t": 7.01,
+      "burnout_mass_t": 4.291,
+      "dry_mass_t": 4.171,
+      "vac_dv_ms": 1794,
+      "rcs_dv_ms": 67,
+      "mun_twr": 5.05,
+      "duna_surface_twr": 2.65,
+      "duna_vac_twr": 2.8,
+      "duna_burnout_twr": 4.75
+    },
+    {
+      "stage": 1,
+      "name": "Hopping Descent Stage (Mun Landing + 3\u20134 Biome Hops / Duna Landing + 3 Hops)",
+      "engine": "2\u00d7 LV-909 \"Terrier\" on EP-25 (120.0 kN vac / 114.0 kN Duna ASL, 345 s vac, 4\u00b0 gimbal, Compact)",
+      "propellant": "810 LF / 990 Ox (9.000 t @ 100% FULL: X200-8 + 4\u00d7 [FL-T200 + FL-T50-R])",
+      "wet_mass_t": 19.616,
+      "launch_wet_mass_uncrewed_t": 19.335,
+      "launch_wet_mass_with_td25_t": 19.495,
+      "burnout_mass_t": 10.616,
+      "stage_dry_mass_t": 3.325,
+      "vac_dv_ms": 2078,
+      "mun_twr": 3.76,
+      "mun_burnout_twr": 6.94,
+      "duna_surface_twr": 1.97,
+      "duna_vac_twr": 2.08,
+      "duna_burnout_twr": 3.84
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "PHOEBE 3 \u2014 VERTICAL ELEVATION (DEPLOYED HOPPER STANCE)",
+      "subtitle": "51 Parts \u2022 19.50 t Launch (19.62 t w/ 3 Crew) \u2022 1,794 m/s Ascent + 2,078 m/s Descent \u2022 7.73 m Stance \u2022 +0.64 m Nozzle Clearance",
+      "y_min": -4.6,
+      "y_max": 4.6,
+      "z_min": -0.4,
+      "z_max": 7.4
+    }
+  },
+  "parts": [
+    {
+      "id": "docking_port",
+      "callout": 1,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "Specialized Construction",
+      "symmetry": "1\u00d7 (Top Axial \u2014 Highest Point)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 6.715,
+      "resources": {},
+      "fuel_config": "1.25m Axial Port \u2014 Mates w/ Athena 2 CSM & Ares Gateway",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        6.5746,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -0.62,
+                6.575
+              ],
+              [
+                -0.56,
+                6.857
+              ],
+              [
+                0.56,
+                6.857
+              ],
+              [
+                0.62,
+                6.575
+              ]
+            ],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly atop Probodobodyne OKTO2 top node; faces +Y up for LKO Transposition & Docking and LOR redocking",
+        "Use 'Control From Here' on this port for MechJeb Docking Autopilot onto Athena 2 CSM"
+      ],
+      "why": "Standard 1.25m nose docking ring matching Athena 2's nose port for Apollo-style LKO extraction and Mun/Duna LOR redocking."
+    },
+    {
+      "id": "probe_core",
+      "callout": 2,
+      "part_name": "probeCoreOcto2_v2",
+      "title": "Probodobodyne OKTO2",
+      "category": "Pods",
+      "tech_node": "Precision Engineering",
+      "symmetry": "1\u00d7 (Inline Uncrewed Avionics)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1480,
+      "z_com_m": 6.514,
+      "resources": {
+        "ElectricCharge": 500.0
+      },
+      "fuel_config": "500 EC | Full SAS | Uncrewed Flight Tests & Post-LOR Mun Impact Disposal",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        6.5135,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.29,
+            "y": 6.452,
+            "w": 0.58,
+            "h": 0.122,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fef3c7",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap inline between Mk1-3 Command Pod top node and Clamp-O-Tron Docking Port",
+        "Enables uncrewed flight testing, autonomous Mun/Duna loiter, and post-LOR impact disposal into Artemis 2 BG seismic sensor"
+      ],
+      "why": "Ultra-light 0.04 t full-SAS probe core adds 500 EC and lets Phoebe 3 fly uncrewed or slam into the Mun after crew transfer."
+    },
+    {
+      "id": "command_pod",
+      "callout": 3,
+      "part_name": "mk1-3pod",
+      "title": "Mk1-3 Command Pod",
+      "category": "Pods",
+      "tech_node": "Heavy Command Modules",
+      "symmetry": "1\u00d7 (ROOT \u2014 3-Crew Ascent Cabin)",
+      "count": 1,
+      "dry_mass_t": 2.6,
+      "fuel_mass_t": 0.12,
+      "thrust_kn": 0.0,
+      "cost": 4250,
+      "z_com_m": 5.606,
+      "resources": {
+        "ElectricCharge": 500.0,
+        "MonoPropellant": 30.0
+      },
+      "fuel_config": "3 Crew (+0.281 t boarded) | 30 MP (0.120 t, 67 m/s RCS) | 500 EC | 15 kNm RW | ROOT",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        5.2593,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -1.24,
+                4.941
+              ],
+              [
+                -0.66,
+                6.452
+              ],
+              [
+                0.66,
+                6.452
+              ],
+              [
+                1.24,
+                4.941
+              ]
+            ],
+            "fill": "url(#vab-mk2-top)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.4
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set as ROOT part of Phoebe 3 so KSP focus stays locked on the Ascent Stage at Stage 0 TD-18 separation",
+        "Clear all 3 crew seats in VAB at launch (crew launches inside Athena 2 CSM and transfers in Mun/Duna orbit)",
+        "Keep built-in 30/30 MP FULL (67 m/s Ascent LOR docking budget); 15 kNm RW gives crisp attitude authority"
+      ],
+      "why": "3-crew Orion-class command cabin with 15 kNm reaction wheel, 30 MP internal tankage, and front EVA hatch aligned over the +Z ladder corridor."
+    },
+    {
+      "id": "ascent_trunk_upper",
+      "callout": 4,
+      "part_name": "Size1p5_Tank_02",
+      "title": "FL-TX440 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Fuel Systems",
+      "symmetry": "1\u00d7 (Thin 1.875m Cylindrical Ascent Trunk)",
+      "count": 1,
+      "dry_mass_t": 0.275,
+      "fuel_mass_t": 2.2,
+      "thrust_kn": 0.0,
+      "cost": 440,
+      "z_com_m": 4.473,
+      "resources": {
+        "LiquidFuel": 198.0,
+        "Oxidizer": 242.0
+      },
+      "fuel_config": "100% FULL \u2014 198 LF / 242 Ox (2.200 t) | 1.875m Stepped Trunk Under 2.5m Mk1-3",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Grey",
+      "pos3d": [
+        0.0,
+        4.4725,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.938,
+            "y": 4.004,
+            "w": 1.875,
+            "h": 0.938,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath Mk1-3 Command Pod bottom node (creates clean Orion+ESM stepped-trunk silhouette); Variant: White (Grey)",
+        "Keep 100% FULL (198 LF / 242 Ox = 2.200 t); vertical 1.875m wall hosts ESU pair, RV-105 RCS, Z-400, and Pegasus II ladder below Mk1-3 bevel"
+      ],
+      "why": "Slim 1.875m cylindrical trunk under the 2.5m Mk1-3 pod keeps height compact (0.94 m) and gives flush vertical mounting walls for Ascent hardware."
+    },
+    {
+      "id": "ascent_trunk_taper",
+      "callout": 5,
+      "part_name": "Size1p5_Size1_Adapter_02",
+      "title": "FL-A151S Fuel Tank Adapter",
+      "category": "FuelTank",
+      "tech_node": "Advanced Rocketry",
+      "symmetry": "1\u00d7 (Inverted 1.875m -> 1.25m Flush Engine Taper)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.8,
+      "thrust_kn": 0.0,
+      "cost": 160,
+      "z_com_m": 3.769,
+      "resources": {
+        "LiquidFuel": 72.0,
+        "Oxidizer": 88.0
+      },
+      "fuel_config": "100% FULL \u2014 72 LF / 88 Ox (0.800 t) | Inverted 180\u00b0 -> Exact 1.25m Flush Mount on Terrier",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Grey",
+      "pos3d": [
+        0.0,
+        3.7694,
+        0.0
+      ],
+      "rot3d_deg": [
+        180.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -0.938,
+                4.004
+              ],
+              [
+                -0.625,
+                3.535
+              ],
+              [
+                0.625,
+                3.535
+              ],
+              [
+                0.938,
+                4.004
+              ]
+            ],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Flip 180\u00b0 (press W/S twice in VAB) so 1.875m base mates flush under FL-TX440 and 1.25m end mates flush onto LV-909 Terrier",
+        "Keep 100% FULL (72 LF / 88 Ox = 0.800 t -> combined 3.000 t Ascent LFO = 1,794 m/s Vac \u0394v w/ 3 crew); Variant: White (Grey)"
+      ],
+      "why": "Combined with FL-TX440, delivers the exact same 3.00 t LFO as FL-A151L in 0.47 m less height while tapering flush onto the 1.25m Terrier."
+    },
+    {
+      "id": "esu_pair",
+      "callout": 6,
+      "part_name": "ScienceBox",
+      "title": "Experiment Storage Unit",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "2\u00d7 Mirror (\u00b1X Walls of FL-TX440 \u2014 Dual-Set Science Vaults)",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 4.33,
+      "resources": {},
+      "fuel_config": "DUAL-SET VAULTS: ESU #1 -> Hestia 1 Lab | ESU #2 -> Kerbin Recovery",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.1925,
+        4.33,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.45,
+            "y": 3.93,
+            "w": 0.51,
+            "h": 0.8,
+            "fill": "#1e293b",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.1
+          },
+          {
+            "type": "rect",
+            "x": 0.94,
+            "y": 3.93,
+            "w": 0.51,
+            "h": 0.8,
+            "fill": "#1e293b",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 2\u00d7 symmetry on \u00b1X vertical walls of FL-TX440 (Y=4.33 m; top Y=4.73 m clears Mk1-3 bottom bevel cleanly!)",
+        "Stash Set 1 Mun/Duna biome science into ESU #1 (for Hestia 1 / Ares Lab) and Set 2 into ESU #2 (for Kerbin recovery) after each hop"
+      ],
+      "why": "Dual Experiment Storage Units preserve two full multi-biome surface science sets on the Ascent Stage (Lab + Kerbin recovery)."
+    },
+    {
+      "id": "rcs_fwd",
+      "callout": 7,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Front \u00b145\u00b0 FL-TX440 \u2014 Near Ascent CoM)",
+      "count": 2,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 4.49,
+      "resources": {},
+      "fuel_config": "4\u00d7 4-Way RCS (1.0 kN/nozzle) Aligned Near Ascent CoM (Y=4.49 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.6735,
+        4.49,
+        0.6735
+      ],
+      "rot3d_deg": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.82,
+            "y": 4.26,
+            "w": 0.16,
+            "h": 0.46,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 0.66,
+            "y": 4.26,
+            "w": 0.16,
+            "h": 0.46,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4\u00d7 Radial at \u00b145\u00b0/\u00b1135\u00b0 on FL-TX440 (Y=4.49 m, top Y=4.72 m clears Mk1-3 bottom rim by +3.0 cm; vertical wall gives zero cosine loss)",
+        "Pairs with Mk1-3's 15 kNm reaction wheel for torque-free 6-DOF LOR docking onto Athena 2"
+      ],
+      "why": "Front pair of 4\u00d7 balanced RV-105 thruster quads providing authoritative 6-DOF LOR translation and docking onto Athena 2."
+    },
+    {
+      "id": "rcs_aft",
+      "callout": 7,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Aft \u00b1135\u00b0 FL-TX440)",
+      "count": 2,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 4.49,
+      "resources": {},
+      "fuel_config": "Aft Pair of 4\u00d7 Radial RV-105 RCS Quad",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.6735,
+        4.49,
+        -0.6735
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.8,
+            "y": 4.27,
+            "w": 0.14,
+            "h": 0.44,
+            "fill": "#64748b",
+            "stroke": "#cbd5e1",
+            "stroke_width": 0.8,
+            "opacity": 0.75
+          },
+          {
+            "type": "rect",
+            "x": 0.66,
+            "y": 4.27,
+            "w": 0.14,
+            "h": 0.44,
+            "fill": "#64748b",
+            "stroke": "#cbd5e1",
+            "stroke_width": 0.8,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4\u00d7 Radial symmetry with rcs_fwd on FL-TX440 (Y=4.49 m)"
+      ],
+      "why": "Aft pair completing symmetric 4\u00d7 CoM-balanced RCS translation authority."
+    },
+    {
+      "id": "ascent_solar_fwd",
+      "callout": 8,
+      "part_name": "solarPanels5",
+      "title": "OX-STAT Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Survivability",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Front \u00b145\u00b0 Mk1-3 Conical Flanks)",
+      "count": 2,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 5.62,
+      "resources": {},
+      "fuel_config": "4\u00d7 Fixed Aero-Proof Ascent Solar (0.58 EC/s @ Duna / 1.35 EC/s @ Mun \u2014 Unshadowed Sky View)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.6965,
+        5.62,
+        0.6965
+      ],
+      "rot3d_deg": [
+        21.0,
+        135.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        21.0,
+        -135.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.82,
+            "y": 5.38,
+            "w": 0.14,
+            "h": 0.47,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 0.68,
+            "y": 5.38,
+            "w": 0.14,
+            "h": 0.47,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4\u00d7 Radial at \u00b145\u00b0/\u00b1135\u00b0 flush on Mk1-3 Command Pod sloped flanks (Y=5.62 m \u2014 clear of front hatch, windows, and all FL-TX440 hardware)",
+        "Fixed flush panels survive Duna atmospheric ascent and stay 100% unshadowed by the Descent Stage pods"
+      ],
+      "why": "Flush pod-flank fixed panels keep the Ascent Stage self-sustaining in orbit without crowding the 1.875m trunk."
+    },
+    {
+      "id": "ascent_solar_aft",
+      "callout": 8,
+      "part_name": "solarPanels5",
+      "title": "OX-STAT Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Survivability",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Aft \u00b1135\u00b0 Mk1-3 Conical Flanks)",
+      "count": 2,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 5.62,
+      "resources": {},
+      "fuel_config": "Aft Pair of 4\u00d7 Radial Ascent OX-STAT Panels",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.6965,
+        5.62,
+        -0.6965
+      ],
+      "rot3d_deg": [
+        21.0,
+        45.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        21.0,
+        -45.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.8,
+            "y": 5.39,
+            "w": 0.12,
+            "h": 0.45,
+            "fill": "url(#vab-solar)",
+            "stroke": "#60a5fa",
+            "stroke_width": 0.8,
+            "opacity": 0.7
+          },
+          {
+            "type": "rect",
+            "x": 0.68,
+            "y": 5.39,
+            "w": 0.12,
+            "h": 0.45,
+            "fill": "url(#vab-solar)",
+            "stroke": "#60a5fa",
+            "stroke_width": 0.8,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4\u00d7 Radial symmetry with ascent_solar_fwd on Mk1-3 flanks"
+      ],
+      "why": "Completes 360\u00b0 unshadowed sun coverage on the Ascent Stage."
+    },
+    {
+      "id": "ascent_battery",
+      "callout": 9,
+      "part_name": "ksp_r_largeBatteryPack",
+      "title": "Z-400 Rechargeable Battery",
+      "category": "Electrical",
+      "tech_node": "Electrics",
+      "symmetry": "1\u00d7 (-Z Aft Wall of FL-TX440)",
+      "count": 1,
+      "dry_mass_t": 0.02,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 550,
+      "z_com_m": 4.4,
+      "resources": {
+        "ElectricCharge": 400.0
+      },
+      "fuel_config": "400 EC (1,400 EC Total Ascent Reserve w/ Mk1-3 + OKTO2)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        4.4,
+        -0.9475
+      ],
+      "rot3d_deg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.25,
+            "y": 4.05,
+            "w": 0.5,
+            "h": 0.67,
+            "fill": "#1e293b",
+            "stroke": "#22c55e",
+            "stroke_width": 1.0,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount flush on -Z aft wall of FL-TX440 (Y=4.40 m, top Y=4.725 m clears Mk1-3 bevel by +2.3 cm); brings total Ascent EC to 1,400 EC"
+      ],
+      "why": "1,400 EC reserve comfortably covers long Mun/Duna eclipses and high-draw LOR reaction-wheel slews."
+    },
+    {
+      "id": "comms_omni",
+      "callout": 10,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "Start",
+      "symmetry": "1\u00d7 (-Z Upper Shoulder of Mk1-3 Pod)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 6.2,
+      "resources": {},
+      "fuel_config": "Fixed Indestructible DIRECT Omni (250k -> >158,000 km Link to Iris-Mun/Duna RA-100)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        6.2,
+        -0.82
+      ],
+      "rot3d_deg": [
+        -69.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.59,
+            "y": 6.15,
+            "w": 1.18,
+            "h": 0.09,
+            "fill": "#e2e8f0",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.9,
+            "opacity": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount horizontally tangent on -Z upper shoulder of Mk1-3 Command Pod (Y=6.20 m, clear of OKTO2, docking port, and pod solar panels)",
+        "Fixed surface-mount DIRECT omni cannot snap during Duna entry/ascent and maintains 100% link for uncrewed OKTO2 impact disposal"
+      ],
+      "why": "Indestructible fixed omni high on the pod shoulder guarantees CommNet control during uncrewed testing and post-LOR Mun seismic impact disposal."
+    },
+    {
+      "id": "ascent_ladder",
+      "callout": 11,
+      "part_name": "restock-ladder-static-2",
+      "title": "Pegasus II Mobility Enhancer",
+      "category": "Utility",
+      "tech_node": "Simple Command Modules",
+      "symmetry": "1\u00d7 (+Z Front Face of FL-TX440 Under Mk1-3 Hatch)",
+      "count": 1,
+      "dry_mass_t": 0.01,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 4.345,
+      "resources": {},
+      "fuel_config": "0.79 m Static EVA Ladder Bridging Mk1-3 Hatch Down FL-TX440 Trunk",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        4.345,
+        0.9825
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.2,
+            "y": 3.95,
+            "w": 0.4,
+            "h": 0.79,
+            "fill": "#eab308",
+            "stroke": "#fef08a",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount vertically on +Z front wall of FL-TX440 directly below Mk1-3 crew hatch (Y=3.95..4.74 m)"
+      ],
+      "why": "Full-length static rung across the 1.875m trunk bridges the Mk1-3 hatch smoothly to the Descent Stage ladder."
+    },
+    {
+      "id": "ascent_engine",
+      "callout": 12,
+      "part_name": "liquidEngine3_v2",
+      "title": "LV-909 \"Terrier\" Liquid Fuel Engine",
+      "category": "Engine",
+      "tech_node": "Advanced Rocketry",
+      "symmetry": "1\u00d7 (Stage 0 Ascent Engine)",
+      "count": 1,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 390,
+      "z_com_m": 3.185,
+      "resources": {},
+      "fuel_config": "STAGE 0: 60.0 kN Vac / 57.0 kN Duna ASL | 345 s Vac | 4\u00b0 Gimbal | Duna TWR 2.65 / Mun TWR 5.05",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "rocket_engine",
+      "variant_name": "Compact",
+      "pos3d": [
+        0.0,
+        3.535,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "z0": 2.728,
+        "z1": 3.535,
+        "r_throat": 0.16,
+        "r_bell": 0.3
+      },
+      "paw_tweaks": [
+        "Snap flush beneath inverted FL-A151S 1.25m bottom node; Variant: Compact",
+        "Stage 0 ignites simultaneously with TD-18 interstage separation; thrust_kn=0 in combined sum so studio metrics reflect active Descent Stage",
+        "Ascent metrics (3 crew, 7.291 t): 1,794 m/s Vac \u0394v | 2.65 Duna ASL TWR | 5.05 Mun TWR"
+      ],
+      "why": "Proven zero-boiloff 345 s gimbaled vacuum engine hits 1,794 m/s Vac \u0394v and 2.65 Duna ASL TWR for true Duna-ceiling Ascent capability."
+    },
+    {
+      "id": "stage_decoupler",
+      "callout": 13,
+      "part_name": "Decoupler_1p5",
+      "title": "TD-18 Decoupler",
+      "category": "Coupling",
+      "tech_node": "Advanced Construction",
+      "symmetry": "1\u00d7 (Stage 0/1 Interstage Separator)",
+      "count": 1,
+      "dry_mass_t": 0.09,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 250,
+      "z_com_m": 2.63,
+      "resources": {},
+      "fuel_config": "1.875m Ring | Arrow UP (+Y) | Crossfeed DISABLED | Stays on Spent Descent Stage",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.63,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.938,
+            "y": 2.555,
+            "w": 1.875,
+            "h": 0.15,
+            "fill": "#f59e0b",
+            "stroke": "#fef3c7",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap between Ascent LV-909 Terrier bottom node and Rockomax X200-8 top node with arrow pointing UP (+Y)",
+        "Crossfeed: DISABLED (strictly isolates Ascent 3.00 t reserve from Descent 9.00 t hopper tanks!)",
+        "Ejection Force: 40% for clean vertical fire-in-the-hole liftoff; stays bolted to spent Descent Stage (0.00 t Ascent penalty)"
+      ],
+      "why": "Wide 1.875m interstage ring gives rock-solid structural stiffness between Descent and Ascent stages with zero dead mass on Ascent."
+    },
+    {
+      "id": "descent_core_tank",
+      "callout": 14,
+      "part_name": "Rockomax8BW",
+      "title": "Rockomax X200-8 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Heavy Rocketry",
+      "symmetry": "1\u00d7 (2.5m Squat Descent Core)",
+      "count": 1,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 4.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 2.1,
+      "resources": {
+        "LiquidFuel": 360.0,
+        "Oxidizer": 440.0
+      },
+      "fuel_config": "100% FULL \u2014 360 LF / 440 Ox (4.000 t) | Squat 0.91 m Core",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Orange",
+      "pos3d": [
+        0.0,
+        2.1,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 1.645,
+            "w": 2.5,
+            "h": 0.91,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.4
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Keep 100% FULL (360 LF / 440 Ox = 4.000 t); Variant: Orange (classic Apollo gold-foil look)",
+        "Low 0.91 m height keeps entire Ascent Stage low for 35.4\u00b0\u201341.8\u00b0 worst-case edge tip-over stability",
+        "Open \u00b1X and \u00b1Z cardinal walls host EVA ladder corridor, SC-9001R bay, Mystery Goo, and micro-sensors between the 4 diagonal pods"
+      ],
+      "why": "Ultra-squat 2.5m central core holds 4.0 t LFO and mates directly to EP-25 below while keeping CoM low."
+    },
+    {
+      "id": "radial_pods_fwd",
+      "callout": 15,
+      "part_name": "fuelTankSmall",
+      "title": "FL-T200 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "General Rocketry",
+      "symmetry": "2\u00d7 of 4\u00d7 Diagonal Radial Pods (Front \u00b145\u00b0)",
+      "count": 2,
+      "dry_mass_t": 0.125,
+      "fuel_mass_t": 1.0,
+      "thrust_kn": 0.0,
+      "cost": 275,
+      "z_com_m": 2.0,
+      "resources": {
+        "LiquidFuel": 90.0,
+        "Oxidizer": 110.0
+      },
+      "fuel_config": "100% FULL \u2014 90 LF / 110 Ox (1.000 t ea, 4.000 t across 4 pods) | Flush w/ X200-8 Top",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "White",
+      "pos3d": [
+        -1.2587,
+        2.0,
+        1.2587
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.884,
+            "y": 1.445,
+            "w": 1.25,
+            "h": 1.11,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "rect",
+            "x": 0.634,
+            "y": 1.445,
+            "w": 1.25,
+            "h": 1.11,
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach 4\u00d7 Radial at \u00b145\u00b0/\u00b1135\u00b0 directly to Rockomax X200-8 wall (direct crossfeed ON, no decoupler; tuck 9.5 cm inward to R=1.78 m)",
+        "Top aligns flush with X200-8 top (Y=2.555 m); bottom aligns flush with EP-25 engine plane (Y=1.445 m); Variant: White",
+        "Keep 100% FULL (zero VAB slider trimming); set equal fuel priority to X200-8 so CoM stays centered"
+      ],
+      "why": "Front pair of 4\u00d7 wide diagonal fuel pods spreads propellant mass radially outward and widens the LT-2 landing stance to 7.73 m."
+    },
+    {
+      "id": "radial_pods_aft",
+      "callout": 15,
+      "part_name": "fuelTankSmall",
+      "title": "FL-T200 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "General Rocketry",
+      "symmetry": "2\u00d7 of 4\u00d7 Diagonal Radial Pods (Aft \u00b1135\u00b0)",
+      "count": 2,
+      "dry_mass_t": 0.125,
+      "fuel_mass_t": 1.0,
+      "thrust_kn": 0.0,
+      "cost": 275,
+      "z_com_m": 2.0,
+      "resources": {
+        "LiquidFuel": 90.0,
+        "Oxidizer": 110.0
+      },
+      "fuel_config": "Aft Pair of 4\u00d7 100% FULL FL-T200 Radial Hopper Pods",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "White",
+      "pos3d": [
+        -1.2587,
+        2.0,
+        -1.2587
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.884,
+            "y": 1.445,
+            "w": 1.25,
+            "h": 1.11,
+            "fill": "#475569",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0,
+            "opacity": 0.65
+          },
+          {
+            "type": "rect",
+            "x": 0.634,
+            "y": 1.445,
+            "w": 1.25,
+            "h": 1.11,
+            "fill": "#475569",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0,
+            "opacity": 0.65
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4\u00d7 Radial symmetry with radial_pods_fwd on Rockomax X200-8"
+      ],
+      "why": "Aft diagonal pair completing the wide 4-pod hopping descent tank cluster."
+    },
+    {
+      "id": "pod_domes_fwd",
+      "callout": 16,
+      "part_name": "restock-fueltank-sphere-125-1",
+      "title": "FL-T50-R Hemispherical Liquid Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "General Rocketry",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial Pod Top Domes (Front \u00b145\u00b0)",
+      "count": 2,
+      "dry_mass_t": 0.0625,
+      "fuel_mass_t": 0.25,
+      "thrust_kn": 0.0,
+      "cost": 150,
+      "z_com_m": 2.835,
+      "resources": {
+        "LiquidFuel": 22.5,
+        "Oxidizer": 27.5
+      },
+      "fuel_config": "100% FULL \u2014 22.5 LF / 27.5 Ox (0.250 t ea, +1.000 t across 4 domes -> 9.000 t Total Descent LFO)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.2587,
+        2.7353,
+        1.2587
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "circle",
+            "cx": -1.259,
+            "cy": 2.555,
+            "r": 0.625,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "circle",
+            "cx": 1.259,
+            "cy": 2.555,
+            "r": 0.625,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fde68a",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap in 4\u00d7 symmetry onto the top node of the 4\u00d7 FL-T200 radial pods (Y=2.555 m; dome peak at Y=3.18 m clears Ascent Terrier by +52 cm radially)",
+        "Keep 100% FULL: brings Descent propellant to exactly 9.000 t LFO (2,078 m/s Vac \u0394v) with zero slider trimming and sleek aerodynamic caps"
+      ],
+      "why": "Hemispherical dome caps add the exact +1.00 t LFO needed to clear 2,078 m/s Descent \u0394v at 100% full tanks while streamlining the radial pods."
+    },
+    {
+      "id": "pod_domes_aft",
+      "callout": 16,
+      "part_name": "restock-fueltank-sphere-125-1",
+      "title": "FL-T50-R Hemispherical Liquid Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "General Rocketry",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial Pod Top Domes (Aft \u00b1135\u00b0)",
+      "count": 2,
+      "dry_mass_t": 0.0625,
+      "fuel_mass_t": 0.25,
+      "thrust_kn": 0.0,
+      "cost": 150,
+      "z_com_m": 2.835,
+      "resources": {
+        "LiquidFuel": 22.5,
+        "Oxidizer": 27.5
+      },
+      "fuel_config": "Aft Pair of 4\u00d7 100% FULL FL-T50-R Pod Dome Caps",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.2587,
+        2.7353,
+        -1.2587
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "circle",
+            "cx": -1.259,
+            "cy": 2.555,
+            "r": 0.625,
+            "fill": "#b45309",
+            "stroke": "#fde68a",
+            "stroke_width": 0.8,
+            "opacity": 0.65
+          },
+          {
+            "type": "circle",
+            "cx": 1.259,
+            "cy": 2.555,
+            "r": 0.625,
+            "fill": "#b45309",
+            "stroke": "#fde68a",
+            "stroke_width": 0.8,
+            "opacity": 0.65
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4\u00d7 Radial symmetry with pod_domes_fwd atop aft FL-T200 pods"
+      ],
+      "why": "Aft pair completing the 4\u00d7 hemispherical tank domes."
+    },
+    {
+      "id": "engine_plate",
+      "callout": 17,
+      "part_name": "EnginePlate2",
+      "title": "EP-25 Engine Plate",
+      "category": "Coupling",
+      "tech_node": "Advanced MetalWorks",
+      "symmetry": "1\u00d7 (2.5m Dual-Terrier Mount & Interstage Shroud)",
+      "count": 1,
+      "dry_mass_t": 0.25,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 1.545,
+      "resources": {},
+      "fuel_config": "Nodes: 2\u00d7 Dual (N2) | Variant: Medium-Short | Staging: DISABLED (TD-25 Decouples Kronos 1)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "variant_name": "Medium-Short",
+      "pos3d": [
+        0.0,
+        1.445,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 1.445,
+            "w": 2.5,
+            "h": 0.2,
+            "fill": "#475569",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly beneath Rockomax X200-8 bottom node; set Engine Layout = Dual (2\u00d7) and Shroud Length = Medium-Short",
+        "Disable EP-25 staging in VAB so TD-25 below handles Kronos 1 S-IVB separation cleanly",
+        "Houses 2\u00d7 Compact LV-909 Terriers inside the 2.5m core spine with zero radial overhang and +0.64 m ground clearance"
+      ],
+      "why": "Ultra-thin 0.20 m engine plate clusters twin Terriers along the central 2.5m load path and shrouds them cleanly down to Kronos 1's TD-25 mount."
+    },
+    {
+      "id": "descent_engines",
+      "callout": 18,
+      "part_name": "liquidEngine3_v2",
+      "title": "LV-909 \"Terrier\" Liquid Fuel Engine",
+      "category": "Engine",
+      "tech_node": "Advanced Rocketry",
+      "symmetry": "2\u00d7 Mirror (\u00b10.64 m on EP-25 Dual Nodes \u2014 Stage 1)",
+      "count": 2,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 60.0,
+      "cost": 390,
+      "z_com_m": 1.095,
+      "resources": {},
+      "fuel_config": "STAGE 1 PAIR: 120.0 kN Vac / 114.0 kN Duna ASL | 345 s Vac | 4\u00b0 Gimbal | Mun TWR 3.76 / Duna TWR 1.97",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "rocket_engine",
+      "variant_name": "Compact",
+      "pos3d": [
+        -0.64,
+        1.445,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "z0": 0.638,
+        "z1": 1.445,
+        "r_throat": 0.16,
+        "r_bell": 0.3
+      },
+      "paw_tweaks": [
+        "Mount 2\u00d7 symmetry onto EP-25 Dual (N2) nodes; Variant: Compact (+0.68 m bell-to-bell clearance)",
+        "Nozzle exits sit at Y=+0.638 m strictly above deployed LT-2 footpads (Y=0.000 m) \u2014 0.64 m boulder clearance (0.69 m shorter than Poodle, 1.15 m shorter than Cheetah!)",
+        "Gimbal: ENABLED (4\u00b0); 120 kN vac delivers Mun TWR 3.76 and Duna ASL TWR 1.97 for crisp multi-biome hopping"
+      ],
+      "why": "Twin Compact Terriers match Cheetah's mass (1.00 t) and thrust (120 kN) while cutting engine height by 1.15 m for +0.64 m ground clearance and ultra-low CoM."
+    },
+    {
+      "id": "kronos_mount_decoupler",
+      "callout": 19,
+      "part_name": "Decoupler_2",
+      "title": "TD-25 Decoupler",
+      "category": "Coupling",
+      "tech_node": "Specialized Construction",
+      "symmetry": "1\u00d7 (Kronos 1 Bottom Stack Interface \u2014 Left on S-IVB)",
+      "count": 1,
+      "dry_mass_t": 0.16,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 0.515,
+      "resources": {},
+      "fuel_config": "2.5m Stack Mount to Kronos 1 AE-FF3 | Arrow UP (+Y) | Stays on S-IVB After LKO Extraction",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        0.515,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 0.415,
+            "w": 2.5,
+            "h": 0.2,
+            "fill": "#f59e0b",
+            "stroke": "#fef3c7",
+            "stroke_width": 1.1,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap onto EP-25 lower interstage shroud node (strictly below the twin Terrier bells) for inline Kronos 1 AE-FF3 stack attachment",
+        "Arrow UP (+Y); decouples Phoebe 3 from Kronos 1 S-IVB during Apollo Transposition & Docking in LKO (does NOT fly to Mun/Duna surface)"
+      ],
+      "why": "Provides the clean 2.5m Kronos 1 fairing-base stack interface below the twin Terriers; remains on S-IVB after LKO extraction."
+    },
+    {
+      "id": "legs_fwd",
+      "callout": 20,
+      "part_name": "landingLeg1-2",
+      "title": "LT-2 Landing Strut",
+      "category": "Ground",
+      "tech_node": "Advanced Landing",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Front \u00b145\u00b0 Outer FL-T200 Walls \u2014 7.73 m Stance)",
+      "count": 2,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 340,
+      "z_com_m": 1.699,
+      "resources": {},
+      "fuel_config": "Stowed Dia 5.61 m (Fits Flared AE-FF3 <= 6.0 m) | Deployed Stance 7.73 m | +0.64 m Nozzle Clearance",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.8572,
+        1.6994,
+        1.8572
+      ],
+      "rot3d_deg": [
+        -35.0,
+        -135.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        -35.0,
+        135.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -2.0,
+                2.24
+              ],
+              [
+                -2.14,
+                2.12
+              ],
+              [
+                -3.86,
+                0.08
+              ],
+              [
+                -3.72,
+                0.02
+              ]
+            ],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "rect",
+            "x": -4.02,
+            "y": 0.0,
+            "w": 0.44,
+            "h": 0.1,
+            "fill": "#f59e0b",
+            "stroke": "#fef3c7",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "polygon",
+            "points": [
+              [
+                2.0,
+                2.24
+              ],
+              [
+                2.14,
+                2.12
+              ],
+              [
+                3.86,
+                0.08
+              ],
+              [
+                3.72,
+                0.02
+              ]
+            ],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "rect",
+            "x": 3.58,
+            "y": 0.0,
+            "w": 0.44,
+            "h": 0.1,
+            "fill": "#f59e0b",
+            "stroke": "#fef3c7",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4\u00d7 Radial on the outer \u00b145\u00b0/\u00b1135\u00b0 faces of the 4\u00d7 FL-T200 radial pods (attach Y=2.18 m \u2014 centered strictly on the FL-T200 wall!)",
+        "Start RETRACTED in VAB (stowed diameter 5.61 m fits cleanly inside flared Kronos 1 AE-FF3 6.0 m fairing)",
+        "Deployed footpads sit at Y=0.000 m (+0.638 m strictly below twin Terrier bells!) with 7.73 m stance (41.8\u00b0 Wet / 35.4\u00b0 Dry edge tip-over margin!)",
+        "Spring/Damper: Override -> Spring 1.4 / Damper 2.0 for zero-bounce 19.6 t Mun/Duna multi-hop landings on 4\u201313\u00b0 slopes"
+      ],
+      "why": "Wide outrigger placement on the radial fuel pods delivers an ultra-stable 7.73 m footprint with >= 35.4\u00b0 worst-case edge tip-over margin on Mun slopes."
+    },
+    {
+      "id": "legs_aft",
+      "callout": 20,
+      "part_name": "landingLeg1-2",
+      "title": "LT-2 Landing Strut",
+      "category": "Ground",
+      "tech_node": "Advanced Landing",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Aft \u00b1135\u00b0 Outer FL-T200 Walls)",
+      "count": 2,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 340,
+      "z_com_m": 1.699,
+      "resources": {},
+      "fuel_config": "Aft Pair of 4\u00d7 LT-2 Quad \u2022 Spring 1.4 / Damper 2.0",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.8572,
+        1.6994,
+        -1.8572
+      ],
+      "rot3d_deg": [
+        -35.0,
+        -45.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        -35.0,
+        45.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -1.8,
+                2.2
+              ],
+              [
+                -1.94,
+                2.08
+              ],
+              [
+                -3.2,
+                0.06
+              ],
+              [
+                -3.08,
+                0.02
+              ]
+            ],
+            "fill": "#475569",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.9,
+            "opacity": 0.7
+          },
+          {
+            "type": "polygon",
+            "points": [
+              [
+                1.8,
+                2.2
+              ],
+              [
+                1.94,
+                2.08
+              ],
+              [
+                3.2,
+                0.06
+              ],
+              [
+                3.08,
+                0.02
+              ]
+            ],
+            "fill": "#475569",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.9,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4\u00d7 Radial symmetry with legs_fwd on aft FL-T200 pods"
+      ],
+      "why": "Completes the wide 4-leg slope-proof landing gear."
+    },
+    {
+      "id": "science_jr",
+      "callout": 21,
+      "part_name": "restock-materialbay-radial-1",
+      "title": "SC-9001R Radial Science Jr.",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "1\u00d7 (-Z Aft Wall of X200-8 \u2014 Rotated 90\u00b0 Vertical)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1800,
+      "z_com_m": 2.15,
+      "resources": {},
+      "fuel_config": "Resettable by Bob EVA Between Hops -> Set 1 + Set 2 Stored in Ascent 2\u00d7 ESU",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.15,
+        -1.595
+      ],
+      "rot3d_deg": [
+        0.0,
+        180.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.49,
+            "y": 1.44,
+            "w": 0.98,
+            "h": 1.41,
+            "fill": "#1e293b",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.1,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on -Z aft cardinal wall of Rockomax X200-8 rotated 90\u00b0 vertical (width 0.98 m clears both aft \u00b1135\u00b0 FL-T200 pods by +14.4 cm!)",
+        "Bob runs Materials Study at each landing site, pulls data + resets via EVA, and stashes Set 1 + Set 2 in Ascent's 2\u00d7 ScienceBox"
+      ],
+      "why": "Flush radial Science Jr. on the open -Z bay gives Bob easy surface EVA access to run and reset across 3\u20134 Mun/Duna biomes."
+    },
+    {
+      "id": "mystery_goo",
+      "callout": 22,
+      "part_name": "GooExperiment",
+      "title": "Mystery Goo\u2122 Containment Unit",
+      "category": "Science",
+      "tech_node": "Start",
+      "symmetry": "1\u00d7 (+X Starboard Wall of X200-8)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 2.1,
+      "resources": {},
+      "fuel_config": "Resettable by Bob EVA Between Hops",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.22,
+        2.1,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.25,
+            "y": 1.78,
+            "w": 0.3,
+            "h": 0.65,
+            "fill": "#cbd5e1",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on +X starboard wall of Rockomax X200-8 between front/aft starboard pods; Bob resets via EVA after each biome hop"
+      ],
+      "why": "Provides repeatable Mystery Goo observations across every hopped biome without carrying dead mass back to orbit."
+    },
+    {
+      "id": "gravimax",
+      "callout": 23,
+      "part_name": "sensorGravimeter",
+      "title": "GRAVMAX Negative Gravioli Detector",
+      "category": "Science",
+      "tech_node": "Electronics",
+      "symmetry": "1\u00d7 (+X Wall of X200-8, Fore of Goo)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 8800,
+      "z_com_m": 2.22,
+      "resources": {},
+      "fuel_config": "High-Value Biome-Specific Gravioli Sensor (Surface + Low Orbit)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.28,
+        2.22,
+        0.3
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.25,
+            "y": 2.1,
+            "w": 0.17,
+            "h": 0.24,
+            "fill": "#38bdf8",
+            "stroke": "#bae6fd",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount flush on +X wall of Rockomax X200-8 forward of Mystery Goo (Z=+0.30 m); fully repeatable at every hopped biome"
+      ],
+      "why": "Highest science-per-biome surface instrument for 4-biome Mun hopping and Duna surveys."
+    },
+    {
+      "id": "seismic",
+      "callout": 24,
+      "part_name": "sensorAccelerometer",
+      "title": "Double-C Seismic Accelerometer",
+      "category": "Science",
+      "tech_node": "Landing",
+      "symmetry": "1\u00d7 (+X Wall of X200-8, Aft of Goo)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6000,
+      "z_com_m": 2.22,
+      "resources": {},
+      "fuel_config": "Surface Biome-Specific Seismic Sensor",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.28,
+        2.22,
+        -0.3
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.25,
+            "y": 2.1,
+            "w": 0.17,
+            "h": 0.24,
+            "fill": "#38bdf8",
+            "stroke": "#bae6fd",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount flush on +X wall of Rockomax X200-8 aft of Mystery Goo (Z=-0.30 m); repeatable at every hopped biome"
+      ],
+      "why": "Captures high-value landed seismic scans at every Mun and Duna biome hop."
+    },
+    {
+      "id": "thermometer",
+      "callout": 25,
+      "part_name": "sensorThermometer",
+      "title": "2HOT Thermometer",
+      "category": "Science",
+      "tech_node": "Start",
+      "symmetry": "1\u00d7 (-X Port Wall of X200-8)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 900,
+      "z_com_m": 2.22,
+      "resources": {},
+      "fuel_config": "Repeatable Surface & Low-Altitude Temperature Scan",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.26,
+        2.22,
+        0.22
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.36,
+            "y": 2.09,
+            "w": 0.11,
+            "h": 0.26,
+            "fill": "#38bdf8",
+            "stroke": "#bae6fd",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount flush on -X port wall of Rockomax X200-8 (Z=+0.22 m); repeatable across all biomes"
+      ],
+      "why": "Lightweight repeatable thermal sensor completing the surface science package."
+    },
+    {
+      "id": "barometer",
+      "callout": 26,
+      "part_name": "sensorBarometer",
+      "title": "PresMat Barometer",
+      "category": "Science",
+      "tech_node": "Stability",
+      "symmetry": "1\u00d7 (-X Port Wall of X200-8)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 880,
+      "z_com_m": 2.22,
+      "resources": {},
+      "fuel_config": "Repeatable Surface & Duna Atmospheric Pressure Scan",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.28,
+        2.22,
+        -0.22
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.38,
+            "y": 2.1,
+            "w": 0.13,
+            "h": 0.24,
+            "fill": "#38bdf8",
+            "stroke": "#bae6fd",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount flush on -X port wall of Rockomax X200-8 (Z=-0.22 m); works on Mun surface and Duna flying/surface"
+      ],
+      "why": "Completes the full 6-instrument surface science suite for Mun and Duna multi-biome expeditions."
+    },
+    {
+      "id": "landing_lights",
+      "callout": 27,
+      "part_name": "spotLight2_v2",
+      "title": "Illuminator Mk2",
+      "category": "Utility",
+      "tech_node": "Electrics",
+      "symmetry": "2\u00d7 Mirror (+Z Front Faces of Front \u00b145\u00b0 FL-T200 Pods)",
+      "count": 2,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 100,
+      "z_com_m": 1.68,
+      "resources": {},
+      "fuel_config": "2\u00d7 Wide-Angle Surface Floodlights (Angled 35\u00b0 Down for Crater/Night Landings)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.2587,
+        1.68,
+        1.9787
+      ],
+      "rot3d_deg": [
+        35.0,
+        180.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        35.0,
+        180.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "circle",
+            "cx": -1.26,
+            "cy": 1.68,
+            "r": 0.14,
+            "fill": "#fef08a",
+            "stroke": "#f59e0b",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "circle",
+            "cx": 1.26,
+            "cy": 1.68,
+            "r": 0.14,
+            "fill": "#fef08a",
+            "stroke": "#f59e0b",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 2\u00d7 symmetry on +Z outward faces of front \u00b145\u00b0 FL-T200 pods below OX-STAT solar (Y=1.68 m), pitched 35\u00b0 downward for wide-base landing illumination"
+      ],
+      "why": "Wide-spaced binocular floodlights illuminate Parallax boulders and the EVA corridor without crowding the central ladder bay."
+    },
+    {
+      "id": "descent_ladder_upper",
+      "callout": 28,
+      "part_name": "restock-ladder-static-2",
+      "title": "Pegasus II Mobility Enhancer",
+      "category": "Utility",
+      "tech_node": "Simple Command Modules",
+      "symmetry": "1\u00d7 (+Z Front Wall of X200-8 \u2014 Upper Descent Rung)",
+      "count": 1,
+      "dry_mass_t": 0.01,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 2.15,
+      "resources": {},
+      "fuel_config": "0.79 m Static Rung Spanning Rockomax X200-8 +Z Wall (Y=1.76..2.55 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.15,
+        1.295
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.2,
+            "y": 1.76,
+            "w": 0.4,
+            "h": 0.79,
+            "fill": "#eab308",
+            "stroke": "#fef08a",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount vertically centered on +Z wall of X200-8 (Y=2.15 m) inline below the Ascent Pegasus II ladder"
+      ],
+      "why": "Bridges the Descent Stage core wall cleanly between the Ascent ladder and the lower telescopic ground-reach ladder."
+    },
+    {
+      "id": "descent_ladder_lower",
+      "callout": 29,
+      "part_name": "telescopicLadder",
+      "title": "Kelus Mobility Enhancer",
+      "category": "Utility",
+      "tech_node": "Space Exploration",
+      "symmetry": "1\u00d7 (+Z Lower Edge of X200-8 \u2014 Telescopic Ground Reach)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 350,
+      "z_com_m": 1.64,
+      "resources": {},
+      "fuel_config": "Telescopic Ground Ladder Deploying to Y=+0.32 m Above Surface (Zero Ground Clip)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        1.64,
+        1.25
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.27,
+            "y": 1.54,
+            "w": 0.54,
+            "h": 0.2,
+            "fill": "#eab308",
+            "stroke": "#fef08a",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount centered on lower +Z edge of X200-8 (Y=1.64 m) directly below Pegasus II; deploys downward to Y=+0.32 m (easy Kerbal grab on Mun & Duna!)",
+        "Essential for Duna surface EVA boarding where Kerbal jetpacks cannot lift off!"
+      ],
+      "why": "Completes an unbroken ladder path from surface (+0.32 m) all the way up to the Mk1-3 hatch with zero ground clipping."
+    },
+    {
+      "id": "descent_solar_fwd",
+      "callout": 30,
+      "part_name": "solarPanels5",
+      "title": "OX-STAT Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Survivability",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Front FL-T200 Pod +Z Walls)",
+      "count": 2,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 2.26,
+      "resources": {},
+      "fuel_config": "4\u00d7 Fixed Descent Solar (+0.58 EC/s @ Duna / +1.35 EC/s @ Mun -> 8\u00d7 OX-STAT Combined)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.2587,
+        2.26,
+        1.8837
+      ],
+      "rot3d_deg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.43,
+            "y": 2.02,
+            "w": 0.35,
+            "h": 0.47,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 1.08,
+            "y": 2.02,
+            "w": 0.35,
+            "h": 0.47,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on the upper +Z outward face of the front \u00b145\u00b0 FL-T200 pods (Y=2.26 m, clear of Illuminator Mk2 below and LT-2 brackets)"
+      ],
+      "why": "Adds 4\u00d7 Descent-stage fixed aero-proof solar panels so Phoebe 3 recharges rapidly between hops even at Duna's 43% sunlight."
+    },
+    {
+      "id": "descent_solar_aft",
+      "callout": 30,
+      "part_name": "solarPanels5",
+      "title": "OX-STAT Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Survivability",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Aft FL-T200 Pod -Z Walls)",
+      "count": 2,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 2.26,
+      "resources": {},
+      "fuel_config": "Aft Pair of 4\u00d7 Descent OX-STAT Panels",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.2587,
+        2.26,
+        -1.8837
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.43,
+            "y": 2.02,
+            "w": 0.35,
+            "h": 0.47,
+            "fill": "url(#vab-solar)",
+            "stroke": "#60a5fa",
+            "stroke_width": 0.8,
+            "opacity": 0.7
+          },
+          {
+            "type": "rect",
+            "x": 1.08,
+            "y": 2.02,
+            "w": 0.35,
+            "h": 0.47,
+            "fill": "url(#vab-solar)",
+            "stroke": "#60a5fa",
+            "stroke_width": 0.8,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on the upper -Z outward face of the aft \u00b1135\u00b0 FL-T200 pods (Y=2.26 m, 45\u00b0 clear of LT-2 leg brackets)"
+      ],
+      "why": "Completes 360\u00b0 Descent Stage solar coverage."
+    }
+  ]
+}

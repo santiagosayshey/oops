@@ -224,6 +224,7 @@ def land_on_body(
     last_phase = ""
     last_info = 0.0
     last_debug = 0.0
+    gears_forced = False
     srf_frame = body.reference_frame
     record_sample(ctx, "landing", force=True, srf_frame=srf_frame)
     record_event(ctx, "landing", f"Landing Start ({body.name})", srf_frame=srf_frame)
@@ -239,6 +240,20 @@ def land_on_body(
             status = " | ".join(line.strip() for line in lg.status.splitlines() if line.strip())
             phase = status.split(":", 1)[0].split(" of about ", 1)[0].split(" | ", 1)[0].strip()
             now = time.monotonic()
+
+            if deploy_gears and not gears_forced and radar_m < 250.0 and vspd < 0.0:
+                gears_forced = True
+                log.info("Deploying landing legs at %.0f m radar (Gear action group).", radar_m)
+                try:
+                    v.control.gear = True
+                except Exception:
+                    pass
+                for leg in v.parts.legs:
+                    try:
+                        if leg.deployable and not leg.deployed:
+                            leg.deployed = True
+                    except Exception:
+                        pass
 
             record_sample(ctx, "landing", srf_frame=srf_frame)
 
@@ -307,6 +322,7 @@ def airless_liftoff_to_orbit(
     target_alt_km: float = 30.0,
     heading_deg: float = 90.0,
     min_pitch_deg: float = 45.0,
+    stage_on_liftoff: bool = False,
 ) -> Outcome:
     """Airless-body liftoff using MechJeb Smart A.S.S. Surface + Maneuver Planner circularize."""
     v = ctx.vessel
@@ -326,15 +342,22 @@ def airless_liftoff_to_orbit(
         v.control.sas = True
         return Tipped(pitch_deg=fl.pitch, detail="Vessel tipped on surface.")
 
-    _set_surface_attitude(ctx, heading_deg, 85.0, 0.0)
-    time.sleep(0.5)
-    v.control.throttle = 0.7
+    if stage_on_liftoff:
+        _set_surface_attitude(ctx, heading_deg, 88.0, 0.0)
+        v.control.throttle = 0.7
+        v.control.activate_next_stage()
+        log.info("Fire-in-the-Hole liftoff: staged + throttle 70%% simultaneously (pitch 88 deg).")
+        last_cmd_pitch = 88.0
+    else:
+        _set_surface_attitude(ctx, heading_deg, 85.0, 0.0)
+        time.sleep(0.5)
+        v.control.throttle = 0.7
+        last_cmd_pitch = 85.0
     body_frame = body.reference_frame
     record_sample(ctx, "ascent", force=True, srf_frame=body_frame)
     record_event(ctx, "ascent", f"Liftoff ({body.name})", srf_frame=body_frame)
 
     airborne = False
-    last_cmd_pitch = 85.0
     target_m = target_alt_km * 1000.0
     start_alt_km = fl.mean_altitude / 1000.0
     dry_since: float | None = None

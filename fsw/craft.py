@@ -13,6 +13,7 @@ from .aircraft import (
 )
 from .ascent import AscentConfig, launch_to_orbit as _launch_to_orbit, suborbital_hop as _suborbital_hop
 from .connection import FlightContext
+from .hopper import hop_to_target as _hop_to_target
 from .landing import airless_liftoff_to_orbit, land_on_body, pick_flat_site
 from .log import get_logger, play_jingle
 from .maneuver import (
@@ -372,10 +373,42 @@ class Craft:
                 return Failed(reason=str(exc))
         return land_on_body(self.ctx, lat=lat, lon=lon, touchdown_speed=touchdown_speed, use_rcs=use_rcs)
 
-    def liftoff_to_orbit(self, alt_km: float = 30.0, heading_deg: float = 90.0) -> Outcome:
+    def liftoff_to_orbit(
+        self,
+        alt_km: float = 30.0,
+        heading_deg: float = 90.0,
+        stage_on_liftoff: bool = False,
+    ) -> Outcome:
         """Airless-body liftoff via Smart A.S.S. Surface pitch profile + Maneuver Planner circularize (returns Tipped if tilted)."""
         self.ctx.wait_for_comms()
-        return airless_liftoff_to_orbit(self.ctx, target_alt_km=alt_km, heading_deg=heading_deg)
+        return airless_liftoff_to_orbit(
+            self.ctx,
+            target_alt_km=alt_km,
+            heading_deg=heading_deg,
+            stage_on_liftoff=stage_on_liftoff,
+        )
+
+    def hop_to(
+        self,
+        lat: float,
+        lon: float,
+        *,
+        touchdown_speed: float = 0.6,
+        clearance_m: float = 60.0,
+        max_dv_ms: float | None = None,
+        autowarp: bool = True,
+    ) -> Outcome:
+        """Fly an autonomous, delta-v-optimal airless suborbital hop to `(lat, lon)` via ZEM/ZEV PDG."""
+        return _hop_to_target(
+            self.ctx,
+            lat,
+            lon,
+            touchdown_speed=touchdown_speed,
+            clearance_m=clearance_m,
+            max_dv_ms=max_dv_ms,
+            autowarp=autowarp,
+            wait_comms=True,
+        )
 
     def rendezvous(
         self,
