@@ -1,0 +1,3013 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "artemis_2_sls",
+  "name": "NASA SLS Block 1 + Orion (Artemis II)",
+  "designation": "OOPS-SLS-B1-ARTEMIS2",
+  "subtitle": "3.75m Orange SOFI LH2/LOX Core (4\u00d7 RS-25 Vesuvius) + 2\u00d7 5-Seg Pollux SRBs + LH2/LOX ICPS (RL10 Pavonis) + Stepped 1.875m X-Wing Orion \u2022 206.9 t Pad \u2022 SL TWR 1.54 \u2022 5300 m/s Booster + 1690 m/s ICPS + 1578 m/s Orion",
+  "program": "Artemis",
+  "facility": "VAB",
+  "gravity_ms2": 9.80665,
+  "dimensions": {
+    "length_m": 37.56,
+    "standing_height_m": 37.56,
+    "core_diameter_m": 3.75,
+    "srb_span_m": 9.66,
+    "core_to_lvsa_seam_m": 18.85,
+    "srb_tip_height_m": 18.38,
+    "srb_skirt_clearance_m": 0.357,
+    "pavonis_core_clearance_m": 0.334
+  },
+  "staging": [
+    {
+      "stage": 3,
+      "name": "Liftoff \u2014 Twin 5-Segment SRBs + 4\u00d7 RS-25 LH2/LOX Core Stage",
+      "engine": "2\u00d7 THK \"Pollux\" SRBs (2,311 kN SL / 2,600 kN Vac, 200/225 s, 3\u00b0 TVC) + 4\u00d7 CR-2 'Vesuvius' LH2/LOX (814 kN SL / 920 kN Vac, 376/425 s, 1.5\u00b0 gimbal)",
+      "propellant": "87.00 t SolidFuel (2\u00d7 5,800 SF) + 16.29 t Core LH2/O burned in 73.8 s",
+      "wet_mass_t": 206.95,
+      "burnout_mass_t": 103.65,
+      "dry_mass_t": 41.47,
+      "vac_dv_ms": 1740,
+      "sl_twr": 1.54,
+      "vac_twr": 1.73,
+      "burn_time_s": 73.8
+    },
+    {
+      "stage": 2,
+      "name": "Core Stage Sustainer (Post-SRB Sep & 60 km LAS/BPC Jettison -> Suborbital MECO)",
+      "engine": "4\u00d7 CR-2 'Vesuvius' LH2/LOX RS-25 Cluster on White Boattail (920 kN Vac, 376/425 s Isp)",
+      "propellant": "49.11 t remaining Core LH2/O (65.41 t total in 2\u00d7 S3-14400 + S3-3600 Orange SOFI)",
+      "wet_mass_t": 86.83,
+      "burnout_mass_t": 36.39,
+      "stage_dry_mass_t": 15.42,
+      "vac_dv_ms": 3560,
+      "cumulative_booster_vac_dv_ms": 5300,
+      "post_srb_sl_twr": 0.96,
+      "post_srb_vac_twr": 1.08,
+      "burnout_twr": 2.58
+    },
+    {
+      "stage": 1,
+      "name": "ICPS \u2014 Interim Cryogenic Propulsion Stage (LKO Circ -> HEO Prox-Ops Target -> Mun Free-Return TLI -> Self-Deorbit)",
+      "engine": "1\u00d7 CE-60 'Pavonis' LH2/LOX RL10B-2 Analog (160 kN Vac, 468 s Vac Isp, 3.5\u00b0 gimbal)",
+      "propellant": "6.46 t LH2/O (15984 LH2 / 1065.6 Ox in H250-32 White) + 100 MP (0.40 t) RCS",
+      "stage_wet_mass_t": 10.26,
+      "stage_dry_mass_t": 3.4,
+      "wet_mass_t": 20.98,
+      "burnout_mass_t": 14.51,
+      "vac_dv_ms": 1690,
+      "vac_dv_crewed_ms": 1663,
+      "vac_twr": 0.78,
+      "burnout_twr": 1.12,
+      "solo_disposal_dv_at_10pct_ms": 721
+    },
+    {
+      "stage": 0,
+      "name": "Orion Spacecraft \u2014 Stepped 1.875m X-Wing ESM + 2.5m CM (HEO Prox-Ops -> Mun Free-Return Trims -> Skip Reentry)",
+      "engine": "1\u00d7 LV-909 \"Terrier\" AJ10-190 Analog (60 kN Vac, 345 s Vac Isp, 4\u00b0 gimbal) + 4\u00d7 RV-105 RCS",
+      "propellant": "4.10 t Storable LFO (369 LF / 451 Ox in FL-TX440 + FL-TX220 + inv. FL-A151S) + 150 MP (0.60 t) + 800 Ablator",
+      "wet_mass_t": 10.72,
+      "wet_mass_crewed_t": 11.0,
+      "burnout_mass_t": 6.62,
+      "dry_mass_t": 5.22,
+      "vac_dv_ms": 1631,
+      "vac_dv_crewed_ms": 1578,
+      "rcs_dv_ms": 214,
+      "vac_twr": 0.56
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "NASA SLS BLOCK 1 + ORION (ARTEMIS II) \u2014 VERTICAL ELEVATION",
+      "subtitle": "64 Parts \u2022 206.9 t Pad \u2022 37.6 m Tall \u2022 SL TWR 1.54 \u2022 5300 m/s Core+SRB + 1690 m/s ICPS + 1578 m/s Orion",
+      "y_min": -6.0,
+      "y_max": 6.0,
+      "z_min": -0.5,
+      "z_max": 38.8
+    }
+  },
+  "parts": [
+    {
+      "id": "orion_las",
+      "callout": 1,
+      "part_name": "LaunchEscapeSystem",
+      "title": "Launch Escape System",
+      "category": "Utility",
+      "tech_node": "Landing",
+      "symmetry": "1\u00d7 (Top Axial \u2014 Artemis II Launch Abort System)",
+      "count": 1,
+      "dry_mass_t": 0.9,
+      "fuel_mass_t": 0.225,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 35.309,
+      "resources": {
+        "SolidFuel": 30.0
+      },
+      "fuel_config": "750 kN Abort Solid Motor (160/180 s, 30 SF) \u2022 Staging DISABLED (Abort AG Only; Auto-Jettison @ 60 km)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        35.0091,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -0.45,
+                33.637
+              ],
+              [
+                -0.18,
+                37.556
+              ],
+              [
+                0.18,
+                37.556
+              ],
+              [
+                0.45,
+                33.637
+              ]
+            ],
+            "fill": "#f8fafc",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Long (authentic tall SLS Launch Abort System tower)",
+        "CRITICAL: Disable staging in VAB and bind to Abort action group only; fsw/ascent.py jettisons LAS+BPC automatically at 60 km suborbital"
+      ],
+      "why": "Full-envelope pad and max-Q crew escape tower jettisoned at 60 km during Core Stage climb to shed 1.325 t dead mass.",
+      "variant_name": "Long"
+    },
+    {
+      "id": "orion_bpc",
+      "callout": 2,
+      "part_name": "SDHI_Boost_Protect_Cover",
+      "title": "SDHI Mk1-3 Pod Boost Protection Cover",
+      "category": "Aero",
+      "tech_node": "Specialized Construction",
+      "symmetry": "1\u00d7 (White Aerodynamic Capsule Ogive Shroud)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 400,
+      "z_com_m": 32.675,
+      "resources": {},
+      "fuel_config": "Aerodynamic Capsule Shroud \u2022 Jettisons Together With LAS Tower @ 60 km",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        32.6753,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -1.25,
+                31.715
+              ],
+              [
+                -0.58,
+                33.637
+              ],
+              [
+                0.58,
+                33.637
+              ],
+              [
+                1.25,
+                31.715
+              ]
+            ],
+            "fill": "#f1f5f9",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.1,
+            "opacity": 0.85
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap bottom node directly onto SDHI ParaDock top node; encapsulates Mk1-3 Command Pod flush down to HeatShield2 rim",
+        "Jettisons cleanly with LaunchEscapeSystem at 60 km via fsw/ascent.py (les_alt_km=60.0)"
+      ],
+      "why": "Faithful white NASA Orion Boost Protection Cover shielding the Crew Module windows and thermal tiles during transonic ascent."
+    },
+    {
+      "id": "orion_paradock",
+      "callout": 3,
+      "part_name": "SDHI_ParaDock_1_ClampOTron",
+      "title": "SDHI Clamp-O-Tron Docking Port with Parachute",
+      "category": "Utility",
+      "tech_node": "Specialized Construction",
+      "symmetry": "1\u00d7 (1.25m Nose Docking Ring + Integrated RealChute Trio)",
+      "count": 1,
+      "dry_mass_t": 0.35,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 560,
+      "z_com_m": 33.394,
+      "resources": {},
+      "fuel_config": "1.25m Clamp-O-Tron + Built-In RealChute (2\u00d7 Drogues + 3\u00d7 Main Orion Chutes)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        33.2544,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.58,
+            "y": 33.254,
+            "w": 1.16,
+            "h": 0.28,
+            "fill": "#cbd5e1",
+            "stroke": "#64748b",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly atop Mk1-3 Command Pod top node; verify RealChute size for 4.7 t Kerbin splashdown (~6.5 m/s)",
+        "Fits 100% cleanly inside the SDHI Boost Protection Cover without radial parachute protrusion"
+      ],
+      "why": "Combines Orion's forward docking collar with integrated 2-drogue + 3-main RealChute splashdown recovery inside the BPC envelope."
+    },
+    {
+      "id": "orion_cm",
+      "callout": 4,
+      "part_name": "mk1-3pod",
+      "title": "Mk1-3 Command Pod",
+      "category": "Pods",
+      "tech_node": "Heavy Command Modules",
+      "symmetry": "1\u00d7 (ROOT \u2014 Orion Crew Module, 3 Crew)",
+      "count": 1,
+      "dry_mass_t": 2.6,
+      "fuel_mass_t": 0.12,
+      "thrust_kn": 0.0,
+      "cost": 4250,
+      "z_com_m": 32.411,
+      "resources": {
+        "ElectricCharge": 500.0,
+        "MonoPropellant": 30.0
+      },
+      "fuel_config": "3 Crew (+0.281 t boarded) | 30 MP (0.120 t) | 500 EC | 15 kNm RW | ROOT",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        32.0612,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -1.24,
+                31.743
+              ],
+              [
+                -0.64,
+                33.254
+              ],
+              [
+                0.64,
+                33.254
+              ],
+              [
+                1.24,
+                31.743
+              ]
+            ],
+            "fill": "url(#vab-mk2-top)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set as ROOT part so KSP control stays permanently on Orion through Core sep, ICPS sep, and ESM reentry jettison",
+        "Keep internal 30 MP full for reentry roll-control authority after ESM separation"
+      ],
+      "why": "3-crew Orion Crew Module capsule with 15 kNm reaction wheel and full pilot control for the Artemis II lunar free-return flyby."
+    },
+    {
+      "id": "orion_heatshield",
+      "callout": 5,
+      "part_name": "HeatShield2",
+      "title": "Heat Shield (2.5m)",
+      "category": "Thermal",
+      "tech_node": "Heat Management Systems",
+      "symmetry": "1\u00d7 (2.5m Lunar-Return Ablative Heat Shield)",
+      "count": 1,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 0.8,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 31.594,
+      "resources": {
+        "Ablator": 800.0
+      },
+      "fuel_config": "800/800 Ablator (0.800 t) \u2022 Rated for 3.2 km/s Mun Free-Return Skip Reentry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        31.5942,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 31.398,
+            "w": 2.5,
+            "h": 0.34,
+            "fill": "#1e293b",
+            "stroke": "#64748b",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Black (AVCOAT charred-look thermal shield); keep 800/800 Ablator full for lunar-speed reentry",
+        "Disable shroud/decoupler staging on HeatShield2 itself \u2014 TD-25 beneath handles clean ESM jettison"
+      ],
+      "why": "Full-load 800-Ablator 2.5m thermal protection system sized for high-energy Mun free-return atmospheric entry.",
+      "variant_name": "Black"
+    },
+    {
+      "id": "orion_cm_sep",
+      "callout": 6,
+      "part_name": "Decoupler_2",
+      "title": "TD-25 Decoupler",
+      "category": "Coupling",
+      "tech_node": "Specialized Construction",
+      "symmetry": "1\u00d7 (2.5m CM/ESM Pre-Reentry Separation Ring)",
+      "count": 1,
+      "dry_mass_t": 0.16,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 31.298,
+      "resources": {},
+      "fuel_config": "Stage 0 Pre-Reentry ESM Jettison Decoupler (Fire @ 90 km Descending)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        31.2978,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 31.198,
+            "w": 2.5,
+            "h": 0.2,
+            "fill": "#334155",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Lock stock SAS Retrograde before firing TD-25 at 90 km descending (survives plasmaBlackout)"
+      ],
+      "why": "Cleanly separates the Orion European Service Module before Kerbin atmospheric entry while leaving the 2.5m Heat Shield exposed.",
+      "variant_name": "BlackAndWhite"
+    },
+    {
+      "id": "orion_cma",
+      "callout": 7,
+      "part_name": "restock-adapter-1875-25-1",
+      "title": "FL-XA30 Adapter",
+      "category": "Structural",
+      "tech_node": "Advanced Construction",
+      "symmetry": "1\u00d7 (2.5m -> 1.875m Crew Module Adapter Collar)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 500,
+      "z_com_m": 31.158,
+      "resources": {},
+      "fuel_config": "Low-Profile White Stepped Collar (2.5m CM Base -> 1.875m ESM Drum)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        31.1577,
+        0.0
+      ],
+      "rot3d_deg": [
+        180.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -0.94,
+                31.022
+              ],
+              [
+                -1.25,
+                31.198
+              ],
+              [
+                1.25,
+                31.198
+              ],
+              [
+                0.94,
+                31.022
+              ]
+            ],
+            "fill": "#e2e8f0",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Flip 180 deg in VAB so 2.5m face mates TD-25 and 1.875m face mates FL-TX440; Variant: White"
+      ],
+      "why": "Replicates NASA Orion's stepped Crew Module Adapter (CMA) transitioning from the 2.5m capsule to the slimmer 1.875m European Service Module.",
+      "variant_name": "White"
+    },
+    {
+      "id": "orion_esm_upper",
+      "callout": 8,
+      "part_name": "Size1p5_Tank_02",
+      "title": "FL-TX440 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Fuel Systems",
+      "symmetry": "1\u00d7 (1.875m ESM Main Propellant Drum)",
+      "count": 1,
+      "dry_mass_t": 0.275,
+      "fuel_mass_t": 2.2,
+      "thrust_kn": 0.0,
+      "cost": 440,
+      "z_com_m": 30.553,
+      "resources": {
+        "LiquidFuel": 198.0,
+        "Oxidizer": 242.0
+      },
+      "fuel_config": "100% FULL \u2014 198 LF / 242 Ox (2.200 t Storable LFO, Zero Boiloff)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        30.553,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.94,
+            "y": 30.084,
+            "w": 1.88,
+            "h": 0.94,
+            "fill": "#f1f5f9",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: White; vertical 1.875m cylinder hosts the 4\u00d7 canted X-wing solar arrays (\u00b145\u00b0/\u00b1135\u00b0) and 4\u00d7 cardinal RV-105 RCS quads"
+      ],
+      "why": "Primary zero-boiloff storable propellant core of the European Service Module with flush mounting walls tucked inside the 2.5m CM wake.",
+      "variant_name": "White"
+    },
+    {
+      "id": "orion_esm_lower",
+      "callout": 9,
+      "part_name": "Size1p5_Tank_01",
+      "title": "FL-TX220 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Advanced Rocketry",
+      "symmetry": "1\u00d7 (1.875m ESM Lower Propellant Ring)",
+      "count": 1,
+      "dry_mass_t": 0.1375,
+      "fuel_mass_t": 1.1,
+      "thrust_kn": 0.0,
+      "cost": 220,
+      "z_com_m": 29.85,
+      "resources": {
+        "LiquidFuel": 99.0,
+        "Oxidizer": 121.0
+      },
+      "fuel_config": "100% FULL \u2014 99 LF / 121 Ox (1.100 t Storable LFO)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        29.8498,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.94,
+            "y": 29.615,
+            "w": 1.88,
+            "h": 0.47,
+            "fill": "#e2e8f0",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: White; hosts DTS-M1 deep-space dish (-Z) and 16-S backup omni (+Z) cleanly below the X-wing solar sweep"
+      ],
+      "why": "Brings Orion ESM propellant to 4.10 t total (1,585 m/s crewed / 1,639 m/s uncrewed Vac dV) while matching real ESM's ~1:1 drum aspect ratio.",
+      "variant_name": "White"
+    },
+    {
+      "id": "orion_esm_taper",
+      "callout": 10,
+      "part_name": "Size1p5_Size1_Adapter_02",
+      "title": "FL-A151S Fuel Tank Adapter",
+      "category": "FuelTank",
+      "tech_node": "Advanced Rocketry",
+      "symmetry": "1\u00d7 (Inverted 1.875m -> 1.25m ESM Aft Taper)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.8,
+      "thrust_kn": 0.0,
+      "cost": 160,
+      "z_com_m": 29.381,
+      "resources": {
+        "LiquidFuel": 72.0,
+        "Oxidizer": 88.0
+      },
+      "fuel_config": "100% FULL \u2014 72 LF / 88 Ox (0.800 t) | Inverted 180\u00b0 -> Flush 1.25m Aft Bus",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        29.3811,
+        0.0
+      ],
+      "rot3d_deg": [
+        180.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -0.625,
+                29.147
+              ],
+              [
+                -0.94,
+                29.615
+              ],
+              [
+                0.94,
+                29.615
+              ],
+              [
+                0.625,
+                29.147
+              ]
+            ],
+            "fill": "#e2e8f0",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Flip 180 deg in VAB so 1.875m mates FL-TX220 and 1.25m mates FL-R120 + Z-1k + Terrier; Variant: White"
+      ],
+      "why": "Adds 0.80 t wet LFO while cleanly tapering the ESM aft bulkhead down to the 1.25m OMS engine and RCS tank stack.",
+      "variant_name": "White"
+    },
+    {
+      "id": "orion_xwing_fwd",
+      "callout": 11,
+      "part_name": "solarPanels2",
+      "title": "SP-L 1x6 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Front \u00b145\u00b0 Canted 15\u00b0 Aft X-Wing on FL-TX440)",
+      "count": 2,
+      "dry_mass_t": 0.025,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 440,
+      "z_com_m": 30.593,
+      "resources": {},
+      "fuel_config": "4\u00d7 Shrouded 1\u00d76 Sun-Tracking X-Wing Arrays (6.56 EC/s @ Kerbin/Mun, Aero-Protected)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.6629,
+        30.593,
+        0.6629
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        15.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.08,
+            "y": 30.343,
+            "w": 0.26,
+            "h": 0.5,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 0.82,
+            "y": 30.343,
+            "w": 0.26,
+            "h": 0.5,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4\u00d7 Radial at \u00b145\u00b0/\u00b1135\u00b0 on FL-TX440; tilt 15 deg aft so panels unfold into NASA Orion's swept X-wing geometry",
+        "Stowed outer radius 1.08 m tucks cleanly inside the 1.25 m HeatShield2 aerodynamic wake during ascent"
+      ],
+      "why": "Iconic 4-wing Orion ESM solar array configuration providing redundant shrouded 1\u00d76 power for the 10-day Artemis II lunar flyby.",
+      "rot3d_deg_r": [
+        0.0,
+        -135.0,
+        15.0
+      ],
+      "mirror_x": true
+    },
+    {
+      "id": "orion_xwing_aft",
+      "callout": 11,
+      "part_name": "solarPanels2",
+      "title": "SP-L 1x6 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Aft \u00b1135\u00b0 Canted 15\u00b0 Aft X-Wing on FL-TX440)",
+      "count": 2,
+      "dry_mass_t": 0.025,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 440,
+      "z_com_m": 30.593,
+      "resources": {},
+      "fuel_config": "Aft Pair of 4\u00d7 Orion X-Wing SP-L 1\u00d76 Solar Arrays",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.6629,
+        30.593,
+        -0.6629
+      ],
+      "rot3d_deg": [
+        0.0,
+        45.0,
+        15.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.05,
+            "y": 30.353,
+            "w": 0.22,
+            "h": 0.48,
+            "fill": "url(#vab-solar)",
+            "stroke": "#60a5fa",
+            "stroke_width": 0.8,
+            "opacity": 0.7
+          },
+          {
+            "type": "rect",
+            "x": 0.83,
+            "y": 30.353,
+            "w": 0.22,
+            "h": 0.48,
+            "fill": "url(#vab-solar)",
+            "stroke": "#60a5fa",
+            "stroke_width": 0.8,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4\u00d7 Radial symmetry with orion_xwing_fwd on FL-TX440"
+      ],
+      "why": "Completes symmetric 4-wing swept-back Orion X-wing solar cross.",
+      "rot3d_deg_r": [
+        0.0,
+        135.0,
+        15.0
+      ],
+      "mirror_x": true
+    },
+    {
+      "id": "orion_rcs_lr",
+      "callout": 12,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (\u00b1X Cardinal Walls of FL-TX440)",
+      "count": 2,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 30.453,
+      "resources": {},
+      "fuel_config": "4\u00d7 4-Way RV-105 RCS Quads (120 MP + 30 Pod MP = ~125 m/s HEO Prox-Ops Translation)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.9375,
+        30.453,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.12,
+            "y": 30.253,
+            "w": 0.18,
+            "h": 0.4,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 0.94,
+            "y": 30.253,
+            "w": 0.18,
+            "h": 0.4,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4\u00d7 Radial at cardinal \u00b1X/\u00b1Z on FL-TX440 (45\u00b0 clear of X-wing solar arrays); Variant: 4Horn",
+        "Sized for Artemis II manual HEO proximity-operations flyaround of the spent ICPS target"
+      ],
+      "why": "Provides balanced 6-DOF translation and attitude control for the Artemis II HEO proximity-operations demonstration around ICPS.",
+      "variant_name": "4Horn",
+      "rot3d_deg_r": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "mirror_x": true
+    },
+    {
+      "id": "orion_rcs_fwd",
+      "callout": 12,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "1\u00d7 of 4\u00d7 Radial (+Z Wall of FL-TX440)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 30.453,
+      "resources": {},
+      "fuel_config": "3rd of 4\u00d7 Cardinal ESM RV-105 RCS Blocks",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        30.453,
+        0.9375
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.18,
+            "y": 30.253,
+            "w": 0.36,
+            "h": 0.4,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed via 4\u00d7 Radial symmetry with orion_rcs_lr"
+      ],
+      "why": "Completes +Z cardinal RCS thruster quad on the ESM.",
+      "variant_name": "4Horn"
+    },
+    {
+      "id": "orion_rcs_aft",
+      "callout": 12,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "1\u00d7 of 4\u00d7 Radial (-Z Wall of FL-TX440)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 30.453,
+      "resources": {},
+      "fuel_config": "4th of 4\u00d7 Cardinal ESM RV-105 RCS Blocks",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        30.453,
+        -0.9375
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.18,
+            "y": 30.253,
+            "w": 0.36,
+            "h": 0.4,
+            "fill": "#64748b",
+            "stroke": "#cbd5e1",
+            "stroke_width": 0.8,
+            "opacity": 0.6
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed via 4\u00d7 Radial symmetry with orion_rcs_lr"
+      ],
+      "why": "Completes -Z cardinal RCS thruster quad on the ESM.",
+      "variant_name": "4Horn"
+    },
+    {
+      "id": "orion_dts_m1",
+      "callout": 13,
+      "part_name": "mediumDishAntenna",
+      "title": "Communotron DTS-M1",
+      "category": "Communication",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "1\u00d7 (-Z Wall of FL-TX220 \u2014 Deep-Space High-Gain Dish)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 900,
+      "z_com_m": 29.85,
+      "resources": {},
+      "fuel_config": "5.0G DIRECT High-Gain Dish (Direct-to-KSC Link Beyond Mun Far-Side)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        29.8498,
+        -0.9625
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.14,
+            "y": 29.63,
+            "w": 0.28,
+            "h": 0.44,
+            "fill": "#e2e8f0",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.9,
+            "opacity": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount vertically on -Z wall of FL-TX220 (cleanly below X-wing solar panels and inside 2.5m wake)",
+        "Deploy after HEO insertion for high-rate deep-space telemetry beyond Mun orbit"
+      ],
+      "why": "Direct 5.0G folding dish mirrors Orion's Ka-band HGA for uninterrupted lunar free-return telemetry straight to KSC L3 DSN."
+    },
+    {
+      "id": "orion_16s",
+      "callout": 14,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "Start",
+      "symmetry": "1\u00d7 (+Z Wall of FL-TX220 \u2014 Always-On Backup Omni)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 29.85,
+      "resources": {},
+      "fuel_config": "250k Fixed Indestructible DIRECT Omni (Ascent + Iris-Mun Relay Link)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        29.8498,
+        0.9875
+      ],
+      "rot3d_deg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.55,
+            "y": 29.8,
+            "w": 1.1,
+            "h": 0.1,
+            "fill": "#cbd5e1",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.8,
+            "opacity": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount flush on +Z wall of FL-TX220 opposite DTS-M1; survives ascent with zero retract needed"
+      ],
+      "why": "Indestructible low-gain omni guarantees continuous CommNet link from pad liftoff through Iris-Mun relay coverage."
+    },
+    {
+      "id": "orion_mp_tank",
+      "callout": 15,
+      "part_name": "RCSFuelTank",
+      "title": "FL-R120 RCS Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Fuel Systems",
+      "symmetry": "1\u00d7 (1.25m ESM Monopropellant Tank)",
+      "count": 1,
+      "dry_mass_t": 0.08,
+      "fuel_mass_t": 0.48,
+      "thrust_kn": 0.0,
+      "cost": 330,
+      "z_com_m": 28.861,
+      "resources": {
+        "MonoPropellant": 120.0
+      },
+      "fuel_config": "120 MP (0.480 t) \u2022 150 MP Combined w/ Mk1-3 for Artemis II HEO Prox-Ops",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        28.8614,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 28.576,
+            "w": 1.25,
+            "h": 0.57,
+            "fill": "#cbd5e1",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap inline under inverted FL-A151S; supplies 4\u00d7 ESM RV-105 quads for HEO prox-ops flyaround"
+      ],
+      "why": "Dedicated 120 MP reservoir gives Orion ~125 m/s of crisp RCS translation for the Artemis II HEO proximity-operations test."
+    },
+    {
+      "id": "orion_battery",
+      "callout": 16,
+      "part_name": "batteryBank",
+      "title": "Z-1k Rechargeable Battery Bank",
+      "category": "Electrical",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "1\u00d7 (1.25m Inline ESM Battery Bank)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 880,
+      "z_com_m": 28.465,
+      "resources": {
+        "ElectricCharge": 1000.0
+      },
+      "fuel_config": "1,000 EC (1,500 EC Total Orion Reserve w/ Mk1-3)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        28.4652,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 28.354,
+            "w": 1.25,
+            "h": 0.22,
+            "fill": "#1e293b",
+            "stroke": "#22c55e",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap inline between FL-R120 and LV-909 Terrier"
+      ],
+      "why": "1,500 EC combined reserve effortlessly carries Orion through extended lunar far-side eclipses and high-draw reaction-wheel slews."
+    },
+    {
+      "id": "orion_oms",
+      "callout": 17,
+      "part_name": "liquidEngine3_v2",
+      "title": "LV-909 \"Terrier\" Liquid Fuel Engine",
+      "category": "Engine",
+      "tech_node": "Advanced Rocketry",
+      "symmetry": "1\u00d7 (Orion OMS Main Engine \u2014 AJ10-190 Analog)",
+      "count": 1,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 390,
+      "z_com_m": 28.004,
+      "resources": {},
+      "fuel_config": "60 kN Vac \u2022 345 s Vac Isp \u2022 4\u00b0 Gimbal \u2022 1,585 m/s Crewed (1,639 m/s Uncrewed) Vac \u0394v",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        28.3544,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -0.35,
+                28.354
+              ],
+              [
+                -0.55,
+                27.524
+              ],
+              [
+                0.55,
+                27.524
+              ],
+              [
+                0.35,
+                28.354
+              ]
+            ],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Compact (clean exposed bell matching AJ10-190 OMS nozzle; auto-shrouds cleanly in VAB above TD-12)",
+        "Handles Artemis II HEO apogee trims, Mun free-return course corrections, and Kerbin entry-corridor targeting"
+      ],
+      "why": "High-Isp 345 s vacuum OMS engine matching Orion ESM's real AJ10-190 thrust-to-weight (0.56 Vac TWR) and clean 4\u00b0 gimbal control.",
+      "variant_name": "Compact"
+    },
+    {
+      "id": "orion_icps_sep",
+      "callout": 18,
+      "part_name": "Decoupler_1",
+      "title": "TD-12 Decoupler",
+      "category": "Coupling",
+      "tech_node": "Engineering 101",
+      "symmetry": "1\u00d7 (1.25m Orion/ICPS Separation Ring atop OSA)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 27.474,
+      "resources": {},
+      "fuel_config": "Stage 1 Orion/ICPS Separation Decoupler (HEO Prox-Ops & Post-TLI Release)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        27.4744,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 27.424,
+            "w": 1.25,
+            "h": 0.1,
+            "fill": "#475569",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Manual wait_for_player handoff in stable HEO/TLI so operator separates Orion cleanly and disposes ICPS with zero debris"
+      ],
+      "why": "Provides crisp post-TLI / HEO separation between the Orion ESM and the ICPS upper stage."
+    },
+    {
+      "id": "sls_osa",
+      "callout": 19,
+      "part_name": "largeAdapter",
+      "title": "Rockomax Brand Adapter",
+      "category": "Structural",
+      "tech_node": "Advanced Construction",
+      "symmetry": "1\u00d7 (2.5m -> 1.25m Orion Stage Adapter Cone)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 500,
+      "z_com_m": 26.674,
+      "resources": {},
+      "fuel_config": "Conical White/Black Orion Stage Adapter (OSA) Atop 2.5m ICPS",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        26.6744,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -1.25,
+                25.919
+              ],
+              [
+                -0.625,
+                27.424
+              ],
+              [
+                0.625,
+                27.424
+              ],
+              [
+                1.25,
+                25.919
+              ]
+            ],
+            "fill": "#f1f5f9",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: BlackAndWhite; transitions cleanly from 2.5m ICPS RC-L01 guidance ring to 1.25m Orion TD-12 interface"
+      ],
+      "why": "Replicates SLS Block 1's iconic white conical Orion Stage Adapter (OSA) bridging the 2.5m ICPS to Orion.",
+      "variant_name": "BlackAndWhite"
+    },
+    {
+      "id": "icps_guidance",
+      "callout": 20,
+      "part_name": "probeStackLarge",
+      "title": "RC-L01 Remote Guidance Unit",
+      "category": "Pods",
+      "tech_node": "Large Probes",
+      "symmetry": "1\u00d7 (2.5m ICPS Autonomous Guidance & Cryo-Cooling Ring)",
+      "count": 1,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 5200,
+      "z_com_m": 25.729,
+      "resources": {
+        "ElectricCharge": 4000.0
+      },
+      "fuel_config": "4,000 EC (Powers Active H250-32 LH2 Zero-Boiloff Cooling) | Full SAS | HEO Prox-Ops Target & Self-Deorbit",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        25.7294,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 25.539,
+            "w": 2.5,
+            "h": 0.38,
+            "fill": "#334155",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Gives ICPS full independent SAS attitude hold during Orion HEO proximity-operations demo and autonomous post-mission disposal",
+        "4,000 EC buffer + 4\u00d7 OX-STAT keeps H250-32 LH2 cryocooler running with zero boiloff"
+      ],
+      "why": "Full-width 2.5m guidance wafer provides autonomous HEO target stability, active LH2 cooling power, and zero-debris ICPS deorbit."
+    },
+    {
+      "id": "icps_rw",
+      "callout": 21,
+      "part_name": "asasmodule1-2",
+      "title": "Advanced Reaction Wheel Module, Large",
+      "category": "Control",
+      "tech_node": "Specialized Control",
+      "symmetry": "1\u00d7 (2.5m ICPS Reaction Wheel Ring)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2100,
+      "z_com_m": 25.289,
+      "resources": {},
+      "fuel_config": "30 kNm Torque \u2022 Crisp Attitude Control for Loaded 20.8 t ICPS + Orion Stack",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        25.2894,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 25.039,
+            "w": 2.5,
+            "h": 0.5,
+            "fill": "#475569",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap flush between H250-32 Cryogenic Tank and RC-L01 Remote Guidance Unit"
+      ],
+      "why": "Delivers authoritative 30 kNm slew torque for ICPS orbital circularization, HEO apogee raise, and Mun TLI alignment."
+    },
+    {
+      "id": "icps_tank",
+      "callout": 22,
+      "part_name": "hydrogen-25-2",
+      "title": "H250-32 Cryogenic Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Adv. Fuel Systems",
+      "symmetry": "1\u00d7 (2.5m ICPS Cryogenic LH2/LOX Tank \u2014 White)",
+      "count": 1,
+      "dry_mass_t": 0.89249,
+      "fuel_mass_t": 6.46047,
+      "thrust_kn": 0.0,
+      "cost": 4313,
+      "z_com_m": 23.171,
+      "resources": {
+        "LqdHydrogen": 15984.0,
+        "Oxidizer": 1065.6
+      },
+      "fuel_config": "B9 Switch: LH2/O (15984 LH2 / 1065.6 Ox = 6.46 t) | Variant: White | Active Zero-Boiloff Cooling",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        23.1713,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.24,
+            "y": 21.296,
+            "w": 2.48,
+            "h": 3.74,
+            "fill": "#f8fafc",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9PartSwitch Fuel: LH2/O (15,984 LH2 / 1,065.6 Ox = 6.46 t); B9 Texture: White (matches SLS Block 1 white ICPS)",
+        "Enable CryoTanks active cooling (powered by RC-L01 4,000 EC + 4\u00d7 OX-STAT)"
+      ],
+      "why": "Authentic 2.5m cryogenic LH2/LOX upper-stage tank feeding the RL10-class CE-60 Pavonis for 1,705 m/s Vac dV (LKO -> HEO -> Mun TLI + self-deorbit).",
+      "variant_name": "White"
+    },
+    {
+      "id": "icps_mp_tanks",
+      "callout": 23,
+      "part_name": "rcsTankRadialLong",
+      "title": "Stratus-V Cylindrified Monopropellant Tank",
+      "category": "FuelTank",
+      "tech_node": "Specialized Control",
+      "symmetry": "2\u00d7 Mirror (\u00b1X Walls of H250-32 \u2014 100 MP ICPS RCS Reserve)",
+      "count": 2,
+      "dry_mass_t": 0.03,
+      "fuel_mass_t": 0.2,
+      "thrust_kn": 0.0,
+      "cost": 250,
+      "z_com_m": 24.071,
+      "resources": {
+        "MonoPropellant": 50.0
+      },
+      "fuel_config": "2\u00d7 50 MP (100 MP / 0.400 t Total) for ICPS Attitude Trim & Ullage/Prox-Ops Hold",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.293,
+        24.0713,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.55,
+            "y": 23.341,
+            "w": 0.31,
+            "h": 1.46,
+            "fill": "#eab308",
+            "stroke": "#fef08a",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 1.24,
+            "y": 23.341,
+            "w": 0.31,
+            "h": 1.46,
+            "fill": "#eab308",
+            "stroke": "#fef08a",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 2\u00d7 Mirror on upper \u00b1X walls of H250-32 (Y=24.07 m); supplies 4\u00d7 ICPS RV-105 quads"
+      ],
+      "why": "Supplies 100 MP to ICPS attitude thrusters for zero-torque station-keeping as Artemis II's HEO proximity-operations target.",
+      "rot3d_deg_r": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "mirror_x": true
+    },
+    {
+      "id": "icps_rcs_lr",
+      "callout": 24,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (\u00b1X Lower H250-32 Walls)",
+      "count": 2,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 22.321,
+      "resources": {},
+      "fuel_config": "4\u00d7 4-Way RV-105 RCS Thrusters for ICPS Prox-Ops Stability & Deorbit Alignment",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.243,
+        22.3213,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.42,
+            "y": 22.121,
+            "w": 0.18,
+            "h": 0.4,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "rect",
+            "x": 1.24,
+            "y": 22.121,
+            "w": 0.18,
+            "h": 0.4,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4\u00d7 Radial at cardinal \u00b1X/\u00b1Z on lower H250-32; Variant: 4Horn"
+      ],
+      "why": "Provides roll control during single-engine RL10/Pavonis burns and stable attitude hold during Orion prox-ops.",
+      "variant_name": "4Horn",
+      "rot3d_deg_r": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "mirror_x": true
+    },
+    {
+      "id": "icps_rcs_fwd",
+      "callout": 24,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "1\u00d7 of 4\u00d7 Radial (+Z Lower H250-32 Wall)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 22.321,
+      "resources": {},
+      "fuel_config": "3rd of 4\u00d7 ICPS Cardinal RV-105 Quads",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        22.3213,
+        1.243
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.18,
+            "y": 22.121,
+            "w": 0.36,
+            "h": 0.4,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.7,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed via 4\u00d7 Radial symmetry with icps_rcs_lr"
+      ],
+      "why": "Completes +Z ICPS RCS thruster quad.",
+      "variant_name": "4Horn"
+    },
+    {
+      "id": "icps_rcs_aft",
+      "callout": 24,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "1\u00d7 of 4\u00d7 Radial (-Z Lower H250-32 Wall)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 22.321,
+      "resources": {},
+      "fuel_config": "4th of 4\u00d7 ICPS Cardinal RV-105 Quads",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        22.3213,
+        -1.243
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.18,
+            "y": 22.121,
+            "w": 0.36,
+            "h": 0.4,
+            "fill": "#64748b",
+            "stroke": "#cbd5e1",
+            "stroke_width": 0.7,
+            "opacity": 0.55
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed via 4\u00d7 Radial symmetry with icps_rcs_lr"
+      ],
+      "why": "Completes -Z ICPS RCS thruster quad.",
+      "variant_name": "4Horn"
+    },
+    {
+      "id": "icps_solar_fwd",
+      "callout": 25,
+      "part_name": "solarPanels5",
+      "title": "OX-STAT Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Survivability",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Front \u00b145\u00b0 Flush on H250-32)",
+      "count": 2,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 23.221,
+      "resources": {},
+      "fuel_config": "4\u00d7 Aero-Proof Flush OX-STAT Panels (Sustains CryoTank LH2 Cooling Indefinitely)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.8789,
+        23.2213,
+        0.8789
+      ],
+      "rot3d_deg": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.02,
+            "y": 22.981,
+            "w": 0.16,
+            "h": 0.48,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "rect",
+            "x": 0.86,
+            "y": 22.981,
+            "w": 0.16,
+            "h": 0.48,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4\u00d7 Radial flush at \u00b145\u00b0/\u00b1135\u00b0 on H250-32; zero-drag fixed panels keep LH2 cryocooler running through HEO"
+      ],
+      "why": "Prevents LH2 boiloff during multi-hour Artemis II HEO checkout orbits without needing deployable fragile wings on ICPS.",
+      "rot3d_deg_r": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "mirror_x": true
+    },
+    {
+      "id": "icps_solar_aft",
+      "callout": 25,
+      "part_name": "solarPanels5",
+      "title": "OX-STAT Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Survivability",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Aft \u00b1135\u00b0 Flush on H250-32)",
+      "count": 2,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 23.221,
+      "resources": {},
+      "fuel_config": "Aft Pair of 4\u00d7 ICPS Flush OX-STAT Panels",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.8789,
+        23.2213,
+        -0.8789
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.0,
+            "y": 22.991,
+            "w": 0.14,
+            "h": 0.46,
+            "fill": "url(#vab-solar)",
+            "stroke": "#60a5fa",
+            "stroke_width": 0.7,
+            "opacity": 0.65
+          },
+          {
+            "type": "rect",
+            "x": 0.86,
+            "y": 22.991,
+            "w": 0.14,
+            "h": 0.46,
+            "fill": "url(#vab-solar)",
+            "stroke": "#60a5fa",
+            "stroke_width": 0.7,
+            "opacity": 0.65
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4\u00d7 Radial symmetry with icps_solar_fwd"
+      ],
+      "why": "Completes 360\u00b0 sun coverage for continuous ICPS cryogenic boiloff prevention.",
+      "rot3d_deg_r": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "mirror_x": true
+    },
+    {
+      "id": "icps_16s",
+      "callout": 26,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "Start",
+      "symmetry": "1\u00d7 (+Z Wall of RC-L01 \u2014 Autonomous ICPS Deorbit Omni)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 25.729,
+      "resources": {},
+      "fuel_config": "250k Fixed Omni (Maintains Command Link After Orion Separation for Self-Deorbit)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        25.7294,
+        1.34
+      ],
+      "rot3d_deg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.55,
+            "y": 25.679,
+            "w": 1.1,
+            "h": 0.1,
+            "fill": "#cbd5e1",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.8,
+            "opacity": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount flush on +Z side of RC-L01; enables zero-debris ICPS deorbit burn after Orion undocks/separates"
+      ],
+      "why": "Guarantees full CommNet control of the spent ICPS stage for OOPS zero-debris disposal after Artemis II HEO prox-ops."
+    },
+    {
+      "id": "icps_ep25",
+      "callout": 27,
+      "part_name": "EnginePlate2",
+      "title": "EP-25 Engine Plate",
+      "category": "Coupling",
+      "tech_node": "Advanced MetalWorks",
+      "symmetry": "1\u00d7 (2.5m ICPS Aft Thrust Plate & Core/ICPS Stage Separator)",
+      "count": 1,
+      "dry_mass_t": 0.25,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 21.196,
+      "resources": {},
+      "fuel_config": "Stage 2 -> Stage 1 Separator (Separates ICPS Out of Hollow LVSA Cone at Core MECO)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        21.0964,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 21.096,
+            "w": 2.5,
+            "h": 0.2,
+            "fill": "#cbd5e1",
+            "stroke": "#64748b",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Short (decoupler enabled); attach CE-60 Pavonis to center node and ADTP-2-3A LVSA to the floating bottom interstage node",
+        "At Core MECO, EP-25 fires and extracts Pavonis cleanly out of the hollow ADTP-2-3A cone \u2014 LVSA stays with the Core Stage!"
+      ],
+      "why": "Authentic SLS Block 1 staging architecture: ICPS extracts its recessed RL10 nozzle out of the hollow LVSA cone left on the Core Stage.",
+      "variant_name": "Short"
+    },
+    {
+      "id": "icps_rl10",
+      "callout": 28,
+      "part_name": "cryoengine-pavonis-1",
+      "title": "CE-60 'Pavonis' Liquid Hydrogen Engine",
+      "category": "Propulsion",
+      "tech_node": "Heavier Rocketry",
+      "symmetry": "1\u00d7 (ICPS RL10B-2 Analog \u2014 Recessed Inside Hollow LVSA)",
+      "count": 1,
+      "dry_mass_t": 1.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2900,
+      "z_com_m": 20.239,
+      "resources": {},
+      "fuel_config": "160 kN Vac \u2022 468 s Vac Isp LH2/LOX \u2022 3.5\u00b0 Gimbal \u2022 1,705 m/s Vac \u0394v (0.78 -> 1.14 TWR)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        20.5894,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -0.55,
+                21.096
+              ],
+              [
+                -0.88,
+                19.18
+              ],
+              [
+                0.88,
+                19.18
+              ],
+              [
+                0.55,
+                21.096
+              ]
+            ],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.1,
+            "opacity": 0.85
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 Mesh: Compact (recessed inside hollow ADTP-2-3A LVSA with +35 cm radial and +34 cm vertical clearance above Core dome!)",
+        "Ignites after Core Stage MECO (suborbital LKO/HEO) to circularize, boost HEO/Mun TLI, and self-deorbit"
+      ],
+      "why": "High-efficiency 468 s LH2/LOX expander-cycle RL10B-2 analog delivering 1,705 m/s with crisp 0.78->1.14 Vac TWR.",
+      "variant_name": "Compact"
+    },
+    {
+      "id": "sls_lvsa",
+      "callout": 29,
+      "part_name": "restock-adapter-hollow-25-375-1",
+      "title": "Kerbodyne ADTP-2-3A",
+      "category": "Structural",
+      "tech_node": "Advanced MetalWorks",
+      "symmetry": "1\u00d7 (3.75m -> 2.5m Hollow White LVSA Cone)",
+      "count": 1,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 19.946,
+      "resources": {},
+      "fuel_config": "Hollow Conical Launch Vehicle Stage Adapter (Encloses Recessed CE-60 Pavonis Nozzle)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        19.9462,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -1.875,
+                18.846
+              ],
+              [
+                -1.25,
+                21.096
+              ],
+              [
+                1.25,
+                21.096
+              ],
+              [
+                1.875,
+                18.846
+              ]
+            ],
+            "fill": "#f8fafc",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: White (authentic SLS Block 1 conical LVSA); stays attached to Core Stage at ICPS separation"
+      ],
+      "why": "Hollow 0.50 t conical frustum seamlessly bridges the 3.75m orange Core Stage to the 2.5m white ICPS while enclosing the RL10 bell.",
+      "variant_name": "White"
+    },
+    {
+      "id": "core_tank_top",
+      "callout": 30,
+      "part_name": "Size3SmallTank",
+      "title": "Kerbodyne S3-3600 Tank",
+      "category": "Propulsion",
+      "tech_node": "Large Volume Containment",
+      "symmetry": "1\u00d7 (3.75m Core Upper Orange SOFI LH2/O Tank)",
+      "count": 1,
+      "dry_mass_t": 1.00405,
+      "fuel_mass_t": 7.26802,
+      "thrust_kn": 0.0,
+      "cost": 3250,
+      "z_com_m": 17.886,
+      "resources": {
+        "LqdHydrogen": 17982.0,
+        "Oxidizer": 1198.8
+      },
+      "fuel_config": "Variant: Orange SOFI | B9 Switch: LH2/O (17982 LH2 / 1198.8 Ox = 7.27 t) | Flow Priority -2",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        17.8862,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.875,
+            "y": 16.919,
+            "w": 3.75,
+            "h": 1.927,
+            "fill": "#ea580c",
+            "stroke": "#fb923c",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Orange (SOFI foam); B9PartSwitch Fuel: LH2/O; Flow Priority: -2 (drains top-down to keep CoM forward)",
+        "Brings total Orange Core height to 16.89 m so SRB nose cones terminate 0.47 m below the LVSA seam (exact SLS silhouette!)"
+      ],
+      "why": "Top segment of the orange SOFI LH2/LOX Core Stage matching real SLS height proportions relative to the twin 5-segment SRBs.",
+      "variant_name": "Orange"
+    },
+    {
+      "id": "core_tank_mid",
+      "callout": 31,
+      "part_name": "Size3LargeTank",
+      "title": "Kerbodyne S3-14400 Tank",
+      "category": "Propulsion",
+      "tech_node": "High-Performance Fuel Systems",
+      "symmetry": "1\u00d7 (3.75m Core Mid Orange SOFI LH2/O Tank)",
+      "count": 1,
+      "dry_mass_t": 4.01622,
+      "fuel_mass_t": 29.0721,
+      "thrust_kn": 0.0,
+      "cost": 13000,
+      "z_com_m": 13.179,
+      "resources": {
+        "LqdHydrogen": 71928.0,
+        "Oxidizer": 4795.2
+      },
+      "fuel_config": "Variant: Orange SOFI | B9 Switch: LH2/O (71928 LH2 / 4795.2 Ox = 29.07 t) | Flow Priority -1",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        13.1792,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.875,
+            "y": 9.439,
+            "w": 3.75,
+            "h": 7.48,
+            "fill": "#ea580c",
+            "stroke": "#fb923c",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Orange (TankLargeSOFI); rotate 90\u00b0 so external LOX feedline raceways run along \u00b1Z (90\u00b0 clear of \u00b1X SRB mounts)",
+        "B9PartSwitch Fuel: LH2/O; Flow Priority: -1"
+      ],
+      "why": "Main upper SOFI orange cryogenic tank of the SLS Core Stage with real external LOX feedline raceways oriented dorsal/ventral.",
+      "variant_name": "Orange"
+    },
+    {
+      "id": "core_tank_bot",
+      "callout": 32,
+      "part_name": "Size3LargeTank",
+      "title": "Kerbodyne S3-14400 Tank",
+      "category": "Propulsion",
+      "tech_node": "High-Performance Fuel Systems",
+      "symmetry": "1\u00d7 (3.75m Core Lower Orange SOFI LH2/O Tank)",
+      "count": 1,
+      "dry_mass_t": 4.01622,
+      "fuel_mass_t": 29.0721,
+      "thrust_kn": 0.0,
+      "cost": 13000,
+      "z_com_m": 5.699,
+      "resources": {
+        "LqdHydrogen": 71928.0,
+        "Oxidizer": 4795.2
+      },
+      "fuel_config": "Variant: Orange SOFI | B9 Switch: LH2/O (71928 LH2 / 4795.2 Ox = 29.07 t) | Flow Priority 0",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        5.6992,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.875,
+            "y": 1.959,
+            "w": 3.75,
+            "h": 7.48,
+            "fill": "#ea580c",
+            "stroke": "#fb923c",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Orange (TankLargeSOFI); rotate 90\u00b0 to align \u00b1Z LOX feedlines cleanly with upper tank; B9PartSwitch Fuel: LH2/O; Flow Priority: 0",
+        "Hosts the 2\u00d7 TT-70 SRB Radial Decouplers on its smooth \u00b1X walls near Y=9.20 m"
+      ],
+      "why": "Lower SOFI orange LH2/LOX tank delivering 65.41 t combined Core cryo propellant for 425 s Vac Isp sustained climb.",
+      "variant_name": "Orange"
+    },
+    {
+      "id": "core_boattail",
+      "callout": 33,
+      "part_name": "EnginePlate3",
+      "title": "EP-37 Engine Plate",
+      "category": "Coupling",
+      "tech_node": "Nanolathing",
+      "symmetry": "1\u00d7 (3.75m White Core Aft Engine Section Boattail)",
+      "count": 1,
+      "dry_mass_t": 0.58,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1500,
+      "z_com_m": 1.659,
+      "resources": {},
+      "fuel_config": "Variant: Boattail-White \u2022 Staging DISABLED \u2022 4-Node RS-25 Cluster Mount",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        1.6592,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.875,
+            "y": 0.933,
+            "w": 3.75,
+            "h": 1.053,
+            "fill": "#f8fafc",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Boattail-White (authentic white SLS engine section shrouding the 4\u00d7 RS-25 powerheads!)",
+        "Disable decoupler staging in VAB; select 4-node layout to mount 4\u00d7 CR-2 Vesuvius cleanly inside the 3.75m boattail"
+      ],
+      "why": "Replicates NASA SLS's crisp white aft engine section boattail covering the upper turbopumps of all 4\u00d7 LH2/LOX RS-25 main engines.",
+      "variant_name": "Boattail-White"
+    },
+    {
+      "id": "core_rs25_fwd",
+      "callout": 34,
+      "part_name": "cryoengine-vesuvius-1",
+      "title": "CR-2 'Vesuvius' Liquid Hydrogen Engine",
+      "category": "Propulsion",
+      "tech_node": "Heavy Rocketry",
+      "symmetry": "2\u00d7 of 4\u00d7 Quad (Front \u00b1X/+Z RS-25 LH2/LOX Core Cluster)",
+      "count": 2,
+      "dry_mass_t": 1.3,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 203.48,
+      "cost": 1600,
+      "z_com_m": 1.045,
+      "resources": {},
+      "fuel_config": "4\u00d7 Real LH2/LOX RS-25 Analogs: 814 kN SL / 920 kN Vac Combined \u2022 376/425 s Isp \u2022 1.5\u00b0 Gimbal",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.75,
+        1.0448,
+        0.75
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -1.15,
+                0.939
+              ],
+              [
+                -1.36,
+                0.0
+              ],
+              [
+                -0.14,
+                0.0
+              ],
+              [
+                -0.35,
+                0.939
+              ]
+            ],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.1
+          },
+          {
+            "type": "polygon",
+            "points": [
+              [
+                0.35,
+                0.939
+              ],
+              [
+                0.14,
+                0.0
+              ],
+              [
+                1.36,
+                0.0
+              ],
+              [
+                1.15,
+                0.939
+              ]
+            ],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 Mesh: Compact; mount 4\u00d7 Radial on EP-37 (Boattail-White) at \u00b10.75 m X/Z -> 100% tucked inside 3.75m boattail with 0.28 m inter-bell gap",
+        "Ignite at T-0 simultaneously with twin Pollux SRBs (Stage 3) and burn continuously to suborbital Core MECO"
+      ],
+      "why": "Real LH2/LOX RS-25 engine cluster (376/425 s Isp) gives authentic gentle SLS post-SRB acceleration (1.07->2.51 Vac TWR) instead of Mammoth's 7g whiplash.",
+      "variant_name": "Compact",
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true
+    },
+    {
+      "id": "core_rs25_aft",
+      "callout": 34,
+      "part_name": "cryoengine-vesuvius-1",
+      "title": "CR-2 'Vesuvius' Liquid Hydrogen Engine",
+      "category": "Propulsion",
+      "tech_node": "Heavy Rocketry",
+      "symmetry": "2\u00d7 of 4\u00d7 Quad (Aft \u00b1X/-Z RS-25 LH2/LOX Core Cluster)",
+      "count": 2,
+      "dry_mass_t": 1.3,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 203.48,
+      "cost": 1600,
+      "z_com_m": 1.045,
+      "resources": {},
+      "fuel_config": "Aft Pair of 4\u00d7 CR-2 Vesuvius LH2/LOX RS-25 Core Cluster",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.75,
+        1.0448,
+        -0.75
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -1.12,
+                0.939
+              ],
+              [
+                -1.33,
+                0.0
+              ],
+              [
+                -0.17,
+                0.0
+              ],
+              [
+                -0.38,
+                0.939
+              ]
+            ],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.9,
+            "opacity": 0.65
+          },
+          {
+            "type": "polygon",
+            "points": [
+              [
+                0.38,
+                0.939
+              ],
+              [
+                0.17,
+                0.0
+              ],
+              [
+                1.33,
+                0.0
+              ],
+              [
+                1.12,
+                0.939
+              ]
+            ],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.9,
+            "opacity": 0.65
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4\u00d7 Radial symmetry with core_rs25_fwd on EP-37"
+      ],
+      "why": "Completes the iconic 2\u00d72 quad-RS-25 engine pattern beneath the white SLS boattail.",
+      "variant_name": "Compact",
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true
+    },
+    {
+      "id": "srb_decouplers",
+      "callout": 35,
+      "part_name": "radialDecoupler2",
+      "title": "TT-70 Radial Decoupler",
+      "category": "Coupling",
+      "tech_node": "Advanced Construction",
+      "symmetry": "2\u00d7 Mirror (\u00b1X Core Walls @ Y=9.20 m \u2014 SRB Separation Truss)",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 700,
+      "z_com_m": 9.2,
+      "resources": {},
+      "fuel_config": "Stage 2 SRB Jettison Decouplers (+35.8 cm Aft Skirt Clearance From Core Tank)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.875,
+        9.2,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.595,
+            "y": 8.4,
+            "w": 0.72,
+            "h": 1.6,
+            "fill": "#475569",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 1.875,
+            "y": 8.4,
+            "w": 0.72,
+            "h": 1.6,
+            "fill": "#475569",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 2\u00d7 Mirror on smooth \u00b1X walls of lower S3-14400 (Y=9.20 m, 90\u00b0 from \u00b1Z LOX feedlines); add 2\u00d7 autostruts (Grandparent) per SRB in VAB",
+        "Stage together with the 8\u00d7 Sepratron I BSMs (Stage 2) at SRB burnout (T+74 s)"
+      ],
+      "why": "0.72 m standoff arm gives +35.8 cm clearance between the flared Pollux aft skirts and the orange Core tank for collision-free separation.",
+      "rot3d_deg_r": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "mirror_x": true
+    },
+    {
+      "id": "srb_pollux",
+      "callout": 36,
+      "part_name": "Pollux",
+      "title": "THK \"Pollux\" Solid Fuel Booster",
+      "category": "Engine",
+      "tech_node": "Heavier Rocketry",
+      "symmetry": "2\u00d7 Mirror (\u00b1X 5-Segment White Solid Rocket Boosters)",
+      "count": 2,
+      "dry_mass_t": 8.0,
+      "fuel_mass_t": 43.5,
+      "thrust_kn": 1155.56,
+      "cost": 6000,
+      "z_com_m": 7.841,
+      "resources": {
+        "SolidFuel": 5800.0
+      },
+      "fuel_config": "2\u00d7 5-Segment SRBs: 2,311 kN SL / 2,600 kN Vac Combined \u2022 200/225 s \u2022 3\u00b0 TVC Gimbal \u2022 73.8 s Burn",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -3.5325,
+        7.8414,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -4.473,
+            "y": 0.0,
+            "w": 1.88,
+            "h": 15.679,
+            "fill": "#f8fafc",
+            "stroke": "#334155",
+            "stroke_width": 1.3
+          },
+          {
+            "type": "rect",
+            "x": 2.592,
+            "y": 0.0,
+            "w": 1.88,
+            "h": 15.679,
+            "fill": "#f8fafc",
+            "stroke": "#334155",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 2\u00d7 Mirror on TT-70 outer pads with nozzles flush at Y=0.00 m (level with 4\u00d7 Vesuvius RS-25 bells)",
+        "100% thrust -> Pad SL TWR = 1.54, smooth 73.8 s burn with 3\u00b0 gimbal TVC (finless SLS ascent)"
+      ],
+      "why": "1.875m white 5-segment Shuttle/SLS SRB analog (50% of 3.75m Core diameter, matching real SLS's 44% SRB/Core ratio) with black roll bands and TVC.",
+      "rot3d_deg_r": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "mirror_x": true
+    },
+    {
+      "id": "srb_nosecones",
+      "callout": 37,
+      "part_name": "Size_1_5_Cone",
+      "title": "Protective Rocket Nosecone Mk5A",
+      "category": "Aero",
+      "tech_node": "Advanced Construction",
+      "symmetry": "2\u00d7 Mirror (1.875m White Pointed SRB Nose Cones)",
+      "count": 2,
+      "dry_mass_t": 0.12,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 160,
+      "z_com_m": 16.829,
+      "resources": {},
+      "fuel_config": "Variant: White \u2022 SRB Nose Tips @ Y=18.37 m (0.47 m Below Core/LVSA Seam)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -3.5325,
+        16.1788,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -4.473,
+                15.679
+              ],
+              [
+                -3.532,
+                18.375
+              ],
+              [
+                -2.592,
+                15.679
+              ]
+            ],
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "polygon",
+            "points": [
+              [
+                2.592,
+                15.679
+              ],
+              [
+                3.532,
+                18.375
+              ],
+              [
+                4.473,
+                15.679
+              ]
+            ],
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: White; snap directly atop each THK Pollux top node"
+      ],
+      "why": "Low-drag pointed white aerodynamic nose caps completing the twin SLS 5-segment SRB silhouette right below the LVSA collar.",
+      "variant_name": "White",
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true
+    },
+    {
+      "id": "srb_bsm_fwd_p",
+      "callout": 38,
+      "part_name": "sepMotor1",
+      "title": "Sepratron I",
+      "category": "Engine",
+      "tech_node": "Precision Propulsion",
+      "symmetry": "2\u00d7 of 8\u00d7 (Upper +Z Outer SRB Booster Separation Motors)",
+      "count": 2,
+      "dry_mass_t": 0.0125,
+      "fuel_mass_t": 0.06,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 15.029,
+      "resources": {
+        "SolidFuel": 8.0
+      },
+      "fuel_config": "8\u00d7 Sepratron I BSMs (4/SRB: 2 Fwd + 2 Aft) \u2022 Stage With TT-70 @ T+74 s SRB Sep",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -4.47,
+        15.0288,
+        0.28
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -4.72,
+            "y": 14.779,
+            "w": 0.25,
+            "h": 0.5,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "rect",
+            "x": 4.47,
+            "y": 14.779,
+            "w": 0.25,
+            "h": 0.5,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 2\u00d7 near nose + 2\u00d7 near aft skirt on the outer \u00b1X face of each Pollux SRB, nozzles angled outward toward Core to kick boosters cleanly away",
+        "Stage in Stage 2 simultaneously with TT-70 radial decouplers at SRB burnout"
+      ],
+      "why": "Matches real SLS forward/aft Booster Separation Motors (BSMs) to translate spent 16 t SRB casings cleanly away from the Core Stage.",
+      "rot3d_deg_r": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "mirror_x": true
+    },
+    {
+      "id": "srb_bsm_fwd_m",
+      "callout": 38,
+      "part_name": "sepMotor1",
+      "title": "Sepratron I",
+      "category": "Engine",
+      "tech_node": "Precision Propulsion",
+      "symmetry": "2\u00d7 of 8\u00d7 (Upper -Z Outer SRB Booster Separation Motors)",
+      "count": 2,
+      "dry_mass_t": 0.0125,
+      "fuel_mass_t": 0.06,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 15.029,
+      "resources": {
+        "SolidFuel": 8.0
+      },
+      "fuel_config": "Upper -Z Pair of 8\u00d7 SRB Booster Separation Motors",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -4.47,
+        15.0288,
+        -0.28
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -4.71,
+            "y": 14.789,
+            "w": 0.24,
+            "h": 0.48,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.7,
+            "opacity": 0.7
+          },
+          {
+            "type": "rect",
+            "x": 4.47,
+            "y": 14.789,
+            "w": 0.24,
+            "h": 0.48,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.7,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Paired symmetrically with srb_bsm_fwd_p on upper SRB outer flank"
+      ],
+      "why": "Zero-yaw paired forward separation impulse on each SRB.",
+      "rot3d_deg_r": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "mirror_x": true
+    },
+    {
+      "id": "srb_bsm_aft_p",
+      "callout": 38,
+      "part_name": "sepMotor1",
+      "title": "Sepratron I",
+      "category": "Engine",
+      "tech_node": "Precision Propulsion",
+      "symmetry": "2\u00d7 of 8\u00d7 (Lower +Z Outer SRB Booster Separation Motors)",
+      "count": 2,
+      "dry_mass_t": 0.0125,
+      "fuel_mass_t": 0.06,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 2.6,
+      "resources": {
+        "SolidFuel": 8.0
+      },
+      "fuel_config": "Lower +Z Pair of 8\u00d7 SRB Booster Separation Motors",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -4.47,
+        2.6,
+        0.28
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -4.72,
+            "y": 2.35,
+            "w": 0.25,
+            "h": 0.5,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "rect",
+            "x": 4.47,
+            "y": 2.35,
+            "w": 0.25,
+            "h": 0.5,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Paired with forward BSMs to keep spent SRBs parallel during lateral translation away from the 4\u00d7 Vesuvius cluster"
+      ],
+      "why": "Aft BSM impulse balances the forward BSMs so the SRB aft skirts never pitch inward into the Core engine section.",
+      "rot3d_deg_r": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "mirror_x": true
+    },
+    {
+      "id": "srb_bsm_aft_m",
+      "callout": 38,
+      "part_name": "sepMotor1",
+      "title": "Sepratron I",
+      "category": "Engine",
+      "tech_node": "Precision Propulsion",
+      "symmetry": "2\u00d7 of 8\u00d7 (Lower -Z Outer SRB Booster Separation Motors)",
+      "count": 2,
+      "dry_mass_t": 0.0125,
+      "fuel_mass_t": 0.06,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 2.6,
+      "resources": {
+        "SolidFuel": 8.0
+      },
+      "fuel_config": "Lower -Z Pair of 8\u00d7 SRB Booster Separation Motors",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -4.47,
+        2.6,
+        -0.28
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -4.71,
+            "y": 2.36,
+            "w": 0.24,
+            "h": 0.48,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.7,
+            "opacity": 0.7
+          },
+          {
+            "type": "rect",
+            "x": 4.47,
+            "y": 2.36,
+            "w": 0.24,
+            "h": 0.48,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.7,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Paired symmetrically with srb_bsm_aft_p on lower SRB outer flank"
+      ],
+      "why": "Completes zero-torque 4-motor BSM separation suite per SRB.",
+      "rot3d_deg_r": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "mirror_x": true
+    }
+  ]
+}
