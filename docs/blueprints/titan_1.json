@@ -1,0 +1,3080 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "titan_1",
+  "name": "Titan 1 Super-Heavy Launch Vehicle (FT-1)",
+  "designation": "OOPS-TITAN-1",
+  "subtitle": "5.0m Orange SOFI All-Hydrolox Core (4\u00d7 CR-9B Fuji) + 2\u00d7 Clydesdale SRBs + Recoverable 5.0m Hydrolox S2 (4\u00d7 CR-0120 Erebus, AIRBRAKES + RealChute) \u2022 150 t Rated / 169 t Max LKO \u2022 720.8 t Pad (w/ 142.2 t FT-1 Ballast) \u2022 SL TWR 1.35 \u2022 3,978 m/s Vac",
+  "program": "Titan",
+  "facility": "VAB",
+  "gravity_ms2": 9.80665,
+  "dimensions": {
+    "length_m": 58.68,
+    "standing_height_m": 58.68,
+    "booster_height_m": 42.32,
+    "core_diameter_m": 5.0,
+    "fairing_bay_id_m": 4.8,
+    "srb_span_m": 11.5,
+    "s1_s2_seam_m": 28.2,
+    "srb_tip_height_m": 24.43,
+    "srb_skirt_clearance_m": 0.269,
+    "s2_empty_com_y_m": 35.39,
+    "s2_airbrake_lever_arm_m": 4.76
+  },
+  "staging": [
+    {
+      "stage": 3,
+      "name": "Liftoff \u2014 Twin S2-33 'Clydesdale' SRBs + 4\u00d7 CR-9B 'Fuji' LH2/O Core (T-0 to T+85.9 s)",
+      "engine": "2\u00d7 S2-33 'Clydesdale' SRBs (5,898 kN SL / 6,600 kN Vac, 210/235 s, 1\u00b0 TVC) + 4\u00d7 CR-9B 'Fuji' LH2/O (3,663 kN SL / 4,200 kN Vac, 368/422 s, 3\u00b0 gimbal trimmed 35%)",
+      "propellant": "246.00 t SolidFuel (2\u00d7 16,400 SF) + 87.20 t Core LH2/O burned in 85.9 s",
+      "wet_mass_t": 720.84,
+      "burnout_mass_t": 387.64,
+      "dry_mass_t": 227.77,
+      "vac_dv_ms": 1726,
+      "sl_twr": 1.35,
+      "vac_twr": 1.53,
+      "burn_time_s": 85.9
+    },
+    {
+      "stage": 2,
+      "name": "Core Stage Sustainer (Post-SRB Sep & 55 km AE-FF4 Fairing Jettison -> Suborbital MECO)",
+      "engine": "4\u00d7 CR-9B 'Fuji' LH2/O Core Cluster on NR-L2 (4,200 kN Vac, 368/422 s Isp, 35% Gimbal)",
+      "propellant": "80.77 t remaining Core LH2/O (167.97 t total in NR-51200 + NR-25600 + NR-L2 Orange SOFI)",
+      "wet_mass_t": 344.66,
+      "burnout_mass_t": 261.69,
+      "stage_dry_mass_t": 44.35,
+      "vac_dv_ms": 1106,
+      "post_srb_sl_twr": 1.08,
+      "post_srb_vac_twr": 1.24,
+      "burnout_twr": 1.64,
+      "burn_time_s": 79.6
+    },
+    {
+      "stage": 1,
+      "name": "Recoverable Smart Stage 2 (LKO Circularization -> Payload Release -> Retro Entry Burn -> KSC Splashdown)",
+      "engine": "4\u00d7 CR-0120 'Erebus' LH2/O on NR-U3 (2,200 kN Vac, 370/430 s Isp, 1.5\u00b0 gimbal) + 8\u00d7 RV-105x5 Aero RCS",
+      "propellant": "51.68 t LH2/O (127,872 LH2 / 8,524.8 Ox in NR-25600 White) + 200 MP (0.80 t)",
+      "stage_wet_mass_t": 75.19,
+      "stage_dry_mass_t": 22.7,
+      "wet_mass_t": 217.34,
+      "burnout_mass_t": 165.65,
+      "vac_dv_ms": 1146,
+      "cumulative_vac_dv_ms": 3978,
+      "vac_twr": 1.03,
+      "burnout_twr": 1.35,
+      "burn_time_s": 99.1,
+      "solo_deorbit_reserve_ms": 2582,
+      "reentry_touchdown_ms": 5.4
+    },
+    {
+      "stage": 0,
+      "name": "FT-1 Mass Simulator Payload (142.15 t Inert 3.75m Ballast Stack \u2014 Operational Payload Slot)",
+      "engine": "Inert FT-1 Ballast (Replace Above TD-500 With Any <= 150 t Rated / 165 t Max Payload)",
+      "propellant": "126.00 t inert LF/O ballast (Crossfeed OFF on TD-500)",
+      "wet_mass_t": 142.15,
+      "dry_mass_t": 16.15,
+      "vac_dv_ms": 0,
+      "vac_twr": 0.0
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "TITAN 1 SUPER-HEAVY LAUNCH VEHICLE (5.0m ALL-HYDROLOX + RECOVERABLE S2)",
+      "subtitle": "70 Parts (66 Booster + 4 FT-1 Ballast) \u2022 720.8 t Pad \u2022 58.7 m Tall \u2022 SL TWR 1.35 \u2022 3,978 m/s Vac \u2022 150 t Rated / 169 t Max LKO",
+      "y_min": -7.0,
+      "y_max": 7.0,
+      "z_min": -0.5,
+      "z_max": 60.5
+    }
+  },
+  "parts": [
+    {
+      "id": "pay_nosecone",
+      "callout": 1,
+      "part_name": "rocketNoseConeSize3",
+      "title": "Protective Rocket Nose Cone Mk12A",
+      "category": "Aero",
+      "tech_node": "Nanolathing",
+      "symmetry": "1\u00d7 (FT-1 Dummy Payload Cap \u2014 Inside 5.0m AE-FF4 Fairing)",
+      "count": 1,
+      "dry_mass_t": 0.4,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 850,
+      "z_com_m": 55.59,
+      "resources": {},
+      "fuel_config": "FT-1 Mass Simulator Aerodynamic Cap (0.40 t; Replace Above TD-500 With Operational Payload)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        55.5901,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -1.875,
+                55.59
+              ],
+              [
+                0.0,
+                58.683
+              ],
+              [
+                1.875,
+                55.59
+              ]
+            ],
+            "fill": "#f8fafc",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: White; caps the 3.75m FT-1 ballast stack inside the 5.0m AE-FF4 fairing",
+        "For operational flights, remove parts 1\u20134 above TD-500 and attach any <= 150 t (165 t max cap) payload"
+      ],
+      "why": "Cleanly caps the 142.15 t FT-1 ballast simulator and provides a realistic 58.7 m vehicle silhouette.",
+      "variant_name": "White"
+    },
+    {
+      "id": "pay_ballast_top",
+      "callout": 2,
+      "part_name": "Size3SmallTank",
+      "title": "Kerbodyne S3-3600 Tank",
+      "category": "Propulsion",
+      "tech_node": "Large Volume Containment",
+      "symmetry": "1\u00d7 (FT-1 Ballast Upper \u2014 20.25 t Wet LF/O)",
+      "count": 1,
+      "dry_mass_t": 2.25,
+      "fuel_mass_t": 18.0,
+      "thrust_kn": 0.0,
+      "cost": 3250,
+      "z_com_m": 54.63,
+      "resources": {
+        "LiquidFuel": 1620.0,
+        "Oxidizer": 1980.0
+      },
+      "fuel_config": "FT-1 Ballast Upper: 20.25 t Wet (1620 LF / 1980 Ox) \u2022 Crossfeed DISABLED on TD-500",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        54.6301,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.875,
+            "y": 53.663,
+            "w": 3.75,
+            "h": 1.927,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: BlackAndWhite; leave default LF/O full as inert ballast for FT-1 qualification"
+      ],
+      "why": "Top ballast segment bringing the FT-1 test payload to 142.15 t (center of Titan 1's 120\u2013150 t operational envelope).",
+      "variant_name": "BlackAndWhite"
+    },
+    {
+      "id": "pay_ballast_mid",
+      "callout": 3,
+      "part_name": "Size3MediumTank",
+      "title": "Kerbodyne S3-7200 Tank",
+      "category": "Propulsion",
+      "tech_node": "High-Performance Fuel Systems",
+      "symmetry": "1\u00d7 (FT-1 Ballast Mid \u2014 40.50 t Wet LF/O)",
+      "count": 1,
+      "dry_mass_t": 4.5,
+      "fuel_mass_t": 36.0,
+      "thrust_kn": 0.0,
+      "cost": 6500,
+      "z_com_m": 51.732,
+      "resources": {
+        "LiquidFuel": 3240.0,
+        "Oxidizer": 3960.0
+      },
+      "fuel_config": "FT-1 Ballast Mid: 40.50 t Wet (3240 LF / 3960 Ox)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        51.7321,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.875,
+            "y": 49.795,
+            "w": 3.75,
+            "h": 3.868,
+            "fill": "#cbd5e1",
+            "stroke": "#64748b",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: BlackAndWhite; keep full LF/O (3.75m dia fits inside 5.0m AE-FF4 fairing with +62.5 cm radial margin)"
+      ],
+      "why": "Mid segment of the 142.15 t FT-1 ballast mass simulator.",
+      "variant_name": "BlackAndWhite"
+    },
+    {
+      "id": "pay_ballast_bot",
+      "callout": 4,
+      "part_name": "Size3LargeTank",
+      "title": "Kerbodyne S3-14400 Tank",
+      "category": "Propulsion",
+      "tech_node": "High-Performance Fuel Systems",
+      "symmetry": "1\u00d7 (FT-1 Ballast Lower \u2014 81.00 t Wet LF/O)",
+      "count": 1,
+      "dry_mass_t": 9.0,
+      "fuel_mass_t": 72.0,
+      "thrust_kn": 0.0,
+      "cost": 13000,
+      "z_com_m": 46.055,
+      "resources": {
+        "LiquidFuel": 6480.0,
+        "Oxidizer": 7920.0
+      },
+      "fuel_config": "FT-1 Ballast Lower: 81.00 t Wet (6480 LF / 7920 Ox) \u2022 Total FT-1 Payload = 142.15 t",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        46.0551,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.875,
+            "y": 42.315,
+            "w": 3.75,
+            "h": 7.48,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: BlackAndWhite; snaps onto TD-500 Payload Decoupler; Crossfeed OFF on TD-500"
+      ],
+      "why": "Primary 81 t ballast tank for Titan 1 FT-1 qualification (zero hammerhead bulge inside 5.0 m AE-FF4 fairing).",
+      "variant_name": "BlackAndWhite"
+    },
+    {
+      "id": "s2_pay_decoupler",
+      "callout": 5,
+      "part_name": "nflv-decoupler-5-1",
+      "title": "TD-500 Stack Decoupler",
+      "category": "Coupling",
+      "tech_node": "Nanolathing",
+      "symmetry": "1\u00d7 (5.0m Payload Interface Decoupler \u2014 Arrow UP, Crossfeed OFF)",
+      "count": 1,
+      "dry_mass_t": 0.65,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 450,
+      "z_com_m": 42.115,
+      "resources": {},
+      "fuel_config": "Stage 0 Payload Separation Ring \u2022 Ejection Force 140 kN \u2022 Crossfeed DISABLED",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        42.1151,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.5,
+            "y": 41.915,
+            "w": 5.0,
+            "h": 0.4,
+            "fill": "#475569",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: White; orient decoupling arrow UP toward payload; DISABLE Fuel Crossfeed",
+        "Manual separation at stable 100 km LKO handover checkpoint (Gen-2 zero-debris rule)"
+      ],
+      "why": "Clean 5.0 m payload separation interface keeping the fairing base, RGU, and recovery suite on Stage 2.",
+      "variant_name": "White"
+    },
+    {
+      "id": "s2_fairing",
+      "callout": 6,
+      "part_name": "nflv-fairing-5-1",
+      "title": "AE-FF4 Payload Fairing (5.0m)",
+      "category": "Payload",
+      "tech_node": "Exotic Alloys",
+      "symmetry": "1\u00d7 (ROOT for Titan 1 Booster Subassembly \u2014 5.0m Procedural Fairing)",
+      "count": 1,
+      "dry_mass_t": 0.8,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1200,
+      "z_com_m": 41.695,
+      "resources": {},
+      "fuel_config": "5.0m Fairing Base (0.80 t, maxTemp 2800 K) \u2022 ~2.2 t Procedural Shell Jettisoned @ 55 km \u2022 Staging DISABLED",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        41.6951,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.5,
+            "y": 41.495,
+            "w": 5.0,
+            "h": 0.42,
+            "fill": "#f8fafc",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -2.5,
+                41.915
+              ],
+              [
+                -2.5,
+                55.8
+              ],
+              [
+                0.0,
+                59.5
+              ],
+              [
+                2.5,
+                55.8
+              ],
+              [
+                2.5,
+                41.915
+              ]
+            ],
+            "fill": "none",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.0,
+            "stroke_dasharray": "5,4"
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: White; set as ROOT part when saving 'Titan 1 Booster' subassembly (Gen-2 fairing-root standard)",
+        "CRITICAL: Set 'Fairing Staging: DISABLED' in VAB PAW so fsw/ascent.py jettisons fairing shells automatically at 55 km!",
+        "Build straight 5.0 m fairing cylinder around FT-1 ballast up to Y=59.2 m (~2.2 t shell mass, 2 clamshell halves, 150 ejection force)"
+      ],
+      "why": "5.0 m aerodynamic payload shroud (newly unlocked Exotic Alloys) protecting large Duna/deep-space stacks during ascent.",
+      "variant_name": "White"
+    },
+    {
+      "id": "s2_rgu",
+      "callout": 7,
+      "part_name": "nflv-drone-core-5-1",
+      "title": "R-N Guidance Computer Unit",
+      "category": "Pods",
+      "tech_node": "Mechatronics",
+      "symmetry": "1\u00d7 (5.0m Smart Stage 2 Brain \u2014 60 kNm RW, 5,500 EC)",
+      "count": 1,
+      "dry_mass_t": 0.95,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 7700,
+      "z_com_m": 41.264,
+      "resources": {
+        "ElectricCharge": 5500.0
+      },
+      "fuel_config": "5.0m Probe Core \u2022 60 kNm Reaction Wheel \u2022 5,500 EC \u2022 Full SAS/MechJeb Control",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        41.2641,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.5,
+            "y": 41.027,
+            "w": 5.0,
+            "h": 0.468,
+            "fill": "#334155",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Primary control point for Titan 1 Booster & Stage 2 recovery; 5,500 EC powers CryoTank LH2 cooling through multi-orbit KSC phasing"
+      ],
+      "why": "Massive 60 kNm torque authority stabilizes the 5 m stack during ascent and holds crisp retrograde alignment before atmospheric entry."
+    },
+    {
+      "id": "s2_16s",
+      "callout": 8,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "Start",
+      "symmetry": "2\u00d7 Mirror (\u00b1X Walls of R-N Guidance Unit \u2014 Ascent/Reentry Omni)",
+      "count": 2,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 41.264,
+      "resources": {},
+      "fuel_config": "2\u00d7 Fixed 250k Ascent-Safe Omnis (maxTemp 2000 K) \u2022 Survive Max-Q & Reentry Intact",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -2.5,
+        41.2641,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.62,
+            "y": 41.214,
+            "w": 0.12,
+            "h": 0.1,
+            "fill": "#cbd5e1",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "rect",
+            "x": 2.5,
+            "y": 41.214,
+            "w": 0.12,
+            "h": 0.1,
+            "fill": "#cbd5e1",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 2\u00d7 Mirror flush on \u00b1X rim of R-N Guidance Computer Unit; indestructible during ascent and reentry"
+      ],
+      "why": "Guarantees uninterrupted local Kerbin/Iris CommNet control through fairing sep, LKO ops, and post-blackout recovery.",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        -90.0
+      ]
+    },
+    {
+      "id": "s2_comm88",
+      "callout": 9,
+      "part_name": "commDish",
+      "title": "Communotron 88-88",
+      "category": "Communication",
+      "tech_node": "Experimental Electrics",
+      "symmetry": "1\u00d7 (+Z Wall of R-N Guidance Unit \u2014 100G Deep-Space Dish)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 4200,
+      "z_com_m": 41.264,
+      "resources": {},
+      "fuel_config": "100G Retractable Direct Dish (maxTemp 2000 K) \u2022 Start RETRACTED; Stow via stow_payload() Before Reentry!",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        41.2641,
+        2.52
+      ],
+      "rot3d_deg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.25,
+            "y": 41.114,
+            "w": 0.5,
+            "h": 0.3,
+            "fill": "#94a3b8",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on +Z face of R-N Guidance Unit; start RETRACTED in VAB",
+        "Allows Titan 1 Stage 2 to serve as a high-energy cis-lunar / interplanetary injection stage if needed; MUST stow before reentry!"
+      ],
+      "why": "100G deep-space direct dish per operator Gen-2 Smart Stage 2 spec; retracts flush into armored canister for reentry."
+    },
+    {
+      "id": "s2_tank",
+      "callout": 10,
+      "part_name": "nflv-fueltank-5-2",
+      "title": "NR-25600 Fuel Tank",
+      "category": "Propulsion",
+      "tech_node": "High-Performance Fuel Systems",
+      "symmetry": "1\u00d7 (5.0m White Stage 2 LH2/O Cryo Tank \u2014 51.68 t Prop / 7.14 t Dry)",
+      "count": 1,
+      "dry_mass_t": 7.13994,
+      "fuel_mass_t": 51.68373,
+      "thrust_kn": 0.0,
+      "cost": 20083.4,
+      "z_com_m": 37.277,
+      "resources": {
+        "LqdHydrogen": 127872.0,
+        "Oxidizer": 8524.8
+      },
+      "fuel_config": "B9 Switch: LH2/O (127,872 LH2 / 8,524.8 Ox = 51.68 t) \u2022 Dry 7.14 t \u2022 Variant: White",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        37.2771,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.5,
+            "y": 33.527,
+            "w": 5.0,
+            "h": 7.5,
+            "fill": "#f8fafc",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9PartSwitch Fuel: LH2/O; Appearance: White; FreeIVA: Blocked",
+        "Single squat 7.5 m \u00d7 5.0 m tank keeps S2 empty dry mass to 22.70 t (less than half of LFO/Methalox!) for low ballistic-coefficient reentry"
+      ],
+      "why": "Ultra-lightweight 7.14 t dry 5 m Hydrolox tank delivering 1,158 m/s (at 140 t payload) while slashing reentry heating and chute mass.",
+      "variant_name": "White"
+    },
+    {
+      "id": "s2_airbrakes_fwd",
+      "callout": 11,
+      "part_name": "airbrake1",
+      "title": "A.I.R.B.R.A.K.E.S",
+      "category": "Aero",
+      "tech_node": "Advanced Aerodynamics",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Front \u00b145\u00b0 Upper NR-25600 \u2014 Passive Reentry Dart Stabilizers)",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 40.15,
+      "resources": {},
+      "fuel_config": "4\u00d7 High-Temp Reentry Airbrakes (maxTemp 2400 K) \u2022 Deploy @ 70 km EI for Passive Retrograde Stability",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.7678,
+        40.15,
+        1.7678
+      ],
+      "rot3d_deg": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.02,
+            "y": 38.35,
+            "w": 0.25,
+            "h": 2.25,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 1.77,
+            "y": 38.35,
+            "w": 0.25,
+            "h": 2.25,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4\u00d7 Radial at \u00b145\u00b0/\u00b1135\u00b0 near top of NR-25600 (+4.76 m above S2 empty CoM @ Y=35.39 m!)",
+        "Enable Pitch/Yaw=OFF (pure drag brake); bind Deploy to Brakes / Action Group 1; deploy before 70 km atmospheric interface",
+        "Creates massive high-altitude aerodynamic restoring torque so S2 tracks engine-first passively through 100% plasmaBlackout"
+      ],
+      "why": "Acts as high-temperature shuttlecock fins behind S2's engine-heavy CoM, guaranteeing passive retrograde stability in blackout.",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        -135.0,
+        0.0
+      ]
+    },
+    {
+      "id": "s2_airbrakes_aft",
+      "callout": 11,
+      "part_name": "airbrake1",
+      "title": "A.I.R.B.R.A.K.E.S",
+      "category": "Aero",
+      "tech_node": "Advanced Aerodynamics",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Aft \u00b1135\u00b0 Upper NR-25600)",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 40.15,
+      "resources": {},
+      "fuel_config": "Aft Pair of 4\u00d7 S2 Reentry Airbrakes",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.7678,
+        40.15,
+        -1.7678
+      ],
+      "rot3d_deg": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.98,
+            "y": 38.35,
+            "w": 0.21,
+            "h": 2.25,
+            "fill": "#ea580c",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.7,
+            "opacity": 0.65
+          },
+          {
+            "type": "rect",
+            "x": 1.77,
+            "y": 38.35,
+            "w": 0.21,
+            "h": 2.25,
+            "fill": "#ea580c",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.7,
+            "opacity": 0.65
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4\u00d7 Radial symmetry with s2_airbrakes_fwd"
+      ],
+      "why": "Completes symmetric 4-way aerodynamic stabilization ring on upper Stage 2.",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        -45.0,
+        0.0
+      ]
+    },
+    {
+      "id": "s2_rc_main_lr",
+      "callout": 12,
+      "part_name": "RC_radial",
+      "title": "RealChute Radial Chute",
+      "category": "Utility",
+      "tech_node": "Survivability",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (\u00b1X Upper NR-25600 \u2014 Main Recovery Chutes)",
+      "count": 2,
+      "dry_mass_t": 0.3399,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 489,
+      "z_com_m": 39.75,
+      "resources": {},
+      "fuel_config": "4\u00d7 RealChute Main (Radial 3 Case, Nylon Triple 3\u00d736.8m, 12,740 m\u00b2 Total) \u2022 5.34\u20135.40 m/s Splashdown @ 23.2 t",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -2.5,
+        39.75,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.66,
+            "y": 39.45,
+            "w": 0.16,
+            "h": 0.6,
+            "fill": "#f8fafc",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 2.5,
+            "y": 39.45,
+            "w": 0.16,
+            "h": 0.6,
+            "fill": "#f8fafc",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Open RealChute Action Group Window in VAB: Case=Main, Size=Radial 3, Material=Nylon, Canopy=Triple, Target Mass=23.2 t, Target Touchdown=5.4 m/s, Pre-Deploy=2,500 m, Full Deploy=1,200 m",
+        "Delivers 5.34 m/s empty (5.40 m/s w/ 0.5 t margin) splashdown \u2014 safely below NR-25600 6.0 m/s dry / 7.2 m/s water crash tolerance!",
+        "Armed automatically by fsw/reentry.py (arm_parachutes) once speed < 400 m/s"
+      ],
+      "why": "Procedural RealChute Nylon main cluster lands the 22.7 t recovered Stage 2 at 5.4 m/s using only 4 housings (1.36 t total).",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        -90.0,
+        0.0
+      ]
+    },
+    {
+      "id": "s2_rc_main_fwd",
+      "callout": 12,
+      "part_name": "RC_radial",
+      "title": "RealChute Radial Chute",
+      "category": "Utility",
+      "tech_node": "Survivability",
+      "symmetry": "1\u00d7 of 4\u00d7 Radial (+Z Upper NR-25600 \u2014 Main Recovery Chute)",
+      "count": 1,
+      "dry_mass_t": 0.3399,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 489,
+      "z_com_m": 39.75,
+      "resources": {},
+      "fuel_config": "3rd of 4\u00d7 RealChute Main Recovery Chutes",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        39.75,
+        2.5
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.18,
+            "y": 39.45,
+            "w": 0.36,
+            "h": 0.6,
+            "fill": "#f8fafc",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.8,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed via 4\u00d7 Radial symmetry with s2_rc_main_lr"
+      ],
+      "why": "Completes +Z main parachute housing."
+    },
+    {
+      "id": "s2_rc_main_aft",
+      "callout": 12,
+      "part_name": "RC_radial",
+      "title": "RealChute Radial Chute",
+      "category": "Utility",
+      "tech_node": "Survivability",
+      "symmetry": "1\u00d7 of 4\u00d7 Radial (-Z Upper NR-25600 \u2014 Main Recovery Chute)",
+      "count": 1,
+      "dry_mass_t": 0.3399,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 489,
+      "z_com_m": 39.75,
+      "resources": {},
+      "fuel_config": "4th of 4\u00d7 RealChute Main Recovery Chutes",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        39.75,
+        -2.5
+      ],
+      "rot3d_deg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.18,
+            "y": 39.45,
+            "w": 0.36,
+            "h": 0.6,
+            "fill": "#cbd5e1",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.7,
+            "opacity": 0.55
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed via 4\u00d7 Radial symmetry with s2_rc_main_lr"
+      ],
+      "why": "Completes -Z main parachute housing."
+    },
+    {
+      "id": "s2_rc_drog_lr",
+      "callout": 13,
+      "part_name": "RC_radial",
+      "title": "RealChute Radial Chute",
+      "category": "Utility",
+      "tech_node": "Survivability",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (\u00b1X Upper NR-25600 \u2014 Kevlar Drogue Chutes)",
+      "count": 2,
+      "dry_mass_t": 0.0881,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 309,
+      "z_com_m": 38.85,
+      "resources": {},
+      "fuel_config": "4\u00d7 RealChute Drogue (Radial 2 Case, Kevlar 12.0 m, 452 m\u00b2 Total) \u2022 Pre-Deploy 8 km / Full 4.5 km",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -2.5,
+        38.85,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.64,
+            "y": 38.6,
+            "w": 0.14,
+            "h": 0.5,
+            "fill": "#facc15",
+            "stroke": "#fef08a",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "rect",
+            "x": 2.5,
+            "y": 38.6,
+            "w": 0.14,
+            "h": 0.5,
+            "fill": "#facc15",
+            "stroke": "#fef08a",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Open RealChute Action Group Window: Case=Drogue, Size=Radial 2, Material=Kevlar (maxTemp 773 K), Diameter=12.0 m, Pre-Deploy=8,000 m, Full Deploy=4,500 m, Cut=1,200 m",
+        "Arrests terminal speed from ~200 m/s to ~35 m/s before Main deployment for zero opening-shock stress"
+      ],
+      "why": "High-temperature Kevlar drogue ring brakes Stage 2 cleanly before Nylon main canopy inflation.",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        -90.0,
+        0.0
+      ]
+    },
+    {
+      "id": "s2_rc_drog_fwd",
+      "callout": 13,
+      "part_name": "RC_radial",
+      "title": "RealChute Radial Chute",
+      "category": "Utility",
+      "tech_node": "Survivability",
+      "symmetry": "1\u00d7 of 4\u00d7 Radial (+Z Upper NR-25600 \u2014 Kevlar Drogue Chute)",
+      "count": 1,
+      "dry_mass_t": 0.0881,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 309,
+      "z_com_m": 38.85,
+      "resources": {},
+      "fuel_config": "3rd of 4\u00d7 RealChute Kevlar Drogues",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        38.85,
+        2.5
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.15,
+            "y": 38.6,
+            "w": 0.3,
+            "h": 0.5,
+            "fill": "#facc15",
+            "stroke": "#fef08a",
+            "stroke_width": 0.7,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed via 4\u00d7 Radial symmetry with s2_rc_drog_lr"
+      ],
+      "why": "Completes +Z drogue housing."
+    },
+    {
+      "id": "s2_rc_drog_aft",
+      "callout": 13,
+      "part_name": "RC_radial",
+      "title": "RealChute Radial Chute",
+      "category": "Utility",
+      "tech_node": "Survivability",
+      "symmetry": "1\u00d7 of 4\u00d7 Radial (-Z Upper NR-25600 \u2014 Kevlar Drogue Chute)",
+      "count": 1,
+      "dry_mass_t": 0.0881,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 309,
+      "z_com_m": 38.85,
+      "resources": {},
+      "fuel_config": "4th of 4\u00d7 RealChute Kevlar Drogues",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        38.85,
+        -2.5
+      ],
+      "rot3d_deg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.15,
+            "y": 38.6,
+            "w": 0.3,
+            "h": 0.5,
+            "fill": "#eab308",
+            "stroke": "#fef08a",
+            "stroke_width": 0.7,
+            "opacity": 0.55
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed via 4\u00d7 Radial symmetry with s2_rc_drog_lr"
+      ],
+      "why": "Completes -Z drogue housing."
+    },
+    {
+      "id": "s2_solar_fwd",
+      "callout": 14,
+      "part_name": "solarPanels1",
+      "title": "SP-W 3x2 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Front \u00b145\u00b0 Mid NR-25600 \u2014 Retractable Armored Solar)",
+      "count": 2,
+      "dry_mass_t": 0.025,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 440,
+      "z_com_m": 37.25,
+      "resources": {},
+      "fuel_config": "4\u00d7 Retractable SP-W 3x2 (6.56 EC/s Total, maxTemp 2000 K) \u2022 Stow via stow_payload() Before Reentry!",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.7678,
+        37.25,
+        1.7678
+      ],
+      "rot3d_deg": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.96,
+            "y": 37.0,
+            "w": 0.2,
+            "h": 0.52,
+            "fill": "#3b82f6",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "rect",
+            "x": 1.76,
+            "y": 37.0,
+            "w": 0.2,
+            "h": 0.52,
+            "fill": "#3b82f6",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4\u00d7 Radial at \u00b145\u00b0/\u00b1135\u00b0 on mid NR-25600; start RETRACTED in VAB",
+        "6.56 EC/s sustains CryoTank LH2 cryocooler indefinitely while waiting for daylight KSC deorbit window; stow cleanly into armored boxes before 70 km EI"
+      ],
+      "why": "Shrouded, retractable 2000 K solar panels power LH2 cryocooling in LKO and survive reentry completely tucked inside their casings.",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        135.0,
+        0.0
+      ]
+    },
+    {
+      "id": "s2_solar_aft",
+      "callout": 14,
+      "part_name": "solarPanels1",
+      "title": "SP-W 3x2 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Aft \u00b1135\u00b0 Mid NR-25600)",
+      "count": 2,
+      "dry_mass_t": 0.025,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 440,
+      "z_com_m": 37.25,
+      "resources": {},
+      "fuel_config": "Aft Pair of 4\u00d7 Retractable SP-W 3x2 Solar Panels",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.7678,
+        37.25,
+        -1.7678
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.94,
+            "y": 37.0,
+            "w": 0.18,
+            "h": 0.5,
+            "fill": "#2563eb",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.7,
+            "opacity": 0.65
+          },
+          {
+            "type": "rect",
+            "x": 1.76,
+            "y": 37.0,
+            "w": 0.18,
+            "h": 0.5,
+            "fill": "#2563eb",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.7,
+            "opacity": 0.65
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed via 4\u00d7 Radial symmetry with s2_solar_fwd"
+      ],
+      "why": "Provides 360\u00b0 sun-tracking power in LKO.",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        -135.0,
+        0.0
+      ]
+    },
+    {
+      "id": "s2_mp_fwd",
+      "callout": 15,
+      "part_name": "rcsTankRadialLong",
+      "title": "Stratus-V Cylindrified Monopropellant Tank",
+      "category": "FuelTank",
+      "tech_node": "Specialized Control",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Front \u00b145\u00b0 Lower NR-25600 \u2014 200 MP Total)",
+      "count": 2,
+      "dry_mass_t": 0.03,
+      "fuel_mass_t": 0.2,
+      "thrust_kn": 0.0,
+      "cost": 250,
+      "z_com_m": 35.25,
+      "resources": {
+        "MonoPropellant": 50.0
+      },
+      "fuel_config": "4\u00d7 Stratus-V Cylindrified (200 MP = 0.80 t Total, maxTemp 2000 K) \u2022 RCS Attitude & Ullage",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.7678,
+        35.25,
+        1.7678
+      ],
+      "rot3d_deg": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.18,
+            "y": 34.52,
+            "w": 0.42,
+            "h": 1.47,
+            "fill": "#facc15",
+            "stroke": "#ca8a04",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 1.76,
+            "y": 34.52,
+            "w": 0.42,
+            "h": 1.47,
+            "fill": "#facc15",
+            "stroke": "#ca8a04",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4\u00d7 Radial flush at \u00b145\u00b0/\u00b1135\u00b0 on lower NR-25600 (keeps MP mass near low empty CoM!)"
+      ],
+      "why": "200 units of Monopropellant powers crisp 3-axis RCS attitude control and deorbit trim authority for the 22.7 t upper stage.",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        -45.0,
+        0.0
+      ]
+    },
+    {
+      "id": "s2_mp_aft",
+      "callout": 15,
+      "part_name": "rcsTankRadialLong",
+      "title": "Stratus-V Cylindrified Monopropellant Tank",
+      "category": "FuelTank",
+      "tech_node": "Specialized Control",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Aft \u00b1135\u00b0 Lower NR-25600)",
+      "count": 2,
+      "dry_mass_t": 0.03,
+      "fuel_mass_t": 0.2,
+      "thrust_kn": 0.0,
+      "cost": 250,
+      "z_com_m": 35.25,
+      "resources": {
+        "MonoPropellant": 50.0
+      },
+      "fuel_config": "Aft Pair of 4\u00d7 Stratus-V Monopropellant Tanks",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.7678,
+        35.25,
+        -1.7678
+      ],
+      "rot3d_deg": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.14,
+            "y": 34.52,
+            "w": 0.38,
+            "h": 1.47,
+            "fill": "#eab308",
+            "stroke": "#a16207",
+            "stroke_width": 0.7,
+            "opacity": 0.65
+          },
+          {
+            "type": "rect",
+            "x": 1.76,
+            "y": 34.52,
+            "w": 0.38,
+            "h": 1.47,
+            "fill": "#eab308",
+            "stroke": "#a16207",
+            "stroke_width": 0.7,
+            "opacity": 0.65
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed via 4\u00d7 Radial symmetry with s2_mp_fwd"
+      ],
+      "why": "Completes symmetric 200 MP RCS propellant suite.",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        -135.0,
+        0.0
+      ]
+    },
+    {
+      "id": "s2_rcs_hi_lr",
+      "callout": 16,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Specialized Control",
+      "symmetry": "2\u00d7 of 8\u00d7 Radial (\u00b1X Upper Ring @ Y=40.55 m \u2014 High-Temp Aero 5-Way RCS)",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 40.55,
+      "resources": {},
+      "fuel_config": "8\u00d7 RV-105x5 Aerodynamic 5-Way RCS (maxTemp 2300 K!) \u2022 4\u00d7 Upper + 4\u00d7 Lower Rings (6.3 m Lever Arm)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -2.5,
+        40.55,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.62,
+            "y": 40.36,
+            "w": 0.12,
+            "h": 0.38,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "rect",
+            "x": 2.5,
+            "y": 40.36,
+            "w": 0.12,
+            "h": 0.38,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4\u00d7 Upper + 4\u00d7 Lower cardinal rings on NR-25600; sleek podded RV-105x5 has 2300 K maxTemp (vs 1500 K standard RV-105!) for reentry survival"
+      ],
+      "why": "High-temperature aerodynamic 5-way RCS pods survive LKO reentry while giving strong 6-DOF attitude, ullage, and deorbit trim control.",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        180.0,
+        0.0
+      ]
+    },
+    {
+      "id": "s2_rcs_hi_fwd",
+      "callout": 16,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Specialized Control",
+      "symmetry": "1\u00d7 of 8\u00d7 Radial (+Z Upper Ring)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 40.55,
+      "resources": {},
+      "fuel_config": "Upper +Z RV-105x5 RCS Pod",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        40.55,
+        2.5
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.18,
+            "y": 40.36,
+            "w": 0.36,
+            "h": 0.38,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.7,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed via 4\u00d7 Radial symmetry with s2_rcs_hi_lr"
+      ],
+      "why": "Completes upper +Z RCS pod."
+    },
+    {
+      "id": "s2_rcs_hi_aft",
+      "callout": 16,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Specialized Control",
+      "symmetry": "1\u00d7 of 8\u00d7 Radial (-Z Upper Ring)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 40.55,
+      "resources": {},
+      "fuel_config": "Upper -Z RV-105x5 RCS Pod",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        40.55,
+        -2.5
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.18,
+            "y": 40.36,
+            "w": 0.36,
+            "h": 0.38,
+            "fill": "#64748b",
+            "stroke": "#cbd5e1",
+            "stroke_width": 0.7,
+            "opacity": 0.55
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed via 4\u00d7 Radial symmetry with s2_rcs_hi_lr"
+      ],
+      "why": "Completes upper -Z RCS pod."
+    },
+    {
+      "id": "s2_rcs_lo_lr",
+      "callout": 16,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Specialized Control",
+      "symmetry": "2\u00d7 of 8\u00d7 Radial (\u00b1X Lower Ring @ Y=34.25 m)",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 34.25,
+      "resources": {},
+      "fuel_config": "Lower \u00b1X Pair of 8\u00d7 RV-105x5 RCS Pods",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -2.5,
+        34.25,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.62,
+            "y": 34.06,
+            "w": 0.12,
+            "h": 0.38,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "rect",
+            "x": 2.5,
+            "y": 34.06,
+            "w": 0.12,
+            "h": 0.38,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4\u00d7 Radial near base of NR-25600 for balanced couple around wet & dry CoM"
+      ],
+      "why": "Balances upper RCS ring for pure rotation and crisp translation.",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        180.0,
+        0.0
+      ]
+    },
+    {
+      "id": "s2_rcs_lo_fwd",
+      "callout": 16,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Specialized Control",
+      "symmetry": "1\u00d7 of 8\u00d7 Radial (+Z Lower Ring)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 34.25,
+      "resources": {},
+      "fuel_config": "Lower +Z RV-105x5 RCS Pod",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        34.25,
+        2.5
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.18,
+            "y": 34.06,
+            "w": 0.36,
+            "h": 0.38,
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 0.7,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed via 4\u00d7 Radial symmetry with s2_rcs_lo_lr"
+      ],
+      "why": "Completes lower +Z RCS pod."
+    },
+    {
+      "id": "s2_rcs_lo_aft",
+      "callout": 16,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Specialized Control",
+      "symmetry": "1\u00d7 of 8\u00d7 Radial (-Z Lower Ring)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 34.25,
+      "resources": {},
+      "fuel_config": "Lower -Z RV-105x5 RCS Pod",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        34.25,
+        -2.5
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.18,
+            "y": 34.06,
+            "w": 0.36,
+            "h": 0.38,
+            "fill": "#64748b",
+            "stroke": "#cbd5e1",
+            "stroke_width": 0.7,
+            "opacity": 0.55
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed via 4\u00d7 Radial symmetry with s2_rcs_lo_lr"
+      ],
+      "why": "Completes lower -Z RCS pod."
+    },
+    {
+      "id": "s2_mount",
+      "callout": 17,
+      "part_name": "nflv-cluster-mount-upper-5-3",
+      "title": "NR-U3 Upper Stage Engine Mount",
+      "category": "Structural",
+      "tech_node": "Nanolathing",
+      "symmetry": "1\u00d7 (5.0m 4-Node Upper Thrust Plate + Black Med-Long Interstage Shroud)",
+      "count": 1,
+      "dry_mass_t": 1.5,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 4200,
+      "z_com_m": 33.04,
+      "resources": {},
+      "fuel_config": "B9 Switch: Four Nodes, Med-Long Shroud (-4.442 m), Black \u2022 1.50 t Structural Mount",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        33.0401,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.5,
+            "y": 32.44,
+            "w": 5.0,
+            "h": 1.1,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "rect",
+            "x": -2.5,
+            "y": 28.598,
+            "w": 5.0,
+            "h": 3.842,
+            "fill": "#1e293b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0,
+            "opacity": 0.45
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9PartSwitch: Engine Mount = Four; Shroud Length = Med-Long (encloses 4\u00d7 Erebus bells with +1.01 m clearance above TD-500!); Shroud Color = Black",
+        "Attach 4\u00d7 CR-0120 'Erebus' onto the 4 cardinal nodes (r=1.429 m) and TD-500 S1/S2 decoupler onto the bottom interstage node"
+      ],
+      "why": "Purpose-built 5.0 m upper-stage cluster mount providing +36 cm inter-bell spacing and a flush 5 m interstage shroud."
+    },
+    {
+      "id": "s2_erebus_lr",
+      "callout": 18,
+      "part_name": "cryoengine-erebus-1",
+      "title": "CR-0120 'Erebus' Liquid Hydrogen Engine",
+      "category": "Propulsion",
+      "tech_node": "Heavier Rocketry",
+      "symmetry": "2\u00d7 of 4\u00d7 Quad (\u00b1X Cardinal Nodes on NR-U3 @ r=1.429 m)",
+      "count": 2,
+      "dry_mass_t": 2.25,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 7500,
+      "z_com_m": 31.529,
+      "resources": {},
+      "fuel_config": "4\u00d7 CR-0120 'Erebus' LH2/O Cluster: 2,200 kN Vac \u2022 370/430 s Isp \u2022 1.5\u00b0 Gimbal (speed=3) \u2022 9.00 t Total",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.429,
+        31.5295,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -1.8,
+                32.459
+              ],
+              [
+                -2.26,
+                29.609
+              ],
+              [
+                -0.6,
+                29.609
+              ],
+              [
+                -1.06,
+                32.459
+              ]
+            ],
+            "fill": "#64748b",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "polygon",
+            "points": [
+              [
+                1.06,
+                32.459
+              ],
+              [
+                0.6,
+                29.609
+              ],
+              [
+                2.26,
+                29.609
+              ],
+              [
+                1.8,
+                32.459
+              ]
+            ],
+            "fill": "#64748b",
+            "stroke": "#38bdf8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 Mesh: Compact; mount 4\u00d7 Radial on NR-U3 Four-node ring (r=1.429 m -> +36.3 cm inter-bell gap, +24.2 cm inside 5m interstage!)",
+        "430 s Vac Isp + 2,200 kN gives 1.04 Vac TWR at 140 t (1.00 at 150 t) and low 9.0 t dry mass for reentry",
+        "1.5\u00b0 gimbal with speed=3 gives crisp, wobble-free vacuum burns without needing gimbal trim"
+      ],
+      "why": "High-Isp (430 s), lightweight (2.25 t each) Hydrolox staged-combustion cluster delivering >1.0 Vac TWR at 150 t while keeping S2 dry mass feather-light for recovery.",
+      "variant_name": "Compact",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "s2_erebus_fwd",
+      "callout": 18,
+      "part_name": "cryoengine-erebus-1",
+      "title": "CR-0120 'Erebus' Liquid Hydrogen Engine",
+      "category": "Propulsion",
+      "tech_node": "Heavier Rocketry",
+      "symmetry": "1\u00d7 of 4\u00d7 Quad (+Z Cardinal Node on NR-U3)",
+      "count": 1,
+      "dry_mass_t": 2.25,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 7500,
+      "z_com_m": 31.529,
+      "resources": {},
+      "fuel_config": "3rd of 4\u00d7 CR-0120 'Erebus' S2 Cluster",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        31.5295,
+        1.429
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -0.45,
+                32.459
+              ],
+              [
+                -0.83,
+                29.609
+              ],
+              [
+                0.83,
+                29.609
+              ],
+              [
+                0.45,
+                32.459
+              ]
+            ],
+            "fill": "#94a3b8",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.9,
+            "opacity": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed via 4\u00d7 Radial symmetry with s2_erebus_lr on NR-U3"
+      ],
+      "why": "Completes +Z S2 Erebus engine.",
+      "variant_name": "Compact"
+    },
+    {
+      "id": "s2_erebus_aft",
+      "callout": 18,
+      "part_name": "cryoengine-erebus-1",
+      "title": "CR-0120 'Erebus' Liquid Hydrogen Engine",
+      "category": "Propulsion",
+      "tech_node": "Heavier Rocketry",
+      "symmetry": "1\u00d7 of 4\u00d7 Quad (-Z Cardinal Node on NR-U3)",
+      "count": 1,
+      "dry_mass_t": 2.25,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 7500,
+      "z_com_m": 31.529,
+      "resources": {},
+      "fuel_config": "4th of 4\u00d7 CR-0120 'Erebus' S2 Cluster",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        31.5295,
+        -1.429
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -0.45,
+                32.459
+              ],
+              [
+                -0.83,
+                29.609
+              ],
+              [
+                0.83,
+                29.609
+              ],
+              [
+                0.45,
+                32.459
+              ]
+            ],
+            "fill": "#475569",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.8,
+            "opacity": 0.55
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed via 4\u00d7 Radial symmetry with s2_erebus_lr on NR-U3"
+      ],
+      "why": "Completes -Z S2 Erebus engine.",
+      "variant_name": "Compact"
+    },
+    {
+      "id": "s1_interstage_dec",
+      "callout": 19,
+      "part_name": "nflv-decoupler-5-1",
+      "title": "TD-500 Stack Decoupler",
+      "category": "Coupling",
+      "tech_node": "Nanolathing",
+      "symmetry": "1\u00d7 (5.0m S1/S2 Stage Separator \u2014 Arrow UP, Crossfeed OFF)",
+      "count": 1,
+      "dry_mass_t": 0.65,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 450,
+      "z_com_m": 28.398,
+      "resources": {},
+      "fuel_config": "Stage 1 -> Stage 2 Separator (Fires @ Suborbital Core MECO T+165.5 s, Sheds NR-U3 Shroud)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        28.3981,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.5,
+            "y": 28.198,
+            "w": 5.0,
+            "h": 0.4,
+            "fill": "#475569",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: White; attach directly beneath NR-U3 Med-Long interstage node; DISABLE Crossfeed",
+        "Staged together with 4\u00d7 CR-0120 'Erebus' ignition in Stage 1 (suborbital S1 core falls into ocean automatically)"
+      ],
+      "why": "Separates the spent 5 m Core Stage suborbitally and cleanly deploys the NR-U3 interstage shroud.",
+      "variant_name": "White"
+    },
+    {
+      "id": "s1_tank_top",
+      "callout": 20,
+      "part_name": "nflv-fueltank-5-2",
+      "title": "NR-25600 Fuel Tank",
+      "category": "Propulsion",
+      "tech_node": "High-Performance Fuel Systems",
+      "symmetry": "1\u00d7 (5.0m Core Upper Orange SOFI LH2/O Tank \u2014 51.68 t Prop)",
+      "count": 1,
+      "dry_mass_t": 7.13994,
+      "fuel_mass_t": 51.68373,
+      "thrust_kn": 0.0,
+      "cost": 20083.4,
+      "z_com_m": 24.448,
+      "resources": {
+        "LqdHydrogen": 127872.0,
+        "Oxidizer": 8524.8
+      },
+      "fuel_config": "B9 Switch: LH2/O (127,872 LH2 / 8,524.8 Ox = 51.68 t) \u2022 Flow Priority -2 \u2022 Orange SOFI",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        24.4481,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.5,
+            "y": 20.698,
+            "w": 5.0,
+            "h": 7.5,
+            "fill": "#ea580c",
+            "stroke": "#fb923c",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9PartSwitch Fuel: LH2/O; Appearance: Orange (SOFI foam); rotate 90\u00b0 so external LOX feedlines run \u00b1Z clear of \u00b1X SRBs",
+        "Set Flow Priority = -2 (drains top-down after NR-51200/NR-L2 or bottom-up per preference; Gen-2 uses bottom-up 0/-1/-2 so upper mass stays forward!)"
+      ],
+      "why": "Upper orange SOFI cryogenic core segment bringing total Core tank height to 25.3 m (3.8 m taller than twin Clydesdale SRB nose tips).",
+      "variant_name": "Orange"
+    },
+    {
+      "id": "s1_tank_bot",
+      "callout": 21,
+      "part_name": "nflv-fueltank-5-1",
+      "title": "NR-51200 Fuel Tank",
+      "category": "Propulsion",
+      "tech_node": "High-Performance Fuel Systems",
+      "symmetry": "1\u00d7 (5.0m Core Main Orange SOFI LH2/O Tank \u2014 103.37 t Prop)",
+      "count": 1,
+      "dry_mass_t": 14.27988,
+      "fuel_mass_t": 103.36746,
+      "thrust_kn": 0.0,
+      "cost": 40166.7,
+      "z_com_m": 13.198,
+      "resources": {
+        "LqdHydrogen": 255744.0,
+        "Oxidizer": 17049.6
+      },
+      "fuel_config": "B9 Switch: LH2/O (255,744 LH2 / 17,049.6 Ox = 103.37 t) \u2022 Flow Priority -1 \u2022 Orange SOFI",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        13.1981,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.5,
+            "y": 5.698,
+            "w": 5.0,
+            "h": 15.0,
+            "fill": "#ea580c",
+            "stroke": "#fb923c",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9PartSwitch Fuel: LH2/O; Appearance: Orange (SOFI foam); rotate 90\u00b0 to keep external feedlines on \u00b1Z clear of \u00b1X TT-70 SRB mounts",
+        "Set Flow Priority = -1; hosts the 2\u00d7 TT-70 SRB Radial Decouplers on its smooth \u00b1X walls at Y=13.50 m"
+      ],
+      "why": "Massive 15.0 m monolithic 5 m cryogenic tank forming the structural backbone of Titan 1's Hydrolox Core Stage.",
+      "variant_name": "Orange"
+    },
+    {
+      "id": "s1_mount",
+      "callout": 22,
+      "part_name": "nflv-cluster-mount-lower-5-2",
+      "title": "NR-L2 Lower Stage Engine Mount",
+      "category": "Structural",
+      "tech_node": "Nanolathing",
+      "symmetry": "1\u00d7 (5.0m Wet 4-Engine Thrust Structure \u2014 12.92 t LH2/O Built-In)",
+      "count": 1,
+      "dry_mass_t": 3.78499,
+      "fuel_mass_t": 12.92093,
+      "thrust_kn": 0.0,
+      "cost": 8370.8,
+      "z_com_m": 4.412,
+      "resources": {
+        "LqdHydrogen": 31968.0,
+        "Oxidizer": 2131.2
+      },
+      "fuel_config": "B9 Switch: Four Nodes + LH2/O (31,968 LH2 / 2,131.2 Ox = 12.92 t) \u2022 Flow Priority 0",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        4.4121,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.5,
+            "y": 2.912,
+            "w": 5.0,
+            "h": 2.786,
+            "fill": "#f8fafc",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9PartSwitch: Engine Mount = Four; Fuel = LH2/O; Flow Priority = 0 (drains first from bottom to keep CoM forward!)",
+        "Flush 5.0 m boattail diameter keeps +26.9 cm radial clearance to the flared Clydesdale SRB aft skirts!"
+      ],
+      "why": "Fuel-bearing 4-node thrust structure adding 12.92 t LH2/O while spacing 4\u00d7 CR-9B 'Fuji' engines on a clean 2.20 m square inside 5.0 m."
+    },
+    {
+      "id": "s1_fuji_fwd",
+      "callout": 23,
+      "part_name": "cryoengine-fuji-1",
+      "title": "CR-9B 'Fuji' Liquid Hydrogen Engine",
+      "category": "Propulsion",
+      "tech_node": "Very Heavy Rocketry",
+      "symmetry": "2\u00d7 of 4\u00d7 Quad (Front \u00b11.10 m X / +1.10 m Z on NR-L2)",
+      "count": 2,
+      "dry_mass_t": 4.6,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 915.64,
+      "cost": 15200,
+      "z_com_m": 1.29,
+      "resources": {},
+      "fuel_config": "4\u00d7 CR-9B 'Fuji' LH2/O Core Cluster: 3,663 kN SL / 4,200 kN Vac \u2022 368/422 s Isp \u2022 3\u00b0 Gimbal (TRIM TO 35%!)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.1,
+        1.2905,
+        1.1
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -1.5,
+                2.912
+              ],
+              [
+                -1.91,
+                0.0
+              ],
+              [
+                -0.29,
+                0.0
+              ],
+              [
+                -0.7,
+                2.912
+              ]
+            ],
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.1
+          },
+          {
+            "type": "polygon",
+            "points": [
+              [
+                0.7,
+                2.912
+              ],
+              [
+                0.29,
+                0.0
+              ],
+              [
+                1.91,
+                0.0
+              ],
+              [
+                1.5,
+                2.912
+              ]
+            ],
+            "fill": "#94a3b8",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 Mesh: Compact; mount 4\u00d7 Radial on NR-L2 Four-node pads (\u00b11.10, \u00b11.10 m -> +58 cm inter-bell gap, tucked 13.4 cm inside 5m boattail!)",
+        "CRITICAL GIMBAL TRIM: CR-9B 'Fuji' has gimbalResponseSpeed = 2 (same phase-lag profile as Allosaur) \u2014 set Gimbal Limit = 35% in VAB PAW to prevent MechJeb hunting!",
+        "Ignite at T-0 simultaneously with 2\u00d7 Clydesdale SRBs (Stage 3) and burn 165.5 s to suborbital Core MECO"
+      ],
+      "why": "High-thrust, high-efficiency (368/422 s) Hydrolox core cluster sustaining 1.25 Vac TWR at SRB sep (140 t) and pushing 2,847 m/s before staging.",
+      "variant_name": "Compact",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "s1_fuji_aft",
+      "callout": 23,
+      "part_name": "cryoengine-fuji-1",
+      "title": "CR-9B 'Fuji' Liquid Hydrogen Engine",
+      "category": "Propulsion",
+      "tech_node": "Very Heavy Rocketry",
+      "symmetry": "2\u00d7 of 4\u00d7 Quad (Aft \u00b11.10 m X / -1.10 m Z on NR-L2)",
+      "count": 2,
+      "dry_mass_t": 4.6,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 915.64,
+      "cost": 15200,
+      "z_com_m": 1.29,
+      "resources": {},
+      "fuel_config": "Aft Pair of 4\u00d7 CR-9B 'Fuji' Core Cluster (Gimbal Limit = 35%)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.1,
+        1.2905,
+        -1.1
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -1.46,
+                2.912
+              ],
+              [
+                -1.87,
+                0.0
+              ],
+              [
+                -0.33,
+                0.0
+              ],
+              [
+                -0.74,
+                2.912
+              ]
+            ],
+            "fill": "#64748b",
+            "stroke": "#cbd5e1",
+            "stroke_width": 0.9,
+            "opacity": 0.65
+          },
+          {
+            "type": "polygon",
+            "points": [
+              [
+                0.74,
+                2.912
+              ],
+              [
+                0.33,
+                0.0
+              ],
+              [
+                1.87,
+                0.0
+              ],
+              [
+                1.46,
+                2.912
+              ]
+            ],
+            "fill": "#64748b",
+            "stroke": "#cbd5e1",
+            "stroke_width": 0.9,
+            "opacity": 0.65
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Placed automatically via 4\u00d7 Radial symmetry with s1_fuji_fwd on NR-L2; verify Gimbal Limit = 35% on all 4 engines"
+      ],
+      "why": "Completes the 2\u00d72 quad-Fuji 4,200 kN Hydrolox core cluster.",
+      "variant_name": "Compact",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "srb_decouplers",
+      "callout": 24,
+      "part_name": "radialDecoupler2",
+      "title": "TT-70 Radial Decoupler",
+      "category": "Coupling",
+      "tech_node": "Advanced Construction",
+      "symmetry": "2\u00d7 Mirror (\u00b1X Walls of NR-51200 @ Y=13.50 m)",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 700,
+      "z_com_m": 13.5,
+      "resources": {},
+      "fuel_config": "Stage 2 SRB Separation Truss (+26.9 cm Aft Skirt Clearance From Core)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -2.5,
+        13.5,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -3.22,
+            "y": 12.66,
+            "w": 0.72,
+            "h": 1.68,
+            "fill": "#475569",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 2.5,
+            "y": 12.66,
+            "w": 0.72,
+            "h": 1.68,
+            "fill": "#475569",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 2\u00d7 Mirror on smooth \u00b1X walls of NR-51200 (90\u00b0 clear of \u00b1Z LOX feedlines); enable Autostrut -> Grandparent on both Clydesdales + add 2\u00d7 EAS-4 struts if desired",
+        "Stage together with 8\u00d7 Sepratron I BSMs in Stage 2 at SRB burnout (T+85.9 s)"
+      ],
+      "why": "0.72 m standoff arm gives +26.9 cm lateral clearance between the flared Clydesdale aft skirts and the 5 m Core Stage.",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        180.0,
+        0.0
+      ]
+    },
+    {
+      "id": "srb_clydesdale",
+      "callout": 25,
+      "part_name": "Clydesdale",
+      "title": "S2-33 \"Clydesdale\" Solid Fuel Booster",
+      "category": "Engine",
+      "tech_node": "Very Heavy Rocketry",
+      "symmetry": "2\u00d7 Mirror (\u00b1X 2.5m Super-Heavy White SRBs @ X=\u00b14.50 m)",
+      "count": 2,
+      "dry_mass_t": 21.0,
+      "fuel_mass_t": 123.0,
+      "thrust_kn": 2948.94,
+      "cost": 18500,
+      "z_com_m": 11.482,
+      "resources": {
+        "SolidFuel": 16400.0
+      },
+      "fuel_config": "2\u00d7 Clydesdale SRBs: 5,898 kN SL / 6,600 kN Vac Combined \u2022 210/235 s \u2022 1\u00b0 TVC \u2022 85.9 s Burn",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -4.5,
+        11.4825,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -5.75,
+            "y": 0.0,
+            "w": 2.5,
+            "h": 22.28,
+            "fill": "#f8fafc",
+            "stroke": "#334155",
+            "stroke_width": 1.3
+          },
+          {
+            "type": "rect",
+            "x": 3.25,
+            "y": 0.0,
+            "w": 2.5,
+            "h": 22.28,
+            "fill": "#f8fafc",
+            "stroke": "#334155",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 2\u00d7 Mirror on TT-70 outer pads with nozzles flush at Y=0.00 m (level with 4\u00d7 Fuji bells); enable Autostrut -> Grandparent",
+        "100% thrust -> Pad SL TWR = 1.36 (at 140 t) / 1.34 (at 150 t), smooth 85.9 s burn with 1\u00b0 gimbal TVC"
+      ],
+      "why": "Twin 2.5 m SLS-class solid boosters supplying 62% of liftoff thrust and 1,734 m/s co-burn \u0394v while keeping the 5 m Hydrolox core sleek and affordable.",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        -90.0,
+        0.0
+      ]
+    },
+    {
+      "id": "srb_nosecones",
+      "callout": 26,
+      "part_name": "rocketNoseCone_v2",
+      "title": "Protective Rocket Nose Cone Mk7",
+      "category": "Aero",
+      "tech_node": "Advanced Construction",
+      "symmetry": "2\u00d7 Mirror (2.5m White Pointed SRB Nose Cones)",
+      "count": 2,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 450,
+      "z_com_m": 22.282,
+      "resources": {},
+      "fuel_config": "Variant: White \u2022 SRB Nose Tips @ Y=24.43 m (3.77 m Below S1/S2 Interstage Seam)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -4.5,
+        22.2825,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -5.75,
+                22.282
+              ],
+              [
+                -4.5,
+                24.428
+              ],
+              [
+                -3.25,
+                22.282
+              ]
+            ],
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.2
+          },
+          {
+            "type": "polygon",
+            "points": [
+              [
+                3.25,
+                22.282
+              ],
+              [
+                4.5,
+                24.428
+              ],
+              [
+                5.75,
+                22.282
+              ]
+            ],
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: White; snap directly atop each S2-33 Clydesdale top node"
+      ],
+      "why": "Low-drag 2.5 m aerodynamic nose cones capping both Clydesdale SRBs cleanly below the S1/S2 interstage.",
+      "variant_name": "White",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "srb_bsm_fwd_p",
+      "callout": 27,
+      "part_name": "sepMotor1",
+      "title": "Sepratron I",
+      "category": "Engine",
+      "tech_node": "Precision Propulsion",
+      "symmetry": "2\u00d7 of 8\u00d7 (Upper +Z Outer SRB Booster Separation Motors)",
+      "count": 2,
+      "dry_mass_t": 0.0125,
+      "fuel_mass_t": 0.06,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 21.4,
+      "resources": {
+        "SolidFuel": 8.0
+      },
+      "fuel_config": "8\u00d7 Sepratron I BSMs (4/SRB: 2 Fwd + 2 Aft) \u2022 Stage With TT-70 @ T+85.9 s SRB Sep",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -5.75,
+        21.4,
+        0.35
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -6.0,
+            "y": 21.15,
+            "w": 0.25,
+            "h": 0.5,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "rect",
+            "x": 5.75,
+            "y": 21.15,
+            "w": 0.25,
+            "h": 0.5,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 2\u00d7 near nose + 2\u00d7 near aft skirt on outer \u00b1X flank of each Clydesdale, angled inward/upward to kick spent 21.5 t casings cleanly away",
+        "Stage in Stage 2 simultaneously with TT-70 radial decouplers"
+      ],
+      "why": "Provides balanced forward/aft lateral separation impulse so heavy 21.5 t empty Clydesdale casings clear the 4\u00d7 Fuji core cleanly.",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        90.0,
+        0.0
+      ]
+    },
+    {
+      "id": "srb_bsm_fwd_m",
+      "callout": 27,
+      "part_name": "sepMotor1",
+      "title": "Sepratron I",
+      "category": "Engine",
+      "tech_node": "Precision Propulsion",
+      "symmetry": "2\u00d7 of 8\u00d7 (Upper -Z Outer SRB Booster Separation Motors)",
+      "count": 2,
+      "dry_mass_t": 0.0125,
+      "fuel_mass_t": 0.06,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 21.4,
+      "resources": {
+        "SolidFuel": 8.0
+      },
+      "fuel_config": "Upper -Z Pair of 8\u00d7 SRB BSMs",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -5.75,
+        21.4,
+        -0.35
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -5.99,
+            "y": 21.16,
+            "w": 0.24,
+            "h": 0.48,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.7,
+            "opacity": 0.7
+          },
+          {
+            "type": "rect",
+            "x": 5.75,
+            "y": 21.16,
+            "w": 0.24,
+            "h": 0.48,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.7,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Paired symmetrically with srb_bsm_fwd_p on upper SRB outer flank"
+      ],
+      "why": "Zero-yaw paired upper separation motor.",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        90.0,
+        0.0
+      ]
+    },
+    {
+      "id": "srb_bsm_aft_p",
+      "callout": 27,
+      "part_name": "sepMotor1",
+      "title": "Sepratron I",
+      "category": "Engine",
+      "tech_node": "Precision Propulsion",
+      "symmetry": "2\u00d7 of 8\u00d7 (Lower +Z Outer SRB Booster Separation Motors)",
+      "count": 2,
+      "dry_mass_t": 0.0125,
+      "fuel_mass_t": 0.06,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 3.6,
+      "resources": {
+        "SolidFuel": 8.0
+      },
+      "fuel_config": "Lower +Z Pair of 8\u00d7 SRB BSMs",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -5.75,
+        3.6,
+        0.35
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -6.0,
+            "y": 3.35,
+            "w": 0.25,
+            "h": 0.5,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "rect",
+            "x": 5.75,
+            "y": 3.35,
+            "w": 0.25,
+            "h": 0.5,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Paired with upper BSMs so spent SRB skirts translate laterally without pitching inward into the 4\u00d7 Fuji cluster"
+      ],
+      "why": "Aft separation impulse preventing inward aft-skirt swing during high-Q booster separation.",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        90.0,
+        0.0
+      ]
+    },
+    {
+      "id": "srb_bsm_aft_m",
+      "callout": 27,
+      "part_name": "sepMotor1",
+      "title": "Sepratron I",
+      "category": "Engine",
+      "tech_node": "Precision Propulsion",
+      "symmetry": "2\u00d7 of 8\u00d7 (Lower -Z Outer SRB Booster Separation Motors)",
+      "count": 2,
+      "dry_mass_t": 0.0125,
+      "fuel_mass_t": 0.06,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 3.6,
+      "resources": {
+        "SolidFuel": 8.0
+      },
+      "fuel_config": "Lower -Z Pair of 8\u00d7 SRB BSMs",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -5.75,
+        3.6,
+        -0.35
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -5.99,
+            "y": 3.36,
+            "w": 0.24,
+            "h": 0.48,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.7,
+            "opacity": 0.7
+          },
+          {
+            "type": "rect",
+            "x": 5.75,
+            "y": 3.36,
+            "w": 0.24,
+            "h": 0.48,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.7,
+            "opacity": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Paired symmetrically with srb_bsm_aft_p on lower SRB outer flank"
+      ],
+      "why": "Completes balanced 4-motor BSM separation suite per SRB.",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        90.0,
+        0.0
+      ]
+    },
+    {
+      "id": "pad_clamps_srb",
+      "callout": 28,
+      "part_name": "launchClamp1",
+      "title": "TT18-A Launch Stability Enhancer",
+      "category": "Structural",
+      "tech_node": "General Construction",
+      "symmetry": "2\u00d7 of 4\u00d7 (Outer \u00b1X Clydesdale SRB Hold-Down Posts)",
+      "count": 2,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 4.8,
+      "resources": {},
+      "fuel_config": "4\u00d7 Pad Hold-Down Clamps (2\u00d7 Outer SRB + 2\u00d7 \u00b1Z Core; Stage 3 Release; 100% Pad Refunded)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -6.56,
+        4.8,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -6.95,
+            "y": 0.0,
+            "w": 0.45,
+            "h": 6.2,
+            "fill": "#dc2626",
+            "stroke": "#fca5a5",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 6.5,
+            "y": 0.0,
+            "w": 0.45,
+            "h": 6.2,
+            "fill": "#dc2626",
+            "stroke": "#fca5a5",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 2\u00d7 Mirror on outer \u00b1X flank of Clydesdale SRBs + 2\u00d7 Mirror on \u00b1Z walls of lower NR-51200 (zero interference!)",
+        "Provides shore EC power on pad and supports the 720 t stack during 2 s hold-down engine ramp in ascent.py"
+      ],
+      "why": "SLS-style 4-post hold-down anchoring both heavy Clydesdale SRBs and the 5 m Core securely during thrust buildup.",
+      "mirror_x": true,
+      "rot3d_deg_r": [
+        0.0,
+        -90.0,
+        0.0
+      ]
+    },
+    {
+      "id": "pad_clamps_core_fwd",
+      "callout": 28,
+      "part_name": "launchClamp1",
+      "title": "TT18-A Launch Stability Enhancer",
+      "category": "Structural",
+      "tech_node": "General Construction",
+      "symmetry": "1\u00d7 of 4\u00d7 (+Z Lower NR-51200 Core Hold-Down Post)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 4.8,
+      "resources": {},
+      "fuel_config": "3rd of 4\u00d7 Pad Hold-Down Clamps (+Z Core Wall)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        4.8,
+        3.31
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.22,
+            "y": 0.0,
+            "w": 0.44,
+            "h": 6.2,
+            "fill": "#dc2626",
+            "stroke": "#fca5a5",
+            "stroke_width": 0.7,
+            "opacity": 0.75
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on +Z wall of lower NR-51200 (2.3 m clear of \u00b1X Clydesdale SRBs)"
+      ],
+      "why": "Supports the +Z Core face during pad hold-down."
+    },
+    {
+      "id": "pad_clamps_core_aft",
+      "callout": 28,
+      "part_name": "launchClamp1",
+      "title": "TT18-A Launch Stability Enhancer",
+      "category": "Structural",
+      "tech_node": "General Construction",
+      "symmetry": "1\u00d7 of 4\u00d7 (-Z Lower NR-51200 Core Hold-Down Post)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 4.8,
+      "resources": {},
+      "fuel_config": "4th of 4\u00d7 Pad Hold-Down Clamps (-Z Core Wall)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        4.8,
+        -3.31
+      ],
+      "rot3d_deg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.22,
+            "y": 0.0,
+            "w": 0.44,
+            "h": 6.2,
+            "fill": "#b91c1c",
+            "stroke": "#fca5a5",
+            "stroke_width": 0.7,
+            "opacity": 0.55
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on -Z wall of lower NR-51200 (paired symmetrically with +Z Core clamp)"
+      ],
+      "why": "Completes symmetric 4-post pad hold-down."
+    }
+  ]
+}

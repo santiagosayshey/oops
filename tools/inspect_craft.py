@@ -200,6 +200,11 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
             (l.split("=", 1)[1].strip() for l in lines if l.strip().startswith(("resPri =", "flowPriority ="))),
             "",
         )
+        mod_mass_str = next(
+            (l.split("=", 1)[1].strip() for l in lines if l.strip().startswith("modMass =")),
+            "0",
+        )
+        mod_mass = float(mod_mass_str) if mod_mass_str else 0.0
         links = [l.split("=", 1)[1].strip() for l in lines if l.strip().startswith("link =")]
         fsm = sum(1 for l in lines if "XSECTION" in l)
         is_engine_plate = "engineplate" in base_name.lower()
@@ -272,7 +277,7 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
                 "abort_actions": dict(abort_actions),
                 "fairing_interstage_id": fairing_interstage_id,
                 "resources": resources,
-                "dry_mass": float(spec.get("mass", 0.0)),
+                "dry_mass": max(0.0, float(spec.get("mass", 0.0)) + mod_mass),
                 "engine": spec.get("engine"),
                 "gimbal": float(spec.get("gimbal", 0.0)),
                 "torque": float(spec.get("torque", 0.0)),
