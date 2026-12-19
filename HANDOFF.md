@@ -46,8 +46,10 @@
 - **`fsw/craft.py`:** Promoted `craft.set_control_from(part_name)` and hardened `set_control_from_root()` to warn on non-command roots.
 - **`tools/inspect_craft.py`:** Added non-command `ROOT` warning (skips `--payload`/subassemblies) and fueled-craft `ModuleDockingNode crossfeed = True` warning.
 - **`AGENTS.md` Rule 10 & `oops-delegation`:** Banned arbitrary hardcoded UT wait ceilings on routine same-SOI apsis burns, codified `collect_science=False` on multi-`ScienceBox` returns, and locked empirical `sm_sep_bias_deg` (`Athena 3 = 1.0°`, `Athena 2 = 22.0°`).
-- **Remaining minor housekeeping (optional, 2 min):**
-  - VAB: Bump `Athena 3` MP (`100 -> 160–180 MP`), and disable `dockingPort1` crossfeed + add `4×` RCS / `OKTO2` on `Phoebe 3` if reused.
+- **VAB Subassemblies Updated & Verified (`0` warnings / `0` blockers):**
+  - **`Athena 3`** (`32` parts, `16.70 t` pad wet, `~2,450 m/s` post-LES solo, `150 MP`, `dockingPort2 crossfeed = False`, `RC.stack` Combo).
+  - **`Phoebe 3`** (`56` parts, `22.05 t` wet, `3,917 m/s` Vac, `4×` RCS + `OKTO2` + `16-S`, `dockingPort1 crossfeed = False`, `ROOT = mk1-3pod`).
+- **Remaining minor housekeeping (optional, 1 min):**
   - `mc/server/smoke_test.py:516`: Pre-existing `Artemis 3 Stage 9 dV 1966 m/s outside [2000, 2100]` bound drift from `2cff507`'s `modMass` fix — adjust if running `make mc-check`.
 
 ### Priority #1 — R&D Shopping (`4,199.1` sci banked + `~4,965` sci cooking in `Hestia 1`)
