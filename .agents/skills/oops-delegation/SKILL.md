@@ -86,6 +86,8 @@ Include exact file paths, constraints, and expected return format:
 - **Pass:** Finished `missions/<name>.py` path, frozen `.craft` `tools/inspect_craft.py` stage table + wet mass + LV cap, Recon API notes, and mission goal.
 - **Ask for:** Adversarial read-only audit against `AGENTS.md` Rules 1–10 and `fsw/` source:
   - Stage list order (`bottom -> top`) vs frozen `.craft` staging & `stop_at`.
+  - **Propellant-mass reconciliation:** Cross-check `inspect_craft.py` `(m_wet - m_dry)` per ascent/transfer stage against raw `--parts` tank propellant mass AND Stage 1 Recon Tsiolkovsky math (`> 5%` mismatch = automatic `NO-GO` blocker).
+  - **Docked crossfeed & flow-priority check:** Whenever two fueled spacecraft dock (`Athena + Phoebe`, tankers, Gateways), verify tank flow priorities and ensure docking-port crossfeed is explicitly disabled before firing either vehicle's engine.
   - Control-before-decouple & unconditional post-sep arming (`activate_engines()` outside carrier guards).
   - `require_vessel(...)` guards, `les_alt_km`, fairing altitude, LV payload cap & TWR blockers, zero-debris disposal.
   - Abort action group (crewed LES rockets): verify `tools/inspect_craft.py` reports `Abort Group (LES): OK` (LES ignition, pod decoupler, welded interstage fairing deploy, booster engine shutdown, zero non-LES engine activations).

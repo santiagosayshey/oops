@@ -337,12 +337,18 @@ def _simulate_stages(
     def _edge_blocks_fuel(parent_uid: str, child_uid: str) -> bool:
         pp = by_uid[parent_uid]
         cp = by_uid[child_uid]
-        if pp["is_engine_plate"]:
-            return child_uid == pp["decoupled_child"]
-        return cp["is_decoupler"] and not cp["is_engine_plate"]
+        if pp["is_fairing"] or cp["is_fairing"]:
+            return True
+        if pp["is_engine_plate"] and child_uid == pp["decoupled_child"]:
+            return True
+        if cp["is_engine_plate"] and parent_uid == cp["decoupled_child"]:
+            return True
+        return (pp["is_decoupler"] and not pp["is_engine_plate"]) or (
+            cp["is_decoupler"] and not cp["is_engine_plate"]
+        )
 
     def fuel_component(start_uid: str, present_set: set[str]) -> set[str]:
-        """Connected parts sharing fuel (stops at decoupler / engine-plate bottom boundaries)."""
+        """Connected parts sharing fuel (stops at decoupler, fairing, and engine-plate bottom boundaries)."""
         visited: set[str] = set()
         stack = [start_uid]
         while stack:
@@ -419,10 +425,9 @@ def _simulate_stages(
             )
             continue
 
-        # Compute burn duration until the FIRST active fuel pool runs empty during this stage.
-        # Group engines by their fuel pool (component + propellant set).
-        pool_mdot: dict[frozenset[str], float] = defaultdict(float)
-        pool_res_names: dict[frozenset[str], set[str]] = defaultdict(set)
+        # Compute stoichiometric burn duration until the FIRST required propellant in any active pool runs empty.
+        # Group per-propellant mass flow rates by connected fuel component.
+        pool_prop_mdot: dict[frozenset[str], dict[str, float]] = defaultdict(lambda: defaultdict(float))
         total_f_vac = 0.0
         total_f_sl = 0.0
         total_mdot = 0.0
@@ -442,38 +447,48 @@ def _simulate_stages(
             eng_names.append(p["base"])
 
             pool_key = frozenset(comp)
-            pool_mdot[pool_key] += mdot
-            for rn in eng["propellants"]:
-                if rn != "ElectricCharge":
-                    pool_res_names[pool_key].add(rn)
+            raw_props = eng.get("propellant_ratios") or eng["propellants"]
+            prop_items = raw_props.items() if isinstance(raw_props, dict) else ((rn, 1.0) for rn in raw_props)
+            prop_weights: dict[str, float] = {}
+            for rn, ratio in prop_items:
+                if rn == "ElectricCharge":
+                    continue
+                dens = RESOURCE_DENSITY.get(rn, 0.0)
+                if float(ratio) > 0.0 and dens > 0.0:
+                    prop_weights[rn] = float(ratio) * dens
+            weight_sum = sum(prop_weights.values())
+            if weight_sum > 0.0:
+                for rn, w_num in prop_weights.items():
+                    pool_prop_mdot[pool_key][rn] += mdot * (w_num / weight_sum)
 
-        # Limiting burn time = shortest time for any active fuel pool to empty.
+        # Limiting burn time = shortest stoichiometric time for any required propellant in any active pool to empty.
         burn_s = float("inf")
-        for pool_key, mdot in pool_mdot.items():
-            if mdot <= 0:
-                continue
-            pool_mass = sum(
-                rem_res[u].get(rn, 0.0) * RESOURCE_DENSITY.get(rn, 0.0)
-                for u in pool_key
-                for rn in pool_res_names[pool_key]
-            )
-            burn_s = min(burn_s, pool_mass / mdot)
+        for pool_key, prop_mdots in pool_prop_mdot.items():
+            for rn, mdot_rn in prop_mdots.items():
+                if mdot_rn <= 0.0:
+                    continue
+                dens = RESOURCE_DENSITY.get(rn, 0.0)
+                avail_mass = sum(rem_res[u].get(rn, 0.0) * dens for u in pool_key)
+                burn_s = min(burn_s, avail_mass / mdot_rn)
         if not math.isfinite(burn_s):
             burn_s = 0.0
 
-        # Subtract burned propellant proportionally from each active pool.
+        # Subtract exact stoichiometric burned mass per propellant from each active pool.
         prop_burned = 0.0
-        for pool_key, mdot in pool_mdot.items():
-            need_mass = mdot * burn_s
-            pool_mass = sum(
-                rem_res[u].get(rn, 0.0) * RESOURCE_DENSITY.get(rn, 0.0)
-                for u in pool_key
-                for rn in pool_res_names[pool_key]
-            )
-            frac = min(1.0, need_mass / pool_mass) if pool_mass > 0 else 0.0
-            prop_burned += pool_mass * frac
-            for u in pool_key:
-                for rn in pool_res_names[pool_key]:
+        for pool_key, prop_mdots in pool_prop_mdot.items():
+            for rn, mdot_rn in prop_mdots.items():
+                if mdot_rn <= 0.0:
+                    continue
+                dens = RESOURCE_DENSITY.get(rn, 0.0)
+                if dens <= 0.0:
+                    continue
+                need_mass = mdot_rn * burn_s
+                avail_mass = sum(rem_res[u].get(rn, 0.0) * dens for u in pool_key)
+                frac = min(1.0, need_mass / avail_mass) if avail_mass > 0.0 else 0.0
+                if frac >= 1.0 - 1e-9:
+                    frac = 1.0
+                prop_burned += avail_mass * frac
+                for u in pool_key:
                     if rn in rem_res[u]:
                         rem_res[u][rn] *= 1.0 - frac
 

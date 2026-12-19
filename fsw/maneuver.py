@@ -59,7 +59,7 @@ def execute_next_node(
         if ker.available:
             stages = ker.stages(ctx.vessel)
             if stages:
-                total_dv = float(stages[0].total_delta_v)
+                total_dv = max((float(s.total_delta_v) for s in stages), default=0.0)
     except Exception:
         total_dv = 0.0
     if total_dv > 0.0 and node_dv > total_dv + 5.0:
@@ -85,6 +85,7 @@ def execute_next_node(
     last_info = time.monotonic()
     last_rem: float | None = None
     dry_since: float | None = None
+    stalled_since: float | None = None
     burn_started = False
 
     try:
@@ -103,20 +104,26 @@ def execute_next_node(
             record_sample(ctx, "burn" if burn_started else "warp")
 
             has_fueled = any(e.active and e.has_fuel for e in v.parts.engines)
-            if rem > 3.0 and (not has_fueled or (v.control.throttle > 0.05 and not burning)):
-                if dry_since is None:
-                    dry_since = now
-                elif (now - dry_since) >= 4.0:
-                    log.warning("Burned out mid-maneuver with %.1f m/s remaining.", rem)
-                    log.debug("%s", ctx.diagnostic_line("BURNOUT"))
-                    record_sample(ctx, "burn", force=True)
-                    record_event(ctx, "burn", f"Burnout ({rem:.0f} m/s rem)")
-                    play_jingle("abort_warn")
-                    mp.abort_node_execution()
-                    v.control.throttle = 0.0
-                    return BurnedOut(remaining_dv=rem, detail=ctx.status_line())
-            else:
-                dry_since = None
+            dry_now = rem > 3.0 and (not has_fueled or (v.control.throttle > 0.05 and not burning))
+            stalled_now = (
+                burn_started
+                and not burning
+                and rem > 3.0
+                and (not active_nodes or active_nodes[0].time_to <= 0.0)
+            )
+            dry_since = (now if dry_since is None else dry_since) if dry_now else None
+            stalled_since = (now if stalled_since is None else stalled_since) if stalled_now else None
+            if (dry_since is not None and (now - dry_since) >= 4.0) or (
+                stalled_since is not None and (now - stalled_since) >= 6.0
+            ):
+                log.warning("Burned out mid-maneuver with %.1f m/s remaining.", rem)
+                log.debug("%s", ctx.diagnostic_line("BURNOUT"))
+                record_sample(ctx, "burn", force=True)
+                record_event(ctx, "burn", f"Burnout ({rem:.0f} m/s rem)")
+                play_jingle("abort_warn")
+                mp.abort_node_execution()
+                v.control.throttle = 0.0
+                return BurnedOut(remaining_dv=rem, detail=ctx.status_line())
 
             rem_changed = last_rem is None or abs(rem - last_rem) >= 0.5
             debug_interval = 2.0 if (burning and rem_changed) else 10.0

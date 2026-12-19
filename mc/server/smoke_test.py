@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from starlette.websockets import WebSocketDisconnect  # noqa: E402
 from server.app import create_app  # noqa: E402
 from server.flights import FlightStore  # noqa: E402
-from tools import career_state  # noqa: E402
+from tools import career_state, inspect_craft, parts as parts_mod  # noqa: E402
 
 
 def _verify_career_state_cache() -> None:
@@ -383,9 +383,143 @@ def _verify_synthetic_v2_multiphase() -> None:
         assert rel["related"][0]["match_reason"] == "group+ut"
 
 
+def _verify_inspect_craft_stoichiometry() -> None:
+    """Verify stoichiometric propellant burn & fairing/top-rooted EnginePlate fuel barriers."""
+
+    def _mk_part(
+        uid: str,
+        *,
+        istg: int = 0,
+        dry_mass: float = 1.0,
+        links: list[str] | None = None,
+        resources: dict[str, float] | None = None,
+        engine: dict | None = None,
+        is_decoupler: bool = False,
+        is_engine_plate: bool = False,
+        decoupled_child: str | None = None,
+        is_fairing: bool = False,
+    ) -> dict:
+        return {
+            "uid": uid,
+            "craft_id": uid.rsplit("_", 1)[-1],
+            "base": uid.rsplit("_", 1)[0],
+            "key": uid.rsplit("_", 1)[0].lower(),
+            "y": 0.0,
+            "istg": istg,
+            "thrust_pct": 100.0,
+            "thrust_str": "100",
+            "fprio": "0",
+            "links": links or [],
+            "att_nodes": {},
+            "fsm": 0,
+            "modules": set(),
+            "abort_actions": {},
+            "fairing_interstage_id": "",
+            "resources": resources or {},
+            "dry_mass": dry_mass,
+            "engine": engine,
+            "gimbal": 2.0,
+            "torque": 10.0,
+            "is_decoupler": is_decoupler,
+            "decoupler_enabled": True,
+            "is_engine_plate": is_engine_plate,
+            "decoupled_child": decoupled_child,
+            "is_clamp": False,
+            "is_fairing": is_fairing,
+            "realchute": None,
+        }
+
+    vulture = {
+        "thrust_vac": 1000.0,
+        "isp_vac": 386.0,
+        "isp_sl": 100.0,
+        "propellants": {"LqdMethane": 3.0, "Oxidizer": 1.0},
+        "is_srb": False,
+    }
+    terrier = {
+        "thrust_vac": 60.0,
+        "isp_vac": 345.0,
+        "isp_sl": 85.0,
+        "propellants": {"LiquidFuel": 0.9, "Oxidizer": 1.1},
+        "is_srb": False,
+    }
+
+    # 1. Stoichiometric guard: orphan Oxidizer + LiquidFuel in the same component must not inflate LCH4/Ox burn.
+    syn_stoich = [
+        _mk_part(
+            "lch4tank_1",
+            istg=1,
+            dry_mass=5.0,
+            links=["lfoxtank_2", "vulture_3"],
+            resources={"LqdMethane": 3000.0, "Oxidizer": 1000.0},
+        ),
+        _mk_part(
+            "lfoxtank_2",
+            istg=1,
+            dry_mass=2.0,
+            resources={"LiquidFuel": 900.0, "Oxidizer": 1100.0},
+        ),
+        _mk_part("vulture_3", istg=1, dry_mass=6.5, engine=vulture),
+    ]
+    rows_stoich = inspect_craft._simulate_stages(syn_stoich)
+    st1 = next(r for r in rows_stoich if r["stage"] == 1)
+    expected_prop = 3000.0 * parts_mod.RESOURCE_DENSITY["LqdMethane"] + 1000.0 * parts_mod.RESOURCE_DENSITY["Oxidizer"]
+    burned_stoich = st1["m_wet"] - st1["m_dry"]
+    assert abs(burned_stoich - expected_prop) < 1e-4, (
+        f"Stoichiometric leak: burned {burned_stoich:.4f}t != expected {expected_prop:.4f}t"
+    )
+
+    # 2. Inverted top-rooted EnginePlate (decoupled_child == parent) blocks LF/Ox crossfeed even without a fairing.
+    syn_ep = [
+        _mk_part(
+            "s2tank_1",
+            istg=1,
+            dry_mass=5.0,
+            links=["terrier_s2_2", "ep_child_3"],
+            resources={"LiquidFuel": 180.0, "Oxidizer": 220.0},
+        ),
+        _mk_part("terrier_s2_2", istg=1, dry_mass=0.5, engine=terrier),
+        _mk_part(
+            "ep_child_3",
+            istg=0,
+            dry_mass=0.25,
+            links=["payload_tank_4"],
+            is_decoupler=True,
+            is_engine_plate=True,
+            decoupled_child="s2tank_1",
+        ),
+        _mk_part(
+            "payload_tank_4",
+            istg=0,
+            dry_mass=2.0,
+            resources={"LiquidFuel": 360.0, "Oxidizer": 440.0},
+        ),
+    ]
+    rows_ep = inspect_craft._simulate_stages(syn_ep)
+    st_ep = next(r for r in rows_ep if r["stage"] == 1)
+    burned_ep = st_ep["m_wet"] - st_ep["m_dry"]
+    assert abs(burned_ep - 2.0) < 1e-4, f"Top-rooted EnginePlate leaked fuel: burned {burned_ep:.4f}t != 2.0000t"
+
+    # 3. Live Artemis 3.craft regression check (when VAB save is present).
+    artemis_path = inspect_craft.VAB_DIR / "Artemis 3.craft"
+    if artemis_path.is_file():
+        catalog = parts_mod.load_part_catalog()
+        parsed = inspect_craft._parse_craft_parts(
+            artemis_path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n"),
+            catalog,
+        )
+        rows_a3 = inspect_craft._simulate_stages(parsed)
+        s9 = next((r for r in rows_a3 if r["stage"] == 9 and r["engines"]), None)
+        assert s9 is not None, "Artemis 3 Stage 9 not found in simulation"
+        prop_s9 = s9["m_wet"] - s9["m_dry"]
+        assert 45.0 <= prop_s9 <= 46.0, f"Artemis 3 Stage 9 prop {prop_s9:.2f}t outside [45.0, 46.0]t"
+        assert 2000.0 <= s9["dv_vac"] <= 2100.0, f"Artemis 3 Stage 9 dV {s9['dv_vac']:.0f} m/s outside [2000, 2100]"
+
+
 def main() -> int:
     _verify_career_state_cache()
     _verify_synthetic_v2_multiphase()
+    _verify_inspect_craft_stoichiometry()
 
     app = create_app()
     with TestClient(app) as client:
@@ -455,7 +589,9 @@ def main() -> int:
             )
 
         duna = client.get("/api/terrain/Duna")
-        assert duna.status_code == 200 and duna.json()["source"] == "smooth"
+        assert duna.status_code == 200 and duna.json()["source"] in ("scansat", "smooth")
+        eeloo = client.get("/api/terrain/Eeloo")
+        assert eeloo.status_code == 200 and eeloo.json()["source"] == "smooth"
 
         # 4. WebSocket handshake & initial snapshots
         with client.websocket_connect("/ws/telemetry") as ws_t:
