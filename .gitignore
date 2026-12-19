@@ -10,3 +10,4 @@ assets/sounds/jingle_showcase.html
 node_modules/
 mc/web/.svelte-kit/
 mc/web/build/
+scratch/

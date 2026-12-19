@@ -1,0 +1,1868 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "persephone_1",
+  "name": "Persephone 1 \u2014 Reusable Duna + Ike Excursion Lander",
+  "designation": "OOPS-PERSEPHONE-01",
+  "subtitle": "3-Seat Single-Stage Reusable (Mk2+Mk1 Lander Cans) \u2022 2\u00d7 LV-909 Terrier (120 kN, 345 s) \u2022 13.70 t Uncrewed / 14.13 t 3-Crew (14.35 t w/ RC Canopies) \u2022 2314 m/s Vac (2263 m/s w/ RC) \u2022 2.74 Duna SL / 7.72 Ike TWR \u2022 7.92 m Stance (+0.59 m Clearance)",
+  "program": "Odyssey",
+  "facility": "VAB",
+  "gravity_ms2": 2.943,
+  "dimensions": {
+    "length_m": 5.366,
+    "standing_height_m": 5.366,
+    "core_diameter_m": 2.5,
+    "stowed_diameter_m": 5.78,
+    "deployed_stance_m": 7.924,
+    "height_to_stance_ratio": 0.68,
+    "nozzle_clearance_m": 0.588,
+    "atlas2_fairing_max_dia_m": 6.0,
+    "tip_over_half_angle_wet_deg": 49.2,
+    "tip_over_half_angle_dry_deg": 46.6,
+    "com_lateral_offset_wet_mm": 2.7,
+    "com_lateral_offset_dry_mm": 6.1,
+    "solar_kerbin_ec_s": 7.26,
+    "solar_duna_ec_s": 3.12,
+    "battery_ec": 1700,
+    "snacks_total": 450,
+    "snacks_endurance_days_3crew": 50
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "Single-Stage Reusable Duna + Ike Excursion Vehicle (Deorbit -> Chute/Retro Landing -> Ascent -> Odysseus 1 LOR & Refuel -> Ike Sortie)",
+      "engine": "2\u00d7 LV-909 \"Terrier\" on EP-25 Short (120.0 kN Vac / 114.0 kN Duna SL, 345 s Vac / 328 s Duna SL, 4\u00b0 Gimbal, Compact)",
+      "propellant": "630 LF / 770 Ox (7.000 t Storable LFO @ 100% Full: X200-8 + 4\u00d7 [FL-T100 + FL-T50-R]) + 95 MP (0.380 t) + 450 Snacks (50 d @ 3 Crew)",
+      "wet_mass_t": 13.7,
+      "wet_mass_crewed_t": 14.131,
+      "wet_mass_crewed_with_rc_canopies_t": 14.351,
+      "burnout_mass_t": 6.7,
+      "burnout_mass_crewed_t": 7.131,
+      "burnout_mass_crewed_with_rc_t": 7.351,
+      "dry_mass_t": 6.02,
+      "vac_dv_ms": 2420,
+      "vac_dv_crewed_ms": 2314,
+      "vac_dv_crewed_with_rc_ms": 2263,
+      "rcs_dv_burnout_ms": 62,
+      "duna_sl_twr": 2.74,
+      "duna_vac_twr": 2.89,
+      "duna_burnout_twr": 5.72,
+      "ike_vac_twr": 7.72,
+      "kerbin_vac_twr": 0.87,
+      "ike_sortie_refuel_min_1biome_t": 2.69,
+      "ike_sortie_refuel_full_100pct_t": 6.41
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "PERSEPHONE 1 \u2014 REUSABLE 3-SEAT DUNA + IKE EXCURSION LANDER (VERTICAL ELEVATION)",
+      "subtitle": "57 Parts \u2022 13.70 t Uncrewed / 14.13 t 3-Crew \u2022 2314 m/s Vac (2263 m/s w/ RC) \u2022 2.74 Duna SL / 7.72 Ike TWR \u2022 7.92 m Stance (+0.59 m Clearance)",
+      "y_min": -4.6,
+      "y_max": 4.6,
+      "z_min": -0.4,
+      "z_max": 6.0
+    }
+  },
+  "parts": [
+    {
+      "id": "nose_docking_port",
+      "callout": 1,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "Specialized Construction",
+      "symmetry": "1\u00d7 (Top Axial \u2014 Highest Point)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 5.083,
+      "resources": {},
+      "fuel_config": "1.25m Axial Nose Port \u2022 Crossfeed DISABLED \u2022 Mates w/ Odysseus 1 PPD-MULT & Centerline Nose",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        5.0827,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.62,
+            "y": 5.083,
+            "w": 1.24,
+            "h": 0.28,
+            "fill": "#cbd5e1",
+            "stroke": "#64748b",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "CRITICAL: Set Fuel Crossfeed = DISABLED so Odysseus 1 and Persephone 1 never cross-drain propellants during cruise",
+        "Use 'Control From Here' on this port for MechJeb Docking Autopilot onto Odysseus 1's PPD-MULT or axial nose berth",
+        "Refuel Persephone 1 in Duna orbit via Alt+Right-Click tank transfer after Duna ascent before departing for Ike"
+      ],
+      "why": "Standard 1.25m nose docking interface compatible with all 4 radial PPD-MULT ports and the centerline Amalthea nose berth on Odysseus 1."
+    },
+    {
+      "id": "probe_core",
+      "callout": 2,
+      "part_name": "probeCoreOcto2_v2",
+      "title": "Probodobodyne OKTO2",
+      "category": "Pods",
+      "tech_node": "Precision Engineering",
+      "symmetry": "1\u00d7 (Inline Uncrewed Avionics)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1480,
+      "z_com_m": 5.022,
+      "resources": {
+        "ElectricCharge": 500.0
+      },
+      "fuel_config": "500 EC | Full SAS | Enables Uncrewed Atlas 2 Launch & Autonomous LKO Docking to Odysseus 1",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        5.0216,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "variant_name": "Gold",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.29,
+            "y": 4.962,
+            "w": 0.58,
+            "h": 0.12,
+            "fill": "#eab308",
+            "stroke": "#fef08a",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Gold; snap inline between Mk1 Lander Can top node and Clamp-O-Tron Docking Port",
+        "Provides full SAS hold (Prograde/Retrograde/Target/Maneuver) for uncrewed LKO delivery to Odysseus 1"
+      ],
+      "why": "Ultra-light 0.04 t full-SAS probe core lets Persephone 1 launch uncrewed on Atlas 2 and dock autonomously to Odysseus 1 before crew boarding."
+    },
+    {
+      "id": "upper_cabin",
+      "callout": 3,
+      "part_name": "landerCabinSmall",
+      "title": "Mk1 Lander Can",
+      "category": "Pods",
+      "tech_node": "Command Modules",
+      "symmetry": "1\u00d7 (Upper 1-Crew Cabin \u2014 3rd Seat)",
+      "count": 1,
+      "dry_mass_t": 0.6,
+      "fuel_mass_t": 0.06,
+      "thrust_kn": 0.0,
+      "cost": 1500,
+      "z_com_m": 4.335,
+      "resources": {
+        "ElectricCharge": 150.0,
+        "MonoPropellant": 15.0
+      },
+      "fuel_config": "1 Crew (3rd Seat; +50 Built-In Snacks) | 15 MP (0.060 t) | 150 EC | 3 kNm RW | 2,000 K Skin",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        4.3355,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.81,
+            "y": 3.705,
+            "w": 1.62,
+            "h": 1.26,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Hatch faces +Z (aligned directly above Mk2 Lander Can hatch); crew transfers internally between Mk1 and Mk2 before surface EVA",
+        "Together with Mk2 Lander Can gives 3 pressurized seats (Pilot + Engineer + Scientist) at 1.955 t dry (-0.645 t lighter than Mk1-3)"
+      ],
+      "why": "Lightweight 0.60 t 3rd crew seat completing the Pilot + Engineer + Scientist excursion team while tapering cleanly to the 1.25m nose docking stack."
+    },
+    {
+      "id": "lower_cabin",
+      "callout": 4,
+      "part_name": "mk2LanderCabin_v2",
+      "title": "Mk2 Lander Can",
+      "category": "Pods",
+      "tech_node": "Heavy Command Modules",
+      "symmetry": "1\u00d7 (ROOT \u2014 Lower 2-Crew Cabin)",
+      "count": 1,
+      "dry_mass_t": 1.355,
+      "fuel_mass_t": 0.16,
+      "thrust_kn": 0.0,
+      "cost": 4000,
+      "z_com_m": 2.959,
+      "resources": {
+        "ElectricCharge": 250.0,
+        "MonoPropellant": 40.0
+      },
+      "fuel_config": "2 Crew (+100 Built-In Snacks -> 150 Pod Snacks Total) | 40 MP (0.160 t) | 250 EC | 15 kNm RW | ROOT",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.9586,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "variant_name": "Lander",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 2.519,
+            "w": 2.5,
+            "h": 1.2,
+            "fill": "#f1f5f9",
+            "stroke": "#475569",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "ROOT PART \u2014 Variant: Lander (2.5m octagonal Apollo-style cabin, flush with Rockomax X200-8 core below)",
+        "EVA hatch on +Z face sits only ~3.1 m above Duna surface \u2014 shortest possible ladder egress",
+        "2,000 K skin tolerance handles mild Duna entry (~650-850 K peak) in the blunt X200-8/EP-25 wake with >1,100 K margin"
+      ],
+      "why": "Squat, wide 2.5m 2-crew excursion cabin with low +Z hatch, 15 kNm RW, and 40 MP \u2014 keeps overall lander height down to 5.37 m."
+    },
+    {
+      "id": "core_tank",
+      "callout": 5,
+      "part_name": "Rockomax8BW",
+      "title": "Rockomax X200-8 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Heavy Rocketry",
+      "symmetry": "1\u00d7 (2.5m Central Storable LFO Core)",
+      "count": 1,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 4.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 2.1,
+      "resources": {
+        "LiquidFuel": 360.0,
+        "Oxidizer": 440.0
+      },
+      "fuel_config": "360 LF / 440 Ox (4.000 t Storable LFO \u2014 Zero Boiloff During Multi-Month Odysseus 1 Cruise)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.1,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "variant_name": "White",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 1.605,
+            "w": 2.5,
+            "h": 0.99,
+            "fill": "#f8fafc",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: White; set Flow Priority = 0 (equal with 4\u00d7 radial pods so CoM stays low and centered throughout burn)",
+        "Storable LF/Ox guarantees zero boiloff and zero ZBO EC draw while docked to Odysseus 1"
+      ],
+      "why": "Short, squat 0.99 m tall 2.5m structural core carrying 4.00 t of storable LFO and serving as the rigid hub for the 4 cruciform pods."
+    },
+    {
+      "id": "radial_pods_fwd",
+      "callout": 6,
+      "part_name": "fuelTankSmallFlat",
+      "title": "FL-T100 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Basic Rocketry",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Front \u00b145\u00b0 Cruciform Pods)",
+      "count": 2,
+      "dry_mass_t": 0.0625,
+      "fuel_mass_t": 0.5,
+      "thrust_kn": 0.0,
+      "cost": 150,
+      "z_com_m": 1.985,
+      "resources": {
+        "LiquidFuel": 45.0,
+        "Oxidizer": 55.0
+      },
+      "fuel_config": "4\u00d7 45 LF / 55 Ox (2.000 t LFO across 4 pods) \u2022 Wide Outrigger Mounts for 4\u00d7 LT-2 Legs",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.3258,
+        1.985,
+        1.3258
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "variant_name": "White",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.951,
+            "y": 1.641,
+            "w": 1.25,
+            "h": 0.688,
+            "fill": "#f8fafc",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 0.701,
+            "y": 1.641,
+            "w": 1.25,
+            "h": 0.688,
+            "fill": "#f8fafc",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Place in 4\u00d7 Radial Symmetry at \u00b145\u00b0 diagonals around Rockomax X200-8 (leaves +Z hatch/ladder and -Z science bay wide open)",
+        "Variant: White; align bottom flush with X200-8 bottom (Y=1.64 m); leave Flow Priority = 0 (balanced drain w/ core)"
+      ],
+      "why": "Cruciform \u00b145\u00b0 1.25m outrigger tanks widen the leg mounting base to 5.00 m without adding height, pushing the deployed stance to 7.92 m."
+    },
+    {
+      "id": "radial_pods_aft",
+      "callout": 6,
+      "part_name": "fuelTankSmallFlat",
+      "title": "FL-T100 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Basic Rocketry",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Aft \u00b1135\u00b0 Cruciform Pods)",
+      "count": 2,
+      "dry_mass_t": 0.0625,
+      "fuel_mass_t": 0.5,
+      "thrust_kn": 0.0,
+      "cost": 150,
+      "z_com_m": 1.985,
+      "resources": {
+        "LiquidFuel": 45.0,
+        "Oxidizer": 55.0
+      },
+      "fuel_config": "Aft Pair of 4\u00d7 Cruciform FL-T100 Pods",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.3258,
+        1.985,
+        -1.3258
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "variant_name": "White",
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Placed together with front pair in 4\u00d7 Radial Symmetry around X200-8"
+      ],
+      "why": "Aft pair of the 4\u00d7 cruciform radial tank and leg outriggers."
+    },
+    {
+      "id": "pod_domes_fwd",
+      "callout": 7,
+      "part_name": "restock-fueltank-sphere-125-1",
+      "title": "FL-T50-R Hemispherical Liquid Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "General Rocketry",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Front \u00b145\u00b0 Pod Caps)",
+      "count": 2,
+      "dry_mass_t": 0.0625,
+      "fuel_mass_t": 0.25,
+      "thrust_kn": 0.0,
+      "cost": 150,
+      "z_com_m": 2.478,
+      "resources": {
+        "LiquidFuel": 22.5,
+        "Oxidizer": 27.5
+      },
+      "fuel_config": "4\u00d7 22.5 LF / 27.5 Ox (1.000 t LFO) -> 7.000 t Total LFO (630 LF / 770 Ox) @ 100% Full",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.3258,
+        2.4775,
+        1.3258
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "variant_name": "White",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.951,
+            "y": 2.298,
+            "w": 1.25,
+            "h": 0.62,
+            "fill": "#f1f5f9",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 0.701,
+            "y": 2.298,
+            "w": 1.25,
+            "h": 0.62,
+            "fill": "#f1f5f9",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap directly onto the top node of the 4\u00d7 FL-T100 pods (4\u00d7 symmetry); Variant: White",
+        "Caps all 4 radial pods aerodynamically for Duna ascent while rounding total stage LFO to exactly 7.000 t at 100% fill"
+      ],
+      "why": "Streamlined hemispherical tank caps reduce Duna ascent drag and dial total propellant to exactly 7.000 t at 100% fill for one-click refueling."
+    },
+    {
+      "id": "pod_domes_aft",
+      "callout": 7,
+      "part_name": "restock-fueltank-sphere-125-1",
+      "title": "FL-T50-R Hemispherical Liquid Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "General Rocketry",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Aft \u00b1135\u00b0 Pod Caps)",
+      "count": 2,
+      "dry_mass_t": 0.0625,
+      "fuel_mass_t": 0.25,
+      "thrust_kn": 0.0,
+      "cost": 150,
+      "z_com_m": 2.478,
+      "resources": {
+        "LiquidFuel": 22.5,
+        "Oxidizer": 27.5
+      },
+      "fuel_config": "Aft Pair of 4\u00d7 FL-T50-R Pod Caps",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.3258,
+        2.4775,
+        -1.3258
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "variant_name": "White",
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Placed together with front pair in 4\u00d7 symmetry atop FL-T100 pods"
+      ],
+      "why": "Aft pair of aerodynamic hemispherical pod caps."
+    },
+    {
+      "id": "engine_plate",
+      "callout": 8,
+      "part_name": "EnginePlate2",
+      "title": "EP-25 Engine Plate",
+      "category": "Structural",
+      "tech_node": "Advanced MetalWorks",
+      "symmetry": "1\u00d7 (2.5m Dual-Engine Mount & Heat-Resistant Belly)",
+      "count": 1,
+      "dry_mass_t": 0.25,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 1.445,
+      "resources": {},
+      "fuel_config": "2-Node Dual Terrier Mount \u2022 2,600 K Belly Heat Shield \u2022 Staging DISABLED (Atlas 2 TD-25 Mates Below)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        1.445,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "variant_name": "Short",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 1.445,
+            "w": 2.5,
+            "h": 0.25,
+            "fill": "#475569",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Short; Node Configuration: 2 (Dual \u00b1X nodes at \u00b10.64 m)",
+        "CRITICAL: Set Staging = DISABLED on EP-25 (Atlas 2's TD-25 decoupler handles LKO separation cleanly)",
+        "2,600 K maxTemp acts as a rugged blunt belly shield during Duna atmospheric entry"
+      ],
+      "why": "Mounts twin Terriers compactly inside the 2.5m core footprint, provides a 2,600 K blunt entry belly, and gives Atlas 2 a clean 2.5m launch interface."
+    },
+    {
+      "id": "main_engines",
+      "callout": 9,
+      "part_name": "liquidEngine3_v2",
+      "title": "LV-909 \"Terrier\" Liquid Fuel Engine",
+      "category": "Engine",
+      "tech_node": "Advanced Rocketry",
+      "symmetry": "2\u00d7 Radial on EP-25 Dual Nodes (\u00b1X = \u00b10.64 m)",
+      "count": 2,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 60.0,
+      "cost": 390,
+      "z_com_m": 1.445,
+      "resources": {},
+      "fuel_config": "120.0 kN Vac / 114.0 kN Duna SL \u2022 345 s Vac / 328 s Duna SL \u2022 4\u00b0 Gimbal \u2022 +0.59 m Ground Clearance",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.64,
+        1.445,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "variant_name": "Compact",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.04,
+            "y": 0.588,
+            "w": 0.8,
+            "h": 0.857,
+            "fill": "#334155",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 0.24,
+            "y": 0.588,
+            "w": 0.8,
+            "h": 0.857,
+            "fill": "#334155",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Compact (eliminates shroud bulk and keeps bells short for +0.588 m ground clearance above footpads)",
+        "Enable all gimbal axes (4\u00b0); twin Terriers give 2.74 Duna SL TWR (minimal gravity drag) and 7.72 Ike TWR"
+      ],
+      "why": "Proven high-Isp (345 s Vac / 328 s Duna SL), short-bell, 4\u00b0-gimbal engine pair delivering high Duna ascent TWR with +0.59 m nozzle clearance."
+    },
+    {
+      "id": "legs_fwd",
+      "callout": 10,
+      "part_name": "landingLeg1-2",
+      "title": "LT-2 Landing Strut",
+      "category": "Ground",
+      "tech_node": "Advanced Landing",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Front \u00b145\u00b0 Outer FL-T100 Walls \u2014 7.92 m Stance)",
+      "count": 2,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 340,
+      "z_com_m": 1.7,
+      "resources": {},
+      "fuel_config": "Stowed Dia 5.78 m (Fits Atlas 2 Flared AE-FF2 <= 6.0 m) | Deployed Stance 7.92 m | +0.59 m Nozzle Clearance",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.924,
+        1.7,
+        1.924
+      ],
+      "rot3d_deg": [
+        -35.0,
+        -135.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        -35.0,
+        135.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -2.06,
+                2.24
+              ],
+              [
+                -2.2,
+                2.12
+              ],
+              [
+                -3.96,
+                0.06
+              ],
+              [
+                -3.82,
+                0.0
+              ]
+            ],
+            "fill": "#64748b",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "polygon",
+            "points": [
+              [
+                2.06,
+                2.24
+              ],
+              [
+                2.2,
+                2.12
+              ],
+              [
+                3.96,
+                0.06
+              ],
+              [
+                3.82,
+                0.0
+              ]
+            ],
+            "fill": "#64748b",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 4\u00d7 Radial Symmetry centered on the outer \u00b145\u00b0 wall of the 4\u00d7 FL-T100 tanks (Y=1.70 m)",
+        "Start Retracted for Atlas 2 AE-FF2 fairing fit (5.78 m stowed dia < 6.0 m AE-FF2 max dia)",
+        "Spring Strength = 1.2, Damper = 1.2 for crisp Parallax-safe Duna & Ike dune touchdown (tip-over half-angle > 46\u00b0)"
+      ],
+      "why": "Heavy-duty LT-2 legs on the cruciform pods yield an ultra-squat 7.92 m stance (0.68:1 height/stance ratio) and +0.59 m engine ground clearance."
+    },
+    {
+      "id": "legs_aft",
+      "callout": 10,
+      "part_name": "landingLeg1-2",
+      "title": "LT-2 Landing Strut",
+      "category": "Ground",
+      "tech_node": "Advanced Landing",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Aft \u00b1135\u00b0 Outer FL-T100 Walls)",
+      "count": 2,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 340,
+      "z_com_m": 1.7,
+      "resources": {},
+      "fuel_config": "Aft Pair of 4\u00d7 LT-2 Landing Struts",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.924,
+        1.7,
+        -1.924
+      ],
+      "rot3d_deg": [
+        -35.0,
+        -45.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        -35.0,
+        45.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Placed together with front pair in 4\u00d7 Radial Symmetry on FL-T100 pods"
+      ],
+      "why": "Aft pair of the 4\u00d7 wide-stance landing struts."
+    },
+    {
+      "id": "chutes_drogue",
+      "callout": 11,
+      "part_name": "RC_radial",
+      "title": "RealChute Radial Chute",
+      "category": "Utility",
+      "tech_node": "Enhanced Survivability",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Front \u00b145\u00b0 Mk1 Lander Can \u2014 Kevlar Drogues)",
+      "count": 2,
+      "dry_mass_t": 0.08,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 4.375,
+      "resources": {},
+      "fuel_config": "2\u00d7 Kevlar Drogues (Supersonic Duna 5.5 km -> 3.0 km, Cut @ 1.0 km) \u2022 Engineer-Repackable on Surface",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.594,
+        4.3755,
+        0.594
+      ],
+      "rot3d_deg": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.78,
+            "y": 4.075,
+            "w": 0.2,
+            "h": 0.6,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 0.58,
+            "y": 4.075,
+            "w": 0.2,
+            "h": 0.6,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Open RealChute Action Groups editor in VAB: configure front pair as 2\u00d7 KEVLAR DROGUES (Target Body: Duna, Mass: 11.5 t)",
+        "Pre-deploy @ 5,500 m AGL (~550 m/s), full deploy @ 3,000 m AGL, auto-cut @ 1,000 m AGL as Mains inflate",
+        "Onboard Engineer repacks all 4 chutes during Duna surface EVA so Persephone 1 returns to Odysseus 1 reusable"
+      ],
+      "why": "High-mounted supersonic Kevlar drogues stabilize Persephone 1 retrograde above CoM and decelerate cleanly to subsonic speeds before Main chute opening."
+    },
+    {
+      "id": "chutes_main",
+      "callout": 11,
+      "part_name": "RC_radial",
+      "title": "RealChute Radial Chute",
+      "category": "Utility",
+      "tech_node": "Enhanced Survivability",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Aft \u00b1135\u00b0 Mk1 Lander Can \u2014 Nylon Mains)",
+      "count": 2,
+      "dry_mass_t": 0.08,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 4.375,
+      "resources": {},
+      "fuel_config": "2\u00d7 Nylon Mains (Duna 11.5 t -> ~24 m/s Terminal Before 150-200 m/s Retro Cushion) \u2022 Engineer-Repackable",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.594,
+        4.3755,
+        -0.594
+      ],
+      "rot3d_deg": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Open RealChute Action Groups editor in VAB: configure aft pair as 2\u00d7 NYLON MAINS (Target Body: Duna, Mass: 11.5 t, Target Speed: 24 m/s)",
+        "Pre-deploy @ 2,500 m AGL, full deploy @ 1,200 m AGL (~25 m diameter each; adds ~0.22 t canopy mass across all 4 chutes)",
+        "Final 150-200 m/s Terrier retro-cushion touches down softly at 0.5 m/s; Engineer repacks on surface EVA"
+      ],
+      "why": "Repackable Nylon Mains strip away >95% of Duna terminal kinetic energy so landing consumes only ~150-200 m/s of LFO."
+    },
+    {
+      "id": "rcs_fwd",
+      "callout": 12,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Specialized Control",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Front \u00b145\u00b0 Mk2 Lander Can Upper Bevels)",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 3.24,
+      "resources": {},
+      "fuel_config": "4\u00d7 5-Way Aero RCS Blocks (Fore/Aft + 4-Axis Translation) \u2022 Low-Drag Shrouded Housings",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.891,
+        3.24,
+        0.891
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Place in 4\u00d7 Radial Symmetry at \u00b145\u00b0 on Mk2 Lander Can upper bevels (Y=3.24 m, cleanly above FL-T50-R domes)",
+        "5-way thrusters give crisp 6-DOF MechJeb docking onto Odysseus 1's PPD-MULT without needing a second RCS ring"
+      ],
+      "why": "Aero-shrouded 5-way RCS blocks handle full 6-DOF docking translation to Odysseus 1 while surviving Duna entry with zero drag penalty."
+    },
+    {
+      "id": "rcs_aft",
+      "callout": 12,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Specialized Control",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (Aft \u00b1135\u00b0 Mk2 Lander Can Upper Bevels)",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 3.24,
+      "resources": {},
+      "fuel_config": "Aft Pair of 4\u00d7 RV-105x5 5-Way RCS Blocks",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.891,
+        3.24,
+        -0.891
+      ],
+      "rot3d_deg": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Placed together with front pair in 4\u00d7 Radial Symmetry on Mk2 Lander Can"
+      ],
+      "why": "Aft pair of the 4\u00d7 symmetric 5-way docking RCS blocks."
+    },
+    {
+      "id": "rcs_tanks",
+      "callout": 13,
+      "part_name": "radialRCSTank",
+      "title": "Stratus-V Roundified Monopropellant Tank",
+      "category": "FuelTank",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2\u00d7 Mirror (\u00b1X Walls of Rockomax X200-8)",
+      "count": 2,
+      "dry_mass_t": 0.02,
+      "fuel_mass_t": 0.08,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 2.1,
+      "resources": {
+        "MonoPropellant": 20.0
+      },
+      "fuel_config": "2\u00d7 20 MP (+ 40 Mk2 + 15 Mk1 = 95 MP / 0.380 t Total -> ~62 m/s RCS \u0394v for Multiple Dockings)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.545,
+        2.1,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Mount symmetrically at \u00b1X on Rockomax X200-8 (Y=2.10 m, centered cleanly between front & aft radial pods)",
+        "Refuel MP from Odysseus 1's depot alongside LFO between Duna and Ike sorties"
+      ],
+      "why": "Brings total monopropellant to 95 MP (within the 80-120 MP target) symmetrically at the core with zero lateral CoM shift."
+    },
+    {
+      "id": "esu_vaults",
+      "callout": 14,
+      "part_name": "ScienceBox",
+      "title": "Experiment Storage Unit",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "2\u00d7 Mirror (\u00b1X Walls of Mk2 Lander Can)",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 3.119,
+      "resources": {},
+      "fuel_config": "2\u00d7 Dual-Copy Science Vaults (1\u00d7 Kerbin Return Copy + 1\u00d7 Odysseus 1 Lab/Backup Copy) \u2022 2,900 K",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.52,
+        3.1186,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Mount symmetrically at \u00b1X on Mk2 Lander Can (Y=3.12 m, cleanly between front & aft radial domes)",
+        "Use 'Collect All' after each biome (Duna surface, Duna atmosphere, Ike surface) to bank duplicate return + lab sets"
+      ],
+      "why": "Stores two complete copies of every Duna and Ike experiment (including atmosphere samples) for both Kerbin return and orbital lab processing."
+    },
+    {
+      "id": "science_jr",
+      "callout": 15,
+      "part_name": "restock-materialbay-radial-1",
+      "title": "SC-9001R Radial Science Jr.",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "1\u00d7 (-Z Aft Wall of Rockomax X200-8)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1800,
+      "z_com_m": 1.995,
+      "resources": {},
+      "fuel_config": "Reusable Materials Bay \u2022 Scientist Resets on EVA Between Duna & Ike Sorties",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        1.995,
+        -1.73
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "variant_name": "Compact",
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Variant: Compact; mount centered on -Z aft wall of Rockomax X200-8 (Y=2.00 m, opposite the +Z EVA ladder)",
+        "Counterbalanced forward (+Z) by Mystery Goo + DTS-M1 + 2\u00d7 Z-400 + 2\u00d7 SEQ-3 + Lights + Ladders (CoM lateral offset < 10 mm!)",
+        "Onboard Scientist resets the bay on EVA after storing data in both ESUs so it flies again on Ike"
+      ],
+      "why": "Full-value Materials Bay tucked cleanly into the aft -Z bay opposite the ladder, resettable by the onboard Scientist for both Duna and Ike."
+    },
+    {
+      "id": "sensor_atmosphere",
+      "callout": 16,
+      "part_name": "sensorAtmosphere",
+      "title": "Atmospheric Fluid Spectro-Variometer",
+      "category": "Science",
+      "tech_node": "Aerodynamics",
+      "symmetry": "1\u00d7 (-Z Aft Wall of Mk2 Lander Can)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6500,
+      "z_com_m": 3.179,
+      "resources": {},
+      "fuel_config": "High-Value Duna Atmospheric Science (Upper Atmosphere, Flying Low, Surface)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        3.1786,
+        -1.46
+      ],
+      "rot3d_deg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Mount centered on -Z aft wall of Mk2 Lander Can (Y=3.18 m, cleanly above SC-9001R)",
+        "Trigger during Duna entry descent (Upper Atmo + Low Atmo) and on the Duna surface before collecting into both ESUs"
+      ],
+      "why": "Captures high-value Duna atmospheric analysis science that airless lunar landers omit."
+    },
+    {
+      "id": "mystery_goo",
+      "callout": 17,
+      "part_name": "GooExperiment",
+      "title": "Mystery Goo\u2122 Containment Unit",
+      "category": "Science",
+      "tech_node": "Start",
+      "symmetry": "1\u00d7 (+Z Front-Port Flank of Mk2 Lander Can \u2014 Balanced by DTS-M1)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 3.119,
+      "resources": {},
+      "fuel_config": "Reusable Mystery Goo \u2022 Scientist Resets on EVA Between Duna & Ike Sorties",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.54,
+        3.1186,
+        1.22
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Mount on +Z front-port flank of Mk2 Lander Can (Y=3.12 m, cleanly clear of +Z EVA hatch and port RCS block)",
+        "Exact 0.050 t mass mirrors Communotron DTS-M1 on the starboard flank and counterbalances SC-9001R aft"
+      ],
+      "why": "Completes the resettable science suite right beside the EVA hatch so the Scientist can reset it effortlessly between Duna and Ike."
+    },
+    {
+      "id": "comms_dish",
+      "callout": 18,
+      "part_name": "mediumDishAntenna",
+      "title": "Communotron DTS-M1",
+      "category": "Communication",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "1\u00d7 (+Z Front-Starboard Flank of Mk2 Lander Can \u2014 Balanced by Mystery Goo)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 900,
+      "z_com_m": 3.119,
+      "resources": {},
+      "fuel_config": "5.0G Shrouded Direct Backup Dish (Retracted During Duna Entry/Ascent; Deployed in Orbit/Surface)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.54,
+        3.1186,
+        1.38
+      ],
+      "rot3d_deg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Mount vertically on +Z front-starboard flank of Mk2 Lander Can (mirrors Mystery Goo at 0.050 t for zero X CoM offset)",
+        "CRITICAL: Keep RETRACTED during Duna atmospheric entry and ascent (use aero-proof 16-S during flight)"
+      ],
+      "why": "Shrouded 5.0G direct dish provides high-gain comms backup for science transmission and balances Mystery Goo across the X axis."
+    },
+    {
+      "id": "comms_omni",
+      "callout": 19,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "Start",
+      "symmetry": "1\u00d7 (-Z Aft Upper Rim of Mk1 Lander Can \u2014 Unbreakable Atmospheric Comms)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 4.785,
+      "resources": {},
+      "fuel_config": "250k Unbreakable Surface-Mount Omni \u2022 158,114 km Range to Iris Duna 100G Relay Ring",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        4.7855,
+        -0.87
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Mount flat horizontally on -Z upper aft rim of Mk1 Lander Can (Y=4.79 m, cleanly above the two aft RealChutes)",
+        "Unbreakable in Duna's atmosphere; links to Iris Duna 100G ring across the entire Duna+Ike system (158,000 km range)"
+      ],
+      "why": "Zero-deployment-risk primary omni antenna guaranteeing continuous kRPC/CommNet link through Duna atmospheric entry, landing, and Ike ops."
+    },
+    {
+      "id": "batteries",
+      "callout": 20,
+      "part_name": "ksp_r_largeBatteryPack",
+      "title": "Z-400 Rechargeable Battery",
+      "category": "Electrical",
+      "tech_node": "Electrics",
+      "symmetry": "2\u00d7 Mirror (Front +Z Inner-Shoulder Walls of Front \u00b145\u00b0 FL-T100 Pods)",
+      "count": 2,
+      "dry_mass_t": 0.02,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 550,
+      "z_com_m": 1.94,
+      "resources": {
+        "ElectricCharge": 400.0
+      },
+      "fuel_config": "2\u00d7 400 EC (+ 500 OKTO2 + 250 Mk2 + 150 Mk1 = 1,700 EC Total -> Full Duna Night Endurance)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.1141,
+        1.94,
+        1.9773
+      ],
+      "rot3d_deg": [
+        0.0,
+        -18.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        18.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Mount symmetrically on the +Z front wall of the front \u00b145\u00b0 FL-T100 pods (Y=2.01 m, angled 18\u00b0 inboard, completely clear of LT-2 legs)",
+        "1,700 EC comfortably powers SAS, comms, and science transmissions through Duna/Ike eclipses"
+      ],
+      "why": "Brings total onboard storage to 1,700 EC (>1,200 EC requirement) while adding forward +Z mass balance opposite SC-9001R."
+    },
+    {
+      "id": "snack_tins",
+      "callout": 21,
+      "part_name": "radialSnackTin",
+      "title": "Radial Snack Tin",
+      "category": "Utility",
+      "tech_node": "Basic Rocketry",
+      "symmetry": "2\u00d7 Mirror (\u00b1X Walls of Mk1 Lander Can \u2014 CoM-Neutral Supply)",
+      "count": 2,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.15,
+      "thrust_kn": 0.0,
+      "cost": 450,
+      "z_com_m": 4.375,
+      "resources": {
+        "Snacks": 150.0
+      },
+      "fuel_config": "2\u00d7 150 Snacks (+ 150 Built-In Pod Snacks = 450 Snacks Total -> 50 Days for 3 Crew @ 3 Meals/Day)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.818,
+        4.3755,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "variant_name": "Logistics",
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Variant: Logistics (matte ReStock finish); mount symmetrically at \u00b1X on Mk1 Lander Can (Y=4.38 m, z=0.00)",
+        "Zero lateral CoM drift as crew consumes Snacks; can trim to 100 each (350 total = 39 d) if desired"
+      ],
+      "why": "Provides 300 extra Snacks (450 total with cabins, >150-250 target) symmetrically on the X axis so consumption never shifts lateral CoM."
+    },
+    {
+      "id": "solar_fwd",
+      "callout": 22,
+      "part_name": "solarPanels1",
+      "title": "SP-W 3x2 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (\u00b1X Side Walls of Front FL-T100 Pods \u2014 Clear of LT-2 Legs)",
+      "count": 2,
+      "dry_mass_t": 0.025,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 440,
+      "z_com_m": 1.95,
+      "resources": {},
+      "fuel_config": "4\u00d7 Shrouded SP-W 3x2 (6.56 EC/s @ Kerbin -> 2.82 EC/s @ Duna) \u2022 Retractable Aero-Safe Housings",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -2.0327,
+        1.95,
+        0.9962
+      ],
+      "rot3d_deg": [
+        0.0,
+        25.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        155.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Mount on the \u00b1X outer-mid walls of all 4 FL-T100 pods (Y=1.99 m, angled 70\u00b0 clear of LT-2 legs, clear of FL-T50-R domes above)",
+        "Retract into aero-safe 2,000 K shrouds before Duna atmospheric entry; extend in orbit and on surface"
+      ],
+      "why": "Shrouded tracking solar arrays deliver ~2.82 EC/s at Duna's 43% solar flux while staying protected inside 2,000 K housings during entry."
+    },
+    {
+      "id": "solar_aft",
+      "callout": 22,
+      "part_name": "solarPanels1",
+      "title": "SP-W 3x2 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "2\u00d7 of 4\u00d7 Radial (\u00b1X Side Walls of Aft FL-T100 Pods)",
+      "count": 2,
+      "dry_mass_t": 0.025,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 440,
+      "z_com_m": 1.95,
+      "resources": {},
+      "fuel_config": "Aft Pair of 4\u00d7 Shrouded SP-W 3x2 Solar Panels",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -2.0327,
+        1.95,
+        -0.9962
+      ],
+      "rot3d_deg": [
+        0.0,
+        -25.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        -155.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Placed symmetrically on the \u00b1X outer-mid walls of the aft FL-T100 pods"
+      ],
+      "why": "Completes 4\u00d7 symmetric shrouded solar array coverage."
+    },
+    {
+      "id": "solar_backup",
+      "callout": 23,
+      "part_name": "solarPanels5",
+      "title": "OX-STAT Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Survivability",
+      "symmetry": "2\u00d7 Mirror (-Z Walls of Aft FL-T100 Pods \u2014 Unbreakable Aero-Proof Backup)",
+      "count": 2,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 2.005,
+      "resources": {},
+      "fuel_config": "+0.70 EC/s @ Kerbin (+0.30 EC/s @ Duna) -> 7.26 EC/s Kerbin / 3.12 EC/s Duna Combined",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.129,
+        2.005,
+        -1.9316
+      ],
+      "rot3d_deg": [
+        0.0,
+        18.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        -18.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Mount flat on the -Z inner-shoulder walls of the aft FL-T100 pods (Y=2.01 m, angled 18\u00b0 inboard, completely clear of aft LT-2 legs)",
+        "Zero deployment failure mode \u2014 keeps OKTO2 & batteries alive even when SP-W 3x2 arrays are stowed for Duna entry"
+      ],
+      "why": "Ultra-light 0.01 t unbreakable solar trickle backup guarantees Persephone 1 can never suffer a dead-battery lockout during stowed entry."
+    },
+    {
+      "id": "thermometer",
+      "callout": 24,
+      "part_name": "sensorThermometer",
+      "title": "2HOT Thermometer",
+      "category": "Science",
+      "tech_node": "Start",
+      "symmetry": "1\u00d7 (-X Port-Forward Wall of Mk2 Lander Can)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 900,
+      "z_com_m": 3.119,
+      "resources": {},
+      "fuel_config": "Full-Biome Temperature Science (Duna Orbit, Atmo, Surface + Ike Orbit & Surface)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.292,
+        3.1186,
+        0.42
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Mount on -X port wall of Mk2 Lander Can forward of the port ESU (Y=3.12 m)"
+      ],
+      "why": "Reusable temperature sensor for Duna and Ike surface/orbital science sweeps."
+    },
+    {
+      "id": "barometer",
+      "callout": 25,
+      "part_name": "sensorBarometer",
+      "title": "PresMat Barometer",
+      "category": "Science",
+      "tech_node": "Stability",
+      "symmetry": "1\u00d7 (-X Port-Aft Wall of Mk2 Lander Can)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 3300,
+      "z_com_m": 3.119,
+      "resources": {},
+      "fuel_config": "Full-Biome Pressure Science (Duna Upper/Low Atmo, Surface + Ike Vacuum)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.292,
+        3.1186,
+        -0.42
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Mount on -X port wall of Mk2 Lander Can aft of the port ESU (Y=3.12 m)"
+      ],
+      "why": "Reusable barometric pressure sensor for Duna atmospheric descent and surface science."
+    },
+    {
+      "id": "seismometer",
+      "callout": 26,
+      "part_name": "sensorAccelerometer",
+      "title": "Double-C Seismic Accelerometer",
+      "category": "Science",
+      "tech_node": "Landing",
+      "symmetry": "1\u00d7 (+X Starboard-Forward Wall of Mk2 Lander Can)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6000,
+      "z_com_m": 3.119,
+      "resources": {},
+      "fuel_config": "Surface Seismic Science (Duna & Ike Surface Biomes)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.292,
+        3.1186,
+        0.42
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Mount on +X starboard wall of Mk2 Lander Can forward of the starboard ESU (Y=3.12 m)"
+      ],
+      "why": "High-value surface accelerometer for Duna and Ike landing sites."
+    },
+    {
+      "id": "gravimax",
+      "callout": 27,
+      "part_name": "sensorGravimeter",
+      "title": "GRAVMAX Negative Gravioli Detector",
+      "category": "Science",
+      "tech_node": "Electronics",
+      "symmetry": "1\u00d7 (+X Starboard-Aft Wall of Mk2 Lander Can)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 8800,
+      "z_com_m": 3.119,
+      "resources": {},
+      "fuel_config": "High-Value Per-Biome Gravity Science (Duna & Ike Low Orbit + Surface)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.292,
+        3.1186,
+        -0.42
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Mount on +X starboard wall of Mk2 Lander Can aft of the starboard ESU (Y=3.12 m)"
+      ],
+      "why": "Highest-value stock sensor \u2014 yields per-biome gravity science in low orbit and on the surface of both Duna and Ike."
+    },
+    {
+      "id": "landing_lights",
+      "callout": 28,
+      "part_name": "spotLight2_v2",
+      "title": "Illuminator Mk2",
+      "category": "Utility",
+      "tech_node": "Electrics",
+      "symmetry": "2\u00d7 Mirror (Front +Z Shoulders of Front \u00b145\u00b0 Pods \u2014 Aimed Downward)",
+      "count": 2,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 100,
+      "z_com_m": 2.485,
+      "resources": {},
+      "fuel_config": "Dual Wide-Beam Duna/Ike Surface Landing Lights \u2022 Angled -25\u00b0 Downward",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.1141,
+        2.485,
+        1.9373
+      ],
+      "rot3d_deg": [
+        25.0,
+        162.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        25.0,
+        -162.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Mount on the upper +Z front shoulders of the front \u00b145\u00b0 pods (Y=2.53 m, directly above Z-400 batteries), pitched 25\u00b0 downward",
+        "Illuminates boulders, slopes, and EVA ladder area during twilight Duna/Ike landings"
+      ],
+      "why": "Provides clear surface depth perception and boulder illumination during final retro touchdown and EVA."
+    },
+    {
+      "id": "ladder_upper",
+      "callout": 29,
+      "part_name": "restock-ladder-static-2",
+      "title": "Pegasus II Mobility Enhancer",
+      "category": "Utility",
+      "tech_node": "Simple Command Modules",
+      "symmetry": "1\u00d7 (+Z Center of Rockomax X200-8 \u2014 Directly Below Mk2 Hatch)",
+      "count": 1,
+      "dry_mass_t": 0.01,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 2.09,
+      "resources": {},
+      "fuel_config": "Fixed Upper Rungs Bridging Mk2 Lander Can +Z Hatch (Y=3.13 m) to Telescopic Ground Ladder",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.09,
+        1.3
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Mount centered on +Z wall of Rockomax X200-8 directly below Mk2 Lander Can hatch (Y=2.09 m)",
+        "Crew transfers internally from Mk1 Lander Can to Mk2 Lander Can and steps directly out onto these rungs"
+      ],
+      "why": "Bridges the Mk2 Lander Can EVA hatch cleanly to the lower telescopic ground ladder."
+    },
+    {
+      "id": "ladder_lower",
+      "callout": 30,
+      "part_name": "telescopicLadder",
+      "title": "Kelus Mobility Enhancer",
+      "category": "Utility",
+      "tech_node": "Space Exploration",
+      "symmetry": "1\u00d7 (+Z Lower Edge of Rockomax X200-8 \u2014 Extends to Y=+0.28 m)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 350,
+      "z_com_m": 1.66,
+      "resources": {},
+      "fuel_config": "Retractable Telescopic Ground Ladder Deploying to Y=+0.28 m (Essential on Duna \u2014 Jetpacks Cannot Lift Off!)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        1.66,
+        1.36
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Mount centered on lower +Z edge of Rockomax X200-8 (Y=1.66 m) directly below Pegasus II",
+        "Deploys downward to Y=+0.28 m (easy Kerbal grab on Duna where EVA jetpacks cannot overcome 0.30 g gravity!)"
+      ],
+      "why": "Completes an unbroken, ground-reaching ladder chain essential for Duna EVA re-boarding where Kerbal jetpacks cannot lift off."
+    },
+    {
+      "id": "cargo_storage",
+      "callout": 31,
+      "part_name": "smallCargoContainer",
+      "title": "SEQ-3 Cargo Storage Unit",
+      "category": "Cargo",
+      "tech_node": "Space Exploration",
+      "symmetry": "2\u00d7 Mirror (Front-Side Top Deck of Mk2 Lander Can \u2014 EVA Repair Kits & Surface Gear)",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 400,
+      "z_com_m": 4.087,
+      "resources": {},
+      "fuel_config": "2\u00d7 SEQ-3 Cargo Units (6 Slots: EVA Repair Kits, EVA Experiments Kit, Spare EVA Fuel) \u2022 Counterbalances SC-9001R",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.1,
+        4.0865,
+        0.62
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": []
+      },
+      "paw_tweaks": [
+        "Mount symmetrically on the flat front-side upper deck of Mk2 Lander Can (x=\u00b11.10 m, z=+0.62 m, Y=4.09 m)",
+        "Pack 2\u00d7 EVA Repair Kit (Engineer chute/leg repairs), 1\u00d7 EVA Experiments Kit, and 2\u00d7 EVA Fuel Cylinders"
+      ],
+      "why": "Adds 6 inventory slots for EVA repair kits and surface experiments while forward-biasing dry CoM to cancel SC-9001R's aft moment."
+    }
+  ]
+}

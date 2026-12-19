@@ -1,0 +1,3884 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "odysseus_1",
+  "name": "Odysseus 1 \u2014 Crewed Duna + Ike Nuclear Mothership",
+  "designation": "OOPS-ODYSSEUS-01",
+  "subtitle": "5.0 m Stout Drum (H500-288+H500-144) + 4\u00d7 Radial Logistics/LH2 Nacelles \u2022 3\u00d7 Neptune NTR (201 kN, 950 s) + MX-1 Garnet + 6\u00d7 XR-175 \u2022 516k LH2 (36.6 t) \u2022 Mk4-1 Amalthea (7 Crew) + 18k Snacks (1,428 d) \u2022 108.6 t Wet \u2022 35.0 m Tall \u2022 3824 m/s Solo / 3365 m/s w/ 12 t Lander",
+  "program": "Odyssey",
+  "facility": "VAB",
+  "gravity_ms2": 2.943,
+  "dimensions": {
+    "length_m": 34.97,
+    "standing_height_m": 34.97,
+    "core_diameter_m": 5.0,
+    "stowed_diameter_m": 12.59,
+    "stowed_radius_max_m": 6.29,
+    "deployed_centrifuge_diameter_m": 15.14,
+    "titan1_fairing_max_diameter_m": 18.0,
+    "recommended_aeff4_flare_diameter_m": 13.0,
+    "combined_height_with_titan1_m": 77.3
+  },
+  "staging": [
+    {
+      "stage": 1,
+      "name": "Copernicus Rev 2 Nuclear Transfer Vehicle \u2014 Outbound w/ 12 t Duna+Ike Lander + Return",
+      "engine": "3\u00d7 NV-100 'Neptune' Trimodal NTR on EP-50 (201.0 kN Vac, 950 s Vac Isp, 3\u00b0 Gimbal, Pure LH2)",
+      "propellant": "516,000 u LH2 (36.56 t in H500-288 + H500-144 5.0m Core + 4\u00d7 H250-64 Radial Nacelles; 25.8 EC/s ZBO Cooling)",
+      "wet_mass_t": 108.59,
+      "burnout_mass_t": 72.03,
+      "dry_mass_t": 48.42,
+      "vac_dv_ms": 3824,
+      "vac_dv_with_12t_lander_ms": 3365,
+      "vac_dv_realistic_duna_rt_ms": 3616,
+      "vac_dv_realistic_duna_rt_with_dry_lander_ms": 3683,
+      "kerbin_twr_solo": 0.189,
+      "kerbin_twr_with_12t_lander": 0.17,
+      "duna_twr_solo": 0.629,
+      "duna_twr_with_12t_lander": 0.566,
+      "burn_time_full_s": 1694,
+      "reactor_power_ec_s": 200.0,
+      "thermal_load_kw": 700.0,
+      "radiator_rejection_kw": 787.5,
+      "snacks_total": 18000,
+      "snacks_endurance_days_7crew_40pct": 1429,
+      "snacks_endurance_days_8crew_40pct": 1250
+    },
+    {
+      "stage": 0,
+      "name": "Mk4-1 'Amalthea' 7-Crew Kerbin Direct Return Capsule (3,800 m/s Direct Entry)",
+      "engine": "Passive Ballistic Entry (Heat Shield 3.75m, 1,800 Ablator @ 3,300 K) + 1\u00d7 RC_stack Drogue + 4\u00d7 RC_radial Mains",
+      "propellant": "1,800 Ablator (1.80 t) + 120 MP (0.48 t) | 2\u00d7 ESU Science Vaults Inside 3.75m Shield Wake",
+      "wet_mass_t": 9.54,
+      "burnout_mass_t": 7.74,
+      "dry_mass_t": 7.26,
+      "vac_dv_ms": 0,
+      "kerbin_twr": 0.0
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "COPERNICUS REV 2 \u2014 5.0m CREWED DUNA + IKE NUCLEAR MOTHERSHIP",
+      "subtitle": "76 Parts \u2022 108.6 t Wet (Titan 1 Single Launch <= 150 t) \u2022 35.0 m Tall (-13.6 m vs v1) \u2022 516k LH2 \u2022 3824 m/s Solo (3365 m/s w/ 12 t Lander) \u2022 1,428 d Snacks (7 Crew)",
+      "y_min": -8.5,
+      "y_max": 8.5,
+      "z_min": -1.0,
+      "z_max": 36.5
+    }
+  },
+  "parts": [
+    {
+      "id": "ret_nose_dock",
+      "callout": 1,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "specializedConstruction",
+      "symmetry": "1\u00d7 (Top Axial Nose Port)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 34.681,
+      "resources": {},
+      "fuel_config": "1.25m Axial Nose Berth \u2014 LKO Crew Transfer / Backup Centerline Lander Berth",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        34.6805,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.623,
+            "y": 34.372,
+            "w": 1.245,
+            "h": 0.594,
+            "fill": "#94a3b8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap onto RealChute Stack Chute top node; Crossfeed OFF during Kerbin reentry prep",
+        "Centerline axial berth for visiting Helios/Athena crew transfer or zero-offset lander boost"
+      ],
+      "why": "Gives the 7-crew Amalthea return capsule a standard 1.25m axial docking port well inside the 3.75m Heat Shield wake."
+    },
+    {
+      "id": "ret_chute_stack",
+      "callout": 2,
+      "part_name": "RC_stack",
+      "title": "RealChute Stack Chute",
+      "category": "none",
+      "tech_node": "specializedControl",
+      "symmetry": "1\u00d7 (Inline 1.25m Drogue Chute)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 0,
+      "z_com_m": 34.526,
+      "resources": {},
+      "fuel_config": "RealChute Stack Chute \u2014 Dual Kevlar Drogue (1,500 m pre-deploy / 1,000 m full)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        34.5261,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 34.361,
+            "w": 1.25,
+            "h": 0.329,
+            "fill": "#f59e0b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Configure in RealChute editor as Kevlar Drogue (redundancy paired with 4\u00d7 radial mains on Amalthea)",
+        "1.25m diameter sits strictly inside the 3.75m Heat Shield wake during 3,800 m/s Kerbin entry"
+      ],
+      "why": "Provides high-speed drogue stabilization for the 9.5 t Amalthea return capsule prior to main canopy deployment."
+    },
+    {
+      "id": "ret_amalthea",
+      "callout": 3,
+      "part_name": "command-mk4-1",
+      "title": "Mk4-1 'Amalthea' Specialized Command Module",
+      "category": "Pods",
+      "tech_node": "heavyLanders",
+      "symmetry": "1\u00d7 (Single-Part 7-Crew Return Capsule)",
+      "count": 1,
+      "dry_mass_t": 5.694,
+      "fuel_mass_t": 0.48,
+      "thrust_kn": 0.0,
+      "cost": 9144,
+      "z_com_m": 32.131,
+      "resources": {
+        "ElectricCharge": 1500.0,
+        "MonoPropellant": 120.0
+      },
+      "fuel_config": "7 Crew | 120 MP (0.48 t) | 1,500 EC | 30 kNm RW | Built-in 1 kN RCS | Shroud=None on 3.75m Shield",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        32.1307,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.865,
+            "y": 31.323,
+            "w": 3.733,
+            "h": 3.143,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 Shroud: None (Basic, bottom01 flush on Heat Shield 3.75m) \u2014 ConfigCache confirms built-in '3.75m' shroud only has 180 u Ablator @ 2,400 K skinMaxTemp, insufficient for 3,800 m/s direct Duna return; stock Heat Shield (3.75m) provides 1,800 u @ 3,300 K",
+        "Launch UNCREWED on Titan 1 (7 crew board in LKO via Helios/Athena); keep 120/120 MP full for reentry attitude trim"
+      ],
+      "why": "Replaces v1's 2-part Pandora+Hitchhiker stack (-1.24 m shorter, 3.73 m base mates flush to Heat Shield 3.75m with zero step and built-in 30 kNm RW + RCS)."
+    },
+    {
+      "id": "ret_rc_radial_ne",
+      "callout": 4,
+      "part_name": "RC_radial",
+      "title": "RealChute Radial Chute",
+      "category": "none",
+      "tech_node": "enhancedSurvivability",
+      "symmetry": "4\u00d7 Radial on Amalthea Cone (NE)",
+      "count": 1,
+      "dry_mass_t": 0.08,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 0,
+      "z_com_m": 33.751,
+      "resources": {},
+      "fuel_config": "4\u00d7 RealChute Radial Main Chutes (6.5 m/s touchdown @ 7.7 t dry / 9.5 t wet return mass)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.7637,
+        33.7507,
+        0.7637
+      ],
+      "rot3d_deg": [
+        -28.0,
+        -45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.51,
+            "y": 33.442,
+            "w": 0.544,
+            "h": 0.59,
+            "fill": "#f59e0b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry on Amalthea upper cone; size in RealChute for 9.5 t mass -> 6.5 m/s Kerbin splashdown",
+        "Max radius ~1.18 m sits 69 cm inside the 3.75m Heat Shield thermal wake"
+      ],
+      "why": "Quad redundant main chutes safely recover the 7-crew Amalthea return capsule and dual ESU science vaults."
+    },
+    {
+      "id": "ret_rc_radial_nw",
+      "callout": 4,
+      "part_name": "RC_radial",
+      "title": "RealChute Radial Chute",
+      "category": "none",
+      "tech_node": "enhancedSurvivability",
+      "symmetry": "4\u00d7 Radial on Amalthea Cone (NW)",
+      "count": 1,
+      "dry_mass_t": 0.08,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 0,
+      "z_com_m": 33.751,
+      "resources": {},
+      "fuel_config": "4\u00d7 RealChute Radial Main Chutes (6.5 m/s touchdown @ 7.7 t dry / 9.5 t wet return mass)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.7637,
+        33.7507,
+        0.7637
+      ],
+      "rot3d_deg": [
+        -28.0,
+        45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.054,
+            "y": 33.442,
+            "w": 0.544,
+            "h": 0.59,
+            "fill": "#f59e0b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry on Amalthea upper cone; size in RealChute for 9.5 t mass -> 6.5 m/s Kerbin splashdown",
+        "Max radius ~1.18 m sits 69 cm inside the 3.75m Heat Shield thermal wake"
+      ],
+      "why": "Quad redundant main chutes safely recover the 7-crew Amalthea return capsule and dual ESU science vaults."
+    },
+    {
+      "id": "ret_rc_radial_se",
+      "callout": 4,
+      "part_name": "RC_radial",
+      "title": "RealChute Radial Chute",
+      "category": "none",
+      "tech_node": "enhancedSurvivability",
+      "symmetry": "4\u00d7 Radial on Amalthea Cone (SE)",
+      "count": 1,
+      "dry_mass_t": 0.08,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 0,
+      "z_com_m": 33.751,
+      "resources": {},
+      "fuel_config": "4\u00d7 RealChute Radial Main Chutes (6.5 m/s touchdown @ 7.7 t dry / 9.5 t wet return mass)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.7637,
+        33.7507,
+        -0.7637
+      ],
+      "rot3d_deg": [
+        -28.0,
+        -135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.51,
+            "y": 33.442,
+            "w": 0.544,
+            "h": 0.59,
+            "fill": "#f59e0b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry on Amalthea upper cone; size in RealChute for 9.5 t mass -> 6.5 m/s Kerbin splashdown",
+        "Max radius ~1.18 m sits 69 cm inside the 3.75m Heat Shield thermal wake"
+      ],
+      "why": "Quad redundant main chutes safely recover the 7-crew Amalthea return capsule and dual ESU science vaults."
+    },
+    {
+      "id": "ret_rc_radial_sw",
+      "callout": 4,
+      "part_name": "RC_radial",
+      "title": "RealChute Radial Chute",
+      "category": "none",
+      "tech_node": "enhancedSurvivability",
+      "symmetry": "4\u00d7 Radial on Amalthea Cone (SW)",
+      "count": 1,
+      "dry_mass_t": 0.08,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 0,
+      "z_com_m": 33.751,
+      "resources": {},
+      "fuel_config": "4\u00d7 RealChute Radial Main Chutes (6.5 m/s touchdown @ 7.7 t dry / 9.5 t wet return mass)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.7637,
+        33.7507,
+        -0.7637
+      ],
+      "rot3d_deg": [
+        -28.0,
+        135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.054,
+            "y": 33.442,
+            "w": 0.544,
+            "h": 0.59,
+            "fill": "#f59e0b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry on Amalthea upper cone; size in RealChute for 9.5 t mass -> 6.5 m/s Kerbin splashdown",
+        "Max radius ~1.18 m sits 69 cm inside the 3.75m Heat Shield thermal wake"
+      ],
+      "why": "Quad redundant main chutes safely recover the 7-crew Amalthea return capsule and dual ESU science vaults."
+    },
+    {
+      "id": "ret_esu_port",
+      "callout": 5,
+      "part_name": "ScienceBox",
+      "title": "Experiment Storage Unit",
+      "category": "Science",
+      "tech_node": "basicScience",
+      "symmetry": "2\u00d7 Symmetry (-X Port Amalthea Flank \u2014 Inside 3.75m Wake)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 33.281,
+      "resources": {},
+      "fuel_config": "Dual Science Vaults (ESU #1 -> Kerbin Recovery | ESU #2 -> Hestia 1 Lab Duplicate)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.54,
+        33.2807,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.8,
+            "y": 32.881,
+            "w": 0.515,
+            "h": 0.8,
+            "fill": "#38bdf8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount flush on Amalthea \u00b1X upper shoulder (outer edge r=1.795 m < 1.874 m Heat Shield 3.75m wake \u2014 +7.9 cm thermal margin)",
+        "Collect All Duna + Ike biome science prior to Kerbin departure"
+      ],
+      "why": "Returns duplicate Duna and Ike science vaults inside the 3.75m heat shield thermal shadow."
+    },
+    {
+      "id": "ret_esu_stbd",
+      "callout": 5,
+      "part_name": "ScienceBox",
+      "title": "Experiment Storage Unit",
+      "category": "Science",
+      "tech_node": "basicScience",
+      "symmetry": "2\u00d7 Symmetry (+X Starboard Amalthea Flank \u2014 Inside 3.75m Wake)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 33.281,
+      "resources": {},
+      "fuel_config": "Dual Science Vaults (ESU #1 -> Kerbin Recovery | ESU #2 -> Hestia 1 Lab Duplicate)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.54,
+        33.2807,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.285,
+            "y": 32.881,
+            "w": 0.515,
+            "h": 0.8,
+            "fill": "#38bdf8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount flush on Amalthea \u00b1X upper shoulder (outer edge r=1.795 m < 1.874 m Heat Shield 3.75m wake \u2014 +7.9 cm thermal margin)",
+        "Collect All Duna + Ike biome science prior to Kerbin departure"
+      ],
+      "why": "Returns duplicate Duna and Ike science vaults inside the 3.75m heat shield thermal shadow."
+    },
+    {
+      "id": "ret_heatshield",
+      "callout": 6,
+      "part_name": "HeatShield3",
+      "title": "Heat Shield (3.75m)",
+      "category": "Thermal",
+      "tech_node": "advHeatManagement",
+      "symmetry": "1\u00d7 (3.75m Interplanetary Reentry Shield)",
+      "count": 1,
+      "dry_mass_t": 1.0,
+      "fuel_mass_t": 1.8,
+      "thrust_kn": 0.0,
+      "cost": 1100,
+      "z_com_m": 31.135,
+      "resources": {
+        "Ablator": 1800.0
+      },
+      "fuel_config": "1,800 Ablator (1.80 t) | 3,300 K Skin Limit | Flush 3.75m Match to Amalthea @ 3,800 m/s",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        31.1347,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.874,
+            "y": 30.879,
+            "w": 3.746,
+            "h": 0.52,
+            "fill": "#1e293b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Disable shroud in VAB; full 1,800/1,800 Ablator required for 3,800 m/s direct Duna-return Kerbin entry (Amalthea built-in shroud is only 180 u @ 2,400 K)",
+        "Flush 3.75m diameter matches Amalthea's 3.73 m base to within 7 mm"
+      ],
+      "why": "Provides full 3,300 K / 1,800 Ablator thermal protection for 3,800 m/s direct Duna return with a flush 3.75m aerodynamic match to Amalthea.",
+      "variant_name": "Black"
+    },
+    {
+      "id": "ret_td25",
+      "callout": 7,
+      "part_name": "Decoupler_2",
+      "title": "TD-25 Decoupler",
+      "category": "Coupling",
+      "tech_node": "specializedConstruction",
+      "symmetry": "1\u00d7 (Clean Heat-Shield Separation Stage)",
+      "count": 1,
+      "dry_mass_t": 0.16,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 30.779,
+      "resources": {},
+      "fuel_config": "Stage 0 Pre-Entry Sep \u2014 Drops Clamp-O-Tron Sr. Ring Cleanly Off Heat Shield Face",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        30.7787,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 30.678,
+            "w": 2.5,
+            "h": 0.2,
+            "fill": "#64748b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Arrow UP toward Heat Shield (3.75m) base; fire after undocking from Copernicus before 70 km atmospheric interface"
+      ],
+      "why": "Leaves the 3.75m heat shield ablator face 100% unobstructed while allowing rigid 2.5m Sr. docking on Copernicus."
+    },
+    {
+      "id": "ret_dock_sr",
+      "callout": 8,
+      "part_name": "dockingPortLarge",
+      "title": "Clamp-O-Tron Docking Port Sr.",
+      "category": "Coupling",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (Return Stack Aft 2.5m Docking Ring)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 980,
+      "z_com_m": 30.679,
+      "resources": {},
+      "fuel_config": "2.5m Rigid Mate to Copernicus Forward PPD-MULT Hub",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        30.6787,
+        0.0
+      ],
+      "rot3d_deg": [
+        180.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 30.369,
+            "w": 2.5,
+            "h": 0.429,
+            "fill": "#94a3b8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Inverted 180\u00b0 to mate directly with Copernicus forward Clamp-O-Tron Sr.; Crossfeed OFF",
+        "Autostrut through Sr. port for zero-flex NTR burns"
+      ],
+      "why": "Rigid 2.5m mechanical attachment during Duna transit and clean undocking before Kerbin entry."
+    },
+    {
+      "id": "fwd_dock_sr",
+      "callout": 9,
+      "part_name": "dockingPortLarge",
+      "title": "Clamp-O-Tron Docking Port Sr.",
+      "category": "Coupling",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (Mothership Forward Axial 2.5m Return-Stack Berth)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 980,
+      "z_com_m": 30.099,
+      "resources": {},
+      "fuel_config": "2.5m Axial Berth \u2014 Carries 7-Crew Amalthea Return Stack Outbound & Home",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        30.0987,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 29.98,
+            "w": 2.5,
+            "h": 0.429,
+            "fill": "#94a3b8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap onto PPD-MULT top (+Y) node; Crossfeed OFF"
+      ],
+      "why": "Mothership-side 2.5m axial docking berth for the Amalthea Return Stack (reusable on future windows)."
+    },
+    {
+      "id": "fwd_hub",
+      "callout": 10,
+      "part_name": "sspx-hub-25-1",
+      "title": "PPD-MULT Multi-Point Station Connector",
+      "category": "Structural",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (Forward 6-Way 2.5m Multi-Port Docking Hub)",
+      "count": 1,
+      "dry_mass_t": 3.0,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 4000,
+      "z_com_m": 28.617,
+      "resources": {},
+      "fuel_config": "6\u00d7 2.5m Faces: +Y Return Stack | +X Lander | -X Tanker | +Z Crew Shuttle | -Z Aux Tug",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        28.6167,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.53,
+            "y": 27.087,
+            "w": 3.06,
+            "h": 3.06,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 typeSwitch: Regular (6-way); surfaceSwitch: White",
+        "All 4 radial faces equipped with symmetric Clamp-O-Tron berths (RA-100 & Oculus moved off hub in Rev 2)"
+      ],
+      "why": "Clean, fully symmetric 4-port radial docking manifold for the 12 t Duna+Ike Lander, propellant tankers, and visiting crew shuttles."
+    },
+    {
+      "id": "fwd_pas_stbd",
+      "callout": 11,
+      "part_name": "sspx-adapter-125-25-1",
+      "title": "PPD-PAS Flat Adapter",
+      "category": "Structural",
+      "tech_node": "composites",
+      "symmetry": "4\u00d7 Radial on PPD-MULT (STBD)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 28.617,
+      "resources": {},
+      "fuel_config": "2.5m -> 1.25m Flat Adapter (PRIMARY 12 t Duna+Ike Reusable Lander Berth (+X))",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.566,
+        28.6167,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.438,
+            "y": 27.297,
+            "w": 0.358,
+            "h": 2.639,
+            "fill": "#cbd5e1",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap onto PPD-MULT stbd node (surfaceSwitch: White); flush 2.5m->1.25m step with zero standoff"
+      ],
+      "why": "Flush low-profile adapter stepping PPD-MULT's 4 radial 2.5m faces cleanly to 1.25m Clamp-O-Tron ports."
+    },
+    {
+      "id": "fwd_dock_stbd",
+      "callout": 12,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "specializedConstruction",
+      "symmetry": "4\u00d7 Radial on PPD-MULT (STBD)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 28.617,
+      "resources": {},
+      "fuel_config": "Open 1.25m Berth \u2014 PRIMARY 12 t Duna+Ike Reusable Lander Berth (+X)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.75,
+        28.6167,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.442,
+            "y": 27.994,
+            "w": 0.594,
+            "h": 1.245,
+            "fill": "#94a3b8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap onto stbd PPD-PAS Flat Adapter; enable Crossfeed on demand for lander/tanker servicing"
+      ],
+      "why": "Provides 4 symmetric open 1.25m docking berths around the forward hub with zero giant dish obstruction."
+    },
+    {
+      "id": "fwd_pas_port",
+      "callout": 11,
+      "part_name": "sspx-adapter-125-25-1",
+      "title": "PPD-PAS Flat Adapter",
+      "category": "Structural",
+      "tech_node": "composites",
+      "symmetry": "4\u00d7 Radial on PPD-MULT (PORT)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 28.617,
+      "resources": {},
+      "fuel_config": "2.5m -> 1.25m Flat Adapter (SYMMETRIC Propellant Tanker Berth (-X))",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.566,
+        28.6167,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.796,
+            "y": 27.297,
+            "w": 0.358,
+            "h": 2.639,
+            "fill": "#cbd5e1",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap onto PPD-MULT port node (surfaceSwitch: White); flush 2.5m->1.25m step with zero standoff"
+      ],
+      "why": "Flush low-profile adapter stepping PPD-MULT's 4 radial 2.5m faces cleanly to 1.25m Clamp-O-Tron ports."
+    },
+    {
+      "id": "fwd_dock_port",
+      "callout": 12,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "specializedConstruction",
+      "symmetry": "4\u00d7 Radial on PPD-MULT (PORT)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 28.617,
+      "resources": {},
+      "fuel_config": "Open 1.25m Berth \u2014 SYMMETRIC Propellant Tanker Berth (-X)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.75,
+        28.6167,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.036,
+            "y": 27.994,
+            "w": 0.594,
+            "h": 1.245,
+            "fill": "#94a3b8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap onto port PPD-PAS Flat Adapter; enable Crossfeed on demand for lander/tanker servicing"
+      ],
+      "why": "Provides 4 symmetric open 1.25m docking berths around the forward hub with zero giant dish obstruction."
+    },
+    {
+      "id": "fwd_pas_dorsal",
+      "callout": 11,
+      "part_name": "sspx-adapter-125-25-1",
+      "title": "PPD-PAS Flat Adapter",
+      "category": "Structural",
+      "tech_node": "composites",
+      "symmetry": "4\u00d7 Radial on PPD-MULT (DORSAL)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 28.617,
+      "resources": {},
+      "fuel_config": "2.5m -> 1.25m Flat Adapter (SYMMETRIC Crew Shuttle Berth (+Z))",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        28.6167,
+        1.566
+      ],
+      "rot3d_deg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.319,
+            "y": 27.297,
+            "w": 2.639,
+            "h": 2.639,
+            "fill": "#cbd5e1",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap onto PPD-MULT dorsal node (surfaceSwitch: White); flush 2.5m->1.25m step with zero standoff"
+      ],
+      "why": "Flush low-profile adapter stepping PPD-MULT's 4 radial 2.5m faces cleanly to 1.25m Clamp-O-Tron ports."
+    },
+    {
+      "id": "fwd_dock_dorsal",
+      "callout": 12,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "specializedConstruction",
+      "symmetry": "4\u00d7 Radial on PPD-MULT (DORSAL)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 28.617,
+      "resources": {},
+      "fuel_config": "Open 1.25m Berth \u2014 SYMMETRIC Crew Shuttle Berth (+Z)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        28.6167,
+        1.75
+      ],
+      "rot3d_deg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.623,
+            "y": 27.994,
+            "w": 1.245,
+            "h": 1.245,
+            "fill": "#94a3b8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap onto dorsal PPD-PAS Flat Adapter; enable Crossfeed on demand for lander/tanker servicing"
+      ],
+      "why": "Provides 4 symmetric open 1.25m docking berths around the forward hub with zero giant dish obstruction."
+    },
+    {
+      "id": "fwd_pas_nadir",
+      "callout": 11,
+      "part_name": "sspx-adapter-125-25-1",
+      "title": "PPD-PAS Flat Adapter",
+      "category": "Structural",
+      "tech_node": "composites",
+      "symmetry": "4\u00d7 Radial on PPD-MULT (NADIR)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 28.617,
+      "resources": {},
+      "fuel_config": "2.5m -> 1.25m Flat Adapter (SYMMETRIC Auxiliary / Tug Berth (-Z))",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        28.6167,
+        -1.566
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.319,
+            "y": 27.297,
+            "w": 2.639,
+            "h": 2.639,
+            "fill": "#cbd5e1",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap onto PPD-MULT nadir node (surfaceSwitch: White); flush 2.5m->1.25m step with zero standoff"
+      ],
+      "why": "Flush low-profile adapter stepping PPD-MULT's 4 radial 2.5m faces cleanly to 1.25m Clamp-O-Tron ports."
+    },
+    {
+      "id": "fwd_dock_nadir",
+      "callout": 12,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "specializedConstruction",
+      "symmetry": "4\u00d7 Radial on PPD-MULT (NADIR)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 28.617,
+      "resources": {},
+      "fuel_config": "Open 1.25m Berth \u2014 SYMMETRIC Auxiliary / Tug Berth (-Z)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        28.6167,
+        -1.75
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.623,
+            "y": 27.994,
+            "w": 1.245,
+            "h": 1.245,
+            "fill": "#94a3b8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap onto nadir PPD-PAS Flat Adapter; enable Crossfeed on demand for lander/tanker servicing"
+      ],
+      "why": "Provides 4 symmetric open 1.25m docking berths around the forward hub with zero giant dish obstruction."
+    },
+    {
+      "id": "fwd_panorama",
+      "callout": 13,
+      "part_name": "sspx-observation-25-1",
+      "title": "PPD-24 'Panorama' Observation Module",
+      "category": "Utility",
+      "tech_node": "specializedCommandModules",
+      "symmetry": "1\u00d7 (Forward Cupola Observation Bridge \u2014 4 Crew)",
+      "count": 1,
+      "dry_mass_t": 2.5,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 4000,
+      "z_com_m": 25.761,
+      "resources": {},
+      "fuel_config": "4 Crew | 360\u00b0 Armored Glass Bridge (Hermes Cue) | Zero-G Observation Deck",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        25.7607,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.906,
+            "y": 24.34,
+            "w": 3.813,
+            "h": 2.839,
+            "fill": "#bae6fd",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "surfaceSwitch: White; panoramic 360-degree command bridge during Duna/Ike orbital ops"
+      ],
+      "why": "Signature Hermes-style panoramic observation bridge housing 4 crew with unobstructed views of docking and Duna."
+    },
+    {
+      "id": "fwd_wharf",
+      "callout": 14,
+      "part_name": "sspx-core-25-1",
+      "title": "PPD-8 'Wharf' Station Core",
+      "category": "Pods",
+      "tech_node": "specializedCommandModules",
+      "symmetry": "1\u00d7 (Command Core & Orbital Science/Comms Ring \u2014 4 Crew)",
+      "count": 1,
+      "dry_mass_t": 3.01,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 7225,
+      "z_com_m": 23.401,
+      "resources": {
+        "ElectricCharge": 200.0
+      },
+      "fuel_config": "4 Crew | 20 kNm RW | 200 EC | Hosts Oculus (-Z), 88-88 & SCAN-R2 (+Z), M4435 (-X), 16-S (+X)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        23.4007,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.44,
+            "y": 22.368,
+            "w": 2.887,
+            "h": 2.066,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "surfaceSwitch: White; primary crewed command core with 20 kNm reaction wheels",
+        "Balanced science & comms ring: Oculus (-Z) counterbalanced by SCAN-R2 + Communotron 88-88 (+Z) -> < 3 mm lateral CoM offset"
+      ],
+      "why": "High-authority 2.5m station command core carrying the consolidated orbital science, deep-space comms, and forward RCS ring."
+    },
+    {
+      "id": "sci_oculus",
+      "callout": 15,
+      "part_name": "sspx-cupola-telescope-125-1",
+      "title": "PAS-T 'Oculus' Remote Telescope",
+      "category": "Science",
+      "tech_node": "scienceTech",
+      "symmetry": "1\u00d7 (-Z Nadir on PPD-8 'Wharf' \u2014 Orbital Science Ring)",
+      "count": 1,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1300,
+      "z_com_m": 23.401,
+      "resources": {},
+      "fuel_config": "PAS-T 'Oculus' Remote Telescope \u2014 Duna & Ike Orbital Visual/Science Imaging",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        23.4007,
+        -1.98
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.776,
+            "y": 22.625,
+            "w": 1.555,
+            "h": 1.555,
+            "fill": "#38bdf8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach via node_attach onto -Z nadir face of PPD-8 'Wharf' (clears Panorama above and Coriolis below by +21 cm)",
+        "Counterbalanced directly opposite SCAN-R2 + Communotron 88-88 on +Z face (< 4 mm Z-CoM offset)"
+      ],
+      "why": "Dedicated orbital science telescope consolidated onto the PPD-8 science ring so PPD-MULT keeps all 4 radial docking berths open."
+    },
+    {
+      "id": "comm_88_88",
+      "callout": 16,
+      "part_name": "commDish",
+      "title": "Communotron 88-88",
+      "category": "Communication",
+      "tech_node": "experimentalElectrics",
+      "symmetry": "1\u00d7 (+Z Dorsal Upper on PPD-8 'Wharf' \u2014 100G Compact Direct Dish)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 4200,
+      "z_com_m": 23.961,
+      "resources": {},
+      "fuel_config": "100G Retractable DIRECT Dish (158 Gm to KSC L3 250G DSN = 4.5\u00d7 Duna Opposition; Zero Overhang)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        23.9607,
+        1.58
+      ],
+      "rot3d_deg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.176,
+            "y": 23.784,
+            "w": 0.353,
+            "h": 0.353,
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Replaces v1's giant 0.65 t RA-100 + 0.32 t PPD-PAS standoff (-0.87 t saved, zero fairing overhang)",
+        "Iris Duna (3\u00d7 100G) & Iris Deep (3\u00d7 169.4G) already handle all relay links; 88-88 gives 158 Gm direct KSC DSN link"
+      ],
+      "why": "Compact 0.10 t retractable 100G direct dish delivering 4.5\u00d7 Duna opposition range with zero giant dish overhang."
+    },
+    {
+      "id": "sci_scan_r2",
+      "callout": 17,
+      "part_name": "scansat-resources-mise-1",
+      "title": "SCAN-R2 Advanced Resource Mapper",
+      "category": "Science",
+      "tech_node": "scienceTech",
+      "symmetry": "1\u00d7 (+Z Dorsal Lower on PPD-8 'Wharf' \u2014 High-Res Resource Scanner)",
+      "count": 1,
+      "dry_mass_t": 0.275,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 15000,
+      "z_com_m": 23.081,
+      "resources": {},
+      "fuel_config": "SCAN-R2 Advanced Resource Mapper \u2014 Duna & Ike Orbital Ore/Resource Survey",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        23.0807,
+        1.58
+      ],
+      "rot3d_deg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.323,
+            "y": 22.853,
+            "w": 0.602,
+            "h": 0.454,
+            "fill": "#38bdf8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount flush on +Z face of PPD-8 'Wharf' 0.88 m below Communotron 88-88 (counterbalances -Z Oculus)",
+        "Activate via craft.start_scansat() in Duna/Ike orbit"
+      ],
+      "why": "High-resolution SCANsat resource mapper for Duna/Ike site selection, placed opposite Oculus for < 4 mm lateral CoM offset."
+    },
+    {
+      "id": "sci_m4435",
+      "callout": 18,
+      "part_name": "OrbitalScanner",
+      "title": "M4435 Narrow-Band Scanner",
+      "category": "Science",
+      "tech_node": "scienceTech",
+      "symmetry": "1\u00d7 (-X Port Lower on PPD-8 'Wharf' \u2014 Narrow-Band Ore Scanner)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 23.151,
+      "resources": {},
+      "fuel_config": "M4435 Narrow-Band Scanner \u2014 Pinpoint Surface Ore Spot-Check",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.58,
+        23.1507,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.762,
+            "y": 22.642,
+            "w": 0.392,
+            "h": 1.018,
+            "fill": "#38bdf8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Compact; mount flush on -X face of PPD-8 'Wharf' below standard sensor strip"
+      ],
+      "why": "Pairs with SCAN-R2 for pinpoint KerbNet ore scouting prior to Duna and Ike surface sorties.",
+      "variant_name": "Compact"
+    },
+    {
+      "id": "sci_gravioli",
+      "callout": 19,
+      "part_name": "sensorGravimeter",
+      "title": "GRAVMAX Negative Gravioli Detector",
+      "category": "Science",
+      "tech_node": "electronics",
+      "symmetry": "1\u00d7 (-X Port Upper Sensor Strip on PPD-8 'Wharf')",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 8800,
+      "z_com_m": 23.901,
+      "resources": {},
+      "fuel_config": "GRAVMAX Gravioli (Orbital Biome Sweeps)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.48,
+        23.9007,
+        -0.3
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.514,
+            "y": 23.779,
+            "w": 0.167,
+            "h": 0.243,
+            "fill": "#38bdf8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on -X upper flank of PPD-8 'Wharf' (0.75 m above M4435; easy EVA access)"
+      ],
+      "why": "Standard orbital science instrument (GRAVMAX Gravioli (Orbital Biome Sweeps)) feeding both direct transmission and Return Stack ESU recovery."
+    },
+    {
+      "id": "sci_thermo",
+      "callout": 19,
+      "part_name": "sensorThermometer",
+      "title": "2HOT Thermometer",
+      "category": "Science",
+      "tech_node": "start",
+      "symmetry": "1\u00d7 (-X Port Upper Sensor Strip on PPD-8 'Wharf')",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 900,
+      "z_com_m": 23.901,
+      "resources": {},
+      "fuel_config": "2HOT Thermometer (Space Low/High & Upper Atmo)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.48,
+        23.9007,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.49,
+            "y": 23.765,
+            "w": 0.117,
+            "h": 0.264,
+            "fill": "#38bdf8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on -X upper flank of PPD-8 'Wharf' (0.75 m above M4435; easy EVA access)"
+      ],
+      "why": "Standard orbital science instrument (2HOT Thermometer (Space Low/High & Upper Atmo)) feeding both direct transmission and Return Stack ESU recovery."
+    },
+    {
+      "id": "sci_baro",
+      "callout": 19,
+      "part_name": "sensorBarometer",
+      "title": "PresMat Barometer",
+      "category": "Science",
+      "tech_node": "stability",
+      "symmetry": "1\u00d7 (-X Port Upper Sensor Strip on PPD-8 'Wharf')",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 880,
+      "z_com_m": 23.901,
+      "resources": {},
+      "fuel_config": "PresMat Barometer (Upper-Atmo Reference)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.48,
+        23.9007,
+        0.3
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.514,
+            "y": 23.779,
+            "w": 0.159,
+            "h": 0.243,
+            "fill": "#38bdf8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on -X upper flank of PPD-8 'Wharf' (0.75 m above M4435; easy EVA access)"
+      ],
+      "why": "Standard orbital science instrument (PresMat Barometer (Upper-Atmo Reference)) feeding both direct transmission and Return Stack ESU recovery."
+    },
+    {
+      "id": "comm_16s",
+      "callout": 20,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "start",
+      "symmetry": "1\u00d7 (+X Starboard on PPD-8 'Wharf' \u2014 Always-On Omni Backup)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 23.401,
+      "resources": {},
+      "fuel_config": "500k Fixed Omni DIRECT \u2014 Unbreakable Close-Range LKO / Iris-Duna Relay Link",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.49,
+        23.4007,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.4,
+            "y": 22.807,
+            "w": 0.157,
+            "h": 1.187,
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount flush on +X face of PPD-8 'Wharf'; always-on backup link to Iris-Duna (158,114 km range)"
+      ],
+      "why": "Unbreakable fixed omni backup antenna maintaining continuous local relay link even while the 88-88 dish is stowed."
+    },
+    {
+      "id": "rcs_fwd_ne",
+      "callout": 21,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "advFlightControl",
+      "symmetry": "4\u00d7 Radial Forward RCS Quad (NE on PPD-8 'Wharf')",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 23.401,
+      "resources": {},
+      "fuel_config": "4\u00d7 4-Way 1.0 kN Forward RCS (Paired w/ Aft Quad on H500-288)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.0324,
+        23.4007,
+        1.0324
+      ],
+      "rot3d_deg": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.819,
+            "y": 23.17,
+            "w": 0.586,
+            "h": 0.459,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry at 45\u00b0 on PPD-8 'Wharf' (45\u00b0 clear of cardinal science/comms bays)"
+      ],
+      "why": "Provides balanced forward translation and attitude torque paired with the aft RCS quad."
+    },
+    {
+      "id": "rcs_fwd_nw",
+      "callout": 21,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "advFlightControl",
+      "symmetry": "4\u00d7 Radial Forward RCS Quad (NW on PPD-8 'Wharf')",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 23.401,
+      "resources": {},
+      "fuel_config": "4\u00d7 4-Way 1.0 kN Forward RCS (Paired w/ Aft Quad on H500-288)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.0324,
+        23.4007,
+        1.0324
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.407,
+            "y": 23.17,
+            "w": 0.586,
+            "h": 0.459,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry at 45\u00b0 on PPD-8 'Wharf' (45\u00b0 clear of cardinal science/comms bays)"
+      ],
+      "why": "Provides balanced forward translation and attitude torque paired with the aft RCS quad."
+    },
+    {
+      "id": "rcs_fwd_se",
+      "callout": 21,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "advFlightControl",
+      "symmetry": "4\u00d7 Radial Forward RCS Quad (SE on PPD-8 'Wharf')",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 23.401,
+      "resources": {},
+      "fuel_config": "4\u00d7 4-Way 1.0 kN Forward RCS (Paired w/ Aft Quad on H500-288)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.0324,
+        23.4007,
+        -1.0324
+      ],
+      "rot3d_deg": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.82,
+            "y": 23.17,
+            "w": 0.586,
+            "h": 0.459,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry at 45\u00b0 on PPD-8 'Wharf' (45\u00b0 clear of cardinal science/comms bays)"
+      ],
+      "why": "Provides balanced forward translation and attitude torque paired with the aft RCS quad."
+    },
+    {
+      "id": "rcs_fwd_sw",
+      "callout": 21,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "advFlightControl",
+      "symmetry": "4\u00d7 Radial Forward RCS Quad (SW on PPD-8 'Wharf')",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 23.401,
+      "resources": {},
+      "fuel_config": "4\u00d7 4-Way 1.0 kN Forward RCS (Paired w/ Aft Quad on H500-288)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.0324,
+        23.4007,
+        -1.0324
+      ],
+      "rot3d_deg": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.405,
+            "y": 23.17,
+            "w": 0.586,
+            "h": 0.459,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry at 45\u00b0 on PPD-8 'Wharf' (45\u00b0 clear of cardinal science/comms bays)"
+      ],
+      "why": "Provides balanced forward translation and attitude torque paired with the aft RCS quad."
+    },
+    {
+      "id": "hab_coriolis",
+      "callout": 22,
+      "part_name": "sspx-inflatable-centrifuge-25-1",
+      "title": "PPF-C 'Coriolis' Inflatable Centrifuge Module",
+      "category": "Utility",
+      "tech_node": "advMetalworks",
+      "symmetry": "1\u00d7 (Mid-Ship Artificial-Gravity Crew Hab & SoilRecycler)",
+      "count": 1,
+      "dry_mass_t": 8.0,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 20400,
+      "z_com_m": 20.887,
+      "resources": {
+        "ElectricCharge": 400.0
+      },
+      "fuel_config": "8 Crew | 15.1 m Deployed Ring | Built-in SoilRecycler (Cap 8 @ 40% -> 1,428 d for 7 Crew / 1,250 d for 8)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        20.8867,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -7.571,
+            "y": 19.282,
+            "w": 15.141,
+            "h": 3.174,
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Launch DEFLATED inside Titan 1 AE-FF4 fairing (stowed diam 3.8 m); inflate & spin in LKO (+1.68 m clear above radial nacelle tips)",
+        "Start built-in SoilRecycler (capacity 8 @ 40% efficiency); NO PPD-F412M needed"
+      ],
+      "why": "Artificial-gravity deep-space crew habitat for all 7-8 crew with built-in 8-crew SoilRecycler extending 18k Snacks to 1,428 days."
+    },
+    {
+      "id": "bus_rgu",
+      "callout": 23,
+      "part_name": "probeStackLarge",
+      "title": "RC-L01 Remote Guidance Unit",
+      "category": "Pods",
+      "tech_node": "largeUnmanned",
+      "symmetry": "1\u00d7 (2.5m Uncrewed Delivery & Probe Control Core)",
+      "count": 1,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 3400,
+      "z_com_m": 19.136,
+      "resources": {
+        "ElectricCharge": 30.0
+      },
+      "fuel_config": "Full SAS + Probe Control Point \u2014 Flies Uncrewed Titan 1 Launch & Post-Return Reuse",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        19.1357,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.285,
+            "y": 18.932,
+            "w": 2.57,
+            "h": 0.408,
+            "fill": "#cbd5e1",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Primary control point during uncrewed Titan 1 launch and post-mission LKO parking"
+      ],
+      "why": "Allows fully autonomous uncrewed launch, LKO rendezvous, and Kerbin recapture after Amalthea departs."
+    },
+    {
+      "id": "bus_rw_large",
+      "callout": 24,
+      "part_name": "asasmodule1-2",
+      "title": "Advanced Reaction Wheel Module, Large",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "1\u00d7 (2.5m High-Authority Reaction Wheel)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2100,
+      "z_com_m": 18.696,
+      "resources": {},
+      "fuel_config": "30 kNm Torque (80 kNm Ship Total w/ Wharf 20 + Amalthea 30)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        18.6957,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 18.431,
+            "w": 2.5,
+            "h": 0.529,
+            "fill": "#94a3b8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Keep enabled for crisp propellantless slew authority during Duna transit"
+      ],
+      "why": "Adds 30 kNm of reaction wheel authority near the ship's center of mass for propellantless attitude control."
+    },
+    {
+      "id": "bus_z4k",
+      "callout": 25,
+      "part_name": "batteryBankLarge",
+      "title": "Z-4K Rechargeable Battery Bank",
+      "category": "Electrical",
+      "tech_node": "largeElectrics",
+      "symmetry": "1\u00d7 (2.5m Cryocooling & Eclipse Buffer Battery)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 4500,
+      "z_com_m": 18.336,
+      "resources": {
+        "ElectricCharge": 4000.0
+      },
+      "fuel_config": "4,000 EC Buffer (6,330 EC Total -> 245 s Full LH2 ZBO Cooling Without Reactor)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        18.3357,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.33,
+            "y": 18.194,
+            "w": 2.648,
+            "h": 0.256,
+            "fill": "#eab308",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Bridges Titan 1 ascent & LKO radiator deployment before bringing MX-1 Garnet online"
+      ],
+      "why": "High-capacity EC buffer keeping all 516,000 u LH2 cryocoolers powered from liftoff until Garnet reactor startup."
+    },
+    {
+      "id": "bus_rcs_tank",
+      "callout": 26,
+      "part_name": "RCSTank1-2",
+      "title": "FL-R1 RCS Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "advFuelSystems",
+      "symmetry": "1\u00d7 (2.5m Main RCS MonoPropellant Tank)",
+      "count": 1,
+      "dry_mass_t": 0.4,
+      "fuel_mass_t": 3.0,
+      "thrust_kn": 0.0,
+      "cost": 1300,
+      "z_com_m": 17.694,
+      "resources": {
+        "MonoPropellant": 750.0
+      },
+      "fuel_config": "750 u MonoPropellant (3.00 t) \u2014 Full Duna/Ike Docking & Lander Refill Reserve",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        17.6937,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 17.155,
+            "w": 2.5,
+            "h": 1.079,
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Feeds both forward and aft RV-105 RCS quads plus Duna+Ike Lander MP top-offs"
+      ],
+      "why": "Dedicated 750 u MonoPropellant tank for multi-window orbital rendezvous, docking, and lander resupply."
+    },
+    {
+      "id": "mid_skle_25_375",
+      "callout": 27,
+      "part_name": "restock-adapter-skeletal-25-375-1",
+      "title": "Kerbodyne SKLE-2-3",
+      "category": "Structural",
+      "tech_node": "advMetalworks",
+      "symmetry": "1\u00d7 (Open-Truss 3.75m -> 2.5m Spine Transition)",
+      "count": 1,
+      "dry_mass_t": 0.35,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 750,
+      "z_com_m": 16.518,
+      "resources": {},
+      "fuel_config": "1.03 m Compact Skeletal Truss Adapter (Saves 1.22 m vs Hollow Cone)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        16.5177,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.873,
+            "y": 16.139,
+            "w": 3.739,
+            "h": 1.075,
+            "fill": "#94a3b8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Enable Crossfeed OFF (propellant stays below); Autostrut: Grandparent for zero-flex NTR thrust"
+      ],
+      "why": "Compact 1.03 m open-truss adapter cleanly stepping from the 3.75m NR-AD-CAP collar up to the 2.5m avionics/hab spine."
+    },
+    {
+      "id": "mid_nradcap",
+      "callout": 28,
+      "part_name": "nflv-nflv-fueltank-adapter-5-375-4",
+      "title": "NR-AD-CAP Adapter",
+      "category": "Structural",
+      "tech_node": "nanolathing",
+      "symmetry": "1\u00d7 (Low-Profile 5.0m -> 3.75m Core Bulkhead Cap)",
+      "count": 1,
+      "dry_mass_t": 0.3,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 16.048,
+      "resources": {},
+      "fuel_config": "0.20 m Low-Profile 5.0m -> 3.75m Bulkhead Cap (White/B&W)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        16.0477,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.495,
+            "y": 15.937,
+            "w": 4.991,
+            "h": 0.224,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap onto H500-144 top01 node; appearanceSwitch: White or BlackAndWhite"
+      ],
+      "why": "Ultra-compact 20 cm structural cap mating the stout 5.0m Copernicus LH2 core barrel to the 3.75m SKLE-2-3 truss."
+    },
+    {
+      "id": "lh2_core_upper",
+      "callout": 29,
+      "part_name": "hydrogen-5-3",
+      "title": "H500-144 Cryogenic Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "specializedFuelStorage",
+      "symmetry": "1\u00d7 (Upper 5.0m Copernicus LH2 Drum \u2014 108,000 u)",
+      "count": 1,
+      "dry_mass_t": 1.53036,
+      "fuel_mass_t": 7.6518,
+      "thrust_kn": 0.0,
+      "cost": 15437,
+      "z_com_m": 14.094,
+      "resources": {
+        "LqdHydrogen": 108000.0
+      },
+      "fuel_config": "108,000 u Pure LH2 (7.65 t) | Foil | 5.4 EC/s ZBO Cooling",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        14.0937,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.403,
+            "y": 12.197,
+            "w": 4.811,
+            "h": 3.79,
+            "fill": "#facc15",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 fuelSwitch: LH2 (Pure LqdHydrogen, 108,000 u); textureSwitch: Foil",
+        "Verify Active Cooling ENABLED (5.4 EC/s); matches Titan 1's 5.0m barrel cleanly"
+      ],
+      "why": "Short 3.75 m 5.0m-class upper cryo drum pushing total LH2 to 516,000 u (+12k over v1) while keeping payload height at 35.0 m."
+    },
+    {
+      "id": "lh2_core_lower",
+      "callout": 30,
+      "part_name": "hydrogen-5-2",
+      "title": "H500-288 Cryogenic Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "specializedFuelStorage",
+      "symmetry": "1\u00d7 (Main 5.0m Copernicus LH2 Core Drum \u2014 216,000 u)",
+      "count": 1,
+      "dry_mass_t": 3.06072,
+      "fuel_mass_t": 15.3036,
+      "thrust_kn": 0.0,
+      "cost": 30875,
+      "z_com_m": 8.471,
+      "resources": {
+        "LqdHydrogen": 216000.0
+      },
+      "fuel_config": "216,000 u Pure LH2 (15.30 t) | Foil | 10.8 EC/s ZBO Cooling",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        8.4707,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.403,
+            "y": 4.721,
+            "w": 4.811,
+            "h": 7.518,
+            "fill": "#facc15",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 fuelSwitch: LH2 (Pure LqdHydrogen, 216,000 u); textureSwitch: Foil",
+        "Replaces v1's 14.96 m 4\u00d7 H375-72 tower with a single stout 7.47 m 5.0m drum (-7.5 m saved!)",
+        "Hosts the 4\u00d7 radial Logistics+LH2 nacelles (45\u00b0), 6\u00d7 XR-175 radiator wings (\u00b1X), and 4\u00d7 aft RCS (\u00b1X/\u00b1Z)"
+      ],
+      "why": "Stout 5.0m Copernicus central LH2 drum holding 216,000 u in half the height of v1's 3.75m stack and matching Titan 1's 5.0m diameter."
+    },
+    {
+      "id": "nac_s4500_ne",
+      "callout": 31,
+      "part_name": "snackTin4500",
+      "title": "S-4500 Snack Tin",
+      "category": "Payload",
+      "tech_node": "largeVolumeContainment",
+      "symmetry": "1/4 Radial Logistics Nacelle (NE, 45\u00b0 @ R=4.42 m)",
+      "count": 1,
+      "dry_mass_t": 0.45,
+      "fuel_mass_t": 4.5,
+      "thrust_kn": 0.0,
+      "cost": 3250,
+      "z_com_m": 5.962,
+      "resources": {
+        "Snacks": 4500.0
+      },
+      "fuel_config": "4,500 Snacks (4.50 t) | ISS Logistics Matte | 4\u00d7 = 18,000 Snacks (1,428 d / 7 Crew)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        3.1254,
+        5.9622,
+        3.1254
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.474,
+            "y": 4.994,
+            "w": 5.303,
+            "h": 1.937,
+            "fill": "#f1f5f9",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: ISS Logistics; SnacksResourceSwitcher: Snacks (4,500/4,500); surface-attach 4\u00d7 radial @ 45\u00b0 onto H500-288",
+        "Moved OFF inline stack (-7.74 m vertical height saved!); 45\u00b0 placement leaves \u00b1X radiator wings 100% unobstructed"
+      ],
+      "why": "Moves all 18,000 Snacks (1,428 d for 7 crew @ 40% SoilRecycler) onto 4 symmetric radial nacelle bases, cutting 7.74 m off stack height.",
+      "variant_name": "Logistics"
+    },
+    {
+      "id": "nac_skle_ne",
+      "callout": 32,
+      "part_name": "restock-adapter-skeletal-25-375-1",
+      "title": "Kerbodyne SKLE-2-3",
+      "category": "Structural",
+      "tech_node": "advMetalworks",
+      "symmetry": "1/4 Radial Nacelle Step (NE)",
+      "count": 1,
+      "dry_mass_t": 0.35,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 750,
+      "z_com_m": 7.288,
+      "resources": {},
+      "fuel_config": "3.75m S-4500 -> 2.5m H250-64 Open-Truss Nacelle Transition (Crossfeed ON)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        3.1254,
+        7.2877,
+        3.1254
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.478,
+            "y": 6.909,
+            "w": 5.288,
+            "h": 1.075,
+            "fill": "#94a3b8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Enable Fuel Crossfeed ON (or route fuel line from H250-64 -> H500-288 core); Autostrut: Heaviest Part"
+      ],
+      "why": "Lightweight 0.35 t skeletal truss tapering each 3.75m S-4500 nacelle base cleanly into its 2.5m H250-64 LH2 tank."
+    },
+    {
+      "id": "nac_h250_ne",
+      "callout": 33,
+      "part_name": "hydrogen-25-1",
+      "title": "H250-64 Cryogenic Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "largeVolumeContainment",
+      "symmetry": "1/4 Radial Nacelle Cryo Tank (NE \u2014 48,000 u LH2)",
+      "count": 1,
+      "dry_mass_t": 0.68016,
+      "fuel_mass_t": 3.4008,
+      "thrust_kn": 0.0,
+      "cost": 6861,
+      "z_com_m": 11.702,
+      "resources": {
+        "LqdHydrogen": 48000.0
+      },
+      "fuel_config": "48,000 u Pure LH2 (3.40 t) | Foil | 2.4 EC/s ZBO Cooling (4\u00d7 = 192k Radial LH2)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        3.1254,
+        11.7021,
+        3.1254
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.368,
+            "y": 7.941,
+            "w": 3.515,
+            "h": 7.523,
+            "fill": "#eab308",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 fuelSwitch: LH2 (Pure LqdHydrogen, 48,000 u); textureSwitch: Foil; Active Cooling ENABLED (2.4 EC/s)",
+        "Set Flow Priority = 10 (drains radial nacelles first) + enable crossfeed / FTX-2 fuel duct to H500-288 core"
+      ],
+      "why": "Integrates 48,000 u pure LH2 onto each of the 4 radial logistics nacelles (192,000 u radial + 324,000 u core = 516,000 u total)."
+    },
+    {
+      "id": "nac_nose_ne",
+      "callout": 34,
+      "part_name": "rocketNoseCone_v2",
+      "title": "Protective Rocket Nose Cone Mk7",
+      "category": "Aero",
+      "tech_node": "advConstruction",
+      "symmetry": "1/4 Radial Nacelle Aero Nose Cone (NE)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 450,
+      "z_com_m": 15.451,
+      "resources": {},
+      "fuel_config": "2.5m Clean Aerodynamic Nacelle Cap (+1.68 m Below Coriolis Centrifuge)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        3.1254,
+        15.4507,
+        3.1254
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.358,
+            "y": 15.406,
+            "w": 3.536,
+            "h": 2.19,
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: White; caps each H250-64 nacelle cleanly 1.68 m below the deployed Coriolis centrifuge ring"
+      ],
+      "why": "Cleanly streamlines all 4 radial logistics+propellant nacelles while clearing the deployed Coriolis ring by +1.68 m.",
+      "variant_name": "White"
+    },
+    {
+      "id": "nac_s4500_nw",
+      "callout": 31,
+      "part_name": "snackTin4500",
+      "title": "S-4500 Snack Tin",
+      "category": "Payload",
+      "tech_node": "largeVolumeContainment",
+      "symmetry": "2/4 Radial Logistics Nacelle (NW, 45\u00b0 @ R=4.42 m)",
+      "count": 1,
+      "dry_mass_t": 0.45,
+      "fuel_mass_t": 4.5,
+      "thrust_kn": 0.0,
+      "cost": 3250,
+      "z_com_m": 5.962,
+      "resources": {
+        "Snacks": 4500.0
+      },
+      "fuel_config": "4,500 Snacks (4.50 t) | ISS Logistics Matte | 4\u00d7 = 18,000 Snacks (1,428 d / 7 Crew)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -3.1254,
+        5.9622,
+        3.1254
+      ],
+      "rot3d_deg": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -5.777,
+            "y": 4.994,
+            "w": 5.303,
+            "h": 1.937,
+            "fill": "#f1f5f9",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: ISS Logistics; SnacksResourceSwitcher: Snacks (4,500/4,500); surface-attach 4\u00d7 radial @ 45\u00b0 onto H500-288",
+        "Moved OFF inline stack (-7.74 m vertical height saved!); 45\u00b0 placement leaves \u00b1X radiator wings 100% unobstructed"
+      ],
+      "why": "Moves all 18,000 Snacks (1,428 d for 7 crew @ 40% SoilRecycler) onto 4 symmetric radial nacelle bases, cutting 7.74 m off stack height.",
+      "variant_name": "Logistics"
+    },
+    {
+      "id": "nac_skle_nw",
+      "callout": 32,
+      "part_name": "restock-adapter-skeletal-25-375-1",
+      "title": "Kerbodyne SKLE-2-3",
+      "category": "Structural",
+      "tech_node": "advMetalworks",
+      "symmetry": "2/4 Radial Nacelle Step (NW)",
+      "count": 1,
+      "dry_mass_t": 0.35,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 750,
+      "z_com_m": 7.288,
+      "resources": {},
+      "fuel_config": "3.75m S-4500 -> 2.5m H250-64 Open-Truss Nacelle Transition (Crossfeed ON)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -3.1254,
+        7.2877,
+        3.1254
+      ],
+      "rot3d_deg": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -5.767,
+            "y": 6.909,
+            "w": 5.288,
+            "h": 1.075,
+            "fill": "#94a3b8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Enable Fuel Crossfeed ON (or route fuel line from H250-64 -> H500-288 core); Autostrut: Heaviest Part"
+      ],
+      "why": "Lightweight 0.35 t skeletal truss tapering each 3.75m S-4500 nacelle base cleanly into its 2.5m H250-64 LH2 tank."
+    },
+    {
+      "id": "nac_h250_nw",
+      "callout": 33,
+      "part_name": "hydrogen-25-1",
+      "title": "H250-64 Cryogenic Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "largeVolumeContainment",
+      "symmetry": "2/4 Radial Nacelle Cryo Tank (NW \u2014 48,000 u LH2)",
+      "count": 1,
+      "dry_mass_t": 0.68016,
+      "fuel_mass_t": 3.4008,
+      "thrust_kn": 0.0,
+      "cost": 6861,
+      "z_com_m": 11.702,
+      "resources": {
+        "LqdHydrogen": 48000.0
+      },
+      "fuel_config": "48,000 u Pure LH2 (3.40 t) | Foil | 2.4 EC/s ZBO Cooling (4\u00d7 = 192k Radial LH2)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -3.1254,
+        11.7021,
+        3.1254
+      ],
+      "rot3d_deg": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -4.883,
+            "y": 7.941,
+            "w": 3.515,
+            "h": 7.523,
+            "fill": "#eab308",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 fuelSwitch: LH2 (Pure LqdHydrogen, 48,000 u); textureSwitch: Foil; Active Cooling ENABLED (2.4 EC/s)",
+        "Set Flow Priority = 10 (drains radial nacelles first) + enable crossfeed / FTX-2 fuel duct to H500-288 core"
+      ],
+      "why": "Integrates 48,000 u pure LH2 onto each of the 4 radial logistics nacelles (192,000 u radial + 324,000 u core = 516,000 u total)."
+    },
+    {
+      "id": "nac_nose_nw",
+      "callout": 34,
+      "part_name": "rocketNoseCone_v2",
+      "title": "Protective Rocket Nose Cone Mk7",
+      "category": "Aero",
+      "tech_node": "advConstruction",
+      "symmetry": "2/4 Radial Nacelle Aero Nose Cone (NW)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 450,
+      "z_com_m": 15.451,
+      "resources": {},
+      "fuel_config": "2.5m Clean Aerodynamic Nacelle Cap (+1.68 m Below Coriolis Centrifuge)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -3.1254,
+        15.4507,
+        3.1254
+      ],
+      "rot3d_deg": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -4.893,
+            "y": 15.406,
+            "w": 3.536,
+            "h": 2.19,
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: White; caps each H250-64 nacelle cleanly 1.68 m below the deployed Coriolis centrifuge ring"
+      ],
+      "why": "Cleanly streamlines all 4 radial logistics+propellant nacelles while clearing the deployed Coriolis ring by +1.68 m.",
+      "variant_name": "White"
+    },
+    {
+      "id": "nac_s4500_sw",
+      "callout": 31,
+      "part_name": "snackTin4500",
+      "title": "S-4500 Snack Tin",
+      "category": "Payload",
+      "tech_node": "largeVolumeContainment",
+      "symmetry": "3/4 Radial Logistics Nacelle (SW, 45\u00b0 @ R=4.42 m)",
+      "count": 1,
+      "dry_mass_t": 0.45,
+      "fuel_mass_t": 4.5,
+      "thrust_kn": 0.0,
+      "cost": 3250,
+      "z_com_m": 5.962,
+      "resources": {
+        "Snacks": 4500.0
+      },
+      "fuel_config": "4,500 Snacks (4.50 t) | ISS Logistics Matte | 4\u00d7 = 18,000 Snacks (1,428 d / 7 Crew)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -3.1254,
+        5.9622,
+        -3.1254
+      ],
+      "rot3d_deg": [
+        0.0,
+        -225.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -5.777,
+            "y": 4.994,
+            "w": 5.303,
+            "h": 1.937,
+            "fill": "#f1f5f9",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: ISS Logistics; SnacksResourceSwitcher: Snacks (4,500/4,500); surface-attach 4\u00d7 radial @ 45\u00b0 onto H500-288",
+        "Moved OFF inline stack (-7.74 m vertical height saved!); 45\u00b0 placement leaves \u00b1X radiator wings 100% unobstructed"
+      ],
+      "why": "Moves all 18,000 Snacks (1,428 d for 7 crew @ 40% SoilRecycler) onto 4 symmetric radial nacelle bases, cutting 7.74 m off stack height.",
+      "variant_name": "Logistics"
+    },
+    {
+      "id": "nac_skle_sw",
+      "callout": 32,
+      "part_name": "restock-adapter-skeletal-25-375-1",
+      "title": "Kerbodyne SKLE-2-3",
+      "category": "Structural",
+      "tech_node": "advMetalworks",
+      "symmetry": "3/4 Radial Nacelle Step (SW)",
+      "count": 1,
+      "dry_mass_t": 0.35,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 750,
+      "z_com_m": 7.288,
+      "resources": {},
+      "fuel_config": "3.75m S-4500 -> 2.5m H250-64 Open-Truss Nacelle Transition (Crossfeed ON)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -3.1254,
+        7.2877,
+        -3.1254
+      ],
+      "rot3d_deg": [
+        0.0,
+        -225.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -5.766,
+            "y": 6.909,
+            "w": 5.288,
+            "h": 1.075,
+            "fill": "#94a3b8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Enable Fuel Crossfeed ON (or route fuel line from H250-64 -> H500-288 core); Autostrut: Heaviest Part"
+      ],
+      "why": "Lightweight 0.35 t skeletal truss tapering each 3.75m S-4500 nacelle base cleanly into its 2.5m H250-64 LH2 tank."
+    },
+    {
+      "id": "nac_h250_sw",
+      "callout": 33,
+      "part_name": "hydrogen-25-1",
+      "title": "H250-64 Cryogenic Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "largeVolumeContainment",
+      "symmetry": "3/4 Radial Nacelle Cryo Tank (SW \u2014 48,000 u LH2)",
+      "count": 1,
+      "dry_mass_t": 0.68016,
+      "fuel_mass_t": 3.4008,
+      "thrust_kn": 0.0,
+      "cost": 6861,
+      "z_com_m": 11.702,
+      "resources": {
+        "LqdHydrogen": 48000.0
+      },
+      "fuel_config": "48,000 u Pure LH2 (3.40 t) | Foil | 2.4 EC/s ZBO Cooling (4\u00d7 = 192k Radial LH2)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -3.1254,
+        11.7021,
+        -3.1254
+      ],
+      "rot3d_deg": [
+        0.0,
+        -225.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -4.883,
+            "y": 7.941,
+            "w": 3.515,
+            "h": 7.523,
+            "fill": "#eab308",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 fuelSwitch: LH2 (Pure LqdHydrogen, 48,000 u); textureSwitch: Foil; Active Cooling ENABLED (2.4 EC/s)",
+        "Set Flow Priority = 10 (drains radial nacelles first) + enable crossfeed / FTX-2 fuel duct to H500-288 core"
+      ],
+      "why": "Integrates 48,000 u pure LH2 onto each of the 4 radial logistics nacelles (192,000 u radial + 324,000 u core = 516,000 u total)."
+    },
+    {
+      "id": "nac_nose_sw",
+      "callout": 34,
+      "part_name": "rocketNoseCone_v2",
+      "title": "Protective Rocket Nose Cone Mk7",
+      "category": "Aero",
+      "tech_node": "advConstruction",
+      "symmetry": "3/4 Radial Nacelle Aero Nose Cone (SW)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 450,
+      "z_com_m": 15.451,
+      "resources": {},
+      "fuel_config": "2.5m Clean Aerodynamic Nacelle Cap (+1.68 m Below Coriolis Centrifuge)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -3.1254,
+        15.4507,
+        -3.1254
+      ],
+      "rot3d_deg": [
+        0.0,
+        -225.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -4.893,
+            "y": 15.406,
+            "w": 3.536,
+            "h": 2.19,
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: White; caps each H250-64 nacelle cleanly 1.68 m below the deployed Coriolis centrifuge ring"
+      ],
+      "why": "Cleanly streamlines all 4 radial logistics+propellant nacelles while clearing the deployed Coriolis ring by +1.68 m.",
+      "variant_name": "White"
+    },
+    {
+      "id": "nac_s4500_se",
+      "callout": 31,
+      "part_name": "snackTin4500",
+      "title": "S-4500 Snack Tin",
+      "category": "Payload",
+      "tech_node": "largeVolumeContainment",
+      "symmetry": "4/4 Radial Logistics Nacelle (SE, 45\u00b0 @ R=4.42 m)",
+      "count": 1,
+      "dry_mass_t": 0.45,
+      "fuel_mass_t": 4.5,
+      "thrust_kn": 0.0,
+      "cost": 3250,
+      "z_com_m": 5.962,
+      "resources": {
+        "Snacks": 4500.0
+      },
+      "fuel_config": "4,500 Snacks (4.50 t) | ISS Logistics Matte | 4\u00d7 = 18,000 Snacks (1,428 d / 7 Crew)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        3.1254,
+        5.9622,
+        -3.1254
+      ],
+      "rot3d_deg": [
+        0.0,
+        -315.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.474,
+            "y": 4.994,
+            "w": 5.303,
+            "h": 1.937,
+            "fill": "#f1f5f9",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: ISS Logistics; SnacksResourceSwitcher: Snacks (4,500/4,500); surface-attach 4\u00d7 radial @ 45\u00b0 onto H500-288",
+        "Moved OFF inline stack (-7.74 m vertical height saved!); 45\u00b0 placement leaves \u00b1X radiator wings 100% unobstructed"
+      ],
+      "why": "Moves all 18,000 Snacks (1,428 d for 7 crew @ 40% SoilRecycler) onto 4 symmetric radial nacelle bases, cutting 7.74 m off stack height.",
+      "variant_name": "Logistics"
+    },
+    {
+      "id": "nac_skle_se",
+      "callout": 32,
+      "part_name": "restock-adapter-skeletal-25-375-1",
+      "title": "Kerbodyne SKLE-2-3",
+      "category": "Structural",
+      "tech_node": "advMetalworks",
+      "symmetry": "4/4 Radial Nacelle Step (SE)",
+      "count": 1,
+      "dry_mass_t": 0.35,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 750,
+      "z_com_m": 7.288,
+      "resources": {},
+      "fuel_config": "3.75m S-4500 -> 2.5m H250-64 Open-Truss Nacelle Transition (Crossfeed ON)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        3.1254,
+        7.2877,
+        -3.1254
+      ],
+      "rot3d_deg": [
+        0.0,
+        -315.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.479,
+            "y": 6.909,
+            "w": 5.288,
+            "h": 1.075,
+            "fill": "#94a3b8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Enable Fuel Crossfeed ON (or route fuel line from H250-64 -> H500-288 core); Autostrut: Heaviest Part"
+      ],
+      "why": "Lightweight 0.35 t skeletal truss tapering each 3.75m S-4500 nacelle base cleanly into its 2.5m H250-64 LH2 tank."
+    },
+    {
+      "id": "nac_h250_se",
+      "callout": 33,
+      "part_name": "hydrogen-25-1",
+      "title": "H250-64 Cryogenic Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "largeVolumeContainment",
+      "symmetry": "4/4 Radial Nacelle Cryo Tank (SE \u2014 48,000 u LH2)",
+      "count": 1,
+      "dry_mass_t": 0.68016,
+      "fuel_mass_t": 3.4008,
+      "thrust_kn": 0.0,
+      "cost": 6861,
+      "z_com_m": 11.702,
+      "resources": {
+        "LqdHydrogen": 48000.0
+      },
+      "fuel_config": "48,000 u Pure LH2 (3.40 t) | Foil | 2.4 EC/s ZBO Cooling (4\u00d7 = 192k Radial LH2)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        3.1254,
+        11.7021,
+        -3.1254
+      ],
+      "rot3d_deg": [
+        0.0,
+        -315.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.368,
+            "y": 7.941,
+            "w": 3.515,
+            "h": 7.523,
+            "fill": "#eab308",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 fuelSwitch: LH2 (Pure LqdHydrogen, 48,000 u); textureSwitch: Foil; Active Cooling ENABLED (2.4 EC/s)",
+        "Set Flow Priority = 10 (drains radial nacelles first) + enable crossfeed / FTX-2 fuel duct to H500-288 core"
+      ],
+      "why": "Integrates 48,000 u pure LH2 onto each of the 4 radial logistics nacelles (192,000 u radial + 324,000 u core = 516,000 u total)."
+    },
+    {
+      "id": "nac_nose_se",
+      "callout": 34,
+      "part_name": "rocketNoseCone_v2",
+      "title": "Protective Rocket Nose Cone Mk7",
+      "category": "Aero",
+      "tech_node": "advConstruction",
+      "symmetry": "4/4 Radial Nacelle Aero Nose Cone (SE)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 450,
+      "z_com_m": 15.451,
+      "resources": {},
+      "fuel_config": "2.5m Clean Aerodynamic Nacelle Cap (+1.68 m Below Coriolis Centrifuge)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        3.1254,
+        15.4507,
+        -3.1254
+      ],
+      "rot3d_deg": [
+        0.0,
+        -315.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.358,
+            "y": 15.406,
+            "w": 3.536,
+            "h": 2.19,
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: White; caps each H250-64 nacelle cleanly 1.68 m below the deployed Coriolis centrifuge ring"
+      ],
+      "why": "Cleanly streamlines all 4 radial logistics+propellant nacelles while clearing the deployed Coriolis ring by +1.68 m.",
+      "variant_name": "White"
+    },
+    {
+      "id": "rad_xr175_stbd_1",
+      "callout": 35,
+      "part_name": "radiator-universal-1",
+      "title": "XR-175 High Temperature Heat Radiator",
+      "category": "Thermal",
+      "tech_node": "advHeatManagement",
+      "symmetry": "Twin Aft Wings 3+3 (STBD #1 on H500-288 \u00b1X)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 5500,
+      "z_com_m": 6.45,
+      "resources": {},
+      "fuel_config": "131.25 kW @ 750 K Each -> 787.5 kW Total (+12.5% Over Garnet 700 kW)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        2.51,
+        6.45,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 2.403,
+            "y": 6.169,
+            "w": 0.381,
+            "h": 0.558,
+            "fill": "#f97316",
+            "stroke": "#c2410c",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Assign all 6\u00d7 XR-175 + MX-1 'Garnet' to SystemHeat Loop 0; deploy in LKO before raising reactor above 10%",
+        "Extends straight out along \u00b1X (Z=0) through the 2.50 m-wide corridor between NE/SE and NW/SW nacelles \u2014 100% unobstructed"
+      ],
+      "why": "Symmetrical twin aft radiator wings rejecting 787.5 kW @ 750 K (+12.5% thermal margin for MX-1 Garnet)."
+    },
+    {
+      "id": "rad_xr175_stbd_2",
+      "callout": 35,
+      "part_name": "radiator-universal-1",
+      "title": "XR-175 High Temperature Heat Radiator",
+      "category": "Thermal",
+      "tech_node": "advHeatManagement",
+      "symmetry": "Twin Aft Wings 3+3 (STBD #2 on H500-288 \u00b1X)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 5500,
+      "z_com_m": 7.5,
+      "resources": {},
+      "fuel_config": "131.25 kW @ 750 K Each -> 787.5 kW Total (+12.5% Over Garnet 700 kW)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        2.51,
+        7.5,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 2.403,
+            "y": 7.219,
+            "w": 0.381,
+            "h": 0.558,
+            "fill": "#f97316",
+            "stroke": "#c2410c",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Assign all 6\u00d7 XR-175 + MX-1 'Garnet' to SystemHeat Loop 0; deploy in LKO before raising reactor above 10%",
+        "Extends straight out along \u00b1X (Z=0) through the 2.50 m-wide corridor between NE/SE and NW/SW nacelles \u2014 100% unobstructed"
+      ],
+      "why": "Symmetrical twin aft radiator wings rejecting 787.5 kW @ 750 K (+12.5% thermal margin for MX-1 Garnet)."
+    },
+    {
+      "id": "rad_xr175_stbd_3",
+      "callout": 35,
+      "part_name": "radiator-universal-1",
+      "title": "XR-175 High Temperature Heat Radiator",
+      "category": "Thermal",
+      "tech_node": "advHeatManagement",
+      "symmetry": "Twin Aft Wings 3+3 (STBD #3 on H500-288 \u00b1X)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 5500,
+      "z_com_m": 8.55,
+      "resources": {},
+      "fuel_config": "131.25 kW @ 750 K Each -> 787.5 kW Total (+12.5% Over Garnet 700 kW)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        2.51,
+        8.55,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 2.403,
+            "y": 8.269,
+            "w": 0.381,
+            "h": 0.558,
+            "fill": "#f97316",
+            "stroke": "#c2410c",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Assign all 6\u00d7 XR-175 + MX-1 'Garnet' to SystemHeat Loop 0; deploy in LKO before raising reactor above 10%",
+        "Extends straight out along \u00b1X (Z=0) through the 2.50 m-wide corridor between NE/SE and NW/SW nacelles \u2014 100% unobstructed"
+      ],
+      "why": "Symmetrical twin aft radiator wings rejecting 787.5 kW @ 750 K (+12.5% thermal margin for MX-1 Garnet)."
+    },
+    {
+      "id": "rad_xr175_port_1",
+      "callout": 35,
+      "part_name": "radiator-universal-1",
+      "title": "XR-175 High Temperature Heat Radiator",
+      "category": "Thermal",
+      "tech_node": "advHeatManagement",
+      "symmetry": "Twin Aft Wings 3+3 (PORT #1 on H500-288 \u00b1X)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 5500,
+      "z_com_m": 6.45,
+      "resources": {},
+      "fuel_config": "131.25 kW @ 750 K Each -> 787.5 kW Total (+12.5% Over Garnet 700 kW)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -2.51,
+        6.45,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.783,
+            "y": 6.169,
+            "w": 0.381,
+            "h": 0.558,
+            "fill": "#f97316",
+            "stroke": "#c2410c",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Assign all 6\u00d7 XR-175 + MX-1 'Garnet' to SystemHeat Loop 0; deploy in LKO before raising reactor above 10%",
+        "Extends straight out along \u00b1X (Z=0) through the 2.50 m-wide corridor between NE/SE and NW/SW nacelles \u2014 100% unobstructed"
+      ],
+      "why": "Symmetrical twin aft radiator wings rejecting 787.5 kW @ 750 K (+12.5% thermal margin for MX-1 Garnet)."
+    },
+    {
+      "id": "rad_xr175_port_2",
+      "callout": 35,
+      "part_name": "radiator-universal-1",
+      "title": "XR-175 High Temperature Heat Radiator",
+      "category": "Thermal",
+      "tech_node": "advHeatManagement",
+      "symmetry": "Twin Aft Wings 3+3 (PORT #2 on H500-288 \u00b1X)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 5500,
+      "z_com_m": 7.5,
+      "resources": {},
+      "fuel_config": "131.25 kW @ 750 K Each -> 787.5 kW Total (+12.5% Over Garnet 700 kW)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -2.51,
+        7.5,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.783,
+            "y": 7.219,
+            "w": 0.381,
+            "h": 0.558,
+            "fill": "#f97316",
+            "stroke": "#c2410c",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Assign all 6\u00d7 XR-175 + MX-1 'Garnet' to SystemHeat Loop 0; deploy in LKO before raising reactor above 10%",
+        "Extends straight out along \u00b1X (Z=0) through the 2.50 m-wide corridor between NE/SE and NW/SW nacelles \u2014 100% unobstructed"
+      ],
+      "why": "Symmetrical twin aft radiator wings rejecting 787.5 kW @ 750 K (+12.5% thermal margin for MX-1 Garnet)."
+    },
+    {
+      "id": "rad_xr175_port_3",
+      "callout": 35,
+      "part_name": "radiator-universal-1",
+      "title": "XR-175 High Temperature Heat Radiator",
+      "category": "Thermal",
+      "tech_node": "advHeatManagement",
+      "symmetry": "Twin Aft Wings 3+3 (PORT #3 on H500-288 \u00b1X)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 5500,
+      "z_com_m": 8.55,
+      "resources": {},
+      "fuel_config": "131.25 kW @ 750 K Each -> 787.5 kW Total (+12.5% Over Garnet 700 kW)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -2.51,
+        8.55,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.783,
+            "y": 8.269,
+            "w": 0.381,
+            "h": 0.558,
+            "fill": "#f97316",
+            "stroke": "#c2410c",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Assign all 6\u00d7 XR-175 + MX-1 'Garnet' to SystemHeat Loop 0; deploy in LKO before raising reactor above 10%",
+        "Extends straight out along \u00b1X (Z=0) through the 2.50 m-wide corridor between NE/SE and NW/SW nacelles \u2014 100% unobstructed"
+      ],
+      "why": "Symmetrical twin aft radiator wings rejecting 787.5 kW @ 750 K (+12.5% thermal margin for MX-1 Garnet)."
+    },
+    {
+      "id": "rcs_aft_stbd",
+      "callout": 36,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "advFlightControl",
+      "symmetry": "4\u00d7 Radial Aft RCS Quad (STBD on H500-288 Lower Rim)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 5.35,
+      "resources": {},
+      "fuel_config": "4\u00d7 4-Way 1.0 kN Aft RCS (Balanced Torque w/ Forward Quad on PPD-8 'Wharf')",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        2.52,
+        5.35,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 2.45,
+            "y": 5.119,
+            "w": 0.368,
+            "h": 0.459,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry at \u00b1X/\u00b1Z on lowest H500-288 rim (0.82 m below radiators, +1.0 m clear of 45\u00b0 nacelles)"
+      ],
+      "why": "Provides balanced aft attitude and docking translation authority matched to the forward RCS quad."
+    },
+    {
+      "id": "rcs_aft_port",
+      "callout": 36,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "advFlightControl",
+      "symmetry": "4\u00d7 Radial Aft RCS Quad (PORT on H500-288 Lower Rim)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 5.35,
+      "resources": {},
+      "fuel_config": "4\u00d7 4-Way 1.0 kN Aft RCS (Balanced Torque w/ Forward Quad on PPD-8 'Wharf')",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -2.52,
+        5.35,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.818,
+            "y": 5.119,
+            "w": 0.368,
+            "h": 0.459,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry at \u00b1X/\u00b1Z on lowest H500-288 rim (0.82 m below radiators, +1.0 m clear of 45\u00b0 nacelles)"
+      ],
+      "why": "Provides balanced aft attitude and docking translation authority matched to the forward RCS quad."
+    },
+    {
+      "id": "rcs_aft_dorsal",
+      "callout": 36,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "advFlightControl",
+      "symmetry": "4\u00d7 Radial Aft RCS Quad (DORSAL on H500-288 Lower Rim)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 5.35,
+      "resources": {},
+      "fuel_config": "4\u00d7 4-Way 1.0 kN Aft RCS (Balanced Torque w/ Forward Quad on PPD-8 'Wharf')",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        5.35,
+        2.52
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.232,
+            "y": 5.119,
+            "w": 0.461,
+            "h": 0.459,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry at \u00b1X/\u00b1Z on lowest H500-288 rim (0.82 m below radiators, +1.0 m clear of 45\u00b0 nacelles)"
+      ],
+      "why": "Provides balanced aft attitude and docking translation authority matched to the forward RCS quad."
+    },
+    {
+      "id": "rcs_aft_nadir",
+      "callout": 36,
+      "part_name": "RCSBlock_v2",
+      "title": "RV-105 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "advFlightControl",
+      "symmetry": "4\u00d7 Radial Aft RCS Quad (NADIR on H500-288 Lower Rim)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 45,
+      "z_com_m": 5.35,
+      "resources": {},
+      "fuel_config": "4\u00d7 4-Way 1.0 kN Aft RCS (Balanced Torque w/ Forward Quad on PPD-8 'Wharf')",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        5.35,
+        -2.52
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.23,
+            "y": 5.119,
+            "w": 0.461,
+            "h": 0.459,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry at \u00b1X/\u00b1Z on lowest H500-288 rim (0.82 m below radiators, +1.0 m clear of 45\u00b0 nacelles)"
+      ],
+      "why": "Provides balanced aft attitude and docking translation authority matched to the forward RCS quad."
+    },
+    {
+      "id": "aft_ep50",
+      "callout": 37,
+      "part_name": "EnginePlate4",
+      "title": "EP-50 Engine Plate",
+      "category": "Coupling",
+      "tech_node": "specializedFuelStorage",
+      "symmetry": "1\u00d7 (5.0m Aft Propulsion & Reactor Thrust Structure)",
+      "count": 1,
+      "dry_mass_t": 0.85,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2000,
+      "z_com_m": 4.345,
+      "resources": {},
+      "fuel_config": "5.0m 3+1 Aft Mount: 3\u00d7 NV-100 'Neptune' (r=1.55 m) + Centered MX-1 'Garnet' | Direct Titan 1 Mate",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        4.3447,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.5,
+            "y": 4.279,
+            "w": 5.0,
+            "h": 0.493,
+            "fill": "#475569",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Short (0.85 t); Engine Nodes = 3+1 (3\u00d7 Neptune @ r=1.55 m + centered Garnet); disable decoupler staging on EP-50",
+        "Mates 1:1 flush onto Titan 1's 5.0m TD-500 decoupler with zero interstage adapter needed"
+      ],
+      "why": "Rigid 5.0m thrust plate integrating the 3-nozzle Neptune cluster (+310 mm clearance to Garnet) and mating 1:1 to Titan 1.",
+      "variant_name": "Short"
+    },
+    {
+      "id": "aft_garnet",
+      "callout": 38,
+      "part_name": "nfe-reactor-125-1",
+      "title": "MX-1 'Garnet' Fission Reactor",
+      "category": "Electrical",
+      "tech_node": "largeNuclearPower",
+      "symmetry": "1\u00d7 (Aft Centerline Fission Power Core \u2014 Inside 3\u00d7 Neptune Cluster)",
+      "count": 1,
+      "dry_mass_t": 0.549,
+      "fuel_mass_t": 0.3291,
+      "thrust_kn": 0.0,
+      "cost": 100600,
+      "z_com_m": 2.639,
+      "resources": {
+        "ElectricCharge": 200.0,
+        "EnrichedUranium": 30.0,
+        "DepletedFuel": 0.0
+      },
+      "fuel_config": "200 EC/s | 700 kW @ 750 K | 30 u EnrichedUranium (0.878 t Wet) | Multi-Year Continuous Power",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.6388,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 1.841,
+            "w": 1.25,
+            "h": 2.514,
+            "fill": "#ef4444",
+            "stroke": "#991b1b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on EP-50 center node (+310 mm radial clearance to all 3\u00d7 Neptune engines); B9 meshSwitch: Compact",
+        "Launch SHUT DOWN on Titan 1; deploy 6\u00d7 XR-175 radiators in LKO, then run Garnet at ~25% (~50 EC/s covers 25.8 EC/s ZBO cooling + hab)"
+      ],
+      "why": "Continuous 200 EC/s nuclear baseload powers all 516,000 u LH2 cryocoolers (25.8 EC/s) and ship systems at Duna with zero solar dependence."
+    },
+    {
+      "id": "aft_neptune_1",
+      "callout": 39,
+      "part_name": "ntr-sc-125-1",
+      "title": "NV-100 'Neptune' Trimodal Atomic Rocket Motor",
+      "category": "Engine",
+      "tech_node": "improvedNuclearPropulsion",
+      "symmetry": "1/3 Radial NTR Cluster (90\u00b0 on EP-50, r=1.55 m)",
+      "count": 1,
+      "dry_mass_t": 2.3,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 67.0,
+      "cost": 19000,
+      "z_com_m": 2.662,
+      "resources": {},
+      "fuel_config": "67 kN Vac | 950 s Vac Isp | 3\u00b0 Gimbal | Pure LH2 Mode (201 kN Cluster Total)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.662,
+        1.55
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.609,
+            "y": 0.0,
+            "w": 1.218,
+            "h": 4.513,
+            "fill": "#334155",
+            "stroke": "#0f172a",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "3\u00d7 radial symmetry on EP-50 (r=1.55 m; +310 mm clearance to Garnet, +1,460 mm nozzle-to-nozzle clearance)",
+        "Verify Pure LH2 mode (950 s Vac Isp); SystemHeatFissionEngines not installed -> 0 kW added to SystemHeat"
+      ],
+      "why": "NASA DRA 5.0 3-nozzle NTR cluster delivering 201 kN at 950 s Vac Isp for multi-window Duna+Ike reusability."
+    },
+    {
+      "id": "aft_neptune_2",
+      "callout": 39,
+      "part_name": "ntr-sc-125-1",
+      "title": "NV-100 'Neptune' Trimodal Atomic Rocket Motor",
+      "category": "Engine",
+      "tech_node": "improvedNuclearPropulsion",
+      "symmetry": "2/3 Radial NTR Cluster (210\u00b0 on EP-50, r=1.55 m)",
+      "count": 1,
+      "dry_mass_t": 2.3,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 67.0,
+      "cost": 19000,
+      "z_com_m": 2.662,
+      "resources": {},
+      "fuel_config": "67 kN Vac | 950 s Vac Isp | 3\u00b0 Gimbal | Pure LH2 Mode (201 kN Cluster Total)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.3423,
+        2.662,
+        -0.775
+      ],
+      "rot3d_deg": [
+        0.0,
+        -210.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.174,
+            "y": 0.0,
+            "w": 1.669,
+            "h": 4.513,
+            "fill": "#334155",
+            "stroke": "#0f172a",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "3\u00d7 radial symmetry on EP-50 (r=1.55 m; +310 mm clearance to Garnet, +1,460 mm nozzle-to-nozzle clearance)",
+        "Verify Pure LH2 mode (950 s Vac Isp); SystemHeatFissionEngines not installed -> 0 kW added to SystemHeat"
+      ],
+      "why": "NASA DRA 5.0 3-nozzle NTR cluster delivering 201 kN at 950 s Vac Isp for multi-window Duna+Ike reusability."
+    },
+    {
+      "id": "aft_neptune_3",
+      "callout": 39,
+      "part_name": "ntr-sc-125-1",
+      "title": "NV-100 'Neptune' Trimodal Atomic Rocket Motor",
+      "category": "Engine",
+      "tech_node": "improvedNuclearPropulsion",
+      "symmetry": "3/3 Radial NTR Cluster (330\u00b0 on EP-50, r=1.55 m)",
+      "count": 1,
+      "dry_mass_t": 2.3,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 67.0,
+      "cost": 19000,
+      "z_com_m": 2.662,
+      "resources": {},
+      "fuel_config": "67 kN Vac | 950 s Vac Isp | 3\u00b0 Gimbal | Pure LH2 Mode (201 kN Cluster Total)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.3423,
+        2.662,
+        -0.775
+      ],
+      "rot3d_deg": [
+        0.0,
+        -330.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.505,
+            "y": 0.0,
+            "w": 1.669,
+            "h": 4.513,
+            "fill": "#334155",
+            "stroke": "#0f172a",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "3\u00d7 radial symmetry on EP-50 (r=1.55 m; +310 mm clearance to Garnet, +1,460 mm nozzle-to-nozzle clearance)",
+        "Verify Pure LH2 mode (950 s Vac Isp); SystemHeatFissionEngines not installed -> 0 kW added to SystemHeat"
+      ],
+      "why": "NASA DRA 5.0 3-nozzle NTR cluster delivering 201 kN at 950 s Vac Isp for multi-window Duna+Ike reusability."
+    }
+  ]
+}

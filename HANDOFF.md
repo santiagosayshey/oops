@@ -2,88 +2,64 @@
 
 ## Career State
 - **Save rules:** Hardcore — `No Reverts`, `enableGroundStations = False` (**KSC L3 `250G` DSN** + `Iris-Deep` `3× 169.4G` ring + `Iris-Duna` `3× 100G` ring + local Iris relays), `requireSignalForControl = True`, `plasmaBlackout = True`.
-  - **Verified `SnacksProperties` (`persistent.sfs`):** `snacksPerMeal = 1`, `mealsPerDay = 3`, `enableRandomSnacking = True`, `enableRecyclers = True`, **`recyclerEfficiency2 = 40`** (**`40%` `Soil -> Snacks`, NOT `100%` closed-loop!**), `processorEfficiency = 100`, `backroundECUsage = True`, `loseFundsWhenHuntry = False`, `canStarveToDeath = False`.
-- **Engine & Mod State (`2026-12-19`):** **KSP Retooled `1.13.0.11134` (Unity 6.7)** with `-popupwindow -force-d3d12`, **FSR 4.1.2 Balanced** (`RX 9070 XT`), Scatterer TAA/SMAA disabled (`68` CKAN mods in `MODS.md`).
-  - **Local `GameData/OOPS_Patches/`:** `ScienceJr_Dark.cfg` + **`Snacks_ReStock.cfg`** (matte ReStock-grade `ISS Logistics` default + `HTV Cargo` `ModulePartVariants` on `snackTin500/1500/4500` & `radialSnackTin` swapped 1:1 onto ReStock's `1,684`-tri `restock-fueltank-rcs-radial-2.mu`; endcap UV concentric circles & outer flange bolts fixed and verified in `scratch/snacks_concepts/preview_3d_endcaps.png` — activates on next KSP restart, 100% active-vessel safe).
+  - **IL-Verified `Snacks v1.29.0` (`SnacksUtils.dll`):** `snacksPerMeal = 1`, `mealsPerDay = 3`, `recyclerEfficiency2 = 40` (`1.80` net Snacks/Kerbal-day; `ScienceSkill` scales Soil/day throughput only, never above `40%`). Unloaded `SnacksBackgroundConverter` has 3 bugs (`OnSave` zeroes `solarFlux`, EC multiplied by `inputEfficiency`, blind to NFE `MX-1 'Garnet'` reactor) — fixed cleanly via **`Consume E.C. in background` (`backroundECUsage`) = `False`** in Difficulty Settings -> Snacks (keeps loaded `3 EC/s` intact). **EVA post-warp rule:** `onCrewOnEva` grants only `1.0` Snack (`2 h`) and `runProcessingBatch` catches up ~10 real s/day across all vessels -> never warp on EVA, and bounce to Space Center/Tracking Station (or quickload) before EVA after any `> 5`-day warp.
+- **Engine & Mod State (`2026-12-20`):** **KSP Retooled `1.13.0.11134` (Unity 6.7)** with `-popupwindow -force-d3d12`, **FSR 4.1.2 Balanced** (`RX 9070 XT`), Scatterer TAA/SMAA disabled (`68` CKAN mods in `MODS.md`).
+  - **Local `GameData/OOPS_Patches/`:** `ScienceJr_Dark.cfg` + `Snacks_ReStock.cfg` (endcaps verified clean in-game).
   - Pre-Retooled backup: `/home/schau/ksp_backups/oops_pre_retooled_2026-12-16.tar.gz`.
-- **Live Career Telemetry (`Y22 D258 04:00`):** **`$3,491,316` funds** | **`622.3` sci** (`70/145` nodes — unlocked `exoticAlloys` `1,000` sci for `AE-FF4` `5.0 m` fairing; `+42.1` sci passive from `Ionographer`) | **`815.0` rep** | `Hestia 1` (`4` crew, **`988.2` Lab Data** / `~4,941` sci cooking) | All `8` available crew healthy (`Jeb`, `Bill`, `Bob`, `Val`, `Sivey`, `Podrod`, `Doodry`, `Rodbree`).
-- **KSC Facilities:** **ALL Level 3** (VAB & SPH unlimited parts; `KSC Enhanced 2.0.0`).
-- **Active Contracts (`3`):**
+- **Live Career Telemetry (`Y25 D010 04:35`):** **`$3,705,176` funds** | **`4,199.1` sci banked** (`75/145` nodes — unlocked `improvedNuclearPropulsion`, `advNuclearPropulsion`, `nuclearPower`, `largeNuclearPower`, `scienceTech`; currently in R&D!) | **`827.2` rep** | All `8` available crew healthy (`Jeb`, `Bill`, `Bob`, `Val`, `Sivey`, `Podrod`, `Doodry`, `Rodbree`); `4` on `Hestia 1` (`Leested`, `Jouki`, `Lagergee`, `Munbro`).
+  - **`Hestia 1` (`150.9 × 144.9 km`, `0.09°`):** **`993.0` Lab Data (`~4,965` sci queued!)** + `48.3` stored + overflow `Orion 3` duplicates stored inside station pods for future refills.
+  - **Minmus 100% Closed Out:** `9/9` across EVERY surface & orbital science experiment (`5,148.1 / 5,397.0` sci earned; `Ionographer PD-22` RTG kit deployed on `Greater Flats`, streaming `+220.4` passive sci remaining; `Grand Slam` seismometer at `172/196` after `Orion 3` S2 impact scored `+57.1` sci).
+- **Active Contracts (`3` — both Minmus contracts closed on `Orion 3`!):**
   - **KARA `Explore Duna (Probe)`:** remaining **`Return Home`** (`+$1,218,750`, `+38` sci — requires `VesselIsType = Probe` + `HasCrewCapacity = 0`, zero `RELAY` antennas).
   - **`Land on Duna` (`0/1`):** `+$150,000` comp, `+12` sci, `+31` rep (deadline None).
   - **`Land a rover on Duna` (`0/1`):** deadline None.
 - **In Orbit / Deep Space:**
-  - **LKO (`110.3 × 110.1 km`, `0.09°`) — New `3.75 m` Propellant & Supply Depot (`~142 t`, launched on `Titan 1 FT-1`):** `6,480` LF / `7,920` Ox (`S3-14400`), `13,500` LCH4 / `4,500` Ox (`S3-7200`, cooling ON), `108,000` LH2 (`2× H375-72`, cooling ON), `1,650` MP (`FL-S1`), `4,500` Snacks (`S-4500`), `15,000` EC (`RC-XL001` + `Z-10K`), `2× Gigantor XL`, `2× 16-S`, `1× Clamp-O-Tron Sr.` + `4× Clamp-O-Tron` (`PPD-MULT`).
-  - **`Hestia 1`** (`150.9 × 144.9 km`, `0.09°`): `3,196/4,320` LF | `3,935/5,280` Ox | `2,141/2,605` MP | `10,300` EC | **`636.5/6,400` Snacks** | **`1,230.2/2,100` Soil** | **`988.2` Lab Data (`~4,941` sci queued)** + `1.2` stored | `4` crew (`Leested`, `Jouki`, `Lagergee`, `Munbro`). **ATTENTION:** Both `SoilRecycler`s are ON, yet `Snacks` is slowly draining and `Soil` is rising — see Snacks Investigation item below.
-  - **Ike — `Argus Duna`:** `320.2 × 319.8 km @ 87.00°` polar Ike, `~99.5%` SCANsat + `M700` complete, `502 m/s` remaining.
-  - **Duna — `Iris Duna 1 / 2 / 3`:** `3×` single-`RA-100` (`100G`) equilateral ring at `5,000.1 × 5,000.0 km` (`762 m/s` LFO + `7.1 MP` spare each; `158,114 km` range to `16-S`).
-  - **Mun — `Sisyphus 1` + `Ast. MPJ-627`:** `58.0 × 57.5 km` (`0.06°`), `38.55 t`, `292 m/s` remaining.
-  - **`Iris Deep 1 / 2 / 3`:** `3×` dual-`RA-100` + `RA-2` (`169.4G`) at `8,005 km` equatorial.
-  - **`Ares 1`** (solar orbit): `0 m/s`, `Landed on Duna` stamp intact.
-  - **`Argus 4`** (`230.9 × 230.2 km`, `84.0°` polar Kerbin).
-  - **Minmus:** `Iris-Minmus 1/2/3`, `Argus-Minmus`, `Vigilance 1`, `Orion 1/2` descent stages & BG station (`Grand Slam` seismometer has **`+81.2` sci** remaining; `Ionographer PD-22` is `0%` done on Minmus).
-  - **Mun:** `Iris-Mun 1/2/3` (`800 km`), `Iris-Mun Mapper` (`100 km`), `Selene 6 Rover`, `Artemis 2` BG seismic station, `Artemis 3` RTG `Ionographer PD-22` (`Midland Craters`), `Artemis 3` `Phoebe 3` descent stage (`East Farside Crater`).
-- **Completed & Archived (`missions/archive/`):** `Castor 0–8`, `Pollux 1`, `Hestia 1`, `Hestia Crew 1`, `Hestia Exp 1–5`, `Hestia Refit 1`, `Hestia Depot 1`, `Pollux Tug Depot`, `Artemis 1–3`, `Hestia Hab 1`, `Hestia Supply 1`, `Athena FT-1/2`, `Hermes 2–4`, `Iris-Mun`, `Selene 6`, `Argus 4`, `Cadmus-Minmus`, `Vigilance 1`, `Ares 1–2`, `Daedalus 1–2`, `Orion 1–2`, `Helios FT-1`, `Iris-Deep`, `Sisyphus 1`, `Argus Duna Ike`, `Phoebe 3 FT-1/2`, **`Titan 1 FT-1`** (`titan_1_ft_1.py`).
+  - **LKO (`110.3 × 110.1 km`, `0.09°`) — `3.75 m` Propellant & Supply Depot (`~142 t`):** `6,480` LF / `7,920` Ox, `13,500` LCH4 / `4,500` Ox, `108,000` LH2 (cooling ON), `1,650` MP, `4,500` Snacks, `15,000` EC.
+  - **`Hestia 1` (`150.9 × 144.9 km`):** `993.0` Lab Data (`~4,965` sci queued), `4` crew.
+  - **Ike (`Argus Duna` `320 km` polar, `502 m/s`), Duna (`Iris Duna 1/2/3` `5,000 km` `100G` ring), Kerbin (`Iris Deep 1/2/3` `169.4G` ring, `Argus 4`), Mun (`Sisyphus 1` + `Ast. MPJ-627`, `Iris-Mun`, `Artemis 2/3` BG stations), Minmus (`Iris-Minmus`, `Argus-Minmus`, `Vigilance 1`, `Orion 1/2/3` BG stations & `Orion 3` empty `Phoebe 3` Ascent relic in `45 km` polar orbit).**
+- **Completed & Archived (`missions/archive/`):** `Castor 0–8`, `Pollux 1`, `Hestia 1`, `Hestia Crew 1`, `Hestia Exp 1–5`, `Hestia Refit 1`, `Hestia Depot 1`, `Pollux Tug Depot`, `Artemis 1–3`, `Hestia Hab 1`, `Hestia Supply 1`, `Athena FT-1/2`, `Hermes 2–4`, `Iris-Mun`, `Selene 6`, `Argus 4`, `Cadmus-Minmus`, `Vigilance 1`, `Ares 1–2`, `Daedalus 1–2`, `Orion 1–2`, **`Orion 3`** (`orion_3.py`, `orion_3_phoebe.py`, `orion_3_s2_disposal.py`), `Helios FT-1`, `Iris-Deep`, `Sisyphus 1`, `Argus Duna Ike`, `Phoebe 3 FT-1/2`, `Titan 1 FT-1`.
 
 ---
 
-## What Was Built, Flown & Decided This Session (`2026-12-19`)
+## What Was Built, Flown & Decided This Session (`2026-12-19`–`20`)
 
-### 1. `Titan 1` (`5 m` All-Hydrolox Heavy Lifter) Flight-Qualified (`missions/archive/titan_1_ft_1.py`)
-- Designed in Craft Studio ([titan_1.json](file:///home/schau/code/ksp/docs/blueprints/titan_1.json)), physically `.mu`-audited (`NR-U3 (Six)` + `7× CR-2 'Vesuvius'` `1,610 kN / 425 s` S2; `NR-L2` + `4× CR-9B 'Fuji'` `Compact` @ `35%` gimbal + `2× S2-33 'Clydesdale'` S1; `8×` RealChutes patched directly into `Titan 1.craft`), and fixed `tools/inspect_craft.py` to apply KSP `.craft` `modMass` (correcting `~37 t` B9 `LH2/O` dry-mass overcount).
-- **Verified LKO Rating:** **`150 t` operational / `165 t` hard cap** (`3,836 m/s` Vac @ `150 t`, SL `1.33`, Core Sep `1.21 Vac`, S2 `0.72 Vac` after `2,768 m/s` S1 -> `0` blockers / `0` warnings). Naming line locked: `Hyperion 1` (`4 t`) -> `Atlas 1/2` (`6/27 t`) -> `Kronos 1` (`57 t`) -> **`Titan 1` (`150 t`, `5 m`)** -> future **`Zeus 1` (`7.5 m`)**.
-- **FT-1 Flight Result:** Lifted our **`~142 t` `3.75 m` LKO Propellant & Supply Depot** (`3×` prior heaviest payload, `735.8 t` pad) into `110.3 × 110.1 km` (`0.09°`), released Depot with 100% full tanks, deorbited solo `Titan 1 S2` off KSC East Coast, and recovered **`+$59,775`** (`$58,975` splashdown + `$800` clamps; `~$177k` net launch cost).
-- **FT-1 lessons captured in `ksp-reference` & `titan_1_ft_1.py`:**
-  1. Rotate `Clydesdale` SRBs `90°` (North/South on pad) when saving final `Titan 1 Booster` subassembly so no pad roll is needed for eastward `90°` pitchover.
-  2. Always disable payload decoupler crossfeed (`TD-37` was ON in FT-1, caught live).
-  3. Keep `airbrake1` stowed (`brakes = False`) through peak heating (`uncasedTemp = 1,200 K` deployed vs `2,400 K` stowed — 2 deployed brakes burned off on FT-1).
-  4. Automated excess-fuel burnoff (`> 320 m/s` -> `~220 m/s` reserve via symmetric MechJeb plane-change out-and-back) is already implemented in `missions/archive/titan_1_ft_1.py` for future `Titan 1` scripts.
-  5. Shut down `7× Vesuvius` after `s2_deorbit` before chute descent so stray throttle inputs cannot fire S2 under drogues.
+### 1. `Orion 3` — 7-Biome Polar Minmus Grand Tour & Circumnavigation (`missions/archive/orion_3*.py`)
+- **Result:** Closed out **100% of Minmus** (`9/9` across every crewed & instrument biome), flew **`346.0 km`** (`91.8%` of Minmus's circumference across 7 ballistic ZEM/ZEV hops: `Greater Flats -> Great Flats -> Slopes -> Lesser Flats -> Highlands -> Midlands -> Poles -> Greater Flats`), recovered **`124/124`** matched dual-copy experiments (`62` direct -> **`+2,035.7` sci** + `62` EVA-delivered by Bob to `Hestia 1` -> **`993.0` Lab Data / `~4,965` sci**), deployed RTG **`Ionographer PD-22`**, impacted `Kronos 1 S2` (`+57.1` sci), and completed **`Plant flag on Minmus.`** + **`First Crewed Landing on Minmus`** (`+$213.9k` net profit).
+- **New `Athena 3` (`docs/blueprints/athena_3.json`, `20.12 t` pad, `CE-60 'Pavonis'` `468 s` ZBO `LH2/O`):** `3.65 t` lighter than `Athena 2` with **`+570 m/s` MORE Δv** (`3,130 m/s` post-LES 4-crew solo!).
+- **Minmus Planetary Atlas generated:** `docs/maps/minmus_atlas.html`, `docs/maps/minmus_survey.json`, `docs/maps/minmus_layered_atlas.png`.
 
-### 2. ReStock-Grade `Snacks` Overhaul (`GameData/OOPS_Patches/Snacks_ReStock.cfg`)
-- Replaced flat `Alpha = 255` stock textures with matte (`Alpha median 40`) `2048×2048` inline and `1024×1024` radial textures + `*_NRM.png` normal maps in two selectable VAB `ModulePartVariants` themes (**`ISS Logistics`** default + **`HTV Cargo`**), and swapped `radialSnackTin` 1:1 onto ReStock's `1,684`-tri `restock-fueltank-rcs-radial-2.mu`.
-- Fixed operator-reported top/bottom bulkhead circle stepping & 3/9 o'clock outer-flange bleed (`build_snacks_textures.py` calibrated exact dome pie-wedge radius `318.55 px` and exact flange UV triangles; verified in `scratch/snacks_concepts/preview_3d_endcaps.png` — activates on next KSP restart).
-
-### 3. `Hestia 1` Snacks / `SoilRecycler` Investigation (CRITICAL BEFORE MOTHERSHIP DESIGN)
-- `Hestia 1` dropped to **`636.5/6,400` Snacks** while **`Soil` climbed to `1,230.2/2,100`** even with **both `SoilRecycler`s turned ON**.
-- Ground-truth `persistent.sfs` revealed **`recyclerEfficiency2 = 40`** (default Snacks setting: only `40%` of Soil recycles into Snacks -> `1.8` net Snacks/Kerbal-day, `1.67×` stretch, **not** `100%` closed-loop!), and `SSPXR-Snacks.cfg` sets `Soil` input ratio = `0.00004630/s` (`1.0` Soil/day base) + `3.0 EC/s` under `backroundECUsage = True`.
-- **Action needed next session:** Inspect `SnacksUtils` C# / GitHub source (or decompiled/config behavior) to understand:
-  1. Exact `SoilRecycler` throughput formula (why `Soil` piled up to `1,230.2` with both recyclers ON — `RecyclerCapacity` scaling, `ScienceSkill` specialist bonus, or background EC/warp catchup throttling),
-  2. Why **EVA Snacks behavior glitches after timewarp**,
-  3. Exact Snacks + Soil + Recycler sizing needed for an **8-crew, `~1,000`-day Duna round-trip** (at `40%` efficiency: `8 × 1,000 × 1.8 = 14,400` net Snacks -> `4× S-4500` = `18,000` Snacks / `19.8 t` wet, or `~11,500` net if `R4NCH-3R`'s `1.3×` boost applies -> verify in Snacks code!).
-  - *Immediate `Hestia 1` status:* Still has `~53–89` Kerbin days left at `636.5` Snacks; our new `110 km` LKO Depot already has `4,500` Snacks sitting right below `Hestia 1` for an easy resupply whenever needed.
-
-### 4. Locked Interplanetary & Fleet Roadmap (Zero Unproven Parts on Crewed Duna)
-Operator policy: **No crew flies to Duna until `Orion 3`, both Duna probe/rover contracts (`Ares 3/4`), and uncrewed nuclear/cryo/reentry flight tests are 100% proven.**
-
-- **R&D Shopping List (Full Audit in `scratch/rd_audit_y22.md`):**
-  - Already unlocked (`70/145`): `exoticAlloys` (`AE-FF4` `5.0 m` fairing), full stock + Lynx ISRU, full `2.5 m` SSPXr habs (`Coriolis`, `PPD-F412M`, `PPD-20`), `0.625–3.75 m` CryoEngines/CryoTanks (`H375-72`), `5 m` LFO/Cryo tanks & mounts, `PB-NUK-III`, `RA-100`/`88-88`/`RFL-100`, medium radiators.
-  - **Remaining Duna/Mothership R&D (`2,700–3,700` sci — easily covered by `Hestia 1`'s `~4,941` sci + `Orion 3`'s `~2,900+` sci):**
-    - `improvedNuclearPropulsion` (`550`) + `advNuclearPropulsion` (`1,000`) -> **`NV-500 'Poseidon'`** (`2.5 m`, `310 kN`, `925 s` vac, trimodal EC)
-    - `nuclearPower` (`300`) + `largeNuclearPower` (`550`) -> **`MX-1 'Garnet'`** (`0.55 t`, `200 EC/s`) & **`MX-1B 'Prometheus'`** (`1.68 t`, `625 EC/s`) for eclipse-proof LH2 cryocooling & hydroponics
-    - `scienceTech` (`300`) -> `M4435 Narrow-Band Scanner`, `SPRT Medium Scanning Arm`, `SCAN-R2` (for `Ares 4` Duna Rover)
-    - Optional: `specializedFuelStorage` (`1,000`) for large `H375-144` / `H500` LH2 tanks + `EP-50`
-  - **Later Post-Duna R&D (`Helios 2` Mk4 Heavy Cargo SSTO for `Hestia 2`):** `aerospaceComposites` (`1,000`) + `expAircraftEngines` (`1,500`) -> `30–60 t` reusable `2.5 m`-bay shuttle (`Helios 2`) to build/service `Hestia 2` alongside `Titan 1`.
-  - **Traps to skip:** `longTermHabitation` (`1,000` — KPBS only, does NOT gate 3.75 m centrifuges), `advOffworldMining` (`1,500` — ISRU already unlocked), `highPowerElectricalSystems` (`2,250`), and empty CTT nodes (`recycling`, `specializedScienceTech`, `longTermScienceTech`, `offworldManufacturing`, `microwavePowerTransmission`, `colossalRocketry`, `resourceExploitation`).
-
-- **Locked Crewed Duna + Ike Architecture (NASA DRA 5.0 Style):**
-  - **`2.5 m` Compact Closed-Loop Nuclear Mothership (`Option 1B + 2A`):** Uses already-unlocked `Coriolis` centrifuge + `PPD-F412M` hydroponics (`0` hab sci!) + `NV-500 'Poseidon'` (`925 s` LH2 NTR) + `MX-1 'Garnet'` fission reactor + `SystemHeat` medium radiators.
-  - **Non-capturing Mothership + Single Multi-Crew Return Pod:** Saves `~1,000 m/s` (total Mothership Δv `~2,900–3,000 m/s` -> only `~25–35 t` LH2!). On Kerbin approach (`Pe 35 km`), crew transfers into **one** rigid heat-shielded reentry assembly (avoiding KSP's `23 km` physics-range deletion of simultaneous dual pods), undocks, and lets the Mothership burn up cleanly behind them. **Target crew manifest:** Unite Orion + Artemis (**`8` crew**) if Snacks + single `8`-seat reentry stack (tested uncrewed at `3,800 m/s` first!) verify clean.
-  - **Single Reusable 3-Seat Duna + Ike Lander (`~11–12 t` wet):** Pilot + Engineer (repacks RealChutes) + Scientist (resets 1× Goo/SciJr). `Mk2 Lander Can` (`1.51 t`) + `Mk1 Lander Can` (`0.66 t`) + `2× Terrier` (`~2,050 m/s` single stage, `~3.2` Duna SL TWR) + radial RealChutes; lands on Duna (`~200 m/s` retro + `~1,500 m/s` ascent), docks back to Mothership, refuels from a small `~7.5 t` LFO tank, and flies a second sortie to **Ike** (`~900 m/s` round-trip). *(Note: `Phoebe 3` is also rated for every body in Stock + OPM except **Tylo, Slate, Laythe, and Eve**.)*
+### 2. Interplanetary Naming Canon & Craft Studio 3D Blueprints Locked
+- **Program / Vehicle Names (locked in `ksp-reference`):**
+  - **`Odysseus 1`** — Nuclear Interplanetary Mothership class ([docs/blueprints/odysseus_1.json](file:///home/schau/code/ksp/docs/blueprints/odysseus_1.json), `76/76` `.mu` meshes, `0` overlaps): DRA 5.0 "Copernicus" × *Hermes* hybrid (`5.0 m` `H500-288 + H500-144 + EP-50` core, `4×` radial `S-4500 + SKLE-2-3 + H250-64` nacelles, `3× NV-100 'Neptune'` `201 kN / 950 s`, `MX-1 'Garnet'` `200 EC/s` + `6× XR-175` twin aft wings, `PPF-C 'Coriolis'` `8`-crew recycler, `PPD-8` + `Oculus`/`SCAN-R2`/`M4435` orbital science ring, `Communotron 88-88` + `16-S`, `PPD-MULT` `4`-port lander hub, `Mk4-1 'Amalthea'` `7`-crew + `Heat Shield (3.75m)` flush `3,800 m/s` return capsule). **`108.59 t` wet** (`41.4 t` under `Titan 1` `150 t` rating), **`34.97 m` tall** (`77.3 m` on `Titan 1`), **`516k` LH2**, **`3,616–3,824 m/s`** Δv (enough to even propulsively recapture `Odysseus 1` at Kerbin for reuse!).
+  - **`Persephone 1`** — Single-Stage Reusable Planetary Excursion Lander ([docs/blueprints/persephone_1.json](file:///home/schau/code/ksp/docs/blueprints/persephone_1.json), `37/37` `.mu` meshes, `0` overlaps): `3`-seat (`Mk2 + Mk1 Lander Can`), `2× Terrier` (`120 kN`, `345 s`), `13.70 t` uncrewed / `14.35 t` 3-crew + repackable `4× RC_radial` chutes -> **`2,263 m/s` Vac**, **`2.74` Duna SL TWR**, **`7.72` Ike Vac TWR**, `7.92 m` wide `0.68:1` stance (`49.2°` tip angle), needs `2.69–6.41 t` LFO top-up on `Odysseus 1` between Duna and Ike.
+  - **`Odyssey`** — Crewed Interplanetary Expedition program (`Odyssey 1`, ...).
+- **Verified `SystemHeat` / `KerbalAtomics` ground truth:** `SystemHeatFissionEngines` is NOT installed -> `Neptune`/`Poseidon` impose **`0 kW`** on `SystemHeat`; only `MX-1 'Garnet'` (`700 kW @ 750 K`) needs `6× XR-175` (`787.5 kW`, `0.60 t`).
+- **Housekeeping completed:** `Snacks_ReStock.cfg` endcaps verified clean; `Titan 1 Booster` SRBs rotated `90°` North/South and saved; `scratch/` added to `.gitignore`.
 
 ---
 
 ## Next Session Plan (Ordered Priority)
-1. **Quick Housekeeping & Diagnostics (10 min):**
-   - Restart KSP to verify the fixed `Snacks` endcap alignment in VAB + on `Hestia 1` / LKO Depot; rotate `Titan 1`'s `Clydesdale` SRBs `90°` North/South and save **`Titan 1 Booster`** subassembly (`150 t` rated / `165 t` cap).
-   - Audit **`Snacks` C# / background `SoilRecycler` & EVA warp behavior** to resolve `Hestia 1`'s rising `Soil` (`1,230.2`) / draining `Snacks` (`636.5`) and lock true interplanetary Snacks math.
-2. **Mission #1 — `Orion 3` (Crewed 7-Biome Minmus Grand Tour, closes out 100% of Minmus, `~2,830–3,030` direct sci + `+81.2` seismic + `Ionographer`):**
-   - **Stage 1 Recon already DONE.** Operator builds lighter **`Athena 3`** (`12.0–16.5 t` pad wet for unstretched `Kronos 1`, `>= 2,550–2,750 m/s` solo Vac, `Mk1-3` + `OKTO2` + `Cheetah`/`Poodle`, `2× ScienceBox` above heat shield, `Crossfeed Disabled` on nose `Clamp-O-Tron`, `Abort Group (LES): OK`).
-   - **3 quick `Phoebe 3` VAB tweaks:** (1) Enable **Crossfeed on `EP-18`** (`EnginePlate1p5`) with Descent tank priority `10` > Ascent `0` (zero manual fuel transfers across all 7 biomes!), (2) add **`1× Communotron 16-S`** on Ascent Stage (`Antenna=NO` fixed), (3) pack 4-part Breaking Ground **`Ionographer PD-22`** RTG kit (`0.16 t`) in `CargoStorageUnit`.
-   - Run `tools/survey_body.py --body Minmus --fetch --render` -> Stage 3 `Mission Author` (`orion_3.py`, `orion_3_phoebe.py`, `orion_3_s2_disposal.py`, `45 km` `85°` polar LOR, 7 biomes: `Lesser Flats -> Great Flats -> Highlands -> Slopes -> Greater Flats -> Midlands -> Poles`) -> Stage 4 `Pre-Flight Auditor` -> fly!
-3. **Mission #2 & #3 — `Ares 3` & `Ares 4` (Duna Window `Y22 D355`, `~97` days out from `Y22 D258`):**
-   - **`Ares 3` (Uncrewed Duna Sample Return):** Closes KARA `Explore Duna (Probe)` (`+$1.22M`, `+38` sci) + `Land on Duna` (`+$150k`) while proving Duna entry, subsonic RealChute/retro landing, Duna ascent, Duna->Kerbin transfer, and `3,800 m/s` Kerbin reentry uncrewed.
-   - **`Ares 4` (Uncrewed Duna Rover + Narrow-Band Scanner):** Closes `Land a rover on Duna` and scouts flat, boulder-free crewed landing zones + ore.
-4. **Mission #4 — Uncrewed Nuclear / Cryo / `3,800 m/s` Reentry Flight Test (`Titan 1`):**
-   - Proves `Poseidon` NTR + `MX-1 'Garnet'` reactor + `SystemHeat` + CryoTanks LH2 cooling + uncrewed `3,800 m/s` multi-crew reentry pod before committing 8 Kerbals to the Duna + Ike Mothership on the next window.
-5. **Optional Side Quests:** Real-life `Artemis II` (`SLS Block 1 + Orion`, blueprint ready at [artemis_2_sls.json](file:///home/schau/code/ksp/docs/blueprints/artemis_2_sls.json)); later **`Helios 2` Mk4 Heavy Cargo SSTO** + **`Hestia 2`**.
+
+### Priority #1 (MANDATORY BEFORE NEXT MISSION) — Hard Post-`Orion 3` Process, FSW & Stage 6 Debrief Audit
+Operator explicitly requested fixing these systemic leaks at the root before flying another mission:
+1. **Formalize Stage 6 (`Post-Flight Debrief, Root-Cause Fix & Clean-Tree Commit Gate`)** in `AGENTS.md` and `.agents/skills/oops-delegation/SKILL.md` so no mission closes until (a) run-log anomalies & calibrated constants are recorded, (b) confirmed `fsw/`/`tools/`/`ksp-reference`/VAB fixes are applied or explicitly ticketed, and (c) `git status` is clean and committed.
+2. **`fsw/maneuver.py` — Pre-burn thrust-vs-control alignment guard:** In `execute_next_node()`, compare `vessel.parts.controlling` forward vector vs active engines' thrust direction; if `dot < 0` (`180°` flipped post-dock root, like `Orion 3`'s `EP-25` incident), disarm and abort at `0.0 m/s` burned.
+3. **`fsw/craft.py` + `tools/lint.py` — Explicit control-point primitive:** Promote `craft.set_control_from(part_name)` and make `set_control_from_root()` warn/reject if `root` is a non-command part (`EnginePlate*`, `fairing*`, `dockingPort*`), preventing docked-root flips across all future missions.
+4. **`AGENTS.md` Rule 10 & `oops-delegation` — Remove abrasive UT wait-caps on routine apsis burns:** Clarify UT wait guards belong ONLY on interplanetary/solar/target-vessel transfers, NEVER on routine same-SOI `change_apoapsis` / `change_inclination` / `circularize` apsis burns (eliminates the `Orion 3` `48 h` vs `61 h` Minmus-return false abort). Also codify `collect_science=False` on multi-`ScienceBox` crewed reentries and empirical `sm_sep_bias_deg` (`Athena 3`: `1.0°`, `Athena 2`: `22.0°`).
+5. **`tools/inspect_craft.py` — Two new VAB checks:** Warn if a saved craft's `ROOT` is non-command (skipping `--payload` booster subassemblies), and flag any `dockingPort*` with `crossfeed = True` on fueled craft.
+6. **VAB subassembly fixes (quick operator pass):**
+   - Bump **`Athena 3`** MP from `100 -> 160–180 MP` (3 dockings ran `100 MP` dry before `Hestia 1`!).
+   - Add `4×` RCS blocks + `OKTO2` to **`Phoebe 3`** subassembly if it ever flies again.
+
+### Priority #2 — R&D Shopping (`4,199.1` sci banked + `~4,965` sci cooking in `Hestia 1`)
+- Ready to buy right now in R&D (`4,199.1` sci):
+  - **`Specialized Fuel Storage` (`1,000`):** `H500-288`, `H500-144`, `H375-144`, `EP-50` (for `Odysseus 1`).
+  - **`Specialized Landers` (`1,000`) -> `Heavy Landers` (`1,500`) = `2,500`:** **`Mk4-1 'Amalthea'`** (`7`-crew return pod for `Odysseus 1`).
+  - **`Advanced Motors` (`550`):** `TR-2L` ruggedized wheels for **`Ares 4`** Duna Rover.
+  - Total = `4,050` sci (leaves `149.1` sci + `~4,965` sci cooking in `Hestia 1` for `3.75 m` station parts / `Mk4` SSTO tree!).
+
+### Priority #3 — Duna Proving Campaign (Zero Unproven Parts on `Odyssey 1`)
+*(Check next Duna transfer window from `Y25 D010` at start of next session!)*
+1. **`Ares 3` (Uncrewed Duna Sample Return):** Closes KARA `Explore Duna (Probe)` (`+$1.22M`, `+38` sci) + `Land on Duna` (`+$150k`) while proving Duna entry, RealChute/retro landing, Duna ascent, Duna->Kerbin return, and `3,800 m/s` Kerbin reentry uncrewed.
+2. **`Ares 4` (Uncrewed Duna Rover w/ `SPRT Medium Scanning Arm`):** Closes `Land a rover on Duna` and scouts boulder-free crewed landing zones + surface features.
+3. **`Odyssey FT-1` (Uncrewed Nuclear / Cryo / `Amalthea` `3,800 m/s` Reentry Flight Test on `Titan 1`):** Proves `3× Neptune` + `MX-1 'Garnet'` + `6× XR-175` + `CryoTanks` LH2 cooling + `Mk4-1 'Amalthea'` + `Heat Shield (3.75m)` at `3,800 m/s` Kerbin reentry before committing 7 Kerbals to **`Odyssey 1`** (`Odysseus 1` + `Persephone 1`).

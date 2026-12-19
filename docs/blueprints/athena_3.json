@@ -1,0 +1,1600 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "athena_3",
+  "name": "Athena 3 \u2014 4-Crew Pandora Hydrolox CSM",
+  "designation": "OOPS-ATHENA-03",
+  "subtitle": "Mk3B 'Pandora' 4-Crew CM + 2.5m ZBO Hydrolox SM (CE-60 Pavonis, 468 s) \u2022 18.18 t Pad (17.06 t Orbit) \u2022 2944 m/s Solo (2856 m/s 4-Crew) \u2022 1052 m/s Stacked w/ Phoebe 3 (0.41 g)",
+  "program": "Orion / Artemis",
+  "facility": "VAB",
+  "gravity_ms2": 9.80665,
+  "dimensions": {
+    "length_m": 14.06,
+    "standing_height_m": 14.06,
+    "orbital_length_m": 10.15,
+    "core_diameter_m": 2.5,
+    "stowed_diameter_m": 3.61,
+    "cm_reentry_wet_mass_uncrewed_t": 5.495,
+    "cm_reentry_wet_mass_crewed_t": 5.87,
+    "zbo_cooling_ec_s": 1.16,
+    "solar_output_kerbin_ec_s": 16.5,
+    "eclipse_endurance_min": 38.1
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "Command Module \u2014 Reentry & Recovery (Post-SM Sep -> Kerbin Atmospheric Entry & RealChute Splashdown)",
+      "engine": "Passive Ballistic Reentry (600/800 Ablator 2.5m Heat Shield + Dual Kevlar Drogue / Nylon Main RealChute)",
+      "propellant": "60 MP (0.240 t) + 650 Snacks (0.650 t: 200 Pandora + 3\u00d7 150 Radial Tins = 54 days for 4 crew) + 600 Ablator",
+      "wet_mass_t": 5.495,
+      "wet_mass_crewed_t": 5.87,
+      "dry_mass_t": 4.005,
+      "vac_dv_ms": 0,
+      "vac_twr": 0.0
+    },
+    {
+      "stage": 1,
+      "name": "Service Module \u2014 Hydrolox Propulsion & LOR Operations (TD&E -> Polar Minmus Capture -> TEI -> LKO Capture -> Hestia 1 -> Deorbit)",
+      "engine": "1\u00d7 CE-60 'Pavonis' LH2/LOX (160.0 kN Vac, 468 s Vac / 120 s SL, 3.5\u00b0 gimbal, Compact) + 4\u00d7 RV-105x5 5-Way Aero RCS",
+      "propellant": "19,980 LH2 / 1,332 Ox (8.076 t in H250-32 + X200-8 White ZBO @ 1.16 EC/s) + 100 MP (0.400 t)",
+      "wet_mass_t": 17.057,
+      "wet_mass_crewed_t": 17.432,
+      "pad_wet_mass_with_les_t": 18.182,
+      "burnout_mass_t": 8.981,
+      "burnout_mass_crewed_t": 9.356,
+      "dry_mass_t": 7.331,
+      "vac_dv_ms": 2944,
+      "vac_dv_crewed_ms": 2856,
+      "stacked_with_phoebe3_wet_mass_t": 39.432,
+      "stacked_with_phoebe3_vac_dv_ms": 1052,
+      "stacked_with_phoebe3_twr": 0.41,
+      "stacked_220ms_capture_burn_s": 53,
+      "rcs_solo_dv_ms": 56,
+      "vac_twr": 0.96
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "ATHENA 3 \u2014 4-CREW PANDORA HYDROLOX CSM (VERTICAL ELEVATION)",
+      "subtitle": "32 Parts \u2022 18.18 t Pad (17.06 t Post-LES) \u2022 2944 m/s Solo (2856 m/s 4-Crew) \u2022 1052 m/s Stacked w/ Phoebe 3 \u2022 0.41 g Stacked TWR",
+      "y_min": -3.2,
+      "y_max": 3.2,
+      "z_min": -0.4,
+      "z_max": 14.6
+    }
+  },
+  "parts": [
+    {
+      "id": "les_tower",
+      "callout": 1,
+      "part_name": "LaunchEscapeSystem",
+      "title": "Launch Escape System",
+      "category": "Utility",
+      "tech_node": "Landing",
+      "symmetry": "1\u00d7 (Top Axial \u2014 Jettisoned @ 60 km)",
+      "count": 1,
+      "dry_mass_t": 0.9,
+      "fuel_mass_t": 0.225,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 11.518,
+      "resources": {
+        "SolidFuel": 30.0
+      },
+      "fuel_config": "750 kN Solid Abort Motor (30 SF) \u2022 Staging DISABLED (Abort AG Only; Auto-Jettison @ 60 km)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        11.5178,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "variant_name": "Short",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -0.42,
+                10.142
+              ],
+              [
+                -0.16,
+                14.065
+              ],
+              [
+                0.16,
+                14.065
+              ],
+              [
+                0.42,
+                10.142
+              ]
+            ],
+            "fill": "#f8fafc",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Short (Docking Port mount atop Clamp-O-Tron nose)",
+        "CRITICAL: Staging DISABLED; bind ActivateAction to Abort AG together with TD-25 Decouple and booster engine Shutdown",
+        "fsw/ascent.py auto-jettisons the LES tower at 60 km during Kronos 1 climb (-1.125 t dead mass)"
+      ],
+      "why": "Full-envelope pad and Max-Q launch escape tower protecting the 4-crew Pandora cabin, jettisoned at 60 km before orbit."
+    },
+    {
+      "id": "nose_docking_port",
+      "callout": 2,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "Specialized Construction",
+      "symmetry": "1\u00d7 (Top Axial Nose Port)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 10.002,
+      "resources": {},
+      "fuel_config": "1.25m Axial Port \u2022 Crossfeed DISABLED \u2022 Mates w/ Phoebe 3 & Hestia 1",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        9.8624,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "variant_name": "White",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -0.62,
+                9.862
+              ],
+              [
+                -0.56,
+                10.145
+              ],
+              [
+                0.56,
+                10.145
+              ],
+              [
+                0.62,
+                9.862
+              ]
+            ],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "CRITICAL: Set Fuel Crossfeed = DISABLED so Phoebe 3 and Hestia 1 tanks never cross-drain during stacked burns",
+        "Use 'Control From Here' on this port for MechJeb Docking Autopilot onto Phoebe 3 (TD&E / LOR) and Hestia 1"
+      ],
+      "why": "Standard 1.25m nose docking interface matching Phoebe 3's top port and Hestia 1's visiting ports."
+    },
+    {
+      "id": "realchute_stack",
+      "callout": 3,
+      "part_name": "RC_stack",
+      "title": "RealChute Stack Chute",
+      "category": "Utility",
+      "tech_node": "Specialized Control",
+      "symmetry": "1\u00d7 (Inline 1.25m Dual Drogue + Main Chute)",
+      "count": 1,
+      "dry_mass_t": 0.165,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1200,
+      "z_com_m": 9.708,
+      "resources": {},
+      "fuel_config": "Dual Drogue (Kevlar, 30 km -> 2.5 km, cut 1 km) + Main (Nylon, 900 m -> 700 m) sized for 5.9 t crewed CM",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        9.708,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.62,
+            "y": 9.568,
+            "w": 1.24,
+            "h": 0.29,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Open RealChute Editor in VAB: set 'Dual Chute' (Main + Drogue), Kerbin target mass = 5.9 t (crewed CM post-SM sep), target touchdown = 6.0 m/s",
+        "Drogue: Kevlar, pre-deploy 30 km (altitude trigger, Going Down = True), full deploy 2,500 m, autocut 1,000 m",
+        "Main: Nylon, pre-deploy 900 m (altitude trigger, Going Down = True), full deploy 700 m, autocut OFF"
+      ],
+      "why": "Proven Athena-class inline dual drogue+main parachute pack (0.165 t configured) delivering soft 6 m/s Kerbin splashdown/touchdown."
+    },
+    {
+      "id": "pandora_cm",
+      "callout": 4,
+      "part_name": "command-25-1",
+      "title": "Mk3B 'Pandora' Advanced Command Pod",
+      "category": "Pods",
+      "tech_node": "Specialized Command Modules",
+      "symmetry": "1\u00d7 (ROOT \u2014 4-Crew Command Cabin)",
+      "count": 1,
+      "dry_mass_t": 3.0405,
+      "fuel_mass_t": 0.44,
+      "thrust_kn": 0.0,
+      "cost": 5900,
+      "z_com_m": 8.103,
+      "resources": {
+        "ElectricCharge": 550.0,
+        "MonoPropellant": 60.0,
+        "Snacks": 200.0
+      },
+      "fuel_config": "4 Crew (+0.375 t boarded) | 60 MP (0.240 t) | 200 Snacks (0.200 t) | 550 EC | 15 kNm RW | ROOT",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        7.8526,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -1.38,
+                7.315
+              ],
+              [
+                -0.66,
+                9.578
+              ],
+              [
+                0.66,
+                9.578
+              ],
+              [
+                1.38,
+                7.315
+              ]
+            ],
+            "fill": "url(#vab-mk2-top)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.4
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set as ROOT part so KSP focus stays on Athena 3 CM across TD-25 SM jettison and EP-25 Kronos interstage separation",
+        "Board all 4 crew (1 Pilot remains in Pandora in polar Minmus orbit while 3 crew descend in Phoebe 3)",
+        "Keep internal 60 MP and 200 Snacks 100% FULL (total 650 Snacks w/ 3\u00d7 Radial Snack Tins = 54 days for 4 crew)"
+      ],
+      "why": "4-crew deep-space capsule lets 1 pilot tend the CSM in polar Minmus orbit while a full 3-Kerbal landing crew flies Phoebe 3."
+    },
+    {
+      "id": "esu_pair",
+      "callout": 5,
+      "part_name": "ScienceBox",
+      "title": "Experiment Storage Unit",
+      "category": "Science",
+      "tech_node": "Basic Science",
+      "symmetry": "2\u00d7 Mirror (\u00b1X Pandora Upper-Mid Flanks \u2014 Above Heat Shield)",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 8.674,
+      "resources": {},
+      "fuel_config": "Dual Reentry-Safe Science Vaults (Copy #1 -> Hestia 1 MPL Lab | Copy #2 -> Kerbin Recovery)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.2784,
+        8.6743,
+        0.0
+      ],
+      "rot3d_deg": [
+        -24.0,
+        -90.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        -24.0,
+        90.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.528,
+            "y": 8.314,
+            "w": 0.45,
+            "h": 0.72,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 1.078,
+            "y": 8.314,
+            "w": 0.45,
+            "h": 0.72,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 2\u00d7 symmetrically on \u00b1X mid-flank of Pandora (above Heat Shield so both vaults survive Kerbin reentry)",
+        "Store primary 7-biome Minmus science in Box #1 (Kerbin recovery) and duplicate copies in Box #2 (Hestia 1 MPL Lab)"
+      ],
+      "why": "Dual reentry-protected Experiment Storage Units guarantee both full Kerbin recovery science and duplicate Hestia 1 lab data."
+    },
+    {
+      "id": "snack_tin_aft",
+      "callout": 6,
+      "part_name": "radialSnackTin",
+      "title": "Radial Snack Tin",
+      "category": "Payload",
+      "tech_node": "Basic Rocketry",
+      "symmetry": "1\u00d7 of 3\u00d7 (120\u00b0 Radial \u2014 +Z Back Flank, Clear of -Z Hatch/Window)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.15,
+      "thrust_kn": 0.0,
+      "cost": 450,
+      "z_com_m": 7.993,
+      "resources": {
+        "Snacks": 150.0
+      },
+      "fuel_config": "150 Snacks (0.165 t wet) | Variant: Logistics (Matte ReStock ISS Logistics Sphere)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        7.9926,
+        1.32
+      ],
+      "rot3d_deg": [
+        22.0,
+        0.0,
+        0.0
+      ],
+      "variant_name": "Logistics",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "circle",
+            "cx": 0.0,
+            "cy": 7.993,
+            "r": 0.22,
+            "fill": "#f1f5f9",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Logistics (matte ReStock ISS Logistics sphere from OOPS_Patches/Snacks_ReStock.cfg)",
+        "Mount 3\u00d7 in 3-fold symmetry on Pandora lower skirt ABOVE Heat Shield, oriented with one tin at +Z back so -Z front window/docking light stays clear"
+      ],
+      "why": "1 of 3\u00d7 Radial Snack Tins (+450 Snacks -> 650 total with Pandora = 54 days for 4 crew, 2.5\u00d7 Minmus mission endurance)."
+    },
+    {
+      "id": "snack_tin_fwd",
+      "callout": 6,
+      "part_name": "radialSnackTin",
+      "title": "Radial Snack Tin",
+      "category": "Payload",
+      "tech_node": "Basic Rocketry",
+      "symmetry": "2\u00d7 of 3\u00d7 (120\u00b0 Radial \u2014 \u00b160\u00b0 Lower Flanks, Clear of -Z Window)",
+      "count": 2,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.15,
+      "thrust_kn": 0.0,
+      "cost": 450,
+      "z_com_m": 7.993,
+      "resources": {
+        "Snacks": 150.0
+      },
+      "fuel_config": "2\u00d7 150 Snacks (0.330 t wet pair) | Variant: Logistics (Matte ReStock ISS Logistics)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.1432,
+        7.9926,
+        -0.66
+      ],
+      "rot3d_deg": [
+        22.0,
+        120.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        22.0,
+        -120.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "variant_name": "Logistics",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "circle",
+            "cx": -1.303,
+            "cy": 7.993,
+            "r": 0.22,
+            "fill": "#f1f5f9",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "circle",
+            "cx": 1.303,
+            "cy": 7.993,
+            "r": 0.22,
+            "fill": "#f1f5f9",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Completes 3-fold symmetry with aft Radial Snack Tin (zero lateral CoM offset; stays above Heat Shield through reentry)"
+      ],
+      "why": "Completes 650-Snack life-support reserve (54 days for 4 crew) with zero lateral CoM shift."
+    },
+    {
+      "id": "comms_dts_m1",
+      "callout": 7,
+      "part_name": "mediumDishAntenna",
+      "title": "Communotron DTS-M1",
+      "category": "Communication",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "1\u00d7 (+Z Upper Cone \u2014 Folded Aero-Safe)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 900,
+      "z_com_m": 9.103,
+      "resources": {},
+      "fuel_config": "5.0G Direct Dish (Full Minmus/Mun Link to KSC L3 & Iris-Deep) \u2022 Folded on Ascent/Reentry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        9.1026,
+        0.9
+      ],
+      "rot3d_deg": [
+        -65.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.14,
+            "y": 8.753,
+            "w": 0.28,
+            "h": 0.7,
+            "fill": "#cbd5e1",
+            "stroke": "#475569",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Keep retracted on pad; fsw/ascent.py deploys post-ascent and lock_sas_retrograde() retracts before Kerbin reentry"
+      ],
+      "why": "High-gain 5.0G direct dish providing redundant Minmus/Mun and deep-space comms even when local relays are occulted."
+    },
+    {
+      "id": "comms_16s",
+      "callout": 8,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "Start",
+      "symmetry": "1\u00d7 (-Z Upper Cone Opposite DTS-M1 \u2014 Fixed Aero-Proof Backup)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 9.103,
+      "resources": {},
+      "fuel_config": "500k Fixed Omni Backup (Never Snaps in Max-Q or Reentry)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        9.1026,
+        -0.86
+      ],
+      "rot3d_deg": [
+        65.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.35,
+            "y": 9.053,
+            "w": 0.7,
+            "h": 0.1,
+            "fill": "#94a3b8",
+            "stroke": "#475569",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Fixed omni antenna \u2014 always active through ascent, orbital loiter, and Kerbin reentry (until plasma blackout)"
+      ],
+      "why": "Always-on 0.015 t aerodynamic backup omni linking directly to Iris-Minmus, Iris-Mun, and KSC L3."
+    },
+    {
+      "id": "probe_core_okto2",
+      "callout": 9,
+      "part_name": "probeCoreOcto2_v2",
+      "title": "Probodobodyne OKTO2",
+      "category": "Pods",
+      "tech_node": "Precision Engineering",
+      "symmetry": "1\u00d7 (Inline Below Pandora \u2014 Recessed Inside 2.5m Heat Shield Collar)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1480,
+      "z_com_m": 7.254,
+      "resources": {
+        "ElectricCharge": 500.0
+      },
+      "fuel_config": "500 EC | Full SAS Probe Core (Autonomous / Pilot-Safe Redundancy Above Heat Shield)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": true,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        7.2535,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "variant_name": "Gold",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.29,
+            "y": 7.194,
+            "w": 0.58,
+            "h": 0.12,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fef3c7",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap to Pandora bottom node, then snap Heat Shield (2.5m) to OKTO2 bottom node and translate Heat Shield up +0.12 m flush against Pandora's base (same clean recess as Athena 2)"
+      ],
+      "why": "0.04 t full-SAS avionics core adds 500 EC and guarantees full autonomous attitude/burn control even if all 4 crew EVA or transfer."
+    },
+    {
+      "id": "heat_shield",
+      "callout": 10,
+      "part_name": "HeatShield2",
+      "title": "Heat Shield (2.5m)",
+      "category": "Thermal",
+      "tech_node": "Heat Management Systems",
+      "symmetry": "1\u00d7 (Inline 2.5m CM Base \u2014 Shroud OFF, Staging DISABLED)",
+      "count": 1,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 0.6,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 7.166,
+      "resources": {
+        "Ablator": 600.0
+      },
+      "fuel_config": "600/800 Ablator (1.100 t wet; 2.5\u00d7 Minmus/Mun return usage; optional 800/800 = 18.38 t pad) \u2022 Staging DISABLED",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        7.1656,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "variant_name": "Black",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -1.25,
+                7.316
+              ],
+              [
+                -1.15,
+                6.976
+              ],
+              [
+                1.15,
+                6.976
+              ],
+              [
+                1.25,
+                7.316
+              ]
+            ],
+            "fill": "#1e293b",
+            "stroke": "#64748b",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "CRITICAL: Set Staging = DISABLED (never jettison heat shield) and Shroud = OFF for tight direct mount onto TD-25",
+        "Tune Ablator to 600/800 (saves 0.20 t -> 18.18 t pad; Minmus/Mun return consumes ~200-240 Ablator; 800/800 is also valid at 18.38 t <= 18.5 t)"
+      ],
+      "why": "2.5m ablative reentry shield sized for 3,200 m/s Minmus/Mun return and LKO KSC-targeted reentry."
+    },
+    {
+      "id": "sm_decoupler",
+      "callout": 11,
+      "part_name": "Decoupler_2",
+      "title": "TD-25 Decoupler",
+      "category": "Coupling",
+      "tech_node": "Specialized Construction",
+      "symmetry": "1\u00d7 (Inline 2.5m CM/SM Separation Plane)",
+      "count": 1,
+      "dry_mass_t": 0.16,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 6.869,
+      "resources": {},
+      "fuel_config": "CM/SM Separation Plane (Stage 1) \u2022 Bound to Abort AG for LES Escape",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        6.8692,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "variant_name": "BlackAndWhite",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 6.769,
+            "w": 2.5,
+            "h": 0.2,
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Bind Decouple to Abort Action Group (paired with LES ActivateAction + booster engine Shutdown)",
+        "Crossfeed = OFF (default); fires at 120 km descending to jettison the spent SM before Kerbin atmospheric entry"
+      ],
+      "why": "Clean 2.5m CM/SM separation plane serving both Abort LES separation and pre-reentry SM jettison."
+    },
+    {
+      "id": "sm_tank_main",
+      "callout": 12,
+      "part_name": "hydrogen-25-2",
+      "title": "H250-32 Cryogenic Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Adv. Fuel Systems",
+      "symmetry": "1\u00d7 (2.5m Main SM Hydrolox Tank \u2014 White ZBO)",
+      "count": 1,
+      "dry_mass_t": 0.89249,
+      "fuel_mass_t": 6.46047,
+      "thrust_kn": 0.0,
+      "cost": 4313,
+      "z_com_m": 4.901,
+      "resources": {
+        "LqdHydrogen": 15984.0,
+        "Oxidizer": 1065.6
+      },
+      "fuel_config": "B9 Fuel: LH2/O (15984 LH2 / 1065.6 Ox = 6.46 t) | Variant: White | Active ZBO Cooling (0.80 EC/s)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        4.9011,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "variant_name": "White",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.24,
+            "y": 3.031,
+            "w": 2.48,
+            "h": 3.74,
+            "fill": "#f8fafc",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.3
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 Fuel Switch: LH2/O (15,984 LH2 / 1,065.6 Ox = 6.46 t); B9 Texture: White",
+        "Verify Active Cooling = ON (default ON on CryoTanks: draws only 0.80 EC/s for 0.00% boiloff across 25+ day missions)",
+        "Set Fuel Flow Priority = 0 (burns after lower X200-8 tank to keep CoM forward)"
+      ],
+      "why": "Ultra-light dedicated ZBO 2.5m hydrolox main tank (0.89 t dry) enabling 2,944 m/s solo Vac dV at 18.18 t pad wet (impossible on storable LF/Ox under 18.5 t)."
+    },
+    {
+      "id": "sm_tank_lower",
+      "callout": 13,
+      "part_name": "Rockomax8BW",
+      "title": "Rockomax X200-8 Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "Heavy Rocketry",
+      "symmetry": "1\u00d7 (2.5m Lower SM Hydrolox Trim Tank \u2014 White)",
+      "count": 1,
+      "dry_mass_t": 0.22312,
+      "fuel_mass_t": 1.61512,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 2.571,
+      "resources": {
+        "LqdHydrogen": 3996.0,
+        "Oxidizer": 266.4
+      },
+      "fuel_config": "B9 Fuel: LH2/O (3996 LH2 / 266.4 Ox = 1.62 t) | Variant: White | Enable Cooling (0.36 EC/s)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.5712,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "variant_name": "White",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 2.116,
+            "w": 2.5,
+            "h": 0.91,
+            "fill": "#f8fafc",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "CRITICAL: Switch B9 Fuel Type from LF/O -> LH2/O (3,996 LH2 / 266.4 Ox = 1.62 t, 0.223 t dry) and Variant -> White",
+        "CRITICAL: Toggle Active Cooling = ON in VAB PAW (0.36 EC/s; total CSM cooling = 1.16 EC/s vs 16.5 EC/s solar!)",
+        "Set Fuel Flow Priority = +10 so this lower tank drains first during stacked Minmus capture (keeping CoM high/stable and cutting cooling to 0.80 EC/s early)"
+      ],
+      "why": "Compact 0.91 m 2.5m hydrolox trim tank adds +462 m/s solo Vac dV while keeping the sleek continuous 2.5m Apollo/Orion cylinder."
+    },
+    {
+      "id": "sm_engine_plate",
+      "callout": 14,
+      "part_name": "EnginePlate2",
+      "title": "EP-25 Engine Plate",
+      "category": "Coupling",
+      "tech_node": "Advanced MetalWorks",
+      "symmetry": "1\u00d7 (2.5m Engine Mount + Kronos 1 Interstage Shroud/Decoupler)",
+      "count": 1,
+      "dry_mass_t": 0.25,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 2.016,
+      "resources": {},
+      "fuel_config": "2.5m Interstage Interface (Medium-Long White Shroud) \u2022 Decouples Athena 3 Above Phoebe 3 on Kronos 1",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        1.9162,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "variant_name": "Medium-Long",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 1.916,
+            "w": 2.5,
+            "h": 0.2,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.1
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Medium-Long (2.55 m white shroud cleanly clears Pavonis's 1.92 m bell with +0.63 m margin above Phoebe 3's nose)",
+        "Nodes: Single (Center) \u2014 provides a native 2.5 m bottom interstage node for Kronos 1's AE-FF3 fairing closure and TD&E separation"
+      ],
+      "why": "Native 2.5m structural engine mount, aerodynamic interstage shroud, and separation decoupler atop Kronos 1 / Phoebe 3."
+    },
+    {
+      "id": "sm_engine_pavonis",
+      "callout": 15,
+      "part_name": "cryoengine-pavonis-1",
+      "title": "CE-60 'Pavonis' Liquid Hydrogen Engine",
+      "category": "Propulsion",
+      "tech_node": "Heavier Rocketry",
+      "symmetry": "1\u00d7 (Center Axial \u2014 160 kN, 468 s Vac Isp)",
+      "count": 1,
+      "dry_mass_t": 1.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 160.0,
+      "cost": 2900,
+      "z_com_m": 1.159,
+      "resources": {},
+      "fuel_config": "160 kN Vac | 468 s Vac / 120 s SL | 3.5\u00b0 Gimbal | Variant: Compact | LH2/LOX",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        1.4092,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "variant_name": "Compact",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -0.42,
+                1.916
+              ],
+              [
+                -0.81,
+                0.0
+              ],
+              [
+                0.81,
+                0.0
+              ],
+              [
+                0.42,
+                1.916
+              ]
+            ],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Compact (hides 1.875m mounting ring so bell sits cleanly under EP-25 Engine Plate)",
+        "Gimbal Limit: 50% (1.75\u00b0) during stacked Minmus capture with Phoebe 3 for rock-solid MechJeb tracking"
+      ],
+      "why": "RL10-class 468 s Vac Isp hydrolox engine delivers +700 m/s more dV than Cheetah LF/Ox at the same pad mass AND +28% higher thrust (160 vs 125 kN -> 53 s stacked Minmus capture burn) plus direct LKO Depot LH2 refueling compatibility."
+    },
+    {
+      "id": "sm_solar_panels",
+      "callout": 16,
+      "part_name": "solarPanelSP10L",
+      "title": "SP-10L 1x5 Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "High-Power Electrics",
+      "symmetry": "2\u00d7 Mirror (\u00b1X Upper H250-32 \u2014 Shrouded Aero-Safe)",
+      "count": 2,
+      "dry_mass_t": 0.13,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1400,
+      "z_com_m": 5.551,
+      "resources": {},
+      "fuel_config": "2\u00d7 8.25 EC/s = 16.50 EC/s @ Kerbin (14.2\u00d7 ZBO Cooling Load; 7.1 EC/s even @ Duna!) \u2022 Shrouded",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.235,
+        5.5511,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        -180.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.8,
+            "y": 4.971,
+            "w": 0.56,
+            "h": 1.16,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "rect",
+            "x": 1.24,
+            "y": 4.971,
+            "w": 0.56,
+            "h": 1.16,
+            "fill": "url(#vab-solar)",
+            "stroke": "#93c5fd",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Shrouded SP-10L casings are mandatory because Athena 3 rides exposed atop Kronos 1's AE-FF3 interstage through Max-Q",
+        "fsw/ascent.py auto-deploys both wings in LKO after MECO (16.5 EC/s = 14\u00d7 CryoTanks cooling surplus)"
+      ],
+      "why": "Aerodynamically shrouded high-output solar arrays guarantee uninterrupted ZBO hydrolox cooling with 14\u00d7 power surplus at Kerbin/Minmus."
+    },
+    {
+      "id": "sm_battery_fwd",
+      "callout": 17,
+      "part_name": "battery-rad-125",
+      "title": "B-800 Rechargeable Battery",
+      "category": "Electrical",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "1\u00d7 of 2\u00d7 (+Z Upper H250-32 \u2014 Paired w/ -Z Battery)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1100,
+      "z_com_m": 5.951,
+      "resources": {
+        "ElectricCharge": 800.0
+      },
+      "fuel_config": "800 EC (1 of 2\u00d7 -> 2,650 EC Total w/ Pandora 550 + OKTO2 500 = 38.1 min Full-Load Eclipse Endurance)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        5.9511,
+        1.331
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.32,
+            "y": 5.551,
+            "w": 0.64,
+            "h": 0.8,
+            "fill": "#0f172a",
+            "stroke": "#38bdf8",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 2\u00d7 symmetrically on \u00b1Z upper walls of H250-32 (90\u00b0 clear of \u00b1X SP-10L solar panels)",
+        "Total 2,650 EC powers full 1.16 EC/s ZBO cooling for 38.1 minutes in total darkness (3.0\u00d7 longest 12.7 min Minmus eclipse)"
+      ],
+      "why": "Sleek curved 2.5m radial battery bank giving 3.0\u00d7 worst-case orbital eclipse endurance for active ZBO hydrolox cooling."
+    },
+    {
+      "id": "sm_battery_aft",
+      "callout": 17,
+      "part_name": "battery-rad-125",
+      "title": "B-800 Rechargeable Battery",
+      "category": "Electrical",
+      "tech_node": "Advanced Electrics",
+      "symmetry": "2\u00d7 of 2\u00d7 (-Z Upper H250-32 \u2014 Paired w/ +Z Battery)",
+      "count": 1,
+      "dry_mass_t": 0.04,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1100,
+      "z_com_m": 5.951,
+      "resources": {
+        "ElectricCharge": 800.0
+      },
+      "fuel_config": "800 EC (2 of 2\u00d7 -> 2,650 EC Total)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        5.9511,
+        -1.331
+      ],
+      "rot3d_deg": [
+        0.0,
+        -180.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.32,
+            "y": 5.551,
+            "w": 0.64,
+            "h": 0.8,
+            "fill": "#0f172a",
+            "stroke": "#0284c7",
+            "stroke_width": 0.8,
+            "opacity": 0.6
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Paired opposite +Z B-800 battery for exact zero lateral CoM offset"
+      ],
+      "why": "Completes 2,650 EC power storage (38.1 min eclipse endurance; rises to 55 min once lower X200-8 drains)."
+    },
+    {
+      "id": "sm_rcs_fwd",
+      "callout": 18,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Specialized Control",
+      "symmetry": "2\u00d7 of 4\u00d7 (\u00b145\u00b0 +Z Mid H250-32 \u2014 Near Orbital CoM)",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 4.651,
+      "resources": {},
+      "fuel_config": "2 of 4\u00d7 Shrouded 5-Way Aero RCS Blocks (6-DOF Translation + Roll for TD&E, LOR & Hestia 1 Docking)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.8733,
+        4.6511,
+        0.8733
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.013,
+            "y": 4.471,
+            "w": 0.18,
+            "h": 0.36,
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "rect",
+            "x": 0.833,
+            "y": 4.471,
+            "w": 0.18,
+            "h": 0.36,
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4\u00d7 in 4-fold symmetry at \u00b145\u00b0 mid-H250-32 (clear of \u00b1X solar wings and \u00b1Z batteries/MP tanks)",
+        "5-way nozzles deliver pure 6-DOF MechJeb Docking Autopilot translation without cross-coupling pitch/yaw torque"
+      ],
+      "why": "Aerodynamic shrouded 5-way RCS quads positioned near mid-mission CoM for crisp TD&E, Phoebe 3 LOR, and Hestia 1 docking."
+    },
+    {
+      "id": "sm_rcs_aft",
+      "callout": 18,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "Specialized Control",
+      "symmetry": "2\u00d7 of 4\u00d7 (\u00b1135\u00b0 -Z Mid H250-32 \u2014 Near Orbital CoM)",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 4.651,
+      "resources": {},
+      "fuel_config": "2 of 4\u00d7 Shrouded 5-Way Aero RCS Blocks",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.8733,
+        4.6511,
+        -0.8733
+      ],
+      "rot3d_deg": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.013,
+            "y": 4.471,
+            "w": 0.18,
+            "h": 0.36,
+            "fill": "#cbd5e1",
+            "stroke": "#64748b",
+            "stroke_width": 0.7,
+            "opacity": 0.6
+          },
+          {
+            "type": "rect",
+            "x": 0.833,
+            "y": 4.471,
+            "w": 0.18,
+            "h": 0.36,
+            "fill": "#cbd5e1",
+            "stroke": "#64748b",
+            "stroke_width": 0.7,
+            "opacity": 0.6
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Completes 4-fold \u00b145\u00b0 symmetry around H250-32"
+      ],
+      "why": "Completes symmetric 6-DOF RCS quad."
+    },
+    {
+      "id": "sm_mp_fwd",
+      "callout": 19,
+      "part_name": "radialRCSTank",
+      "title": "Stratus-V Roundified Monopropellant Tank",
+      "category": "FuelTank",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "1\u00d7 of 2\u00d7 (+Z Mid H250-32 \u2014 Below +Z B-800 Battery)",
+      "count": 1,
+      "dry_mass_t": 0.02,
+      "fuel_mass_t": 0.08,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 4.551,
+      "resources": {
+        "MonoPropellant": 20.0
+      },
+      "fuel_config": "20 MP (1 of 2\u00d7 -> 100 MP Total w/ Pandora 60 MP; ~62 m/s Solo RCS dV for 3 Dockings)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        4.5511,
+        1.455
+      ],
+      "rot3d_deg": [
+        0.0,
+        -180.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "circle",
+            "cx": 0.0,
+            "cy": 4.551,
+            "r": 0.28,
+            "fill": "#fef08a",
+            "stroke": "#ca8a04",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 2\u00d7 symmetrically on \u00b1Z walls of H250-32 below the \u00b1Z B-800 batteries (40 MP SM + 60 MP Pandora = 100 MP total)",
+        "Set Flow Priority = +10 so SM monopropellant burns first, preserving Pandora's internal 60 MP reserve"
+      ],
+      "why": "Compact spherical MP reserve doubling docking propellant margin across TD&E, Minmus LOR, and Hestia 1 docking."
+    },
+    {
+      "id": "sm_mp_aft",
+      "callout": 19,
+      "part_name": "radialRCSTank",
+      "title": "Stratus-V Roundified Monopropellant Tank",
+      "category": "FuelTank",
+      "tech_node": "Advanced Flight Control",
+      "symmetry": "2\u00d7 of 2\u00d7 (-Z Mid H250-32 \u2014 Below -Z B-800 Battery)",
+      "count": 1,
+      "dry_mass_t": 0.02,
+      "fuel_mass_t": 0.08,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 4.551,
+      "resources": {
+        "MonoPropellant": 20.0
+      },
+      "fuel_config": "20 MP (2 of 2\u00d7 -> 100 MP Total)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        4.5511,
+        -1.455
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "circle",
+            "cx": 0.0,
+            "cy": 4.551,
+            "r": 0.28,
+            "fill": "#fde047",
+            "stroke": "#a16207",
+            "stroke_width": 0.8,
+            "opacity": 0.6
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Paired opposite +Z Stratus-V Roundified tank for exact zero lateral CoM offset"
+      ],
+      "why": "Completes balanced 100 MP monopropellant system."
+    },
+    {
+      "id": "sci_thermometer",
+      "callout": 20,
+      "part_name": "sensorThermometer",
+      "title": "2HOT Thermometer",
+      "category": "Science",
+      "tech_node": "Start",
+      "symmetry": "1\u00d7 (-X Lower H250-32 Science Cluster)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 900,
+      "z_com_m": 3.651,
+      "resources": {},
+      "fuel_config": "Orbital / High-Space Temperature Sensor (Auto-Collected Into CM ScienceBox)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.2152,
+        3.6511,
+        0.22
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.36,
+            "y": 3.531,
+            "w": 0.12,
+            "h": 0.24,
+            "fill": "#38bdf8",
+            "stroke": "#0284c7",
+            "stroke_width": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on lower -X H250-32 wall; fsw.science collects results into CM Experiment Storage Units before SM jettison"
+      ],
+      "why": "0.005 t orbital temperature sensor for space-low/high sweeps."
+    },
+    {
+      "id": "sci_barometer",
+      "callout": 20,
+      "part_name": "sensorBarometer",
+      "title": "PresMat Barometer",
+      "category": "Science",
+      "tech_node": "Stability",
+      "symmetry": "1\u00d7 (-X Lower H250-32 Science Cluster)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 880,
+      "z_com_m": 3.651,
+      "resources": {},
+      "fuel_config": "Atmospheric / Orbital Pressure Sensor",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.2152,
+        3.6511,
+        -0.22
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.36,
+            "y": 3.531,
+            "w": 0.12,
+            "h": 0.24,
+            "fill": "#38bdf8",
+            "stroke": "#0284c7",
+            "stroke_width": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Paired beside 2HOT Thermometer on lower -X H250-32 wall"
+      ],
+      "why": "0.005 t barometric sensor for future atmospheric missions (Duna/Eve/Laythe)."
+    },
+    {
+      "id": "sci_gravioli",
+      "callout": 20,
+      "part_name": "sensorGravimeter",
+      "title": "GRAVMAX Negative Gravioli Detector",
+      "category": "Science",
+      "tech_node": "Electronics",
+      "symmetry": "1\u00d7 (+X Lower H250-32 Science Cluster)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 8800,
+      "z_com_m": 3.651,
+      "resources": {},
+      "fuel_config": "Biome-Specific Orbital Gravity Sweep Sensor (Polar Minmus Low + High Orbit!)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.2152,
+        3.6511,
+        0.22
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.24,
+            "y": 3.531,
+            "w": 0.12,
+            "h": 0.24,
+            "fill": "#38bdf8",
+            "stroke": "#0284c7",
+            "stroke_width": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on lower +X H250-32 wall; sweeps every biome from 85\u00b0 polar Minmus orbit via craft.sweep_orbital_science()"
+      ],
+      "why": "Highest-value orbital science sensor \u2014 captures biome-specific low/high gravity scans from Athena 3's 85\u00b0 polar orbit."
+    },
+    {
+      "id": "sci_seismic",
+      "callout": 20,
+      "part_name": "sensorAccelerometer",
+      "title": "Double-C Seismic Accelerometer",
+      "category": "Science",
+      "tech_node": "Landing",
+      "symmetry": "1\u00d7 (+X Lower H250-32 Science Cluster)",
+      "count": 1,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6000,
+      "z_com_m": 3.651,
+      "resources": {},
+      "fuel_config": "Compact Accelerometer Sensor (Completes 0.020 t Balanced 4-Sensor Orbital Suite)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.2152,
+        3.6511,
+        -0.22
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.24,
+            "y": 3.531,
+            "w": 0.12,
+            "h": 0.24,
+            "fill": "#38bdf8",
+            "stroke": "#0284c7",
+            "stroke_width": 0.7
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Paired beside GRAVMAX on lower +X H250-32 wall for exact mass balance with -X Thermometer/Barometer"
+      ],
+      "why": "Completes the symmetric 0.020 t four-sensor science pack with zero lateral CoM shift."
+    }
+  ]
+}
