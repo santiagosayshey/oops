@@ -222,6 +222,7 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
                             att_nodes[node_name] = m_att.group(1)
         bottom_child = att_nodes.get("bottom")
         decoupler_enabled = True
+        docking_crossfeed: bool | None = None
         modules: set[str] = set()
         abort_actions: dict[str, set[str]] = defaultdict(set)
         fairing_interstage_id = ""
@@ -236,6 +237,9 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
                 m_se = re.search(r"^\s*stagingEnabled\s*=\s*(\S+)", mblk, re.M)
                 if m_se and m_se.group(1).lower() == "false":
                     decoupler_enabled = False
+            elif mod_name == "ModuleDockingNode":
+                m_cf = re.search(r"^\s*crossfeed\s*=\s*(\S+)", mblk, re.M)
+                docking_crossfeed = (m_cf.group(1).strip().lower() != "false") if m_cf else True
             elif mod_name == "ModuleProceduralFairing":
                 m_ic = re.search(r"^\s*interstageCraftID\s*=\s*(\S+)", mblk, re.M)
                 if m_ic and m_ic.group(1).strip() not in ("", "0"):
@@ -287,6 +291,8 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
                 "decoupled_child": bottom_child if is_engine_plate else None,
                 "is_clamp": bool(spec.get("is_clamp", False)),
                 "is_fairing": bool(spec.get("is_fairing", False)),
+                "category": str(spec.get("category", "")),
+                "docking_crossfeed": docking_crossfeed,
                 "realchute": realchute,
             }
         )
@@ -915,8 +921,20 @@ def inspect_craft(path: Path, payload_t: float = 0.0, body: str = "Kerbin") -> i
     all_children = {ch for p in parts for ch in p["links"]}
     roots = [p for p in parts if p["uid"] not in all_children]
     root_part = roots[0] if roots else (parts[0] if parts else None)
+    is_subassembly = path.parent == SUBASSEMBLIES_DIR
     if root_part is not None:
         print(f"  ROOT : {root_part['uid']} (y={root_part['y']:.2f} m)")
+        if payload_t <= 0.0 and not is_subassembly:
+            root_is_cmd = (
+                "ModuleCommand" in root_part["modules"]
+                or root_part.get("category", "").lower() == "pods"
+            )
+            if not root_is_cmd:
+                warnings.append(
+                    f"ROOT part '{root_part['base']}' ({root_part['uid']}) has no ModuleCommand — "
+                    "non-command roots break staging/dV calculation and post-separation focus retention "
+                    "(re-root to the primary command pod or probe core)."
+                )
 
     for p in parts:
         uid = p["uid"]
@@ -1082,6 +1100,16 @@ def inspect_craft(path: Path, payload_t: float = 0.0, body: str = "Kerbin") -> i
         warnings.append("No solar panels detected — verify battery lasts the entire mission!")
     if not has_antenna:
         warnings.append("No external antenna detected (probe core internal 5k only).")
+
+    cf_ports = [p for p in parts if p.get("docking_crossfeed") is True]
+    if tanks and cf_ports:
+        port_list = ", ".join(
+            f"{p['base']} (y={p['y']:.2f}m)" for p in sorted(cf_ports, key=lambda x: -x["y"])
+        )
+        warnings.append(
+            f"Docking port crossfeed ENABLED on fueled craft: {port_list} — "
+            "disable crossfeed in VAB PAW to prevent cross-draining propellant across docked stages."
+        )
 
     les_summary = _check_les_abort(parts, burn_rows, blockers, warnings) if is_kerbin else None
 

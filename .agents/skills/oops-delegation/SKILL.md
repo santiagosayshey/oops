@@ -1,10 +1,10 @@
 ---
 name: oops-delegation
 description: >-
-  Standard OOPS 5-stage subagent-first mission pipeline and specialist brief templates.
+  Standard OOPS 6-stage subagent-first mission pipeline and specialist brief templates.
   Load before starting any mission (Recon, Craft Blueprint, Mission Author, Pre-Flight Auditor,
-  Operator Rollout Briefing) and for flight log forensics, mod/part audits, archive surveys,
-  and multi-file FSW/tools work.
+  Operator Rollout Briefing, Post-Flight Debrief & Commit Gate) and for flight log forensics,
+  mod/part audits, archive surveys, and multi-file FSW/tools work.
 ---
 
 # OOPS Mission Pipeline & Specialist Subagent Playbook
@@ -13,11 +13,11 @@ The main conversation is the **Flight Director / Orchestrator**: it aligns with 
 mission goals and architecture, runs quick live checks (`tools/status.py`, `tools/inspect_craft.py`),
 applies tiny (`<= 5`-line) fixes, updates `HANDOFF.md`, and handles git.
 
-Every mission follows the **5-Stage Mission Pipeline** below, and specialist research/implementation
+Every mission follows the **6-Stage Mission Pipeline** below, and specialist research/implementation
 runs in isolated `research` or `self` subagents so raw logs, part tables, and file scans evaporate
 when the subagent exits.
 
-## Standard 5-Stage Mission Pipeline (Every Mission)
+## Standard 6-Stage Mission Pipeline (Every Mission)
 
 | Stage | Owner & Role | Inputs | Exit Criteria |
 |---|---|---|---|
@@ -26,6 +26,7 @@ when the subagent exits.
 | **3. Mission Author** | `self` — `Mission Author` | Approved flight profile, frozen `.craft` `inspect_craft.py` output, Recon API checks, canonical reference | `missions/<name>.py` compliant with `AGENTS.md` Rules 1–10 and `.venv/bin/python tools/lint.py` at `0` errors / `0` warnings |
 | **4. Pre-Flight Auditor & Hardening** | `research` — `Pre-Flight Auditor` | Finished `missions/<name>.py` + fresh `tools/inspect_craft.py` from the frozen VAB/SPH `.craft` | Adversarial audit returns `GO` (all `BLOCKERS` resolved and re-verified `GO`) |
 | **5. Operator Rollout Briefing** | Main Orchestrator | Verified `.craft` TWR/Δv, `GO` audit verdict, explicit `wait_for_player` checkpoints | Operator signs off on verified TWR/Δv, autonomy vs manual handover list, and rollout `GO` |
+| **6. Post-Flight Debrief, Root-Cause Fix & Commit Gate** | Main Orchestrator (+ optional `Flight Log Investigator` / `FSW Implementer`) | Per-run logs (`logs/runs/*.log`), operator observations, workspace diff | Anomalies & calibrated constants extracted; confirmed root causes fixed in `fsw/`/`tools/`/`ksp-reference`/VAB; `missions/*.py` archived; `HANDOFF.md` updated; `tools/lint.py` `0/0`; clean `git status` committed before next mission |
 
 ## Non-Mission Delegation
 
@@ -78,7 +79,7 @@ Include exact file paths, constraints, and expected return format:
   1. Approved mission profile, Recon findings, and operator-approved autonomy vs manual checkpoints.
   2. Exact craft staging table & Δv/TWR output from `tools/inspect_craft.py`.
   3. Canonical Gen-2 reference mission(s) to follow (`hestia_exp_4.py`, `hermes_3.py`, `cadmus_minmus.py`, `vigilance_1.py`, `ares_1.py`, `daedalus_1.py`, `orion_2.py`, or `helios_ft_1.py`) and any specific `fsw/*.py` module(s) to read in full.
-  4. Hard requirement: follow `AGENTS.md` Rules 1–10 — including pre-execution Δv/UT/SOI node guards on interplanetary, hyperbolic, target-vessel, or non-standard MechJeb ops; `craft.abort(...)` or re-validating `while` loops (never `craft.hand_over()` fall-through) on preconditions; no back-to-back `wait_for_player` prompts — and run `.venv/bin/python tools/lint.py` until `0` errors / `0` warnings.
+  4. Hard requirement: follow `AGENTS.md` Rules 1–10 — including pre-execution Δv/UT/SOI node guards on interplanetary, solar-orbit, hyperbolic, or target-vessel MechJeb ops (never hardcode arbitrary UT wait ceilings on routine same-SOI apsis burns); `craft.set_control_from("<pod_name>")` on docked multi-craft stacks; `collect_science=False` on multi-`ScienceBox` crewed returns; `craft.abort(...)` or re-validating `while` loops (never `craft.hand_over()` fall-through) on preconditions; no back-to-back `wait_for_player` prompts — and run `.venv/bin/python tools/lint.py` until `0` errors / `0` warnings.
 - **Ask for:** Created/modified file paths, step list, explicit `wait_for_player` checkpoint list, `lint.py` result, and any open operator checkpoints.
 
 ### Stage 4: `Pre-Flight Auditor` (`research`)
@@ -88,13 +89,21 @@ Include exact file paths, constraints, and expected return format:
   - Stage list order (`bottom -> top`) vs frozen `.craft` staging & `stop_at`.
   - **Propellant-mass reconciliation:** Cross-check `inspect_craft.py` `(m_wet - m_dry)` per ascent/transfer stage against raw `--parts` tank propellant mass AND Stage 1 Recon Tsiolkovsky math (`> 5%` mismatch = automatic `NO-GO` blocker).
   - **Docked crossfeed & flow-priority check:** Whenever two fueled spacecraft dock (`Athena + Phoebe`, tankers, Gateways), verify tank flow priorities and ensure docking-port crossfeed is explicitly disabled before firing either vehicle's engine.
+  - **Docked control-point safety:** Docked multi-craft scripts must use `craft.set_control_from("<pod_name>")` — never `set_control_from_root()` on docked stacks.
   - Control-before-decouple & unconditional post-sep arming (`activate_engines()` outside carrier guards).
   - `require_vessel(...)` guards, `les_alt_km`, fairing altitude, LV payload cap & TWR blockers, zero-debris disposal.
   - Abort action group (crewed LES rockets): verify `tools/inspect_craft.py` reports `Abort Group (LES): OK` (LES ignition, pod decoupler, welded interstage fairing deploy, booster engine shutdown, zero non-LES engine activations).
-  - Pre-execution node guards (`node.delta_v <= budget_ms`, `0 <= (node.ut - sc.ut) <= max_wait_s`, escape/SOI checks) on interplanetary, hyperbolic, target-vessel, or non-standard MechJeb ops.
+  - Pre-execution node guards (`node.delta_v <= budget_ms`, `0 <= (node.ut - sc.ut) <= max_wait_s`, escape/SOI checks) on **interplanetary, solar-orbit, hyperbolic, or target-vessel** MechJeb ops — and verify **no** arbitrary hardcoded UT wait-caps (`max_wait_s`) are placed on routine same-SOI apsis burns (`change_apoapsis`, `change_inclination`, `circularize`).
+  - **Crewed reentry & science retention:** Multi-`ScienceBox` crewed return missions must pass `collect_science=False` to `reenter_and_land(...)`, and `sm_sep_bias_deg` must match `ksp-reference` empirical calibration (`Athena 3 = 1.0°`, `Athena 2 = 22.0°`).
   - Control-flow safety: no `craft.hand_over()` fall-through on failing preconditions (must use `craft.abort(...)` or re-validating `while` loop).
   - Handover contract: explicit list of all `wait_for_player` checkpoints, zero back-to-back prompts without substantive flight between them, and core orbital maneuvers kept automated.
   - Return `GO` or a numbered list of `BLOCKERS` / `RISKS` with exact `file:line` references. Resolve all blockers and re-verify `GO` before Stage 5.
+
+### Stage 6: `Post-Flight Debrief, Root-Cause Fix & Commit Gate` (Main Orchestrator)
+No mission closes — and no new mission begins — until all three exit gates pass:
+1. **Extract flight truth:** Review per-run logs (`logs/runs/*.log`) and operator flight notes (delegate deep multi-incident forensics to `Flight Log Investigator`) to record anomalies, manual workarounds, and calibrated flight constants (`sm_sep_bias_deg`, Δv margins, chute deployment speeds, propellant/MP budgets).
+2. **Close root causes on disk:** Apply confirmed fixes directly in `fsw/`, `tools/`, `.agents/skills/ksp-reference/SKILL.md`, or VAB subassemblies (delegate multi-file `fsw/`/`tools/` hardening to `FSW Implementer`), or record an explicit operator-approved VAB action item in `HANDOFF.md` — never leave flight lessons only in chat prose.
+3. **Archive & clean-tree commit:** Move completed `missions/*.py` to `missions/archive/`, update `_CANONICAL_MISSIONS` in `tools/session_brief.py` if a new archetype was established, update `HANDOFF.md`, confirm `.venv/bin/python tools/lint.py` passes with `0` errors / `0` warnings and `git status` is clean, and commit.
 
 ### Non-Mission: `Flight Log Investigator` (`research`)
 - **Pass:** Exact symptom/event, path `/home/schau/code/ksp/logs/latest.log` (or specific `logs/runs/*.log`), and relevant `fsw/*.py` file(s) to read in full.

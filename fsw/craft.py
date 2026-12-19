@@ -150,10 +150,34 @@ class Craft:
         needle = title_substr.lower()
         return any(needle in c.title.lower() for c in self.ctx.sc.contract_manager.active_contracts)
 
+    def set_control_from(self, part_name: str) -> bool:
+        """Set flight control point to the first part matching `part_name` on the active vessel."""
+        v = self.vessel
+        matches = v.parts.with_name(part_name)
+        if not matches:
+            log.warning("Control point part '%s' not found on %s.", part_name, v.name)
+            return False
+        part = matches[0]
+        if v.parts.controlling != part:
+            v.parts.controlling = part
+        log.info("Control point set to %s (%s).", part.title, part.name)
+        return True
+
     def set_control_from_root(self) -> None:
-        """Set flight control point to the active vessel's root part."""
+        """Set flight control point to the active vessel's root part (warns if root lacks ModuleCommand)."""
         v = self.vessel
         root = v.parts.root
+        try:
+            has_cmd = any(m.name == "ModuleCommand" for m in root.modules)
+        except Exception:
+            has_cmd = True
+        if not has_cmd:
+            log.warning(
+                "Root part '%s' (%s) has no ModuleCommand — prefer craft.set_control_from('<pod_name>') "
+                "(non-command or docked-stack roots can invert navball orientation).",
+                root.title,
+                root.name,
+            )
         if v.parts.controlling != root:
             v.parts.controlling = root
         log.info("Control point set to root %s.", root.title)

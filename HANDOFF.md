@@ -40,25 +40,24 @@
 
 ## Next Session Plan (Ordered Priority)
 
-### Priority #1 (MANDATORY BEFORE NEXT MISSION) — Hard Post-`Orion 3` Process, FSW & Stage 6 Debrief Audit
-Operator explicitly requested fixing these systemic leaks at the root before flying another mission:
-1. **Formalize Stage 6 (`Post-Flight Debrief, Root-Cause Fix & Clean-Tree Commit Gate`)** in `AGENTS.md` and `.agents/skills/oops-delegation/SKILL.md` so no mission closes until (a) run-log anomalies & calibrated constants are recorded, (b) confirmed `fsw/`/`tools/`/`ksp-reference`/VAB fixes are applied or explicitly ticketed, and (c) `git status` is clean and committed.
-2. **`fsw/maneuver.py` — Pre-burn thrust-vs-control alignment guard:** In `execute_next_node()`, compare `vessel.parts.controlling` forward vector vs active engines' thrust direction; if `dot < 0` (`180°` flipped post-dock root, like `Orion 3`'s `EP-25` incident), disarm and abort at `0.0 m/s` burned.
-3. **`fsw/craft.py` + `tools/lint.py` — Explicit control-point primitive:** Promote `craft.set_control_from(part_name)` and make `set_control_from_root()` warn/reject if `root` is a non-command part (`EnginePlate*`, `fairing*`, `dockingPort*`), preventing docked-root flips across all future missions.
-4. **`AGENTS.md` Rule 10 & `oops-delegation` — Remove abrasive UT wait-caps on routine apsis burns:** Clarify UT wait guards belong ONLY on interplanetary/solar/target-vessel transfers, NEVER on routine same-SOI `change_apoapsis` / `change_inclination` / `circularize` apsis burns (eliminates the `Orion 3` `48 h` vs `61 h` Minmus-return false abort). Also codify `collect_science=False` on multi-`ScienceBox` crewed reentries and empirical `sm_sep_bias_deg` (`Athena 3`: `1.0°`, `Athena 2`: `22.0°`).
-5. **`tools/inspect_craft.py` — Two new VAB checks:** Warn if a saved craft's `ROOT` is non-command (skipping `--payload` booster subassemblies), and flag any `dockingPort*` with `crossfeed = True` on fueled craft.
-6. **VAB subassembly fixes (quick operator pass):**
-   - Bump **`Athena 3`** MP from `100 -> 160–180 MP` (3 dockings ran `100 MP` dry before `Hestia 1`!).
-   - Add `4×` RCS blocks + `OKTO2` to **`Phoebe 3`** subassembly if it ever flies again.
+### Completed Post-`Orion 3` Stage 6 Hardening (Committed)
+- Formalized **Stage 6 (`Post-Flight Debrief, Root-Cause Fix & Commit Gate`)** across `AGENTS.md`, `oops-delegation`, and `tools/session_brief.py`.
+- **`fsw/maneuver.py`:** Added pre-burn thrust-vs-control alignment guard in `execute_next_node()` (`dot < 0` -> disarms & returns `Failed` at `0.0 m/s` burned).
+- **`fsw/craft.py`:** Promoted `craft.set_control_from(part_name)` and hardened `set_control_from_root()` to warn on non-command roots.
+- **`tools/inspect_craft.py`:** Added non-command `ROOT` warning (skips `--payload`/subassemblies) and fueled-craft `ModuleDockingNode crossfeed = True` warning.
+- **`AGENTS.md` Rule 10 & `oops-delegation`:** Banned arbitrary hardcoded UT wait ceilings on routine same-SOI apsis burns, codified `collect_science=False` on multi-`ScienceBox` returns, and locked empirical `sm_sep_bias_deg` (`Athena 3 = 1.0°`, `Athena 2 = 22.0°`).
+- **Remaining minor housekeeping (optional, 2 min):**
+  - VAB: Bump `Athena 3` MP (`100 -> 160–180 MP`), and disable `dockingPort1` crossfeed + add `4×` RCS / `OKTO2` on `Phoebe 3` if reused.
+  - `mc/server/smoke_test.py:516`: Pre-existing `Artemis 3 Stage 9 dV 1966 m/s outside [2000, 2100]` bound drift from `2cff507`'s `modMass` fix — adjust if running `make mc-check`.
 
-### Priority #2 — R&D Shopping (`4,199.1` sci banked + `~4,965` sci cooking in `Hestia 1`)
+### Priority #1 — R&D Shopping (`4,199.1` sci banked + `~4,965` sci cooking in `Hestia 1`)
 - Ready to buy right now in R&D (`4,199.1` sci):
   - **`Specialized Fuel Storage` (`1,000`):** `H500-288`, `H500-144`, `H375-144`, `EP-50` (for `Odysseus 1`).
   - **`Specialized Landers` (`1,000`) -> `Heavy Landers` (`1,500`) = `2,500`:** **`Mk4-1 'Amalthea'`** (`7`-crew return pod for `Odysseus 1`).
   - **`Advanced Motors` (`550`):** `TR-2L` ruggedized wheels for **`Ares 4`** Duna Rover.
   - Total = `4,050` sci (leaves `149.1` sci + `~4,965` sci cooking in `Hestia 1` for `3.75 m` station parts / `Mk4` SSTO tree!).
 
-### Priority #3 — Duna Proving Campaign (Zero Unproven Parts on `Odyssey 1`)
+### Priority #2 — Duna Proving Campaign (Zero Unproven Parts on `Odyssey 1`)
 *(Check next Duna transfer window from `Y25 D010` at start of next session!)*
 1. **`Ares 3` (Uncrewed Duna Sample Return):** Closes KARA `Explore Duna (Probe)` (`+$1.22M`, `+38` sci) + `Land on Duna` (`+$150k`) while proving Duna entry, RealChute/retro landing, Duna ascent, Duna->Kerbin return, and `3,800 m/s` Kerbin reentry uncrewed.
 2. **`Ares 4` (Uncrewed Duna Rover w/ `SPRT Medium Scanning Arm`):** Closes `Land a rover on Duna` and scouts boulder-free crewed landing zones + surface features.
