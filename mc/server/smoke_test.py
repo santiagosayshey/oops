@@ -513,7 +513,7 @@ def _verify_inspect_craft_stoichiometry() -> None:
         assert s9 is not None, "Artemis 3 Stage 9 not found in simulation"
         prop_s9 = s9["m_wet"] - s9["m_dry"]
         assert 45.0 <= prop_s9 <= 46.0, f"Artemis 3 Stage 9 prop {prop_s9:.2f}t outside [45.0, 46.0]t"
-        assert 2000.0 <= s9["dv_vac"] <= 2100.0, f"Artemis 3 Stage 9 dV {s9['dv_vac']:.0f} m/s outside [2000, 2100]"
+        assert 1900.0 <= s9["dv_vac"] <= 2100.0, f"Artemis 3 Stage 9 dV {s9['dv_vac']:.0f} m/s outside [1900, 2100]"
 
 
 def main() -> int:

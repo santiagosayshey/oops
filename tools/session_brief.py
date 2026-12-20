@@ -25,31 +25,26 @@ _KEY_FSW_EXPORTS = (
     "find_vessel_in_soi",
     "relative_state",
     "warp_to",
-    "hold_warp",
-    "stop_warp",
+    "hold",
+    "stop",
     "run_science",
     "collect_all_science",
     "transfer_to_body",
 )
 
-# Cross-module runtime invariants not owned by a single method docstring.
+# Cross-module runtime invariants not duplicated in AGENTS.md or a single method docstring.
 _CROSS_CUTTING_INVARIANTS = (
-    "Mission Pipeline (every mission): Recon -> Craft Blueprint -> Mission Author -> Pre-Flight Auditor (frozen .craft GO) -> Rollout Briefing -> Post-Flight Debrief & Commit Gate (load oops-delegation).",
     "Mission CLI & teardown: supports --from STEP, --dry-run, --no-warp, -v; Ctrl+C/MissionAbort/exception auto-disarms all MechJeb modules, stops warp, cuts throttle, and archives screenshots to lossless WebP.",
     "Comms (connection.py): wait_for_comms() bypasses CommNet wait when vessel.crew_count > 0 and ControlState == full (local Pilot control).",
-    "Safety & Separation: call craft.require_vessel(...) at step starts; switch vessel.parts.controlling to retained craft BEFORE decoupling; keep post-sep control-point + craft.activate_engines() outside carrier-presence guards.",
 )
 
-# Current Gen-2 canonical reference missions (do NOT mimic older pre-refactor archive scripts).
+# Current thin Gen-2 canonical reference missions (do NOT mimic older pre-refactor archive scripts).
 _CANONICAL_MISSIONS = (
     ("missions/archive/hestia_exp_4.py", "Crewed Athena 2 on Atlas 2, hold-down ramp, LES drop, rendezvous/dock Hestia 1, RealChute reentry, photo ops"),
     ("missions/archive/hermes_3.py", "Autonomous uncrewed tanker on Hyperion 1, rendezvous/dock, refuel handover, self-deorbit"),
     ("missions/archive/cadmus_minmus.py", "Multi-payload Atlas 1 carrier + manual PAW separation + child scripts (iris_minmus_sat.py, argus_minmus.py)"),
     ("missions/archive/vigilance_1.py", "Atlas 1 Minmus transfer, zero-debris tug impact sep, pinpoint landing, skycrane release, surface science"),
-    ("missions/archive/ares_1.py", "Interplanetary Duna probe on Atlas 2, OperationInterplanetaryTransfer, Sun-SOI tug disposal, RealChute arming, off-Kerbin ascent"),
     ("missions/archive/daedalus_1.py", "Autonomous Mk2 jet round-trip (KSC -> Island Airfield -> KSC), deterministic Approach Gates, T/SAS instant takeover, cargo-bay science"),
-    ("missions/archive/orion_2.py", "Crewed Minmus 2-biome LOR on Kronos 1 S-IVB + Athena 2 + Phoebe 2 (SEQ-24 BG seismic deploy, 20->45 km upward LOR, zero-plane-change ascent, 122 km LKO capture, Hestia 1 lab max-out)"),
-    ("missions/archive/helios_ft_1.py", "Orbital Mk2/Big-S/SCIMITAR SSTO ascent (Mach 5.2 -> ClosedCycle), dorsal Hestia 1 hard dock, KRPC.Trajectories lifting reentry & KSC Runway 09 autoland"),
 )
 
 

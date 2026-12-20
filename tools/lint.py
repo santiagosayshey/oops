@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static AST + kRPC/MechJeb schema linter for OOPS (fsw/, active missions/, tools/, mc.py)."""
+"""Static AST + kRPC/MechJeb schema linter for OOPS (fsw/, active missions/, tools/, mc/server/, tests/)."""
 
 from __future__ import annotations
 
@@ -14,27 +14,31 @@ KRPC_SCHEMA_DIR = Path(
     "/mnt/c/Program Files (x86)/Steam/steamapps/common/Kerbal Space Program/GameData/kRPC"
 )
 MAX_MISSION_HELPERS = 3
+MAX_MISSION_LINES = 350
+MAX_PROMPT_LINES = 2
+MAX_PROMPT_CHARS = 220
 
 # Functions whose `at=` / `time_ref=` string argument must match MechJeb TimeReference.
-_TIME_REF_FUNCS: dict[str, int | None] = {
-    "circularize": 0,  # Craft.circularize(at=...) / maneuver.circularize(ctx, time_ref=...)
-    "change_apoapsis": 1,
-    "change_periapsis": 1,
-    "change_inclination": 1,
-    "match_planes": 1,
-    "resonant_orbit": 2,
-    "kill_relative_velocity": 0,
-}
+_TIME_REF_FUNCS = frozenset({
+    "circularize",
+    "change_apoapsis",
+    "change_periapsis",
+    "change_inclination",
+    "match_planes",
+    "resonant_orbit",
+})
 
 # kRPC/MechJeb enum classes checked on attribute access (e.g., mj.TimeReference.rel_highest_ad).
 _CHECKED_ENUMS = {
     "AscentType",
+    "ControlState",
     "DockingPortState",
     "ParachuteState",
     "SASMode",
     "SmartASSAutopilotMode",
     "SmartASSInterfaceMode",
     "TimeReference",
+    "VesselSituation",
     "VesselType",
 }
 
@@ -54,10 +58,18 @@ class FuncSig:
     required_kwonly: frozenset[str]
     has_vararg: bool
     has_kwarg: bool
+    returns_outcome: bool = False
 
     @property
     def all_named(self) -> frozenset[str]:
         return frozenset(self.pos_names) | self.kwonly_names
+
+
+def _returns_outcome(node: ast.FunctionDef) -> bool:
+    if node.returns is None:
+        return False
+    ret = ast.unparse(node.returns)
+    return "Outcome" in ret
 
 
 def _sig_from_funcdef(node: ast.FunctionDef, drop_self: bool = False) -> FuncSig:
@@ -78,17 +90,24 @@ def _sig_from_funcdef(node: ast.FunctionDef, drop_self: bool = False) -> FuncSig
         required_kwonly=frozenset(req_kw),
         has_vararg=args.vararg is not None,
         has_kwarg=args.kwarg is not None,
+        returns_outcome=_returns_outcome(node),
     )
 
 
-def _load_fsw_signatures() -> tuple[dict[str, FuncSig], dict[str, FuncSig], dict[str, FuncSig]]:
-    """Extract (craft_methods, mission_methods, fsw_top_level_funcs) from fsw/*.py via AST."""
+def _load_fsw_signatures() -> tuple[
+    dict[str, FuncSig],
+    dict[str, FuncSig],
+    dict[str, FuncSig],
+    dict[str, dict[str, FuncSig]],
+]:
+    """Extract (craft_methods, mission_methods, fsw_public_funcs, fsw_mod_funcs) from fsw/*.py via AST."""
     craft_methods: dict[str, FuncSig] = {}
     mission_methods: dict[str, FuncSig] = {}
     fsw_funcs: dict[str, FuncSig] = {}
+    fsw_mod_funcs: dict[str, dict[str, FuncSig]] = {}
     fsw_dir = ROOT / "fsw"
     if not fsw_dir.is_dir():
-        return craft_methods, mission_methods, fsw_funcs
+        return craft_methods, mission_methods, fsw_funcs, fsw_mod_funcs
 
     for py in sorted(fsw_dir.glob("*.py")):
         if py.name == "__init__.py":
@@ -97,9 +116,14 @@ def _load_fsw_signatures() -> tuple[dict[str, FuncSig], dict[str, FuncSig], dict
             tree = ast.parse(py.read_text(encoding="utf-8"), filename=str(py))
         except (OSError, SyntaxError):
             continue
+        mod_map: dict[str, FuncSig] = {}
         for node in tree.body:
             if isinstance(node, ast.FunctionDef):
-                fsw_funcs[node.name] = _sig_from_funcdef(node, drop_self=False)
+                if node.name.startswith("_"):
+                    continue
+                sig = _sig_from_funcdef(node, drop_self=False)
+                fsw_funcs[node.name] = sig
+                mod_map[node.name] = sig
             elif isinstance(node, ast.ClassDef) and node.name in ("Craft", "Mission"):
                 target_map = craft_methods if node.name == "Craft" else mission_methods
                 for item in node.body:
@@ -110,7 +134,8 @@ def _load_fsw_signatures() -> tuple[dict[str, FuncSig], dict[str, FuncSig], dict
                         )
                         if not is_prop:
                             target_map[item.name] = _sig_from_funcdef(item, drop_self=True)
-    return craft_methods, mission_methods, fsw_funcs
+        fsw_mod_funcs[py.stem] = mod_map
+    return craft_methods, mission_methods, fsw_funcs, fsw_mod_funcs
 
 
 def _load_krpc_enums() -> dict[str, frozenset[str]]:
@@ -172,15 +197,52 @@ def _check_call_against_sig(call: ast.Call, label: str, sig: FuncSig, rel: Path)
     return errs
 
 
+def _extract_arg_node(call: ast.Call, sig: FuncSig, param_name: str) -> ast.expr | None:
+    for kw in call.keywords:
+        if kw.arg == param_name:
+            return kw.value
+    if param_name in sig.pos_names:
+        idx = sig.pos_names.index(param_name)
+        if len(call.args) > idx:
+            return call.args[idx]
+    return None
+
+
+def _check_fsw_enum_args(
+    call: ast.Call,
+    fn_name: str,
+    label: str,
+    sig: FuncSig,
+    *,
+    time_ref_param: str,
+    smart_ass_vals: frozenset[str] | None,
+    time_ref_vals: frozenset[str] | None,
+    rel: Path,
+) -> list[str]:
+    errs: list[str] = []
+    if smart_ass_vals and fn_name == "set_smart_ass":
+        mode_node = _extract_arg_node(call, sig, "mode")
+        if isinstance(mode_node, ast.Constant) and isinstance(mode_node.value, str):
+            if mode_node.value not in smart_ass_vals:
+                errs.append(
+                    f"{rel}:{call.lineno}: invalid SmartASSAutopilotMode '{mode_node.value}' in {label}()"
+                )
+    if time_ref_vals and fn_name in _TIME_REF_FUNCS:
+        ref_node = _extract_arg_node(call, sig, time_ref_param)
+        if isinstance(ref_node, ast.Constant) and isinstance(ref_node.value, str):
+            if ref_node.value not in time_ref_vals:
+                errs.append(
+                    f"{rel}:{call.lineno}: invalid TimeReference '{ref_node.value}' in {label}()"
+                )
+    return errs
+
+
 def _collect_files() -> list[Path]:
     files: list[Path] = []
-    for folder in ("fsw", "missions", "tools"):
+    for folder in ("fsw", "missions", "tools", "mc/server", "tests"):
         d = ROOT / folder
         if d.exists():
             files.extend(sorted(p for p in d.glob("*.py") if p.is_file()))
-    mc = ROOT / "mc.py"
-    if mc.exists():
-        files.append(mc)
     return files
 
 
@@ -195,19 +257,86 @@ def _used_names(tree: ast.AST) -> set[str]:
     return names
 
 
-def _fsw_import_map(tree: ast.Module) -> dict[str, str]:
-    """Map local bound names imported from fsw* -> original fsw function name."""
-    mapping: dict[str, str] = {}
+def _fsw_import_maps(
+    tree: ast.Module,
+    fsw_mod_funcs: dict[str, dict[str, FuncSig]],
+    *,
+    is_fsw: bool = False,
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Return (func_map, mod_map) for names imported from `fsw`."""
+    func_map: dict[str, str] = {}
+    mod_map: dict[str, str] = {}
     for node in tree.body:
-        if isinstance(node, ast.ImportFrom) and node.module and (
-            node.module == "fsw" or node.module.startswith("fsw.")
-        ):
+        if isinstance(node, ast.ImportFrom):
+            mod = node.module or ""
+            is_fsw_abs = mod == "fsw" or mod.startswith("fsw.")
+            is_fsw_rel = is_fsw and node.level == 1
+            if not (is_fsw_abs or is_fsw_rel):
+                continue
             for alias in node.names:
                 if alias.name == "*":
                     continue
                 bound = alias.asname or alias.name
-                mapping[bound] = alias.name
-    return mapping
+                if (mod == "fsw" or (is_fsw_rel and mod == "")) and alias.name in fsw_mod_funcs:
+                    mod_map[bound] = alias.name
+                else:
+                    func_map[bound] = alias.name
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.startswith("fsw."):
+                    sub = alias.name.split(".", 1)[1]
+                    if sub in fsw_mod_funcs and alias.asname:
+                        mod_map[alias.asname] = sub
+    return func_map, mod_map
+
+
+def _measure_prompt_expr(expr: ast.expr) -> tuple[int, int] | None:
+    """Return conservative static (newline_count, char_length) for a string-like AST expr, or None."""
+    if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+        return expr.value.count("\n"), len(expr.value)
+    if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add):
+        left = _measure_prompt_expr(expr.left)
+        right = _measure_prompt_expr(expr.right)
+        if left is None and right is None:
+            return None
+        ln, lc = left or (0, 0)
+        rn, rc = right or (0, 0)
+        return ln + rn, lc + rc
+    if isinstance(expr, ast.JoinedStr):
+        nl = 0
+        ch = 0
+        any_str = False
+        for v in expr.values:
+            if isinstance(v, ast.Constant) and isinstance(v.value, str):
+                nl += v.value.count("\n")
+                ch += len(v.value)
+                any_str = True
+        return (nl, ch) if any_str else None
+    if (
+        isinstance(expr, ast.Call)
+        and isinstance(expr.func, ast.Attribute)
+        and expr.func.attr == "join"
+        and isinstance(expr.func.value, ast.Constant)
+        and isinstance(expr.func.value.value, str)
+        and len(expr.args) == 1
+        and isinstance(expr.args[0], (ast.List, ast.Tuple))
+    ):
+        sep = expr.func.value.value
+        valid = [m for elt in expr.args[0].elts if (m := _measure_prompt_expr(elt)) is not None]
+        if not valid:
+            return None
+        n_sep = max(0, len(expr.args[0].elts) - 1)
+        nl = sum(it[0] for it in valid) + n_sep * sep.count("\n")
+        ch = sum(it[1] for it in valid) + n_sep * len(sep)
+        return nl, ch
+    return None
+
+
+def _iter_assign_targets(node: ast.AST):
+    if isinstance(node, ast.Assign):
+        yield from node.targets
+    elif isinstance(node, (ast.AugAssign, ast.AnnAssign)):
+        yield node.target
 
 
 def lint_file(
@@ -216,13 +345,22 @@ def lint_file(
     mission_methods: dict[str, FuncSig] | None = None,
     fsw_funcs: dict[str, FuncSig] | None = None,
     krpc_enums: dict[str, frozenset[str]] | None = None,
+    *,
+    fsw_mod_funcs: dict[str, dict[str, FuncSig]] | None = None,
+    rel_path: Path | None = None,
 ) -> tuple[list[str], list[str]]:
     """Return (errors, warnings) for a single Python file."""
     errors: list[str] = []
     warnings: list[str] = []
-    rel = path.relative_to(ROOT)
+    if rel_path is not None:
+        rel = rel_path
+    else:
+        try:
+            rel = path.relative_to(ROOT)
+        except ValueError:
+            rel = Path(path.name)
     is_fsw = rel.parts[0] == "fsw"
-    is_mission = rel.parts[0] == "missions"
+    is_mission = rel.parts[0] == "missions" and len(rel.parts) == 2
 
     try:
         src = path.read_text(encoding="utf-8")
@@ -234,8 +372,9 @@ def lint_file(
     craft_methods = craft_methods or {}
     mission_methods = mission_methods or {}
     fsw_funcs = fsw_funcs or {}
+    fsw_mod_funcs = fsw_mod_funcs or {}
     krpc_enums = krpc_enums or {}
-    imported_fsw = _fsw_import_map(tree)
+    imported_fsw, imported_fsw_mods = _fsw_import_maps(tree, fsw_mod_funcs, is_fsw=is_fsw)
 
     # 1. Zero print() in fsw/ and missions/
     if is_fsw or is_mission:
@@ -266,15 +405,90 @@ def lint_file(
                                     f"{rel}:{item.lineno}: {node.name}.{item.name}() missing docstring"
                                 )
 
-    # 2. One active vessel per mission script (no sc.active_vessel = ... in missions/)
+    # 2. Thin-Mission, vessel-safety, and prompt-brevity rules (active missions/*.py only)
     if is_mission:
+        line_count = len(src.splitlines())
+        if line_count > MAX_MISSION_LINES:
+            warnings.append(
+                f"{rel}: {line_count} lines exceeds thin-mission limit ({MAX_MISSION_LINES}) — move reusable logic to fsw/"
+            )
+
+        outcome_craft_methods = {name for name, sig in craft_methods.items() if sig.returns_outcome}
+
         for node in ast.walk(tree):
-            if isinstance(node, ast.Assign):
-                for tgt in node.targets:
-                    if isinstance(tgt, ast.Attribute) and tgt.attr == "active_vessel":
-                        errors.append(
-                            f"{rel}:{node.lineno}: active_vessel assignment in mission (split scripts / switch manually)"
-                        )
+            # 2a. Forbidden active_vessel / control.throttle / control.forward assignments
+            for tgt in _iter_assign_targets(node):
+                if isinstance(tgt, ast.Attribute) and tgt.attr == "active_vessel":
+                    errors.append(
+                        f"{rel}:{node.lineno}: active_vessel assignment in mission (split scripts / switch manually)"
+                    )
+                elif (
+                    isinstance(tgt, ast.Attribute)
+                    and tgt.attr in ("throttle", "forward")
+                    and isinstance(tgt.value, ast.Attribute)
+                    and tgt.value.attr == "control"
+                ):
+                    errors.append(
+                        f"{rel}:{node.lineno}: raw .control.{tgt.attr} assignment in mission (use fsw/Craft ops)"
+                    )
+
+            # 2b. Raw ctx.mj.* and .auto_pilot access
+            if isinstance(node, ast.Attribute):
+                if node.attr == "mj":
+                    errors.append(
+                        f"{rel}:{node.lineno}: raw ctx.mj access in mission (use Craft/fsw wrappers)"
+                    )
+                elif node.attr == "auto_pilot":
+                    errors.append(
+                        f"{rel}:{node.lineno}: raw .auto_pilot access in mission (use Craft/fsw wrappers)"
+                    )
+
+            # 2c. Raw .add_node(...) calls
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add_node":
+                errors.append(
+                    f"{rel}:{node.lineno}: raw .add_node() call in mission (use Craft/fsw maneuver wrappers)"
+                )
+
+            # 2d. Unchecked Outcome-returning craft.<method>(...) bare expression statements
+            if (
+                isinstance(node, ast.Expr)
+                and isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Attribute)
+                and isinstance(node.value.func.value, ast.Name)
+                and node.value.func.value.id == "craft"
+                and node.value.func.attr in outcome_craft_methods
+            ):
+                mname = node.value.func.attr
+                errors.append(
+                    f"{rel}:{node.lineno}: unchecked Outcome from craft.{mname}() — wrap in craft.require(...) or assign/handle result"
+                )
+
+            # 2e. Prompt brevity on wait_for_player(...) and hand_over(...)
+            if isinstance(node, ast.Call):
+                call_name: str | None = None
+                kw_name = "prompt"
+                if isinstance(node.func, ast.Attribute) and node.func.attr in ("wait_for_player", "hand_over"):
+                    call_name = node.func.attr
+                    kw_name = "prompt" if call_name == "wait_for_player" else "message"
+                elif isinstance(node.func, ast.Name) and node.func.id in ("wait_for_player", "hand_over"):
+                    call_name = node.func.id
+                    kw_name = "prompt" if call_name == "wait_for_player" else "message"
+                if call_name is not None:
+                    arg_expr: ast.expr | None = node.args[0] if node.args else None
+                    if arg_expr is None:
+                        for kw in node.keywords:
+                            if kw.arg == kw_name:
+                                arg_expr = kw.value
+                                break
+                    if arg_expr is not None:
+                        measured = _measure_prompt_expr(arg_expr)
+                        if measured is not None:
+                            nl_count, char_len = measured
+                            if nl_count >= MAX_PROMPT_LINES or char_len > MAX_PROMPT_CHARS:
+                                warnings.append(
+                                    f"{rel}:{node.lineno}: {call_name}() prompt too long "
+                                    f"({nl_count + 1} line(s), {char_len} chars; limit <= {MAX_PROMPT_LINES} lines, <= {MAX_PROMPT_CHARS} chars)"
+                                )
 
         helper_defs = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
         if len(helper_defs) > MAX_MISSION_HELPERS:
@@ -311,21 +525,20 @@ def lint_file(
             if mname not in craft_methods:
                 errors.append(f"{rel}:{node.lineno}: unknown Craft method 'craft.{mname}()'")
             else:
-                errors.extend(_check_call_against_sig(node, f"Craft.{mname}", craft_methods[mname], rel))
-                if time_ref_vals and mname in _TIME_REF_FUNCS:
-                    pos_idx = _TIME_REF_FUNCS[mname]
-                    ref_node = None
-                    for kw in node.keywords:
-                        if kw.arg == "at":
-                            ref_node = kw.value
-                            break
-                    if ref_node is None and pos_idx is not None and len(node.args) > pos_idx:
-                        ref_node = node.args[pos_idx]
-                    if isinstance(ref_node, ast.Constant) and isinstance(ref_node.value, str):
-                        if ref_node.value not in time_ref_vals:
-                            errors.append(
-                                f"{rel}:{node.lineno}: invalid TimeReference '{ref_node.value}' in craft.{mname}()"
-                            )
+                sig = craft_methods[mname]
+                errors.extend(_check_call_against_sig(node, f"Craft.{mname}", sig, rel))
+                errors.extend(
+                    _check_fsw_enum_args(
+                        node,
+                        mname,
+                        f"craft.{mname}",
+                        sig,
+                        time_ref_param="at",
+                        smart_ass_vals=smart_ass_vals,
+                        time_ref_vals=time_ref_vals,
+                        rel=rel,
+                    )
+                )
 
         # 3b-ii. mission.<method>(...) and Mission.<method>(...) calls
         elif (
@@ -344,33 +557,52 @@ def lint_file(
         elif isinstance(node.func, ast.Name) and node.func.id in imported_fsw:
             orig = imported_fsw[node.func.id]
             if orig in fsw_funcs:
-                errors.extend(_check_call_against_sig(node, orig, fsw_funcs[orig], rel))
+                sig = fsw_funcs[orig]
+                errors.extend(_check_call_against_sig(node, orig, sig, rel))
+                errors.extend(
+                    _check_fsw_enum_args(
+                        node,
+                        orig,
+                        orig,
+                        sig,
+                        time_ref_param="time_ref",
+                        smart_ass_vals=smart_ass_vals,
+                        time_ref_vals=time_ref_vals,
+                        rel=rel,
+                    )
+                )
 
-            if smart_ass_vals and orig == "set_smart_ass":
-                mode_node = None
-                for kw in node.keywords:
-                    if kw.arg == "mode":
-                        mode_node = kw.value
-                        break
-                if mode_node is None and len(node.args) >= 2:
-                    mode_node = node.args[1]
-                if isinstance(mode_node, ast.Constant) and isinstance(mode_node.value, str):
-                    if mode_node.value not in smart_ass_vals:
-                        errors.append(
-                            f"{rel}:{node.lineno}: invalid SmartASSAutopilotMode '{mode_node.value}' in set_smart_ass()"
+        # 3d. Module-qualified fsw calls (e.g., maneuver.circularize(...), warp.warp_to(...), fsw.maneuver.circularize(...))
+        elif isinstance(node.func, ast.Attribute):
+            mod_name: str | None = None
+            if isinstance(node.func.value, ast.Name) and node.func.value.id in imported_fsw_mods:
+                mod_name = imported_fsw_mods[node.func.value.id]
+            elif (
+                isinstance(node.func.value, ast.Attribute)
+                and isinstance(node.func.value.value, ast.Name)
+                and node.func.value.value.id == "fsw"
+                and node.func.value.attr in fsw_mod_funcs
+            ):
+                mod_name = node.func.value.attr
+            if mod_name is not None:
+                fn_name = node.func.attr
+                mod_sigs = fsw_mod_funcs.get(mod_name, {})
+                if fn_name in mod_sigs:
+                    sig = mod_sigs[fn_name]
+                    label = f"{mod_name}.{fn_name}"
+                    errors.extend(_check_call_against_sig(node, label, sig, rel))
+                    errors.extend(
+                        _check_fsw_enum_args(
+                            node,
+                            fn_name,
+                            label,
+                            sig,
+                            time_ref_param="time_ref",
+                            smart_ass_vals=smart_ass_vals,
+                            time_ref_vals=time_ref_vals,
+                            rel=rel,
                         )
-
-            if time_ref_vals and orig in _TIME_REF_FUNCS:
-                ref_node = None
-                for kw in node.keywords:
-                    if kw.arg == "time_ref":
-                        ref_node = kw.value
-                        break
-                if isinstance(ref_node, ast.Constant) and isinstance(ref_node.value, str):
-                    if ref_node.value not in time_ref_vals:
-                        errors.append(
-                            f"{rel}:{node.lineno}: invalid TimeReference '{ref_node.value}' in {orig}()"
-                        )
+                    )
 
     # 4. Unused imports (skip __init__.py re-exports)
     if path.name != "__init__.py":
@@ -395,7 +627,7 @@ def lint_file(
 
 
 def main() -> int:
-    craft_methods, mission_methods, fsw_funcs = _load_fsw_signatures()
+    craft_methods, mission_methods, fsw_funcs, fsw_mod_funcs = _load_fsw_signatures()
     krpc_enums = _load_krpc_enums()
 
     all_errors: list[str] = []
@@ -407,6 +639,7 @@ def main() -> int:
             craft_methods=craft_methods,
             mission_methods=mission_methods,
             fsw_funcs=fsw_funcs,
+            fsw_mod_funcs=fsw_mod_funcs,
             krpc_enums=krpc_enums,
         )
         all_errors.extend(errs)

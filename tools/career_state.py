@@ -571,8 +571,20 @@ def write_live_snapshot(
     science = round(_finite(live_dict.get("science"), _finite(base_career.get("science"), 0.0)), 1)
     reputation = round(_finite(live_dict.get("reputation"), _finite(base_career.get("reputation"), 0.0)), 1)
 
-    vessels_total = int(live_dict.get("vessels_total", base_career.get("vessels_total", 0)))
-    vessels_debris = int(live_dict.get("vessels_debris", base_career.get("vessels_debris", 0)))
+    base_vessels_total = int(base_career.get("vessels_total", 0) or 0)
+    base_vessels_debris = int(base_career.get("vessels_debris", 0) or 0)
+    live_vessels_total = live_dict.get("vessels_total")
+    live_vessels_debris = live_dict.get("vessels_debris")
+    if (
+        scene != "flight"
+        or live_vessels_total is None
+        or (int(live_vessels_total) == 0 and base_vessels_total > 0)
+    ):
+        vessels_total = base_vessels_total
+        vessels_debris = base_vessels_debris
+    else:
+        vessels_total = int(live_vessels_total)
+        vessels_debris = int(live_vessels_debris) if live_vessels_debris is not None else base_vessels_debris
 
     if "active_contracts" in live_dict and live_dict["active_contracts"] is not None:
         contracts = _normalize_contracts(live_dict["active_contracts"])

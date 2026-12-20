@@ -1900,6 +1900,8 @@ class StudioState:
             return None
         jf = BLUEPRINTS_DIR / f"{safe_id}.json"
         if not jf.is_file():
+            jf = BLUEPRINTS_DIR / "archive" / f"{safe_id}.json"
+        if not jf.is_file():
             return None
         spec = json.loads(jf.read_text(encoding="utf-8"))
         mode = str(spec.get("mode", "sph")).lower()
@@ -1928,6 +1930,8 @@ class StudioState:
         if not safe_id or safe_id != draft_id:
             return None
         jf = BLUEPRINTS_DIR / f"{safe_id}.json"
+        if not jf.is_file():
+            jf = BLUEPRINTS_DIR / "archive" / f"{safe_id}.json"
         if not jf.is_file():
             return None
         hf = jf.with_suffix(".html")
