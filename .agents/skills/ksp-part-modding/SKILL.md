@@ -17,8 +17,8 @@ Standard 5-phase gated workflow for building native KSP `.mu` part packs (`GameD
 
 | Phase | Owner / Tools | Deliverables | Exit Gate |
 |---|---|---|---|
-| **0. Concept & Spec** | `image-generator` (Nano Banana) + Main Orchestrator | Curated concept sheets in `docs/concepts/*.jpg` + `docs/reports/<pack>_spec.md` with **inline relative images** (`![...](../concepts/...)`) for VS Code preview | Operator approves silhouette, proportions, attachment seams, variants, naming heritage, and size progression |
-| **1. Parametric 3D Blockout & Kinematics** | `self` subagent -> `tools/oops_parts_blender/` + headless Blender `4.2.9 LTS` + `ffmpeg` | Pure-Python `kinematics.py` + `test_kinematics.py` (`0` collisions / `0` rod pull-out across all frames) + `builder.py` + `.blend` + 4-state blockout grid + macro sub-part sheet + **animated ping-pong GIF** | Operator signs off on real 3D shapes, clearances, and full deploy/stow motion |
+| **0. Concept & Spec** | `image-generator` (Nano Banana) + Main Orchestrator | Curated concept sheets in `mods/<Pack>/renders/` + `mods/<Pack>/spec.md` with **inline relative images** (`![...](renders/...)`) for VS Code preview | Operator approves silhouette, proportions, attachment seams, variants, naming heritage, and size progression |
+| **1. Parametric 3D Blockout & Kinematics** | `self` subagent -> `mods/OOPS_Parts/blender/` + headless Blender `4.2.9 LTS` + `ffmpeg` | Pure-Python `kinematics.py` + `test_kinematics.py` (`0` collisions / `0` rod pull-out across all frames) + `builder.py` + `.blend` + 4-state blockout grid + macro sub-part sheet + **animated ping-pong GIF** | Operator signs off on real 3D shapes, clearances, and full deploy/stow motion |
 | **2. PBR Look-Dev & Geometry Polish** | `self` subagent -> `materials_pbr.py` + Cycles PBR renders | Refined organic/machined meshes (`SubSurf` rubber, chamfered CNC metal) + procedural Cycles PBR shaders + finish variants (`Flight Metal` default + `Dark Thermal`) + high-res macro renders | Visually inspected (`read_file`) — zero clipping, zero Z-fighting, operator approves final materials & variants |
 | **3. UV Bake & Single-Part `.mu` Prototype** | `self` subagent -> Blender UV unwrap + Cycles bake + Taniwha `io_object_mu` | `2048×2048` `_DIFF` (Smoothness in Alpha for `Deferred`) + `_NRM` maps, single hero `.mu` + `.cfg` (`B9PartSwitch`, `ModuleAnimateGeneric`, rigid colliders) | `tools/mu_parser.py` parses `0` errors -> verified in Craft Studio (`/studio`) + live KSP VAB/pad/flight test |
 | **4. Parametric Family Rollout & Ecosystem Wiring** | `self` subagent -> parametric generator across all sizes | Full diameter family (`0.625 m`–`7.5 m`) in `GameData/OOPS_Parts/`, `CTT` tech nodes, `VABOrganizer` subcategories (`0` `Misc`), auto-badged via `OOPS_PartBadges.dll`, documented in `MODS.md` Section 1 | `tools/parts.py` catalogs all parts, `tools/lint.py` `0/0`, clean in-game VAB & flight check |
@@ -51,7 +51,7 @@ Standard 5-phase gated workflow for building native KSP `.mu` part packs (`GameD
   - Brushed `7075` aluminum & stainless bellows: `100–145`
   - Anodized dark titanium: `55–85` (burnished edges `140–160`)
   - Matte molded EPDM rubber & dusty crevices: `15–35`
-- **VAB Organizer & ModuleManager hygiene:** Target `VABOrganizer` subcategories via explicit `@PART[...]:FINAL` blocks (never `@VABORGANIZER[#key[val]]`, which silently matches `0` parts in MM). Keep `OOPS_PartBadges.dll` source in `tools/oops_part_badges/` so new `GameData/OOPS_Parts/` assets automatically get `[Mod: OOPS Aerospace]` RMB footers.
+- **VAB Organizer & ModuleManager hygiene:** Target `VABOrganizer` subcategories via explicit `@PART[...]:FINAL` blocks (never `@VABORGANIZER[#key[val]]`, which silently matches `0` parts in MM). Keep `OOPS_PartBadges.dll` source in `mods/OOPS_Patches/part_badges/` so new `GameData/OOPS_Parts/` assets automatically get `[Mod: OOPS Aerospace]` RMB footers.
 
 ---
 
@@ -64,19 +64,19 @@ GameData/OOPS_Parts/
 ├── Parts/<family>/<part_id>.cfg               # MODEL { model = ... }, rigid colliders, B9PartSwitch, PartModule
 ├── Parts/<family>/<family>_<finish>_DIFF.png  # Colocated RGB albedo + Smoothness in Alpha (Deferred-tuned)
 ├── Parts/<family>/<family>_NRM.png            # Colocated baked tangent-space normal map
-├── Plugins/OOPS_Parts.dll                     # Optional net472 PartModule (source in tools/oops_parts_plugin/)
+├── Plugins/OOPS_Parts.dll                     # Optional net472 PartModule (source in mods/OOPS_Parts/plugin/)
 └── Patches/OOPS_Parts_VABOrganizer.cfg        # VABOrganizer subcategory + optional CCK suite tag (0% dup)
 ```
 - **Texture colocation rule (`Load(Model)` ground truth):** KSP's `Load(Model)` resolves bare texture names stored inside `.mu` materials strictly within the **same directory as the `.mu` file** (`Parts/<family>/`), never in a sibling `Textures/` folder (placing textures in `Textures/` causes `_MainTex == null` / `_BumpMap == null` in the VAB). Always output default `_DIFF.png`, alternate finish `_DIFF.png`, and `_NRM.png` directly alongside `<part_id>.mu` inside `Parts/<family>/`, use a plain `MODEL { model = OOPS_Parts/Parts/<family>/<part_id> }` block (no `texture =` remap), and configure `ModuleB9PartSwitch` `TEXTURE` nodes with `currentTexture = <default_diff_stem>` + `baseTransform = <ModelNode>` + `shaderProperty = _MainTex` pointing at `OOPS_Parts/Parts/<family>/<variant_diff_stem>`.
 - **Custom category wiring:** Set `category = Ground` (or `none` + single `cck-oops-*` tag for exclusive CCK suites like `Rovers` / `Planetary Bases` / `Space Stations` / `Life Support`) and assign `VABORGANIZER { organizerSubcategory = ... }` directly inside the part `.cfg` (or `Patches/OOPS_Parts_VABOrganizer.cfg`) so new parts land cleanly with `0` `Misc` and `0%` duplication.
-- **Mod RMB footer:** Add `"OOPS_Parts" -> "OOPS Aerospace"` in `tools/oops_part_badges/ModRegistry.cs` (or rely on the automatic PascalCase fallback) so every part gets its `[Mod: OOPS Aerospace]` RMB footer automatically.
+- **Mod RMB footer:** Add `"OOPS_Parts" -> "OOPS Aerospace"` in `mods/OOPS_Patches/part_badges/ModRegistry.cs` (or rely on the automatic PascalCase fallback) so every part gets its `[Mod: OOPS Aerospace]` RMB footer automatically.
 - **Career catalog & Craft Studio:** Run `.venv/bin/python tools/mu_parser.py` on every exported `.mu` (`0` errors) and `.venv/bin/python tools/parts.py --rebuild "<query>"` after restarting KSP so Craft Studio (`/studio`) and `tools/inspect_craft.py` recognize the new parts immediately.
 
 ### 2. Exposing Custom Parameters to kRPC (`0.8.0`) — Zero Custom RPC Server Needed
 kRPC `0.8.0` reflects every KSP PAW field, button, and action group on any `PartModule` (stock or custom C#) natively via `part.modules`:
 - **Tier 1 — Stock `ModuleAnimateGeneric` (`allowDeployLimit = true`):**
   - Already controllable from Python with zero C# code via `mod.set_field_float("Deploy Limit", value)` (e.g. `40.0` = Steep `30°`, `70.0` = Nominal `45°`, `100.0` = Wide `60°`) + `mod.trigger_event("Deploy")` / `vessel.control.gear = True`.
-- **Tier 2 — Custom `net472` `PartModule` (`OOPS_Parts.dll`, compiled offline via `tools/oops_part_badges/build.sh` pattern):**
+- **Tier 2 — Custom `net472` `PartModule` (`OOPS_Parts.dll`, compiled offline via `mods/OOPS_Patches/part_badges/build.sh` pattern):**
   - For richer domain parameters (e.g. `TargetSplayDeg`, `LegExtension`, `AutoLevelSlope`, or live readbacks like `CurrentSplayDeg` / `TouchdownContact`), decorate fields/methods with `[KSPField(guiActive = true, guiActiveEditor = true, isPersistant = true)]` + `[UI_FloatRange(...)]`, `[KSPEvent(guiActive = true)]`, and `[KSPAction]`.
   - kRPC automatically discovers and drives every `[KSPField]` / `[KSPEvent]` / `[KSPAction]` via `mod.get_field(...)`, `mod.set_field_float(...)`, `mod.trigger_event(...)`, and `mod.set_action(...)` — no custom kRPC protobuf service DLL required.
   - Keep mission-side wrappers as thin discrete triggers (e.g. setting target stance before landing, respecting `AGENTS.md` Rule 2 — zero bespoke flight/throttle loops).

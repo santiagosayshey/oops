@@ -17,14 +17,18 @@ Every mission follows the **6-Stage Mission Pipeline** below, and specialist res
 runs in isolated `research` or `self` subagents so raw logs, part tables, and file scans evaporate
 when the subagent exits.
 
+> **Fast-Path (Repeat LKO Sorties):** Repeat LKO resupply or crew-rotation flights on an
+> already-qualified craft skip Stage 2 (`Craft Blueprint`) and keep Stage 1 (`Recon`) minimal
+> (contract/target orbit/Snacks check only).
+
 ## Standard 6-Stage Mission Pipeline (Every Mission)
 
 | Stage | Owner & Role | Inputs | Exit Criteria |
 |---|---|---|---|
-| **1. Recon** | `research` — `Mission Recon` | Mission goal, active/offered contracts, target body/orbit | Verified target/SOI geometry, contract terms, unlocked parts & LV cap, `KRPC.MechJeb.json` / `fsw/` API signatures, and matching `_CANONICAL_MISSIONS` reference |
-| **2. Craft Blueprint** | `self` — `Craft Blueprint Author` | Approved design constraints, Recon part/LV findings *(skip only when re-flying an unmodified existing craft)* | `docs/blueprints/<id>.json` with `0` `.mu` fallbacks and clean `tools/studio_server.py --inspect-draft <id>` audit |
-| **3. Mission Author** | `self` — `Mission Author` | Approved flight profile, frozen `.craft` `inspect_craft.py` output, Recon API checks, canonical reference | `missions/<name>.py` compliant with `AGENTS.md` Rules 1–10 and `.venv/bin/python tools/lint.py` at `0` errors / `0` warnings |
-| **4. Pre-Flight Auditor & Hardening** | `research` — `Pre-Flight Auditor` | Finished `missions/<name>.py` + fresh `tools/inspect_craft.py` from the frozen VAB/SPH `.craft` | Adversarial audit returns `GO` (all `BLOCKERS` resolved and re-verified `GO`) |
+| **1. Recon** | `research` — `Mission Recon` | Mission goal, active/offered contracts, target body/orbit | Verified target/SOI geometry, contract terms, unlocked parts & LV cap ([docs/reference/fleet.md](file:///home/schau/code/ksp/docs/reference/fleet.md)), `KRPC.MechJeb.json` / `fsw/` API signatures, and matching `_CANONICAL_MISSIONS` reference |
+| **2. Craft Blueprint** | `self` — `Craft Blueprint Author` | Approved design constraints, Recon part/LV findings *(skip when re-flying an unmodified qualified craft)* | `docs/blueprints/<id>.json` with `0` `.mu` fallbacks and clean `tools/studio_server.py --inspect-draft <id>` audit |
+| **3. Mission Author** | `self` — `Mission Author` | Approved flight profile, frozen `.craft` `inspect_craft.py` output, Recon API checks, canonical reference | Thin linear `missions/<name>.py` (`~100–250` LOC) compliant with `AGENTS.md` Rules 1–9 and `.venv/bin/python tools/lint.py` at `0` errors / `0` warnings |
+| **4. Pre-Flight Auditor & Hardening** | `research` — `Pre-Flight Auditor` | Finished `missions/<name>.py` + fresh `tools/inspect_craft.py` from the frozen VAB/SPH `.craft` | Adversarial hardware/staging/Δv/API/simplicity audit returns `GO` (all `BLOCKERS` resolved and re-verified `GO`) |
 | **5. Operator Rollout Briefing** | Main Orchestrator | Verified `.craft` TWR/Δv, `GO` audit verdict, explicit `wait_for_player` checkpoints | Operator signs off on verified TWR/Δv, autonomy vs manual handover list, and rollout `GO` |
 | **6. Post-Flight Debrief, Root-Cause Fix & Commit Gate** | Main Orchestrator (+ optional `Flight Log Investigator` / `FSW Implementer`) | Per-run logs (`logs/runs/*.log`), operator observations, workspace diff | Anomalies & calibrated constants extracted; confirmed root causes fixed in `fsw/`/`tools/`/`ksp-reference`/VAB; `missions/*.py` archived; `HANDOFF.md` updated; `tools/lint.py` `0/0`; clean `git status` committed before next mission |
 
@@ -45,33 +49,31 @@ when the subagent exits.
 
 ## Subagent Return Structure (Lean Without Dropping Findings)
 
-Every subagent return message is injected verbatim into the main session's `System messages`.
-Enforce structure by role without truncating real findings:
-- **Ban noise, never findings:** Never paste raw diffs, full lint/build/test stdout, directory listings, or restated prompt background. Never drop a real bug, blocker, or critical metric just to look shorter.
+Every subagent return message is injected verbatim into the main session's `System messages`:
+- **Ban noise, never findings:** Never paste raw diffs, full lint/build/test stdout, directory listings, or restated prompt background. Never drop a real bug, blocker, or critical metric.
 - **Implementers / Fixers** (`Craft Blueprint Author`, `Mission Author`, `FSW Implementer`): Work lives on disk — return a compact status block only (modified file paths, key metrics, verification pass/fail, and open operator checkpoints).
 - **Auditors / Investigators** (`Mission Recon`, `Pre-Flight Auditor`, `Flight Log Investigator`, `Mod & Part Auditor`, `Codebase Researcher`): Include every real blocker/finding in tight structured bullets (`file:line` -> issue -> fix) without prose padding.
-- **Disk spillover for large deliverables:** If a research timeline, multi-mod part table, or forensic log analysis genuinely needs `> ~60` lines, write the full report to `scratch/<topic>.md` (or `docs/reports/`) and return an executive summary + file path.
+- **Disk spillover:** If a report genuinely needs `> ~60` lines, write it to `scratch/<topic>.md` (or `docs/reports/`) and return an executive summary + file path.
 
 ## Brief Templates (Always Pass Ground Truth)
 
 Every subagent starts with a clean window (`self` receives `SessionStart`'s FSW codemap automatically).
-Include exact file paths, constraints, and expected return format:
 
 ### Stage 1: `Mission Recon` (`research`)
 - **Pass:** Mission objective, target body/vessel/orbit, relevant active or offered contracts, and candidate LV/craft class.
 - **Ask for:**
   1. Target/SOI geometry, Δv budget (capture, transfer, landing/ascent, return margins), and contract completion conditions.
-  2. Unlocked part options and LV payload cap check (`ksp-reference` limits: `Hyperion 1 <= 4 t`, `Atlas 1 <= 6 t`, `Atlas 2 <= 27 t`, `Kronos 1 <= 57 t`).
+  2. Unlocked part options and LV payload cap check against [docs/reference/fleet.md](file:///home/schau/code/ksp/docs/reference/fleet.md).
   3. Exact `GameData/kRPC/*.json` (`KRPC.MechJeb.json`, `KRPC.SpaceCenter.json`) and `fsw/*.py` API verification for every planned autopilot operation or telemetry call (zero guessed names/enums).
-  4. Closest canonical Gen-2 reference mission(s) in `_CANONICAL_MISSIONS` and any non-standard MechJeb ops that need explicit pre-execution Δv/UT/SOI guards.
+  4. Closest canonical Gen-2 reference mission(s) in `_CANONICAL_MISSIONS` and any non-standard MechJeb ops that need explicit pre-execution Δv/UT/SOI guards (implemented in `fsw/`, never duplicated inline).
   5. Return a tight structured recon brief (geometry/Δv table, verified APIs, risks, recommended profile).
 
 ### Stage 2: `Craft Blueprint Author` (`self`)
-- **Pass:** Target vehicle role/constraints (`sph` aircraft/SSTO or `vab` rocket), Recon part/LV findings, unlocked tech/part preferences, and reference draft (`docs/blueprints/daedalus_1.json`, `viper_f16.json`, or `iris_deep_sat.json`).
+- **Pass:** Target vehicle role/constraints (`sph` aircraft/SSTO or `vab` rocket), Recon part/LV findings, unlocked tech/part preferences, and reference draft (`docs/blueprints/daedalus_1.json`, `docs/blueprints/helios_2.json`, or `docs/blueprints/iris_deep_tdrs.json`).
 - **Ask for:**
   1. Verify every part is `UNLOCKED` via `.venv/bin/python tools/parts.py` (exact VAB/SPH titles, wet/dry mass, fuel, real KSP `CoMOffset` from `logs/studio_part_index.json`).
-  2. Author `docs/blueprints/<id>.json` with clean inline stack snapping, explicit `pos3d`/`rot3d_deg`/`rot3d_deg_r`/`mirror_x` for radial/asymmetric parts, and PAW tweaks (Craft Studio V5 renders real 3D `.mu` meshes directly).
-  3. Verify `0` `.mu` fallbacks via `.venv/bin/python tools/mu_parser.py --test-draft docs/blueprints/<id>.json` and empirically audit 3D clearances (all tires `Y = 0.000`, zero self-intersection/overhang, tail-strike angle, Wet->Dry CoM shift, and Kerbin Wind Tunnel stability) via `.venv/bin/python tools/studio_server.py --inspect-draft <id>`.
+  2. Author `docs/blueprints/<id>.json` with clean inline stack snapping, explicit `pos3d`/`rot3d_deg`/`rot3d_deg_r`/`mirror_x` for radial/asymmetric parts, and PAW tweaks.
+  3. Verify `0` `.mu` fallbacks via `.venv/bin/python tools/mu_parser.py --test-draft docs/blueprints/<id>.json` and audit 3D clearances (`Y = 0.000` tires, zero overlap, tail-strike, Wet->Dry CoM shift, Kerbin Wind Tunnel) via `.venv/bin/python tools/studio_server.py --inspect-draft <id>`.
   4. Return created file paths, mass/TWR/CoM/static-margin summary, and verification results.
 
 ### Stage 3: `Mission Author` / `FSW Implementer` (`self`)
@@ -79,24 +81,24 @@ Include exact file paths, constraints, and expected return format:
   1. Approved mission profile, Recon findings, and operator-approved autonomy vs manual checkpoints.
   2. Exact craft staging table & Δv/TWR output from `tools/inspect_craft.py`.
   3. Canonical Gen-2 reference mission(s) to follow (`hestia_exp_4.py`, `hermes_3.py`, `cadmus_minmus.py`, `vigilance_1.py`, `ares_1.py`, `daedalus_1.py`, `orion_2.py`, or `helios_ft_1.py`) and any specific `fsw/*.py` module(s) to read in full.
-  4. Hard requirement: follow `AGENTS.md` Rules 1–10 — including pre-execution Δv/UT/SOI node guards on interplanetary, solar-orbit, hyperbolic, or target-vessel MechJeb ops (never hardcode arbitrary UT wait ceilings on routine same-SOI apsis burns); `craft.set_control_from("<pod_name>")` on docked multi-craft stacks; `collect_science=False` on multi-`ScienceBox` crewed returns; `craft.abort(...)` or re-validating `while` loops (never `craft.hand_over()` fall-through) on preconditions; no back-to-back `wait_for_player` prompts — and run `.venv/bin/python tools/lint.py` until `0` errors / `0` warnings.
-- **Ask for:** Created/modified file paths, step list, explicit `wait_for_player` checkpoint list, `lint.py` result, and any open operator checkpoints.
+  4. **Hard thin-mission & simplicity constraints (`AGENTS.md` Rules 1–9):**
+     - Target **`~100–250` LOC** linear scripts calling `craft.require(craft.<op>())` — **zero** raw `ctx.mj.*`, `add_node()`, `throttle =`, `control.forward =`, or copy-pasted inline `_guarded_node_burn` wrappers (use `fsw/` primitives).
+     - **Leave 10-second chores to the operator:** LKO/S2 disposals (or `<= 30`-line `course_correction` at most), reentry science shuffling, simple post-standoff docks when faster manually, crew transfers, and speculative recovery trees.
+     - **`wait_for_player()` / `hand_over()` prompts:** `<= 2` short lines (`<= 200` chars), action + when to press Continue only — zero keybinds (`'['` / `']'`), part IDs, or mission recaps. No back-to-back prompts.
+     - **Specific craft safety details:** `craft.set_control_from("<pod_name>")` on docked multi-craft stacks; `craft.activate_engines()` outside carrier-presence guards (avoid `stage_to()` on detached single-stage payloads so post-decouple renumbering cannot trip Stage 0 / `Top TD-06` / chutes); `collect_science=False` on multi-`ScienceBox` crewed returns; never hardcode arbitrary `max_wait_s` UT ceilings on routine same-SOI apsis burns; use `craft.abort(...)` or re-validating `while` loops (never `craft.hand_over()` fall-through) on preconditions; 1-line module docstring.
+     - Run `.venv/bin/python tools/lint.py` until `0` errors / `0` warnings.
+- **Ask for:** Created/modified file paths, LOC count, step list, explicit `wait_for_player` checkpoint list, `lint.py` result, and any open operator checkpoints.
 
 ### Stage 4: `Pre-Flight Auditor` (`research`)
-- **Pre-condition (VAB/SPH freeze):** Confirm the operator has finished final VAB/SPH saves (root part, staging, crew) *before* launching `Pre-Flight Auditor`, and pass the freshly verified `tools/inspect_craft.py` output from that frozen save so the auditor never evaluates a stale `.craft` snapshot.
+- **Pre-condition (VAB/SPH freeze):** Confirm the operator has finished final VAB/SPH saves (root part, staging, crew) *before* launching `Pre-Flight Auditor`, and pass the freshly verified `tools/inspect_craft.py` output from that frozen save.
 - **Pass:** Finished `missions/<name>.py` path, frozen `.craft` `tools/inspect_craft.py` stage table + wet mass + LV cap, Recon API notes, and mission goal.
-- **Ask for:** Adversarial read-only audit against `AGENTS.md` Rules 1–10 and `fsw/` source:
-  - Stage list order (`bottom -> top`) vs frozen `.craft` staging & `stop_at`.
-  - **Propellant-mass reconciliation:** Cross-check `inspect_craft.py` `(m_wet - m_dry)` per ascent/transfer stage against raw `--parts` tank propellant mass AND Stage 1 Recon Tsiolkovsky math (`> 5%` mismatch = automatic `NO-GO` blocker).
-  - **Docked crossfeed & flow-priority check:** Whenever two fueled spacecraft dock (`Athena + Phoebe`, tankers, Gateways), verify tank flow priorities and ensure docking-port crossfeed is explicitly disabled before firing either vehicle's engine.
-  - **Docked control-point safety:** Docked multi-craft scripts must use `craft.set_control_from("<pod_name>")` — never `set_control_from_root()` on docked stacks.
-  - Control-before-decouple & unconditional post-sep arming (`activate_engines()` outside carrier guards).
-  - `require_vessel(...)` guards, `les_alt_km`, fairing altitude, LV payload cap & TWR blockers, zero-debris disposal.
-  - Abort action group (crewed LES rockets): verify `tools/inspect_craft.py` reports `Abort Group (LES): OK` (LES ignition, pod decoupler, welded interstage fairing deploy, booster engine shutdown, zero non-LES engine activations).
-  - Pre-execution node guards (`node.delta_v <= budget_ms`, `0 <= (node.ut - sc.ut) <= max_wait_s`, escape/SOI checks) on **interplanetary, solar-orbit, hyperbolic, or target-vessel** MechJeb ops — and verify **no** arbitrary hardcoded UT wait-caps (`max_wait_s`) are placed on routine same-SOI apsis burns (`change_apoapsis`, `change_inclination`, `circularize`).
-  - **Crewed reentry & science retention:** Multi-`ScienceBox` crewed return missions must pass `collect_science=False` to `reenter_and_land(...)`, and `sm_sep_bias_deg` must match `ksp-reference` empirical calibration (`Athena 3 = 1.0°`, `Athena 2 = 22.0°`).
-  - Control-flow safety: no `craft.hand_over()` fall-through on failing preconditions (must use `craft.abort(...)` or re-validating `while` loop).
-  - Handover contract: explicit list of all `wait_for_player` checkpoints, zero back-to-back prompts without substantive flight between them, and core orbital maneuvers kept automated.
+- **Ask for:** Adversarial read-only audit focused strictly on **hardware/staging/Δv/API truth AND thin-mission discipline** (never push authors to bolt on speculative or untested defensive code):
+  - **Simplicity & boundary `NO-GO` blockers:** Flag any **speculative recovery trees**, **raw MechJeb bypasses** (`ctx.mj.*`, `add_node()`, manual throttle/attitude loops, copy-pasted `_guarded_node_burn`), **`> 300`-LOC script bloat**, **automating 10-second human chores**, or **`> 2`-line (`> 200`-char) handover prompts** as `NO-GO` blockers.
+  - **Stage & propellant ground truth:** Verify stage list order (`bottom -> top`) vs frozen `.craft` & `stop_at`; cross-check `inspect_craft.py` `(m_wet - m_dry)` per ascent/transfer stage against raw `--parts` tank propellant mass AND Stage 1 Recon Tsiolkovsky math (`> 5%` mismatch = `NO-GO` blocker).
+  - **Docked stack & separation safety:** Verify docking-port crossfeed is disabled on fueled docked stacks, `craft.set_control_from("<pod_name>")` is used (never `set_control_from_root()` on docked stacks), control-before-decouple is respected, and child `activate_engines()` sits outside carrier guards (never risking Stage 0 / `Top TD-06` / chute trips).
+  - **Craft & launch gates:** `require_vessel(...)` guards, `les_alt_km`, fairing altitude, LV payload cap ([docs/reference/fleet.md](file:///home/schau/code/ksp/docs/reference/fleet.md)), TWR blockers, zero-debris disposal, and crewed LES `Abort Group (LES): OK`.
+  - **API, node-guard & reentry truth:** Verify every kRPC/MechJeb/FSW signature against ground truth; verify `fsw/` pre-execution node guards on interplanetary/solar/hyperbolic/target-vessel ops (and **no** arbitrary `max_wait_s` UT caps on routine same-SOI apsis burns); verify `collect_science=False` on multi-`ScienceBox` crewed returns and calibrated `sm_sep_bias_deg` (`Athena 3 = 1.0°`, `Athena 2 = 22.0°`); verify no `craft.hand_over()` fall-through on failing preconditions.
+  - **Handover contract:** Explicit list of all `wait_for_player` checkpoints, zero back-to-back prompts, and core orbital maneuvers automated.
   - Return `GO` or a numbered list of `BLOCKERS` / `RISKS` with exact `file:line` references. Resolve all blockers and re-verify `GO` before Stage 5.
 
 ### Stage 6: `Post-Flight Debrief, Root-Cause Fix & Commit Gate` (Main Orchestrator)

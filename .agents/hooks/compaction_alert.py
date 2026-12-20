@@ -451,9 +451,10 @@ def main() -> None:
         steps.append(
             (
                 f"WORKFLOW NOTICE: The previous main-session turn wrote {files_str} directly without calling "
-                "`invoke_subagent`. Per AGENTS.md Rule 10 and the `oops-delegation` skill, mission scripts and "
-                "craft blueprints follow the standard 5-stage pipeline (`Recon` -> `Craft Blueprint` -> "
-                "`Mission Author` -> `Pre-Flight Auditor` on the frozen `.craft` before rollout).",
+                "`invoke_subagent`. Per AGENTS.md Rule 9 and the `oops-delegation` skill, mission scripts and "
+                "craft blueprints follow the standard 6-stage pipeline (`Recon` -> `Craft Blueprint` -> "
+                "`Mission Author` -> `Pre-Flight Auditor` -> `Operator Rollout Briefing` -> "
+                "`Post-Flight Debrief & Commit Gate`).",
                 f"**[WORKFLOW NOTICE]** Direct write to {files_str} without `invoke_subagent` — "
                 "mission scripts and blueprints follow the standard `oops-delegation` pipeline "
                 "(`Craft Blueprint` / `Mission Author` + `Pre-Flight Auditor` before rollout).",
@@ -475,9 +476,9 @@ def main() -> None:
             (
                 f"DELEGATION CHECK: The previous turn added ~{k_delta}k tokens directly to main context without "
                 "invoking a subagent. Per AGENTS.md and the `oops-delegation` skill, route missions through the "
-                "5-stage pipeline (`Recon` -> `Craft Blueprint` -> `Mission Author` -> `Pre-Flight Auditor` -> "
-                "`Operator Rollout Briefing`) and delegate log forensics, mod/part audits, archive surveys, "
-                "and multi-file FSW/tools work to `research` or `self` subagents.",
+                "6-stage pipeline (`Recon` -> `Craft Blueprint` -> `Mission Author` -> `Pre-Flight Auditor` -> "
+                "`Operator Rollout Briefing` -> `Post-Flight Debrief & Commit Gate`) and delegate log forensics, "
+                "mod/part audits, archive surveys, and multi-file FSW/tools work to `research` or `self` subagents.",
                 f"**[CONTEXT SPIKE +{k_delta}k]** Previous turn grew main context by ~{k_delta}k tokens without "
                 "delegating — use `oops-delegation` subagents for missions, log forensics, audits, and multi-file work.",
             )
