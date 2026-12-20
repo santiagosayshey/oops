@@ -24,7 +24,18 @@ VAB_DIR = SAVE_DIR / "Ships/VAB"
 SFS_PATH = SAVE_DIR / "persistent.sfs"
 MM_CACHE = KSP_ROOT / "GameData/ModuleManager.ConfigCache"
 CATALOG_CACHE = ROOT / "logs/part_catalog.json"
-CATALOG_SCHEMA = 4
+CATALOG_SCHEMA = 5
+
+CCK_SUITE_LABELS = {
+    "cck-oops-rovers": "Rovers",
+    "cck-oops-stations": "Stations",
+    "cck-oops-bases": "Bases",
+    "cck-oops-lifesupport": "LifeSupport",
+    "cck-oops-evakas": "EVA&KAS",
+    "cck-rovers": "Rovers",
+    "cck-lifesupport": "LifeSupport",
+    "cck-kas": "KAS",
+}
 
 RESOURCE_DENSITY = {
     "LiquidFuel": 0.005,
@@ -158,6 +169,7 @@ def _parse_parts(raw: str) -> dict[str, dict]:
         m_tech = re.search(r"^\s*TechRequired\s*=\s*(\S+)", pb, re.M)
         m_hidden = re.search(r"^\s*TechHidden\s*=\s*(\S+)", pb, re.M)
         m_bulk = re.search(r"^\s*bulkheadProfiles\s*=\s*(.+)", pb, re.M)
+        m_tags = re.search(r"^\s*tags\s*=\s*(.+)", pb, re.M)
 
         title = m_title.group(1).strip() if m_title else m_name.group(1)
         mass = float(m_mass.group(1)) if m_mass else 0.0
@@ -170,6 +182,11 @@ def _parse_parts(raw: str) -> dict[str, dict]:
             if m_bulk
             else []
         )
+        tags_raw = m_tags.group(1).strip() if m_tags else ""
+        cck_tags = [
+            tok for tok in re.split(r"[\s,;]+", tags_raw.lower())
+            if tok.startswith("cck-")
+        ]
 
         resources: dict[str, float] = {}
         for rblk in _extract_subblocks(pb, "RESOURCE"):
@@ -192,6 +209,7 @@ def _parse_parts(raw: str) -> dict[str, dict]:
         is_clamp = False
         is_fairing = False
         is_heatshield = False
+        is_realchute = False
         b9_fuel_vol = 0.0
         b9_fuel_type = ""
 
@@ -257,6 +275,8 @@ def _parse_parts(raw: str) -> dict[str, dict]:
                 is_fairing = True
             elif mname == "ModuleAblator":
                 is_heatshield = True
+            elif mname == "RealChuteModule":
+                is_realchute = True
 
         if not resources and b9_fuel_vol > 0:
             if b9_fuel_type == "LFOX":
@@ -278,10 +298,25 @@ def _parse_parts(raw: str) -> dict[str, dict]:
         if is_heatshield:
             is_decoupler = False
 
+        display_category = category
+        if category.lower() == "none":
+            for ct in cck_tags:
+                if ct in CCK_SUITE_LABELS:
+                    display_category = CCK_SUITE_LABELS[ct]
+                    break
+            else:
+                if cck_tags:
+                    display_category = cck_tags[0].removeprefix("cck-oops-").removeprefix("cck-")
+                elif is_realchute:
+                    display_category = "Utility"
+
         parts[key] = {
             "name": m_name.group(1),
             "title": title,
             "category": category,
+            "display_category": display_category,
+            "cck_tags": cck_tags,
+            "is_realchute": is_realchute,
             "tech_required": tech_required,
             "tech_hidden": tech_hidden,
             "bulkhead": bulkhead,
@@ -393,13 +428,18 @@ def load_save_rd(sfs_path: Path = SFS_PATH) -> dict:
 
 def is_visible_part(spec: dict) -> bool:
     """Return True if a part actually appears in the VAB (not hidden/disabled)."""
-    cat = (spec.get("category") or "none").lower()
-    if cat == "none":
-        return False
     if spec.get("tech_hidden"):
         return False
     tech = (spec.get("tech_required") or "").lower()
     if tech in ("unresearcheable", "unresearchable", ""):
+        return False
+    cat = (spec.get("category") or "none").lower()
+    if cat == "none":
+        cck_tags = spec.get("cck_tags") or []
+        if any(t.startswith("cck-") for t in cck_tags):
+            return True
+        if spec.get("is_realchute"):
+            return True
         return False
     return True
 
@@ -540,7 +580,9 @@ def matches_filters(
     if category:
         want = category.lower()
         got = spec.get("category", "").lower()
-        if got != want:
+        disp = (spec.get("display_category") or got).lower()
+        cck_tags = spec.get("cck_tags") or []
+        if got != want and disp != want and not any(want in t for t in cck_tags):
             # Legacy/mod parts sometimes use category=Propulsion for engines or fuel tanks.
             if want == "engine" and got == "propulsion" and spec.get("engine"):
                 pass
@@ -560,6 +602,8 @@ def matches_filters(
                 spec.get("title", ""),
                 spec.get("name", ""),
                 spec.get("category", ""),
+                spec.get("display_category", ""),
+                " ".join(spec.get("cck_tags") or []),
                 spec.get("tech_required", ""),
             ]
         ).lower()
@@ -627,8 +671,9 @@ def cmd_next_tech(
         print(f"\n  {hdr}")
         if node_parts:
             for p in node_parts[:10]:
+                cat_lbl = p.get("display_category") or p["category"]
                 print(
-                    f"      - {p['title']:<42s} [{p['category']:<10s} {format_bulkhead(p['bulkhead']):<8s}] {format_specs(p)}"
+                    f"      - {p['title']:<42s} [{cat_lbl:<10s} {format_bulkhead(p['bulkhead']):<8s}] {format_specs(p)}"
                 )
             if len(node_parts) > 10:
                 print(f"      ... +{len(node_parts) - 10} more parts (run: tools/parts.py --node {nid})")
@@ -682,11 +727,12 @@ def cmd_show_node(catalog: dict, rd: dict, node_query: str, include_hidden: bool
         p for p in parts.values()
         if p.get("tech_required") == match_id and (include_hidden or is_visible_part(p))
     ]
-    node_parts.sort(key=lambda p: (p["category"], p["title"].lower()))
+    node_parts.sort(key=lambda p: (p.get("display_category") or p["category"], p["title"].lower()))
     print(f"\n  Parts ({len(node_parts)}):")
     for p in node_parts:
+        cat_lbl = p.get("display_category") or p["category"]
         print(
-            f"    - {p['title']:<44s} [{p['category']:<11s} {format_bulkhead(p['bulkhead']):<8s}] "
+            f"    - {p['title']:<44s} [{cat_lbl:<11s} {format_bulkhead(p['bulkhead']):<8s}] "
             f"{format_specs(p)}  (funds: {p['cost']:g})"
         )
     return 0

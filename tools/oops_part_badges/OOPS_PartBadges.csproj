@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>OOPS_PartBadges</AssemblyName>
+    <RootNamespace>OOPS.PartBadges</RootNamespace>
+    <LangVersion>7.3</LangVersion>
+    <Deterministic>true</Deterministic>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <Version>1.0.0</Version>
+    <FileVersion>1.0.0.0</FileVersion>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <NoStdLib>true</NoStdLib>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+
+    <KspRoot Condition="'$(KspRoot)' == ''">/mnt/c/Program Files (x86)/Steam/steamapps/common/Kerbal Space Program</KspRoot>
+    <KspManaged>$(KspRoot)/KSP_x64_Data/Managed</KspManaged>
+    <KspGameData>$(KspRoot)/GameData</KspGameData>
+    <FrameworkPathOverride>$(KspManaged)</FrameworkPathOverride>
+    <_TargetFrameworkDirectories>$(KspManaged)</_TargetFrameworkDirectories>
+    <_FullFrameworkReferenceAssemblyPaths>$(KspManaged)</_FullFrameworkReferenceAssemblyPaths>
+    <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
+    <SkipResolvePackageAssets>true</SkipResolvePackageAssets>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="mscorlib">
+      <HintPath>$(KspManaged)/mscorlib.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="netstandard">
+      <HintPath>$(KspManaged)/netstandard.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System">
+      <HintPath>$(KspManaged)/System.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Core">
+      <HintPath>$(KspManaged)/System.Core.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(KspManaged)/Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(KspManaged)/UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="DeployToKsp" AfterTargets="Build" Condition="'$(DeployToKsp)' == 'true'">
+    <MakeDir Directories="$(KspGameData)/OOPS_Patches/Plugins" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(KspGameData)/OOPS_Patches/Plugins/OOPS_PartBadges.dll" />
+    <Message Importance="high" Text="Deployed OOPS_PartBadges.dll to $(KspGameData)/OOPS_Patches/Plugins/" />
+  </Target>
+</Project>
