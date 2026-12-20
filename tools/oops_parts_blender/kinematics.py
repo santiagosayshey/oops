@@ -15,7 +15,7 @@ Coordinate convention (native Blender Z-up; ``io_object_mu`` maps Z-up -> KSP Y-
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 from typing import Iterable
 
@@ -130,7 +130,7 @@ def basis_to_quaternion(basis: Mat3) -> tuple[float, float, float, float]:
 class ALRParams:
     """Parametric geometric & kinematic specification for an ALR landing ring."""
 
-    name: str = "ALR-25 'InSight'"
+    name: str = "ALR-25 'Insight'"
     part_id: str = "oops-alr-250"
     diameter: float = 2.50
     flange_h: float = 0.12
@@ -191,6 +191,10 @@ class ALRParams:
         return self.diameter * 0.5
 
     @property
+    def r_tank(self) -> float:
+        return self.radius
+
+    @property
     def r_a(self) -> float:
         return self.radius + self.anchor_a_radial_offset
 
@@ -229,15 +233,21 @@ def brace_azimuth_for_leg_count(n_legs: int) -> float:
     return min(24.0, 0.38 * (360.0 / float(n_legs)))
 
 
-def make_alr25_params(n_legs: int = 4) -> ALRParams:
-    """Create locked-kinematics ALR-25 'InSight' parameters for ``n_legs`` in ``(3, 4, 6)``."""
-    if n_legs == 4:
-        return ALR25_PARAMS
-    return ALRParams(
+def with_leg_count(base: ALRParams, n_legs: int) -> ALRParams:
+    """Return a copy of ``base`` configured for ``n_legs`` in ``(3, 4, 6)``."""
+    return replace(
+        base,
         num_legs=n_legs,
         leg_azimuths_deg=default_leg_azimuths(n_legs),
         brace_az_deg=brace_azimuth_for_leg_count(n_legs),
     )
+
+
+def make_alr25_params(n_legs: int = 4) -> ALRParams:
+    """Create locked-kinematics ALR-25 'Insight' parameters for ``n_legs`` in ``(3, 4, 6)``."""
+    if n_legs == 4:
+        return ALR25_PARAMS
+    return with_leg_count(ALR25_PARAMS, n_legs)
 
 
 @dataclass(frozen=True)
@@ -479,10 +489,10 @@ def verify_all_frames(
     s70 = solve_leg(70, p)
     s100 = solve_leg(100, p)
 
-    # Stowed radial envelope (outermost point of stowed footpad/leg)
+    # Stowed radial envelope (outermost point of stowed footpad/leg, scaled proportionally to p)
     stowed_outer_r = max(
-        s0.tip[0] + 0.05,
-        s0.collar_c[0] + 0.06,
+        s0.tip[0] + p.footpad_radius * 0.22,
+        s0.collar_c[0] + p.diameter * 0.024,
     )
     stowed_top_z = s0.tip[2] + p.footpad_radius
     sector_deg = 360.0 / float(p.num_legs)

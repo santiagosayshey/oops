@@ -117,7 +117,7 @@ Structural strength scales through genuine mechanical reinforcement (heavier tub
 | `oops-alr-0625` | `ALR-06 'Surveyor'` | `0.625 m` | `0.04` | `0.12` | `~1.7 m` | Slim precision rim, thin single-tube leg + fine paired V-rods | `0.06` | `12 m/s` | `landing` |
 | `oops-alr-125` | `ALR-12 'Viking'` | `1.25 m` | `0.07` | `0.20` | `~3.2 m` | CNC-ribbed slim flange, single telescoping tube w/ Kapton band + paired A-frame | `0.18` | `12 m/s` | `landing` |
 | `oops-alr-1875` | `ALR-18 'Phoenix'` | `1.875 m` | `0.09` | `0.26` | `~4.4 m` | Bolted clevis flange, mid-weight barrel w/ corrugated bellows + paired A-frame | `0.34` | `14 m/s` | `advLanding` |
-| `oops-alr-250` | `ALR-25 'InSight'` | `2.5 m` | `0.12` | `0.34` | `~5.6 m` | Underside-ribbed CNC flange, bellows + cross-tied A-frame + `0.70–1.35x` leg length | `0.58` | `14 m/s` | `advLanding` |
+| `oops-alr-250` | `ALR-25 'Insight'` | `2.5 m` | `0.12` | `0.34` | `~5.6 m` | Underside-ribbed CNC flange, bellows + cross-tied A-frame + `0.70–1.35x` leg length | `0.58` | `14 m/s` | `advLanding` |
 | `oops-alr-375` | `ALR-37 'Intrepid'` | `3.75 m` | `0.18` | `0.44` | `~8.0 m` | Double-flanged isogrid rim, **twin-tube parallel legs** + heavy paired A-frame | `1.25` | `15 m/s` | `heavyLanding` |
 
 ---

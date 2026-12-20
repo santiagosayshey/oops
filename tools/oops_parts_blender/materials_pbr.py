@@ -1,4 +1,4 @@
-"""Procedural Cycles PBR shader library for OOPS ALR-25 'InSight' (Blender 4.2.9 LTS).
+"""Procedural Cycles PBR shader library for OOPS ALR Landing Rings (Blender 4.2.9 LTS).
 
 Zero external image texture dependencies: every aerospace finish, CNC brushed grain,
 hard-anodized titanium edge burnishing, MoS2 dry-lube pin sheen, molded EPDM rubber
@@ -297,6 +297,12 @@ def _bump(
 # ---------------------------------------------------------------------------
 
 
+def _clamp_detail_scale(detail_scale: float) -> tuple[float, float]:
+    """Return ``(ds, inv_ds)`` clamped to ``[0.35, 1.5]`` (exact ``(1.0, 1.0)`` when ``1.0``)."""
+    ds = max(0.35, min(1.5, float(detail_scale)))
+    return ds, 1.0 / ds
+
+
 def _populate_alum_cnc(
     mat: bpy.types.Material,
     *,
@@ -312,8 +318,10 @@ def _populate_alum_cnc(
     ao_dark_color: tuple[float, float, float, float] = (0.12, 0.13, 0.15, 1.0),
     ao_strength: float = 0.48,
     metallic_base: float = 0.90,
+    detail_scale: float = 1.0,
 ) -> bpy.types.Material:
     """Populate a CNC Brushed 7075-T6 Aluminum (or dark-anodized gunmetal) PBR shader."""
+    ds, inv_ds = _clamp_detail_scale(detail_scale)
     mat.use_nodes = True
     nt = mat.node_tree
     nodes = nt.nodes
@@ -332,21 +340,23 @@ def _populate_alum_cnc(
 
     # Stretched directional brushed grain + subtle CNC machining swirl
     brush_vec = _scaled_vector(nodes, links, obj_vec, (3.0, 3.0, 42.0), loc=(-900, 80))
-    brush_fac = _tex_noise(nodes, links, brush_vec, scale=36.0, detail=8.0, roughness=0.62, loc=(-700, 80))
-    micro_fac = _tex_noise(nodes, links, obj_vec, scale=155.0, detail=6.0, roughness=0.58, loc=(-700, -80))
+    brush_fac = _tex_noise(nodes, links, brush_vec, scale=36.0 * inv_ds, detail=8.0, roughness=0.62, loc=(-700, 80))
+    micro_fac = _tex_noise(nodes, links, obj_vec, scale=155.0 * inv_ds, detail=6.0, roughness=0.58, loc=(-700, -80))
 
     # Base color from brushed grain
     albedo = _mix_rgba(nodes, links, "MIX", factor=brush_fac, a=base_dark, b=base_light, loc=(-420, 80))
 
     # Brighter raw-machined chamfer edges (restrained to prevent specular washout)
-    edge_mask = _edge_wear_mask(nodes, links, obj_vec, bevel_radius=0.0035, wear_gain=wear_gain, noise_scale=56.0)
+    edge_mask = _edge_wear_mask(
+        nodes, links, obj_vec, bevel_radius=0.0035 * ds, wear_gain=wear_gain, noise_scale=56.0 * inv_ds
+    )
     albedo = _mix_rgba(
         nodes, links, "MIX", factor=edge_mask, a=albedo, b=edge_color, loc=(-180, 120)
     )
 
     # Deeper AO pocket shadowing + fine dry regolith dust inside rib roots & bolt counterbores
     ao_raw, dust_mask = _ao_crevice_mask(
-        nodes, links, obj_vec, distance=0.065, from_min=0.16, from_max=0.82, noise_scale=38.0
+        nodes, links, obj_vec, distance=0.065 * ds, from_min=0.16, from_max=0.82, noise_scale=38.0 * inv_ds
     )
     ao_darken = _map_range(nodes, links, ao_raw, 0.12, 0.90, ao_strength, 0.0, loc=(-240, -180))
     albedo = _mix_rgba(
@@ -386,8 +396,8 @@ def _populate_alum_cnc(
     )
 
     # Crisp dual-layer brushed + micro-machining bump
-    b1 = _bump(nodes, links, brush_fac, strength=0.078, distance=0.0014, loc=(-80, -320))
-    b2 = _bump(nodes, links, micro_fac, strength=0.032, distance=0.0008, normal_in=b1, loc=(80, -320))
+    b1 = _bump(nodes, links, brush_fac, strength=0.078, distance=0.0014 * ds, loc=(-80, -320))
+    b2 = _bump(nodes, links, micro_fac, strength=0.032, distance=0.0008 * ds, normal_in=b1, loc=(80, -320))
 
     links.new(albedo, bsdf.inputs["Base Color"])
     links.new(metallic, bsdf.inputs["Metallic"])
@@ -413,6 +423,7 @@ def _build_alum_cnc(
     ao_dark_color: tuple[float, float, float, float] = (0.12, 0.13, 0.15, 1.0),
     ao_strength: float = 0.48,
     metallic_base: float = 0.90,
+    detail_scale: float = 1.0,
 ) -> bpy.types.Material:
     """Create a CNC Brushed 7075-T6 Aluminum (or dark-anodized gunmetal) shader."""
     mat = bpy.data.materials.new(name=name)
@@ -430,6 +441,7 @@ def _build_alum_cnc(
         ao_dark_color=ao_dark_color,
         ao_strength=ao_strength,
         metallic_base=metallic_base,
+        detail_scale=detail_scale,
     )
 
 
@@ -449,8 +461,11 @@ def _populate_titanium_anodized(
     anisotropic: float = 0.0,
     ao_dark_color: tuple[float, float, float, float] = (0.018, 0.020, 0.024, 1.0),
     ao_strength: float = 0.45,
+    detail_scale: float = 1.0,
+    heat_z_range: tuple[float, float] = (-0.06, 0.14),
 ) -> bpy.types.Material:
     """Populate a titanium/dark-aluminum PBR node tree (anodized charcoal or brushed satin metal)."""
+    ds, inv_ds = _clamp_detail_scale(detail_scale)
     mat.use_nodes = True
     nt = mat.node_tree
     nodes = nt.nodes
@@ -467,13 +482,13 @@ def _populate_titanium_anodized(
     tc.location = (-1160, 0)
     obj_vec = tc.outputs["Object"]
 
-    mottle = _tex_noise(nodes, links, obj_vec, scale=18.0, detail=6.0, roughness=0.60, loc=(-860, 60))
-    micro = _tex_noise(nodes, links, obj_vec, scale=210.0, detail=7.0, roughness=0.65, loc=(-860, -120))
+    mottle = _tex_noise(nodes, links, obj_vec, scale=18.0 * inv_ds, detail=6.0, roughness=0.60, loc=(-860, 60))
+    micro = _tex_noise(nodes, links, obj_vec, scale=210.0 * inv_ds, detail=7.0, roughness=0.65, loc=(-860, -120))
 
     if brushed:
         brush_vec = _scaled_vector(nodes, links, obj_vec, (3.5, 3.5, 44.0), loc=(-1020, 160))
         brush_fac = _tex_noise(
-            nodes, links, brush_vec, scale=38.0, detail=8.0, roughness=0.60, loc=(-820, 180)
+            nodes, links, brush_vec, scale=38.0 * inv_ds, detail=8.0, roughness=0.60, loc=(-820, 180)
         )
         surface_fac = _mix_float(nodes, links, factor=0.68, a=mottle, b=brush_fac, loc=(-660, 100))
     else:
@@ -490,9 +505,13 @@ def _populate_titanium_anodized(
         sep.location = (-780, -340)
         links.new(geom.outputs["Position"], sep.inputs["Vector"])
 
-        # Heat gradient strongest near Z <= 0.04 (nozzle-facing underside) fading cleanly by Z = 0.14
-        z_heat = _map_range(nodes, links, sep.outputs["Z"], -0.06, 0.14, 1.0, 0.0, loc=(-580, -340))
-        heat_n = _tex_noise(nodes, links, obj_vec, scale=14.0, detail=4.0, roughness=0.5, loc=(-580, -480))
+        # Heat gradient strongest near lower Z (nozzle-facing underside) fading cleanly across heat_z_range
+        z_heat = _map_range(
+            nodes, links, sep.outputs["Z"], heat_z_range[0], heat_z_range[1], 1.0, 0.0, loc=(-580, -340)
+        )
+        heat_n = _tex_noise(
+            nodes, links, obj_vec, scale=14.0 * inv_ds, detail=4.0, roughness=0.5, loc=(-580, -480)
+        )
         heat_band = _math(nodes, links, "MULTIPLY", z_heat, heat_n, loc=(-380, -380))
 
         cr = nodes.new("ShaderNodeValToRGB")
@@ -510,13 +529,13 @@ def _populate_titanium_anodized(
 
     # Curvature/bevel-masked bright raw-silver edge burnishing strictly along chamfers & clevis ears
     edge_mask = _edge_wear_mask(
-        nodes, links, obj_vec, bevel_radius=0.0035, wear_gain=wear_gain, noise_scale=85.0
+        nodes, links, obj_vec, bevel_radius=0.0035 * ds, wear_gain=wear_gain, noise_scale=85.0 * inv_ds
     )
     albedo = _mix_rgba(nodes, links, "MIX", factor=edge_mask, a=albedo, b=edge_silver, loc=(20, 120))
 
     # Crevice AO darkening + subtle dry dust
     ao_raw, dust_mask = _ao_crevice_mask(
-        nodes, links, obj_vec, distance=0.050, from_min=0.20, from_max=0.85, noise_scale=36.0
+        nodes, links, obj_vec, distance=0.050 * ds, from_min=0.20, from_max=0.85, noise_scale=36.0 * inv_ds
     )
     ao_dark = _map_range(nodes, links, ao_raw, 0.12, 0.88, ao_strength, 0.0, loc=(-60, -180))
     albedo = _mix_rgba(
@@ -546,12 +565,12 @@ def _populate_titanium_anodized(
 
     metallic = _mix_float(nodes, links, factor=edge_mask, a=metallic_base, b=0.95, loc=(80, -160))
     if brushed and brush_fac is not None:
-        b_brush = _bump(nodes, links, brush_fac, strength=0.062, distance=0.0012, loc=(-40, -280))
+        b_brush = _bump(nodes, links, brush_fac, strength=0.062, distance=0.0012 * ds, loc=(-40, -280))
         normal = _bump(
-            nodes, links, micro, strength=0.026, distance=0.0007, normal_in=b_brush, loc=(100, -280)
+            nodes, links, micro, strength=0.026, distance=0.0007 * ds, normal_in=b_brush, loc=(100, -280)
         )
     else:
-        normal = _bump(nodes, links, micro, strength=0.045, distance=0.0009, loc=(80, -280))
+        normal = _bump(nodes, links, micro, strength=0.045, distance=0.0009 * ds, loc=(80, -280))
 
     links.new(albedo, bsdf.inputs["Base Color"])
     links.new(metallic, bsdf.inputs["Metallic"])
@@ -579,6 +598,8 @@ def _build_titanium_anodized(
     anisotropic: float = 0.0,
     ao_dark_color: tuple[float, float, float, float] = (0.018, 0.020, 0.024, 1.0),
     ao_strength: float = 0.45,
+    detail_scale: float = 1.0,
+    heat_z_range: tuple[float, float] = (-0.06, 0.14),
 ) -> bpy.types.Material:
     """Create a titanium/dark-aluminum shader with chamfer burnishing & optional brushed/heat finish."""
     mat = bpy.data.materials.new(name=name)
@@ -597,6 +618,8 @@ def _build_titanium_anodized(
         anisotropic=anisotropic,
         ao_dark_color=ao_dark_color,
         ao_strength=ao_strength,
+        detail_scale=detail_scale,
+        heat_z_range=heat_z_range,
     )
 
 
@@ -608,8 +631,10 @@ def _populate_mos2_pin(
     rough_lo: float = 0.18,
     rough_hi: float = 0.26,
     metallic: float = 0.95,
+    detail_scale: float = 1.0,
 ) -> bpy.types.Material:
     """Populate a machined hinge-pin PBR shader (MoS2 stainless or DLC black-chrome gunmetal)."""
+    ds, inv_ds = _clamp_detail_scale(detail_scale)
     mat.use_nodes = True
     nt = mat.node_tree
     nodes = nt.nodes
@@ -627,8 +652,8 @@ def _populate_mos2_pin(
     obj_vec = tc.outputs["Object"]
 
     turn_vec = _scaled_vector(nodes, links, obj_vec, (4.0, 4.0, 65.0), loc=(-700, 60))
-    turn_n = _tex_noise(nodes, links, turn_vec, scale=28.0, detail=7.0, roughness=0.58, loc=(-500, 60))
-    lube_n = _tex_noise(nodes, links, obj_vec, scale=22.0, detail=5.0, roughness=0.55, loc=(-500, -100))
+    turn_n = _tex_noise(nodes, links, turn_vec, scale=28.0 * inv_ds, detail=7.0, roughness=0.58, loc=(-500, 60))
+    lube_n = _tex_noise(nodes, links, obj_vec, scale=22.0 * inv_ds, detail=5.0, roughness=0.55, loc=(-500, -100))
 
     albedo = _mix_rgba(
         nodes,
@@ -640,7 +665,7 @@ def _populate_mos2_pin(
         loc=(-180, 60),
     )
     rough = _map_range(nodes, links, lube_n, 0.20, 0.80, rough_lo, rough_hi, loc=(-180, -80))
-    normal = _bump(nodes, links, turn_n, strength=0.04, distance=0.0008, loc=(-120, -220))
+    normal = _bump(nodes, links, turn_n, strength=0.04, distance=0.0008 * ds, loc=(-120, -220))
 
     links.new(albedo, bsdf.inputs["Base Color"])
     links.new(rough, bsdf.inputs["Roughness"])
@@ -666,8 +691,10 @@ def _populate_steel_brushed(
     rough_lo: float = 0.14,
     rough_hi: float = 0.21,
     metallic: float = 0.96,
+    detail_scale: float = 1.0,
 ) -> bpy.types.Material:
     """Populate corrugated bellows & fastener steel PBR shader (bright stainless or DLC gunmetal)."""
+    ds, inv_ds = _clamp_detail_scale(detail_scale)
     mat.use_nodes = True
     nt = mat.node_tree
     nodes = nt.nodes
@@ -685,9 +712,11 @@ def _populate_steel_brushed(
     obj_vec = tc.outputs["Object"]
 
     grain_vec = _scaled_vector(nodes, links, obj_vec, (6.0, 6.0, 50.0), loc=(-760, 80))
-    grain = _tex_noise(nodes, links, grain_vec, scale=42.0, detail=7.0, roughness=0.55, loc=(-560, 80))
+    grain = _tex_noise(nodes, links, grain_vec, scale=42.0 * inv_ds, detail=7.0, roughness=0.55, loc=(-560, 80))
 
-    ao_raw, _ = _ao_crevice_mask(nodes, links, obj_vec, distance=0.026, from_min=0.15, from_max=0.80)
+    ao_raw, _ = _ao_crevice_mask(
+        nodes, links, obj_vec, distance=0.026 * ds, from_min=0.15, from_max=0.80, noise_scale=34.0 * inv_ds
+    )
     ao_fac = _map_range(nodes, links, ao_raw, 0.15, 0.92, 0.0, 1.0, loc=(-260, -140))
 
     steel_col = _mix_rgba(
@@ -697,7 +726,7 @@ def _populate_steel_brushed(
         nodes, links, "MIX", factor=ao_fac, a=ao_color, b=steel_col, loc=(0, 80)
     )
     rough = _map_range(nodes, links, grain, 0.20, 0.80, rough_lo, rough_hi, loc=(-80, -60))
-    normal = _bump(nodes, links, grain, strength=0.045, distance=0.0009, loc=(0, -220))
+    normal = _bump(nodes, links, grain, strength=0.045, distance=0.0009 * ds, loc=(0, -220))
 
     links.new(albedo, bsdf.inputs["Base Color"])
     links.new(rough, bsdf.inputs["Roughness"])
@@ -721,8 +750,10 @@ def _populate_chrome_piston(
     rough_lo: float = 0.045,
     rough_hi: float = 0.075,
     metallic: float = 0.99,
+    detail_scale: float = 1.0,
 ) -> bpy.types.Material:
     """Populate telescoping inner piston rod shader (mirror-chrome or sleek black-chrome DLC)."""
+    ds, inv_ds = _clamp_detail_scale(detail_scale)
     mat.use_nodes = True
     nt = mat.node_tree
     nodes = nt.nodes
@@ -740,10 +771,10 @@ def _populate_chrome_piston(
     obj_vec = tc.outputs["Object"]
 
     streak_vec = _scaled_vector(nodes, links, obj_vec, (48.0, 48.0, 3.5), loc=(-640, 0))
-    streaks = _tex_noise(nodes, links, streak_vec, scale=35.0, detail=5.0, roughness=0.5, loc=(-420, 0))
+    streaks = _tex_noise(nodes, links, streak_vec, scale=35.0 * inv_ds, detail=5.0, roughness=0.5, loc=(-420, 0))
 
     rough = _map_range(nodes, links, streaks, 0.25, 0.75, rough_lo, rough_hi, loc=(-160, 0))
-    normal = _bump(nodes, links, streaks, strength=0.015, distance=0.0004, loc=(-160, -160))
+    normal = _bump(nodes, links, streaks, strength=0.015, distance=0.0004 * ds, loc=(-160, -160))
 
     _set_input(bsdf, "Base Color", base_color)
     _set_input(bsdf, "Metallic", metallic)
@@ -761,28 +792,29 @@ def _build_chrome_piston(name: str = "Mat_Chrome_Piston", **kwargs: object) -> b
     return _populate_chrome_piston(mat, **kwargs)  # type: ignore[arg-type]
 
 
-def _build_kapton_gold(name: str = "Mat_Kapton_Gold") -> bpy.types.Material:
+def _build_kapton_gold(name: str = "Mat_Kapton_Gold", *, detail_scale: float = 1.0) -> bpy.types.Material:
     """Restrained deep amber-gold crinkled Kapton MLI foil band (Voronoi + Noise crinkle bump)."""
+    ds, inv_ds = _clamp_detail_scale(detail_scale)
     mat, nodes, links, bsdf = _new_material(name)
     tc = nodes.new("ShaderNodeTexCoord")
     tc.location = (-1040, 0)
     obj_vec = tc.outputs["Object"]
 
-    # Multi-scale crinkled foil facets tuned to 40 mm band scale (~4-6 mm foil crinkles)
+    # Multi-scale crinkled foil facets tuned to band scale
     v1 = nodes.new("ShaderNodeTexVoronoi")
     v1.feature = "F1"
     v1.location = (-780, 140)
-    v1.inputs["Scale"].default_value = 165.0
+    v1.inputs["Scale"].default_value = 165.0 * inv_ds
     links.new(obj_vec, v1.inputs["Vector"])
 
     v2 = nodes.new("ShaderNodeTexVoronoi")
     v2.feature = "DISTANCE_TO_EDGE"
     v2.location = (-780, -40)
-    v2.inputs["Scale"].default_value = 110.0
+    v2.inputs["Scale"].default_value = 110.0 * inv_ds
     links.new(obj_vec, v2.inputs["Vector"])
 
     fine_crinkle = _tex_noise(
-        nodes, links, obj_vec, scale=320.0, detail=7.0, roughness=0.65, distortion=0.45, loc=(-780, -220)
+        nodes, links, obj_vec, scale=320.0 * inv_ds, detail=7.0, roughness=0.65, distortion=0.45, loc=(-780, -220)
     )
 
     crinkle_mix = _mix_float(
@@ -803,7 +835,7 @@ def _build_kapton_gold(name: str = "Mat_Kapton_Gold") -> bpy.types.Material:
         loc=(-60, 100),
     )
     rough = _map_range(nodes, links, crinkle_full, 0.15, 0.85, 0.11, 0.19, loc=(-60, -60))
-    normal = _bump(nodes, links, crinkle_full, strength=0.44, distance=0.0045, loc=(-60, -220))
+    normal = _bump(nodes, links, crinkle_full, strength=0.44, distance=0.0045 * ds, loc=(-60, -220))
 
     links.new(albedo, bsdf.inputs["Base Color"])
     links.new(rough, bsdf.inputs["Roughness"])
@@ -815,17 +847,18 @@ def _build_kapton_gold(name: str = "Mat_Kapton_Gold") -> bpy.types.Material:
     return mat
 
 
-def _build_rubber_epdm(name: str = "Mat_Rubber_EPDM") -> bpy.types.Material:
+def _build_rubber_epdm(name: str = "Mat_Rubber_EPDM", *, detail_scale: float = 1.0) -> bpy.types.Material:
     """Deep matte charcoal molded EPDM rubber boot with pebble/mold grain & dusty AO folds."""
+    ds, inv_ds = _clamp_detail_scale(detail_scale)
     mat, nodes, links, bsdf = _new_material(name)
     tc = nodes.new("ShaderNodeTexCoord")
     tc.location = (-1040, 0)
     obj_vec = tc.outputs["Object"]
 
     # Fine molded elastomer pebble grain + secondary mold texture + subtle macro variation
-    pebble = _tex_noise(nodes, links, obj_vec, scale=960.0, detail=9.0, roughness=0.72, loc=(-760, -140))
-    mold_grain = _tex_noise(nodes, links, obj_vec, scale=240.0, detail=6.0, roughness=0.65, loc=(-760, -280))
-    rubber_var = _tex_noise(nodes, links, obj_vec, scale=46.0, detail=5.0, roughness=0.62, loc=(-760, 60))
+    pebble = _tex_noise(nodes, links, obj_vec, scale=960.0 * inv_ds, detail=9.0, roughness=0.72, loc=(-760, -140))
+    mold_grain = _tex_noise(nodes, links, obj_vec, scale=240.0 * inv_ds, detail=6.0, roughness=0.65, loc=(-760, -280))
+    rubber_var = _tex_noise(nodes, links, obj_vec, scale=46.0 * inv_ds, detail=5.0, roughness=0.62, loc=(-760, 60))
 
     rubber_base = _mix_rgba(
         nodes,
@@ -839,7 +872,7 @@ def _build_rubber_epdm(name: str = "Mat_Rubber_EPDM") -> bpy.types.Material:
 
     # Deep concave bellows AO fold darkening + restrained dry planetary dust settled inside creases
     ao_raw, dust_mask = _ao_crevice_mask(
-        nodes, links, obj_vec, distance=0.038, from_min=0.14, from_max=0.78, noise_scale=72.0
+        nodes, links, obj_vec, distance=0.038 * ds, from_min=0.14, from_max=0.78, noise_scale=72.0 * inv_ds
     )
     ao_fold = _map_range(nodes, links, ao_raw, 0.08, 0.82, 0.55, 0.0, loc=(-320, -140))
     rubber_folded = _mix_rgba(
@@ -859,12 +892,12 @@ def _build_rubber_epdm(name: str = "Mat_Rubber_EPDM") -> bpy.types.Material:
     rough_rubber = _map_range(nodes, links, rubber_var, 0.18, 0.82, 0.86, 0.94, loc=(-240, -60))
     rough = _mix_float(nodes, links, factor=dust_amount, a=rough_rubber, b=0.96, loc=(40, -60))
 
-    b_pebble = _bump(nodes, links, pebble, strength=0.145, distance=0.0009, loc=(-240, -360))
+    b_pebble = _bump(nodes, links, pebble, strength=0.145, distance=0.0009 * ds, loc=(-240, -360))
     b_mold = _bump(
-        nodes, links, mold_grain, strength=0.075, distance=0.0012, normal_in=b_pebble, loc=(-60, -360)
+        nodes, links, mold_grain, strength=0.075, distance=0.0012 * ds, normal_in=b_pebble, loc=(-60, -360)
     )
     b_dust = _bump(
-        nodes, links, dust_amount, strength=0.055, distance=0.0010, normal_in=b_mold, loc=(110, -360)
+        nodes, links, dust_amount, strength=0.055, distance=0.0010 * ds, normal_in=b_mold, loc=(110, -360)
     )
 
     links.new(albedo, bsdf.inputs["Base Color"])
@@ -875,17 +908,18 @@ def _build_rubber_epdm(name: str = "Mat_Rubber_EPDM") -> bpy.types.Material:
     return mat
 
 
-def _build_reference_materials() -> dict[str, bpy.types.Material]:
+def _build_reference_materials(*, detail_scale: float = 1.0) -> dict[str, bpy.types.Material]:
     """Create subtly textured aerospace painted tank & dark regen-cooled nozzle reference shaders."""
+    ds, inv_ds = _clamp_detail_scale(detail_scale)
     mats: dict[str, bpy.types.Material] = {}
 
     # Painted off-white aerospace propellant tank (subtle orange-peel paint roughness)
     mat_t, nodes, links, bsdf = _new_material("Mat_Ref_Tank")
     tc = nodes.new("ShaderNodeTexCoord")
     tc.location = (-720, 0)
-    paint = _tex_noise(nodes, links, tc.outputs["Object"], scale=85.0, detail=5.0, roughness=0.55, loc=(-460, 0))
+    paint = _tex_noise(nodes, links, tc.outputs["Object"], scale=85.0 * inv_ds, detail=5.0, roughness=0.55, loc=(-460, 0))
     rough = _map_range(nodes, links, paint, 0.2, 0.8, 0.44, 0.54, loc=(-200, 0))
-    normal = _bump(nodes, links, paint, strength=0.014, distance=0.0006, loc=(-200, -160))
+    normal = _bump(nodes, links, paint, strength=0.014, distance=0.0006 * ds, loc=(-200, -160))
     _set_input(bsdf, "Base Color", (0.62, 0.64, 0.67, 1.0))
     _set_input(bsdf, "Metallic", 0.06)
     _set_input(bsdf, "Specular IOR Level", 0.45)
@@ -906,9 +940,9 @@ def _build_reference_materials() -> dict[str, bpy.types.Material]:
     tc_n = nodes_n.new("ShaderNodeTexCoord")
     tc_n.location = (-760, 0)
     noz_vec = _scaled_vector(nodes_n, links_n, tc_n.outputs["Object"], (14.0, 14.0, 2.5), loc=(-560, 0))
-    noz_n = _tex_noise(nodes_n, links_n, noz_vec, scale=26.0, detail=6.0, roughness=0.58, loc=(-360, 0))
+    noz_n = _tex_noise(nodes_n, links_n, noz_vec, scale=26.0 * inv_ds, detail=6.0, roughness=0.58, loc=(-360, 0))
     noz_r = _map_range(nodes_n, links_n, noz_n, 0.2, 0.8, 0.36, 0.48, loc=(-140, 0))
-    noz_b = _bump(nodes_n, links_n, noz_n, strength=0.035, distance=0.001, loc=(-140, -160))
+    noz_b = _bump(nodes_n, links_n, noz_n, strength=0.035, distance=0.001 * ds, loc=(-140, -160))
     _set_input(bsdf_n, "Base Color", (0.095, 0.10, 0.115, 1.0))
     _set_input(bsdf_n, "Metallic", 0.78)
     _set_input(bsdf_n, "Specular IOR Level", 0.52)
@@ -1165,6 +1199,8 @@ HARDWARE_FINISH_PRESETS: dict[str, dict[str, dict[str, object]]] = {
 def apply_finish_variant(
     finish: str = "flight_metal",
     mats: dict[str, bpy.types.Material] | None = None,
+    detail_scale: float = 1.0,
+    heat_z_range: tuple[float, float] = (-0.06, 0.14),
 ) -> None:
     """Switch existing metal & telescoping-hardware datablocks in-place between finishes."""
     if finish not in FINISH_PRESETS:
@@ -1173,13 +1209,22 @@ def apply_finish_variant(
     for mat_name, kwargs in ti_preset.items():
         mat = mats.get(mat_name) if mats is not None else bpy.data.materials.get(mat_name)
         if mat is not None:
-            _populate_titanium_anodized(mat, **kwargs)  # type: ignore[arg-type]
+            _populate_titanium_anodized(
+                mat,
+                detail_scale=detail_scale,
+                heat_z_range=heat_z_range,
+                **kwargs,  # type: ignore[arg-type]
+            )
 
     alum_preset = ALUM_FINISH_PRESETS[finish]
     for mat_name, kwargs in alum_preset.items():
         mat = mats.get(mat_name) if mats is not None else bpy.data.materials.get(mat_name)
         if mat is not None:
-            _populate_alum_cnc(mat, **kwargs)  # type: ignore[arg-type]
+            _populate_alum_cnc(
+                mat,
+                detail_scale=detail_scale,
+                **kwargs,  # type: ignore[arg-type]
+            )
 
     hw_preset = HARDWARE_FINISH_PRESETS[finish]
     hw_populators = {
@@ -1190,15 +1235,22 @@ def apply_finish_variant(
     for mat_name, pop_fn in hw_populators.items():
         mat = mats.get(mat_name) if mats is not None else bpy.data.materials.get(mat_name)
         if mat is not None:
-            pop_fn(mat, **hw_preset[mat_name])  # type: ignore[arg-type]
+            pop_fn(mat, detail_scale=detail_scale, **hw_preset[mat_name])  # type: ignore[arg-type]
 
 
-def create_pbr_materials(finish: str = "flight_metal") -> dict[str, bpy.types.Material]:
-    """Create the complete Phase 2 Cycles PBR material library for ALR-25 'InSight'.
+def create_pbr_materials(
+    finish: str = "flight_metal",
+    detail_scale: float = 1.0,
+    heat_z_range: tuple[float, float] = (-0.06, 0.14),
+) -> dict[str, bpy.types.Material]:
+    """Create the complete Cycles PBR material library for any ALR tier.
 
     Args:
         finish: ``"flight_metal"`` (default crisp brushed satin titanium, 7075 aluminum & bright chrome) or
             ``"dark_thermal"`` (sleek anodized/DLC charcoal titanium, gunmetal & black-chrome hardware).
+        detail_scale: Scale multiplier for bevel/AO/bump distances (inversely scales noise frequencies).
+            Clamped to ``[0.35, 1.5]``; ``1.0`` reproduces ALR-25 identically.
+        heat_z_range: World-Z ``(z_hot, z_cool)`` range for nozzle plume temper tint on ``Mat_Ti_HeatTint``.
     """
     if finish not in FINISH_PRESETS:
         raise ValueError(f"Unknown finish {finish!r}; expected one of {sorted(FINISH_PRESETS)}")
@@ -1208,13 +1260,28 @@ def create_pbr_materials(finish: str = "flight_metal") -> dict[str, bpy.types.Ma
     mats: dict[str, bpy.types.Material] = {}
 
     for alum_name in ("Mat_Alum_CNC", "Mat_Alum_Bright", "Mat_Alum_Pad"):
-        mats[alum_name] = _build_alum_cnc(alum_name, **alum_preset[alum_name])  # type: ignore[arg-type]
+        mats[alum_name] = _build_alum_cnc(
+            alum_name,
+            detail_scale=detail_scale,
+            **alum_preset[alum_name],  # type: ignore[arg-type]
+        )
     for ti_name in ("Mat_Ti_Dark", "Mat_Ti_Mid", "Mat_Ti_HeatTint"):
-        mats[ti_name] = _build_titanium_anodized(ti_name, **ti_preset[ti_name])  # type: ignore[arg-type]
-    mats["Mat_MoS2_Pin"] = _build_mos2_pin("Mat_MoS2_Pin", **hw_preset["Mat_MoS2_Pin"])
-    mats["Mat_Steel_Brushed"] = _build_steel_brushed("Mat_Steel_Brushed", **hw_preset["Mat_Steel_Brushed"])
-    mats["Mat_Chrome_Piston"] = _build_chrome_piston("Mat_Chrome_Piston", **hw_preset["Mat_Chrome_Piston"])
-    mats["Mat_Kapton_Gold"] = _build_kapton_gold("Mat_Kapton_Gold")
-    mats["Mat_Rubber_EPDM"] = _build_rubber_epdm("Mat_Rubber_EPDM")
-    mats.update(_build_reference_materials())
+        mats[ti_name] = _build_titanium_anodized(
+            ti_name,
+            detail_scale=detail_scale,
+            heat_z_range=heat_z_range,
+            **ti_preset[ti_name],  # type: ignore[arg-type]
+        )
+    mats["Mat_MoS2_Pin"] = _build_mos2_pin(
+        "Mat_MoS2_Pin", detail_scale=detail_scale, **hw_preset["Mat_MoS2_Pin"]
+    )
+    mats["Mat_Steel_Brushed"] = _build_steel_brushed(
+        "Mat_Steel_Brushed", detail_scale=detail_scale, **hw_preset["Mat_Steel_Brushed"]
+    )
+    mats["Mat_Chrome_Piston"] = _build_chrome_piston(
+        "Mat_Chrome_Piston", detail_scale=detail_scale, **hw_preset["Mat_Chrome_Piston"]
+    )
+    mats["Mat_Kapton_Gold"] = _build_kapton_gold("Mat_Kapton_Gold", detail_scale=detail_scale)
+    mats["Mat_Rubber_EPDM"] = _build_rubber_epdm("Mat_Rubber_EPDM", detail_scale=detail_scale)
+    mats.update(_build_reference_materials(detail_scale=detail_scale))
     return mats

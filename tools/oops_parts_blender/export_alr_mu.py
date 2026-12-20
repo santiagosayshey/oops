@@ -1,6 +1,6 @@
 """Phase 3 headless Blender 4.2.9 LTS UV unwrap, Cycles PBR bake, rigid collider, and .mu export pipeline.
 
-Builds the game-ready ``ALR-25 'InSight'`` (``oops-alr-250``) KSP part bundle into:
+Builds the game-ready ``ALR-25 'Insight'`` (``oops-alr-250``) KSP part bundle into:
 
     tools/oops_parts_blender/out/OOPS_Parts/
     └── Parts/ALR/
@@ -2199,7 +2199,7 @@ def _build_export_hierarchy(
 
 
 def _write_part_cfg(cfg_path: Path) -> None:
-    cfg_text = """// OOPS Aerospace — ALR-25 'InSight' Articulated Landing Ring (2.5 m)
+    cfg_text = """// OOPS Aerospace — ALR-25 'Insight' Articulated Landing Ring (2.5 m)
 // Rigid-collider articulated landing ring with 3/4/6-leg symmetry, Slim Flange / Compact Rimless
 // wrap-collar frames, four selectable footpads, and continuous 30-60 deg stance control.
 
@@ -2228,9 +2228,9 @@ PART
     cost = 2800
     category = Ground
     subcategory = 0
-    title = ALR-25 'InSight' Articulated Landing Ring
+    title = ALR-25 'Insight' Articulated Landing Ring
     manufacturer = OOPS Aerospace
-    description = Low-profile 2.5 m CNC-machined articulated landing ring with stack-node wrap-collar mounting and dual-piston A-frame kinematics. Features selectable 3-leg, 4-leg, or 6-leg layouts, Slim Flange or Compact Rimless frames, four interchangeable planetary footpads, and continuously tunable 30-60 degree stance width on zero-bounce rigid colliders.
+    description = Born after OOPS Flight Dynamics grew tired of watching perfectly good 2.5 m landers pogo-stick back into orbit on spring-loaded toothpicks. This low-profile CNC landing ring hugs the tank seam cleanly, locks out zero-bounce rigid legs at any stance between 30 and 60 degrees, and stretches to clear even your most over-ambitious vacuum bell. Warranty void if used to kick boulders on Minmus.
 
     mass = 0.58
     dragModelType = default
@@ -2274,7 +2274,7 @@ PART
             name = 3Leg
             title = 3-Leg Tripod
             descriptionSummary = 120-deg tripod stance (-0.11 t)
-            descriptionDetail = Lightweight 3-leg JPL InSight / Mars Polar Lander configuration.
+            descriptionDetail = Three legs mathematically cannot wobble on uneven ground. Flight Directors still squint nervously until the engine shuts down.
             transform = Legs_3x
             addedMass = -0.11
             addedCost = -550
@@ -2287,7 +2287,7 @@ PART
             title = 4-Leg Standard
             defaultSubtypePriority = 10
             descriptionSummary = 90-deg standard quad stance
-            descriptionDetail = Balanced 4-leg planetary lander workhorse configuration.
+            descriptionDetail = The sensible default for crews who enjoy waking up with the hatch still pointing at the sky.
             transform = Legs_4x
             addedMass = 0.0
             addedCost = 0
@@ -2299,7 +2299,7 @@ PART
             name = 6Leg
             title = 6-Leg Heavy
             descriptionSummary = 60-deg heavy hex stance (+0.24 t)
-            descriptionDetail = High-stability 6-leg expedition configuration for heavy descent stages.
+            descriptionDetail = Six points of contact for heavy descent stages, steep crater walls, and pilots whose idea of a gentle touchdown is 13.9 m/s.
             transform = Legs_6x
             addedMass = 0.24
             addedCost = 1100
@@ -2321,7 +2321,7 @@ PART
             title = Slim Flange
             defaultSubtypePriority = 10
             descriptionSummary = Continuous CNC-machined structural ring
-            descriptionDetail = Low-profile wafer flange with radial underside lightening pockets and hollow engine bore.
+            descriptionDetail = A wafer-thin milled collar with hollow engine bore and underside lightening pockets, mostly so the machinists could show off.
             transform = Frame_SlimFlange
             transform = SlimFlange_Clevises
             addedMass = 0.0
@@ -2334,7 +2334,7 @@ PART
             name = CompactRimless
             title = Compact Rimless
             descriptionSummary = Flush curved tank brackets (-0.08 t)
-            descriptionDetail = Removes the continuous ring, leaving flush-bolted curved CNC pads directly on the tank seam.
+            descriptionDetail = Leaves the entire ring back at the VAB and bolts curved CNC pads straight onto the tank seam. Mass engineers wept with joy.
             transform = CompactRimless_Pads
             addedMass = -0.08
             addedCost = -250
@@ -2355,7 +2355,8 @@ PART
             name = RibbedSaucer
             title = Ribbed Saucer
             defaultSubtypePriority = 10
-            descriptionSummary = Spun 7075 aluminum dish with 10 ribs
+            descriptionSummary = Classic spun aluminum dish
+            descriptionDetail = Ten radial ribs and an upturned ski lip. Doubles as an emergency sled if horizontal velocity was not quite zero.
             transform = Footpad_1_Saucer
             primaryColor = #c4ccd4
             secondaryColor = #6d7680
@@ -2364,7 +2365,8 @@ PART
         {
             name = OctagonalBoot
             title = Octagonal Dust-Boot
-            descriptionSummary = CNC octagon plate with molded EPDM dust gaiter
+            descriptionSummary = Octagon pad with EPDM dust gaiter
+            descriptionDetail = Keeps abrasive Duna regolith out of the ankle bearings and looks suspiciously tactical in press photos.
             transform = Footpad_3_Octagonal
             primaryColor = #9aa3ad
             secondaryColor = #25282e
@@ -2373,7 +2375,8 @@ PART
         {
             name = TriLobeRocker
             title = Tri-Lobe Rocker
-            descriptionSummary = Articulated 3-toe titanium rocker claw
+            descriptionSummary = Articulated 3-toe titanium claw
+            descriptionDetail = Grips jagged basalt and suspiciously lumpy crater floors without pitching the whole lander onto its solar panels.
             transform = Footpad_4_TriLobe
             primaryColor = #8a94a0
             secondaryColor = #4e5660
@@ -2382,7 +2385,8 @@ PART
         {
             name = HeavySquare
             title = Heavy Square Outrigger
-            descriptionSummary = Chamfered square expedition pad with twin I-beams (+0.06 t)
+            descriptionSummary = Twin-webbed expedition outrigger (+0.06 t)
+            descriptionDetail = Overbuilt chamfered square pads with twin I-beam gussets, rated for parking an entire outpost where no road was ever planned.
             transform = Footpad_6_Square
             addedMass = 0.06
             addedCost = 220
@@ -2404,6 +2408,7 @@ PART
             title = Flight Metal
             defaultSubtypePriority = 10
             descriptionSummary = Brushed satin titanium and 7075 aluminum
+            descriptionDetail = Bare aerospace metalwork with gold Kapton accents. Reflects sunlight cleanly and hides minor scorch marks from optimistic staging.
             primaryColor = #c0c8d2
             secondaryColor = #c89428
             TEXTURE
@@ -2418,7 +2423,8 @@ PART
         {
             name = DarkThermal
             title = Dark Thermal
-            descriptionSummary = Hard-anodized charcoal-graphite thermal finish
+            descriptionSummary = Hard-anodized charcoal-graphite finish
+            descriptionDetail = Glossy stealth-anodized dark hardware for thermal control, dramatic Munar silhouettes, and crews who insist everything match the heatshield.
             primaryColor = #2b3038
             secondaryColor = #b88422
             TEXTURE

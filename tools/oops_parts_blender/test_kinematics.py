@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit verification suite for ALR-25 'InSight' closed-form 3D kinematics (3, 4, and 6 legs).
+"""Unit verification suite for ALR-25 'Insight' closed-form 3D kinematics (3, 4, and 6 legs).
 
 Run directly with:
     .venv/bin/python tools/oops_parts_blender/test_kinematics.py
@@ -31,6 +31,12 @@ from tools.oops_parts_blender.kinematics import (  # noqa: E402
     sample_wall_clearance,
     solve_leg,
     verify_all_frames,
+    with_leg_count,
+)
+from tools.oops_parts_blender.tiers import alr06, alr12, alr18, alr37  # noqa: E402
+from tools.oops_parts_blender.tiers.common import (  # noqa: E402
+    assemble_2x2_macro_sheet,
+    verify_tier_kinematics,
 )
 
 
@@ -274,8 +280,71 @@ def _verify_leg_count(n_legs: int) -> dict[str, float]:
     return metrics
 
 
+def _smoke_test_tier_common() -> None:
+    """Verify tiers/common.py offline helpers (verify_tier_kinematics + 2400x1600 2x2 sheet)."""
+    assert with_leg_count(ALR25_PARAMS, 4) == ALR25_PARAMS
+    assert abs(ALR25_PARAMS.r_tank - ALR25_PARAMS.radius) < 1e-12
+    res = verify_tier_kinematics(
+        ALR25_PARAMS,
+        min_wall_clear_m=0.015,
+        min_clevis_gap_m=0.22,
+        min_rod_overlap_m=0.18,
+        min_nozzle_clear_m=0.04,
+        target_span_range=(5.40, 5.85),
+    )
+    assert res["name"] == "ALR-25 'Insight'"
+    assert 5.40 <= res["summary"]["wide_span_m"] <= 5.85
+
+    with tempfile.TemporaryDirectory(prefix="alr_tier_common_test_") as td:
+        tmp = Path(td)
+        tiles: list[tuple[Path, str, str]] = []
+        for idx, (title, sub) in enumerate(
+            (
+                ("ALR-25 'INSIGHT' — 4-LEG HERO (45° NOMINAL)", "D=2.5m | SPAN 5.29m | #1 SAUCER"),
+                ("LEG MACRO — FLIGHT METAL (DEFAULT)", "TI SATIN | 1x KAPTON | 16-RIB"),
+                ("LEG MACRO — DARK THERMAL (VARIANT)", "B9PARTSWITCH | ANODIZED CHARCOAL"),
+                ("STOWED (0%) — RADIAL FOLD (SLIM FLANGE)", "OD 2.80m | TOP Z 1.67m | WALL +18mm"),
+            )
+        ):
+            p_img = tmp / f"panel_{idx}.png"
+            _make_png(p_img, 1200, 800, "0x1A1E26")
+            tiles.append((p_img, title, sub))
+        sheet = assemble_2x2_macro_sheet(tiles, tmp / "sheet.png")
+        assert _png_size(sheet) == (2400, 1600), f"2x2 macro sheet size {_png_size(sheet)}"
+
+
+def _verify_all_five_tiers() -> None:
+    """Verify closed-form kinematics across the entire 5-size ALR family (0.625 m - 3.75 m)."""
+    print("OOPS 5-Tier ALR Family Kinematics Verification (3, 4 & 6 Legs x 101 frames + 0.70x..1.35x stroke)")
+    for tier_mod, spec in (
+        (alr06, alr06.ALR06_SPEC),
+        (alr12, alr12.ALR12_SPEC),
+        (alr18, alr18.ALR18_SPEC),
+        (alr37, alr37.ALR37_SPEC),
+    ):
+        report = tier_mod.verify()
+        s = report["summary"]
+        extra = ""
+        if "alr37_twin_clearances" in report:
+            t = report["alr37_twin_clearances"]
+            extra = (
+                f" | twin_gap={t['twin_bellows_gap_m']*1000:.0f}mm"
+                f" brace_clr={t['min_brace_to_bellows_clear_m']*1000:.0f}mm"
+            )
+        print(
+            f"  [{spec.short_name:<18s} PASS] D={spec.params.diameter:.4g}m | "
+            f"stowed_OD={s['stowed_outer_diameter_m']:.2f}m topZ={s['stowed_top_z_m']:.2f}m | "
+            f"span=[{s['steep_span_m']:.2f}, {s['nominal_span_m']:.2f}, {s['wide_span_m']:.2f}]m | "
+            f"wall=+{s['min_wall_clearance_m']*1000:.1f}mm | "
+            f"clevis=+{s['min_adjacent_clevis_gap_m']*1000:.0f}mm | "
+            f"engage=+{s['min_overall_rod_engagement_m']*1000:.0f}mm | "
+            f"1.35x=+{s['min_ext_135_rod_overlap_m']*1000:.0f}mm | "
+            f"noz=+{s['wide_nozzle_clearance_m']*1000:.0f}mm{extra}"
+        )
+
+
 def main() -> int:
-    print("ALR-25 'InSight' Phase 3.6 Kinematics Verification — 3, 4 & 6 Legs (101 frames each)")
+    print("ALR-25 'Insight' Phase 3.6 Kinematics Verification — 3, 4 & 6 Legs (101 frames each)")
     for n_legs in (3, 4, 6):
         m = _verify_leg_count(n_legs)
         print(
@@ -292,10 +361,13 @@ def main() -> int:
             f"max_pad_tilt={m['max_deployed_footpad_tilt_deg']:.4f}°"
         )
 
+    _verify_all_five_tiers()
     _smoke_test_phase1_assembler()
     print("  Assembler Phase 1 Test: PASS (1600x1000 grid, 1400x900 footpads, 640x480 ping-pong GIF)")
     _smoke_test_phase2_assembler()
     print("  Assembler Phase 2 Test: PASS (1600x640 finish pair, 1600x1000 PBR footpads, 1600x1000 3/4/6-leg)")
+    _smoke_test_tier_common()
+    print("  Tier Common Test: PASS (verify_tier_kinematics + 2400x1600 2x2 macro sheet)")
     return 0
 
 
