@@ -12,7 +12,7 @@ from .aircraft import (
     takeoff_runway as _takeoff_runway,
 )
 from .ascent import AscentConfig, launch_to_orbit as _launch_to_orbit, suborbital_hop as _suborbital_hop
-from .connection import FlightContext
+from .connection import FlightContext, stage_dv_ms
 from .hopper import hop_to_target as _hop_to_target
 from .landing import airless_liftoff_to_orbit, land_on_body, pick_flat_site
 from .log import get_logger, play_jingle
@@ -43,30 +43,6 @@ from .science import ALL, COLLECT, GRAVIOLI, KEEP, run_science, sweep_orbital_sc
 from . import warp
 
 log = get_logger("craft")
-
-
-def stage_dv_ms(ctx: FlightContext, total: bool = False) -> float:
-    """Return vacuum delta-v (m/s) for the active stage (or all stages if total=True) via KER."""
-    v = ctx.vessel
-    try:
-        ker = getattr(ctx.conn, "kerbal_engineer_redux", None)
-        if ker is not None and ker.available:
-            stages = list(ker.stages(v))
-            if not stages:
-                return 0.0
-            if total:
-                return max(0.0, max(float(s.total_delta_v) for s in stages))
-            cur = v.control.current_stage
-            for s in stages:
-                if s.number == cur:
-                    return max(0.0, float(s.delta_v))
-            for s in reversed(stages):
-                if s.delta_v > 0.0:
-                    return float(s.delta_v)
-            return 0.0
-    except Exception as exc:
-        log.warning("KER delta-v query failed: %s", exc)
-    return 0.0
 
 
 class Craft:
@@ -182,8 +158,71 @@ class Craft:
             v.parts.controlling = root
         log.info("Control point set to root %s.", root.title)
 
-    def activate_engines(self, *, stage: str | int | None = None, part_name: str | None = None) -> int:
-        """Activate inactive engines on the active vessel (optionally filtered by `stage` or `part_name`)."""
+    def decouple_part(
+        self,
+        part_name: str,
+        *,
+        neighbor_name: str | None = None,
+        settle_s: float = 1.0,
+    ) -> bool:
+        """Trigger decouple directly on matching part(s), optionally filtered by adjacent part name."""
+        triggered = False
+        for part in self.vessel.parts.with_name(part_name):
+            if neighbor_name is not None:
+                neighbors = {c.name for c in part.children}
+                if part.parent is not None:
+                    neighbors.add(part.parent.name)
+                if neighbor_name not in neighbors:
+                    continue
+            dec = part.decoupler
+            if dec is not None and not dec.decoupled:
+                log.info("Decoupling %s directly (%s).", part.title, part.name)
+                dec.decouple()
+                triggered = True
+                continue
+            part_fired = False
+            for mod in part.modules:
+                if mod.name not in ("ModuleDecouple", "ModuleAnchoredDecoupler"):
+                    continue
+                for ev in mod.event_list:
+                    if "decouple" in ev.gui_name.lower() and ev.active:
+                        log.info("Decoupling %s via PAW event '%s' (%s).", part.title, ev.gui_name, part.name)
+                        ev.trigger()
+                        triggered = True
+                        part_fired = True
+                        break
+                if part_fired:
+                    break
+        if triggered:
+            play_jingle("staging_fairing")
+            if settle_s > 0.0:
+                time.sleep(settle_s)
+        return triggered
+
+    def disable_docking_crossfeed(self) -> int:
+        """Disable fuel crossfeed on all docking ports on the active vessel that currently allow it."""
+        changed = 0
+        for dp in self.vessel.parts.docking_ports:
+            for mod in dp.part.modules:
+                if mod.name != "ModuleDockingNode":
+                    continue
+                for ev in mod.event_list:
+                    if "disable crossfeed" in ev.gui_name.lower() and ev.active:
+                        ev.trigger()
+                        changed += 1
+                        log.info("Disabled docking crossfeed on %s.", dp.part.title)
+                        time.sleep(0.15)
+                        break
+        return changed
+
+    def activate_engines(
+        self,
+        *,
+        stage: str | int | None = None,
+        part_name: str | None = None,
+        parent_name: str | None = None,
+    ) -> int:
+        """Activate inactive engines on the active vessel (optional `stage`, `part_name`, or `parent_name` filter)."""
         target_stage = self.stage_number(stage) if stage is not None else None
         count = 0
         for eng in self.vessel.parts.engines:
@@ -191,6 +230,10 @@ class Craft:
                 continue
             if part_name is not None and eng.part.name != part_name:
                 continue
+            if parent_name is not None:
+                parent = eng.part.parent
+                if parent is None or parent.name != parent_name:
+                    continue
             if not eng.active:
                 eng.active = True
                 count += 1
@@ -215,7 +258,8 @@ class Craft:
         """Safety guard: verify the active vessel matches expected part/crew constraints before acting."""
         v = self.vessel
         if forbid_station and (
-            v.name.strip().lower() == "hestia 1"
+            v.type.name == "station"
+            or "hestia" in v.name.strip().lower()
             or v.parts.with_name("sspx-inflatable-centrifuge-25-1")
             or v.parts.with_name("sspx-greenhouse-25-1")
         ):
@@ -305,6 +349,9 @@ class Craft:
         body_name: str,
         plan_capture: bool = False,
         avoid_obstruction: bool = True,
+        *,
+        max_dv_ms: float | None = None,
+        max_wait_s: float | None = None,
     ) -> Outcome:
         """Plan and execute a MechJeb Hohmann transfer burn (auto-avoids sibling-moon SOI photobombs)."""
         return _transfer_to_body(
@@ -314,6 +361,8 @@ class Craft:
             execute=True,
             wait_comms=True,
             avoid_obstruction=avoid_obstruction,
+            max_dv_ms=max_dv_ms,
+            max_wait_s=max_wait_s,
         )
 
     def interplanetary_transfer_to(
@@ -321,6 +370,9 @@ class Craft:
         body_name: str,
         wait_for_phase_angle: bool = True,
         execute: bool = True,
+        *,
+        max_dv_ms: float | None = None,
+        max_wait_s: float | None = None,
     ) -> Outcome:
         """Plan (and optionally execute) a MechJeb interplanetary Hohmann transfer burn to `body_name`."""
         return _interplanetary_transfer_to(
@@ -329,6 +381,8 @@ class Craft:
             wait_for_phase_angle=wait_for_phase_angle,
             execute=execute,
             wait_comms=True,
+            max_dv_ms=max_dv_ms,
+            max_wait_s=max_wait_s,
         )
 
     def match_planes(
@@ -336,6 +390,9 @@ class Craft:
         body_name: str,
         at: str = "rel_highest_ad",
         min_rel_inc_deg: float = 0.5,
+        *,
+        max_dv_ms: float | None = None,
+        max_wait_s: float | None = None,
     ) -> Outcome:
         """Match orbital plane with `body_name` via MechJeb OperationPlane."""
         return _match_planes(
@@ -345,37 +402,148 @@ class Craft:
             min_rel_inc_deg=min_rel_inc_deg,
             execute=True,
             wait_comms=True,
+            max_dv_ms=max_dv_ms,
+            max_wait_s=max_wait_s,
         )
 
-    def course_correction(self, pe_km: float) -> Outcome:
+    def course_correction(
+        self,
+        pe_km: float,
+        *,
+        max_dv_ms: float | None = None,
+        max_wait_s: float | None = None,
+    ) -> Outcome:
         """Execute MechJeb fine-tune course correction targeting `pe_km` at next SOI body."""
-        return _course_correction(self.ctx, final_pe_km=pe_km, execute=True, wait_comms=True)
+        return _course_correction(
+            self.ctx,
+            final_pe_km=pe_km,
+            execute=True,
+            wait_comms=True,
+            max_dv_ms=max_dv_ms,
+            max_wait_s=max_wait_s,
+        )
 
-    def circularize(self, at: str = "periapsis") -> Outcome:
+    def circularize(
+        self,
+        at: str = "periapsis",
+        *,
+        max_dv_ms: float | None = None,
+        max_wait_s: float | None = None,
+    ) -> Outcome:
         """Circularize orbit via MechJeb Maneuver Planner at `at` TimeReference and clear nodes."""
-        res = _circularize(self.ctx, time_ref=at, execute=True, wait_comms=True)
+        res = _circularize(
+            self.ctx,
+            time_ref=at,
+            execute=True,
+            wait_comms=True,
+            max_dv_ms=max_dv_ms,
+            max_wait_s=max_wait_s,
+        )
         clear_nodes(self.ctx)
         return res
 
-    def change_apoapsis(self, alt_km: float, at: str = "periapsis", lead_time: float = 30.0) -> Outcome:
+    def change_apoapsis(
+        self,
+        alt_km: float,
+        at: str = "periapsis",
+        lead_time: float = 30.0,
+        *,
+        max_dv_ms: float | None = None,
+        max_wait_s: float | None = None,
+    ) -> Outcome:
         """Change apoapsis to `alt_km` via MechJeb Maneuver Planner (pre-burn KER dV guarded)."""
-        return _change_apoapsis(self.ctx, alt_km, time_ref=at, lead_time=lead_time, execute=True, wait_comms=True)
+        return _change_apoapsis(
+            self.ctx,
+            alt_km,
+            time_ref=at,
+            lead_time=lead_time,
+            execute=True,
+            wait_comms=True,
+            max_dv_ms=max_dv_ms,
+            max_wait_s=max_wait_s,
+        )
 
-    def change_periapsis(self, alt_km: float, at: str = "apoapsis", lead_time: float = 30.0) -> Outcome:
+    def change_periapsis(
+        self,
+        alt_km: float,
+        at: str = "apoapsis",
+        lead_time: float = 30.0,
+        *,
+        max_dv_ms: float | None = None,
+        max_wait_s: float | None = None,
+    ) -> Outcome:
         """Change periapsis to `alt_km` via MechJeb Maneuver Planner (pre-burn KER dV guarded)."""
-        return _change_periapsis(self.ctx, alt_km, time_ref=at, lead_time=lead_time, execute=True, wait_comms=True)
+        return _change_periapsis(
+            self.ctx,
+            alt_km,
+            time_ref=at,
+            lead_time=lead_time,
+            execute=True,
+            wait_comms=True,
+            max_dv_ms=max_dv_ms,
+            max_wait_s=max_wait_s,
+        )
 
-    def change_inclination(self, inc_deg: float, at: str = "eq_highest_ad", lead_time: float = 30.0) -> Outcome:
+    def change_inclination(
+        self,
+        inc_deg: float,
+        at: str = "eq_highest_ad",
+        lead_time: float = 30.0,
+        *,
+        max_dv_ms: float | None = None,
+        max_wait_s: float | None = None,
+    ) -> Outcome:
         """Change orbital inclination to `inc_deg` via MechJeb (use `eq_highest_ad` on ellipses)."""
-        return _change_inclination(self.ctx, inc_deg, time_ref=at, lead_time=lead_time, execute=True, wait_comms=True)
+        return _change_inclination(
+            self.ctx,
+            inc_deg,
+            time_ref=at,
+            lead_time=lead_time,
+            execute=True,
+            wait_comms=True,
+            max_dv_ms=max_dv_ms,
+            max_wait_s=max_wait_s,
+        )
 
-    def resonant_orbit(self, numerator: int, denominator: int, at: str = "apoapsis") -> Outcome:
+    def resonant_orbit(
+        self,
+        numerator: int,
+        denominator: int,
+        at: str = "apoapsis",
+        *,
+        max_dv_ms: float | None = None,
+        max_wait_s: float | None = None,
+    ) -> Outcome:
         """Burn into a `numerator`/`denominator` resonant deployment orbit via MechJeb."""
-        return _resonant_orbit(self.ctx, numerator, denominator, time_ref=at, execute=True, wait_comms=True)
+        return _resonant_orbit(
+            self.ctx,
+            numerator,
+            denominator,
+            time_ref=at,
+            execute=True,
+            wait_comms=True,
+            max_dv_ms=max_dv_ms,
+            max_wait_s=max_wait_s,
+        )
 
-    def return_to_kerbin(self, pe_km: float = 36.0) -> Outcome:
+    def return_to_kerbin(
+        self,
+        pe_km: float = 36.0,
+        *,
+        align_polar: bool = False,
+        max_dv_ms: float | None = None,
+        max_wait_s: float | None = None,
+    ) -> Outcome:
         """Plan and execute a MechJeb Moon Return burn (mission calls warp_to_soi / warp_to_altitude next)."""
-        res = _moon_return(self.ctx, kerbin_pe_km=pe_km, execute=True, wait_comms=True)
+        res = _moon_return(
+            self.ctx,
+            kerbin_pe_km=pe_km,
+            execute=True,
+            wait_comms=True,
+            align_polar=align_polar,
+            max_dv_ms=max_dv_ms,
+            max_wait_s=max_wait_s,
+        )
         clear_nodes(self.ctx)
         return res
 
@@ -467,9 +635,9 @@ class Craft:
             auto_select_port=auto_select_port,
         )
 
-    def undock(self, settle_s: float = 8.0) -> Outcome:
+    def undock(self, settle_s: float = 8.0, *, part_name: str | None = None) -> Outcome:
         """Undock active vessel, fire 1.5 s aft RCS backaway (non-stations), and settle for `settle_s`."""
-        return _undock(self.ctx, settle_s=settle_s)
+        return _undock(self.ctx, settle_s=settle_s, part_name=part_name)
 
     # --- MechJeb aircraft flight operations ---
 
@@ -630,9 +798,20 @@ class Craft:
         _reenter_and_land(self.ctx, collect_science=collect_science, arm_chutes_alt_km=arm_chutes_alt_km)
         return Ok(detail=self.ctx.vessel.situation.name)
 
-    def deploy_payload(self, *, open_bays: bool = False) -> None:
-        """Extend all deployable solar panels and antennas (opening cargo/service bays only when `open_bays=True`)."""
-        deploy_solar_and_antennas(self.ctx, open_bays=open_bays)
+    def deploy_payload(
+        self,
+        *,
+        deploy_panels: bool = True,
+        deploy_antennas: bool = True,
+        open_bays: bool = False,
+    ) -> None:
+        """Extend deployable solar panels and/or antennas (opening cargo/service bays only when `open_bays=True`)."""
+        deploy_solar_and_antennas(
+            self.ctx,
+            deploy_panels=deploy_panels,
+            deploy_antennas=deploy_antennas,
+            open_bays=open_bays,
+        )
 
     def stow_payload(
         self,

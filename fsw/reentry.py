@@ -5,10 +5,13 @@ from __future__ import annotations
 import math
 import time
 
+from .bodies import body_spec
 from .connection import FlightContext
+from .geo import great_circle_distance_m, wrap_deg as _wrap_deg
 from .log import get_logger, play_jingle
 from .maneuver import clear_nodes, execute_next_node, set_smart_ass
 from .outcomes import Failed, Ok, Outcome
+from .payload import stow_solar_and_antennas
 from .recorder import record_event, record_sample
 from .science import collect_all_science
 from . import warp
@@ -26,11 +29,6 @@ _PRE_NODE_WARP_LEAD_S = 360.0
 _MIN_BURN_LEAD_S = 120.0
 
 
-def _wrap_deg(angle_deg: float) -> float:
-    """Wrap an angle in degrees to [-180.0, 180.0)."""
-    return ((angle_deg + 180.0) % 360.0) - 180.0
-
-
 def _surface_distance_km(
     lat1_deg: float,
     lon1_deg: float,
@@ -39,12 +37,7 @@ def _surface_distance_km(
     radius_m: float,
 ) -> float:
     """Return great-circle surface distance (km) on a sphere of `radius_m`."""
-    p1 = math.radians(lat1_deg)
-    p2 = math.radians(lat2_deg)
-    dp = math.radians(lat2_deg - lat1_deg)
-    dl = math.radians(_wrap_deg(lon2_deg - lon1_deg))
-    a = math.sin(dp / 2.0) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2.0) ** 2
-    return (2.0 * radius_m * math.asin(min(1.0, math.sqrt(max(0.0, a))))) / 1000.0
+    return great_circle_distance_m(lat1_deg, lon1_deg, lat2_deg, lon2_deg, radius_m) / 1000.0
 
 
 def _solar_day_period_s(rotational_period_s: float, body_orbital_period_s: float | None = None) -> float:
@@ -400,7 +393,7 @@ def deorbit_to_ksc(
     v = ctx.vessel
     orbit = v.orbit
     ut_now = float(ctx.sc.ut)
-    burn_lon_deg = _wrap_deg(target_lon - surface_arc_deg)
+    burn_lon_deg = _wrap_deg(aim_lon - surface_arc_deg)
     ut_burn = max(ut_now + _MIN_BURN_LEAD_S, ut_burn_est)
     for _ in range(3):
         lon_pred = _surface_lon_at_ut(orbit, body, srf_frame, ut_now, ut_burn)
@@ -642,18 +635,7 @@ def lock_sas_retrograde(ctx: FlightContext, settle_s: float = 4.0, retract_anten
     time.sleep(settle_s)
 
     if retract_antennas:
-        for ant in ctx.vessel.parts.antennas:
-            try:
-                if ant.deployable and ant.deployed:
-                    ant.deployed = False
-            except Exception:
-                pass
-        for bay in ctx.vessel.parts.cargo_bays:
-            try:
-                if bay.open:
-                    bay.open = False
-            except Exception:
-                pass
+        stow_solar_and_antennas(ctx, retract_panels=False, retract_antennas=True, close_bays=True)
         time.sleep(0.5)
 
 
@@ -665,9 +647,20 @@ def _is_realchute(chute) -> bool:
         return False
 
 
-def _deploy_altitude_m(chute, default: float = 1000.0) -> float:
+def _is_chute_cut(chute) -> bool:
+    """Return True if this parachute has already been cut (spent)."""
+    try:
+        return str(chute.state.name) == "cut"
+    except Exception:
+        return False
+
+
+def _deploy_altitude_m(chute, default: float = 1000.0, *, body_name: str | None = None) -> float:
     """Return full-deploy altitude (m), avoiding CheckStock() RemoteError on RealChutes."""
     if _is_realchute(chute):
+        spec = body_spec(body_name) if body_name else None
+        if spec is not None and spec.chute_deploy_m is not None:
+            return spec.chute_deploy_m
         return 2600.0
     try:
         return float(chute.deploy_altitude)
@@ -677,6 +670,8 @@ def _deploy_altitude_m(chute, default: float = 1000.0) -> float:
 
 def _arm_parachute(chute) -> bool:
     """Arm a stock or RealChute parachute and return True if it is now armed or deployed."""
+    if _is_chute_cut(chute):
+        return False
     if chute.armed or chute.deployed:
         return True
     if not _is_realchute(chute):
@@ -715,10 +710,10 @@ def _arm_parachute(chute) -> bool:
 
 
 def arm_parachutes(ctx: FlightContext, *, part_name: str | None = None) -> int:
-    """Arm stock/RealChute parachutes on the active vessel (optionally filtered by `part_name`)."""
+    """Arm stock/RealChute parachutes on the active vessel (skipping cut chutes; optional `part_name` filter)."""
     chutes = [
         c for c in ctx.vessel.parts.parachutes
-        if part_name is None or c.part.name == part_name
+        if not _is_chute_cut(c) and (part_name is None or c.part.name == part_name)
     ]
     armed = sum(1 for c in chutes if _arm_parachute(c))
     if chutes:
@@ -741,16 +736,25 @@ def reenter_and_land(
         log.info("Collecting vessel science into Return/Storage Unit.")
         collect_all_science(ctx.vessel)
 
-    chutes_init = list(ctx.vessel.parts.parachutes)
+    body = ctx.vessel.orbit.body
+    body_name = str(body.name)
+    atmo_km = float(body.atmosphere_depth) / 1000.0 if body.has_atmosphere else 0.0
+    if atmo_km <= 0.0:
+        spec = body_spec(body_name)
+        atmo_km = spec.atmo_depth_km if (spec is not None and spec.atmo_depth_km > 0.0) else _KSC_KERBIN_ATMO_KM
+    rails_warp_floor_km = atmo_km + 2.0
+    phys3_warp_floor_km = atmo_km * 0.68
+
+    chutes_init = [c for c in ctx.vessel.parts.parachutes if not _is_chute_cut(c)]
     chutes_armed = bool(chutes_init) and all(c.armed or c.deployed for c in chutes_init)
     if chutes_armed:
-        log.info("All %d parachute(s) already armed before reentry.", len(chutes_init))
+        log.info("All %d active parachute(s) already armed before reentry.", len(chutes_init))
     last_arm_try = 0.0
     semi_seen_at: float | None = None
     full_seen_at: float | None = None
     last_debug = 0.0
     last_info = 0.0
-    srf_ref = ctx.vessel.orbit.body.reference_frame
+    srf_ref = body.reference_frame
     record_sample(ctx, "reentry", force=True, srf_frame=srf_ref)
 
     try:
@@ -773,7 +777,7 @@ def reenter_and_land(
                 log.info("Arming parachutes at %.1f km (%.0f m/s).", alt_km, spd)
                 set_smart_ass(ctx, "off")
                 v.control.sas = False
-                chutes_now = list(v.parts.parachutes)
+                chutes_now = [c for c in v.parts.parachutes if not _is_chute_cut(c)]
                 armed_n = sum(1 for chute in chutes_now if _arm_parachute(chute))
                 if not chutes_now or armed_n == len(chutes_now):
                     chutes_armed = True
@@ -781,16 +785,20 @@ def reenter_and_land(
                         record_event(ctx, "reentry", f"Chutes Armed ({armed_n}/{len(chutes_now)})", srf_frame=srf_ref)
                 else:
                     log.warning(
-                        "Only %d/%d parachute(s) armed at %.1f km — will retry in 2s.",
+                        "Only %d/%d active parachute(s) armed at %.1f km — will retry in 2s.",
                         armed_n,
                         len(chutes_now),
                         alt_km,
                     )
 
             chutes = list(v.parts.parachutes)
-            any_semi = any(c.state == ctx.sc.ParachuteState.semi_deployed for c in chutes)
-            any_full = any(c.state == ctx.sc.ParachuteState.deployed for c in chutes)
-            max_deploy_alt = max((_deploy_altitude_m(c) for c in chutes), default=1000.0)
+            active_chutes = [c for c in chutes if not _is_chute_cut(c)]
+            any_semi = any(c.state == ctx.sc.ParachuteState.semi_deployed for c in active_chutes)
+            any_full = any(c.state == ctx.sc.ParachuteState.deployed for c in active_chutes)
+            max_deploy_alt = max(
+                (_deploy_altitude_m(c, body_name=body_name) for c in active_chutes),
+                default=1000.0,
+            )
 
             if any_semi and semi_seen_at is None:
                 semi_seen_at = now
@@ -817,9 +825,9 @@ def reenter_and_land(
                 record_sample(ctx, "surface", force=True, srf_frame=srf_ref)
                 record_event(ctx, "surface", f"Touchdown ({sit})", srf_frame=srf_ref)
                 break
-            elif alt_km > 72.0:
+            elif alt_km > rails_warp_floor_km:
                 warp.hold(ctx, rails=2)
-            elif alt_km > 48.0:
+            elif alt_km > phys3_warp_floor_km:
                 warp.hold(ctx, physics=3)
             elif spd > 600.0:
                 warp.hold(ctx, physics=1)

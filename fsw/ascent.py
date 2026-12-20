@@ -324,7 +324,12 @@ def launch_to_orbit(
                 if not f.jettisoned:
                     f.jettison()
         if cfg.deploy_panels or cfg.deploy_antennas:
-            deploy_solar_and_antennas(ctx, open_bays=cfg.open_bays)
+            deploy_solar_and_antennas(
+                ctx,
+                deploy_panels=cfg.deploy_panels,
+                deploy_antennas=cfg.deploy_antennas,
+                open_bays=cfg.open_bays,
+            )
 
         safe_pe_m = atm_alt if not is_airless else min(10_000.0, cfg.alt_km * 500.0)
         if ctx.vessel.orbit.periapsis_altitude < safe_pe_m:

@@ -58,6 +58,41 @@ def format_alt(alt_m: float) -> str:
     return f"{alt_m:.0f} m"
 
 
+def stage_dv_ms(
+    ctx: FlightContext,
+    total: bool = False,
+    *,
+    vessel=None,
+    current_stage: int | None = None,
+) -> float:
+    """Return vacuum delta-v (m/s) for the active stage (or all stages if total=True) via KER."""
+    try:
+        conn = getattr(ctx, "conn", None)
+        ker = getattr(conn, "kerbal_engineer_redux", None) if conn is not None else None
+        if ker is None or not ker.available:
+            return 0.0
+        v = vessel if vessel is not None else ctx.vessel
+        stages = list(ker.stages(v))
+        if not stages:
+            return 0.0
+        if total:
+            totals = [float(s.total_delta_v) for s in stages if math.isfinite(float(s.total_delta_v))]
+            return max(0.0, max(totals)) if totals else 0.0
+        cur = int(v.control.current_stage) if current_stage is None else int(current_stage)
+        for s in stages:
+            if int(s.number) == cur:
+                dv = float(s.delta_v)
+                return max(0.0, dv) if math.isfinite(dv) else 0.0
+        for s in reversed(stages):
+            dv = float(s.delta_v)
+            if math.isfinite(dv) and dv > 0.0:
+                return dv
+        return 0.0
+    except Exception as exc:
+        log.debug("KER delta-v query failed: %s", exc)
+        return 0.0
+
+
 @dataclass
 class FlightContext:
     """Thin live wrapper over an active kRPC 0.8.0 connection."""
@@ -153,14 +188,8 @@ class FlightContext:
                 sa = self.mj.smart_ass.autopilot_mode.name
             except Exception:
                 sa = "?"
-            dv_str = "?"
-            ker = getattr(self.conn, "kerbal_engineer_redux", None)
-            if ker is not None and ker.available:
-                stages = list(ker.stages(v))
-                cur = ctrl.current_stage
-                hit = next((s.delta_v for s in stages if s.number == cur), None)
-                if hit is not None:
-                    dv_str = f"{hit:.0f}"
+            dv_val = stage_dv_ms(self, total=False, vessel=v, current_stage=ctrl.current_stage)
+            dv_str = f"{dv_val:.0f}" if dv_val > 0.0 else "0"
             head = f"[{label}] " if label else ""
             return (
                 f"{head}{v.name}@{body} ({v.situation.name}) | Stg {ctrl.current_stage} dV {dv_str}m/s | "

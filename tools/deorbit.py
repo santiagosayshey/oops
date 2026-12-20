@@ -28,8 +28,10 @@ from fsw.log import setup_logging, teardown_logging
 def _is_protected_vessel(vessel) -> str | None:
     if len(vessel.crew) > 0:
         return f"active vessel '{vessel.name}' has {len(vessel.crew)} crew onboard"
-    if vessel.name.strip().lower() == "hestia 1":
-        return "active vessel is Hestia 1"
+    if vessel.type.name == "station":
+        return f"active vessel '{vessel.name}' is classified as a Station"
+    if "hestia" in vessel.name.strip().lower():
+        return f"active vessel '{vessel.name}' is a Hestia station"
     if vessel.parts.with_name("sspx-inflatable-centrifuge-25-1") or vessel.parts.with_name("sspx-greenhouse-25-1"):
         return "active vessel contains Hestia station modules"
     if vessel.parts.with_name("command-25-1"):

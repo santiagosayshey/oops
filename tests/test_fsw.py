@@ -1,0 +1,734 @@
+"""Offline unit tests for OOPS FSW modules (zero KSP or network dependencies)."""
+
+from __future__ import annotations
+
+import math
+from types import SimpleNamespace
+import unittest
+from unittest.mock import MagicMock, patch
+
+import krpc
+
+from fsw import bodies, geo, hopper, maneuver, payload, reentry, rendezvous, science
+from fsw.craft import Craft
+from fsw.mission import MissionAbort
+from fsw.outcomes import Failed, Ok
+
+
+def _make_ctx() -> MagicMock:
+    ctx = MagicMock()
+    ctx.autowarp = True
+    ctx.recorder = None
+    ctx.status_line.return_value = "Alt 100.0 km | Pe 100.0 km"
+    ctx.diagnostic_line.return_value = "DIAG"
+    ctx.sc.ut = 10_000.0
+    ctx.sc.rails_warp_factor = 0
+    ctx.sc.physics_warp_factor = 0
+    ctx.sc.maximum_rails_warp_factor = 7
+    ctx.vessel.name = "Test Vessel"
+    ctx.vessel.control.nodes = []
+    ctx.vessel.control.throttle = 0.0
+    ctx.vessel.parts.engines = []
+    ctx.vessel.parts.docking_ports = []
+    ctx.vessel.parts.parachutes = []
+    ctx.vessel.parts.all = []
+    ctx.vessel.crew = []
+    ctx.vessel.type.name = "ship"
+    return ctx
+
+
+class TestBodies(unittest.TestCase):
+    def test_key_body_specs(self) -> None:
+        kerbin = bodies.body_spec("Kerbin")
+        duna = bodies.body_spec("duna")
+        eve = bodies.body_spec(" EVE ")
+        minmus = bodies.body_spec("Minmus")
+
+        assert kerbin is not None and duna is not None and eve is not None and minmus is not None
+        self.assertTrue(kerbin.has_atmosphere)
+        self.assertEqual(kerbin.atmo_depth_km, 70.0)
+        self.assertEqual(kerbin.safe_warp_km, 122.0)
+        self.assertEqual(kerbin.chute_deploy_m, 2600.0)
+        self.assertEqual(kerbin.reentry_pe_km, 36.0)
+
+        self.assertTrue(duna.has_atmosphere)
+        self.assertEqual(duna.atmo_depth_km, 50.0)
+        self.assertEqual(duna.safe_warp_km, 102.0)
+        self.assertEqual(duna.chute_deploy_m, 1500.0)
+        self.assertEqual(duna.reentry_pe_km, 18.0)
+
+        self.assertTrue(eve.has_atmosphere)
+        self.assertEqual(eve.atmo_depth_km, 90.0)
+        self.assertEqual(eve.safe_warp_km, 182.0)
+        self.assertEqual(eve.chute_deploy_m, 3000.0)
+        self.assertEqual(eve.reentry_pe_km, 65.0)
+
+        self.assertFalse(minmus.has_atmosphere)
+        self.assertEqual(minmus.atmo_depth_km, 0.0)
+        self.assertEqual(minmus.safe_warp_km, 31.0)
+        self.assertIsNone(minmus.chute_deploy_m)
+
+    def test_safe_warp_altitude_km(self) -> None:
+        self.assertEqual(bodies.safe_warp_altitude_km("Kerbin"), 122.0)
+        self.assertEqual(bodies.safe_warp_altitude_km("duna"), 102.0)
+        self.assertEqual(bodies.safe_warp_altitude_km("minmus"), 31.0)
+        self.assertEqual(bodies.safe_warp_altitude_km("UnknownBody", default_km=88.0), 88.0)
+        self.assertIsNone(bodies.body_spec(""))
+
+
+class TestGeo(unittest.TestCase):
+    def test_wrap_deg(self) -> None:
+        self.assertAlmostEqual(geo.wrap_deg(0.0), 0.0)
+        self.assertAlmostEqual(geo.wrap_deg(180.0), -180.0)
+        self.assertAlmostEqual(geo.wrap_deg(-180.0), -180.0)
+        self.assertAlmostEqual(geo.wrap_deg(270.0), -90.0)
+        self.assertAlmostEqual(geo.wrap_deg(-270.0), 90.0)
+        self.assertAlmostEqual(geo.wrap_deg(540.0), -180.0)
+
+    def test_great_circle_distance_bearing_and_nav(self) -> None:
+        r = 600_000.0
+        self.assertAlmostEqual(geo.great_circle_distance_m(0.0, 0.0, 0.0, 0.0, r), 0.0, places=6)
+        self.assertAlmostEqual(
+            geo.great_circle_distance_m(0.0, 0.0, 0.0, 90.0, r),
+            0.5 * math.pi * r,
+            places=2,
+        )
+        self.assertAlmostEqual(
+            geo.great_circle_distance_m(0.0, 0.0, 0.0, 180.0, r),
+            math.pi * r,
+            places=2,
+        )
+        self.assertAlmostEqual(geo.great_circle_bearing_deg(0.0, 0.0, 10.0, 0.0), 0.0, places=5)
+        self.assertAlmostEqual(geo.great_circle_bearing_deg(0.0, 0.0, 0.0, 10.0), 90.0, places=5)
+        self.assertAlmostEqual(geo.great_circle_bearing_deg(0.0, 0.0, -10.0, 0.0), 180.0, places=5)
+        self.assertAlmostEqual(geo.great_circle_bearing_deg(0.0, 0.0, 0.0, -10.0), 270.0, places=5)
+
+        dist, brg = geo.great_circle_nav(0.0, -74.0, 0.0, -64.0, r)
+        self.assertAlmostEqual(dist, math.radians(10.0) * r, places=2)
+        self.assertAlmostEqual(brg, 90.0, places=5)
+
+
+class TestReentry(unittest.TestCase):
+    def test_estimate_ballistic_deorbit(self) -> None:
+        dv_low_pe, t_low_pe, arc_low_pe = reentry._estimate_ballistic_deorbit(100_000.0, 30_000.0)
+        dv_high_pe, t_high_pe, _ = reentry._estimate_ballistic_deorbit(100_000.0, 45_000.0)
+        self.assertGreater(dv_low_pe, dv_high_pe)
+        self.assertGreater(dv_high_pe, 0.0)
+        self.assertGreater(t_low_pe, 200.0)
+        self.assertGreater(t_high_pe, t_low_pe)
+        self.assertGreater(arc_low_pe, 0.0)
+
+    def test_plan_deorbit_window_daylight_and_fallback(self) -> None:
+        dt_s, orbits, hour_ang, ok = reentry._plan_deorbit_window(
+            lon_now_deg=-150.0,
+            target_lon_deg=-74.0,
+            surface_arc_deg=90.0,
+            flight_time_s=900.0,
+            orbit_period_s=2000.0,
+            rotational_period_s=21_549.425,
+            sun_lon_now_deg=-74.0,
+            daylight=True,
+            max_sun_angle_deg=65.0,
+            max_wait_orbits=18,
+        )
+        self.assertTrue(ok)
+        self.assertGreaterEqual(dt_s, 120.0)
+        self.assertGreaterEqual(orbits, 0)
+        self.assertLessEqual(abs(hour_ang), 65.0)
+
+        # Target strictly on night side with max_wait_orbits=0 -> returns daylight_satisfied=False
+        _, orbits_fb, _, ok_fb = reentry._plan_deorbit_window(
+            lon_now_deg=-150.0,
+            target_lon_deg=-74.0,
+            surface_arc_deg=90.0,
+            flight_time_s=900.0,
+            orbit_period_s=2000.0,
+            rotational_period_s=21_549.425,
+            sun_lon_now_deg=106.0,
+            daylight=True,
+            max_sun_angle_deg=30.0,
+            max_wait_orbits=0,
+        )
+        self.assertFalse(ok_fb)
+        self.assertEqual(orbits_fb, 0)
+
+        # Near-synchronous orbit raises ValueError
+        with self.assertRaises(ValueError):
+            reentry._plan_deorbit_window(
+                lon_now_deg=0.0,
+                target_lon_deg=-74.0,
+                surface_arc_deg=90.0,
+                flight_time_s=900.0,
+                orbit_period_s=21_549.0,
+                rotational_period_s=21_549.425,
+                sun_lon_now_deg=-74.0,
+            )
+
+    def test_arm_parachutes_skips_cut_chutes(self) -> None:
+        ctx = _make_ctx()
+        cut_chute = MagicMock()
+        cut_chute.state.name = "cut"
+        cut_chute.armed = False
+        cut_chute.deployed = False
+        cut_chute.part.name = "parachuteSingle"
+        cut_chute.part.modules = []
+
+        fresh_chute = MagicMock()
+        fresh_chute.state.name = "stowed"
+        fresh_chute.armed = False
+        fresh_chute.deployed = False
+        fresh_chute.part.name = "parachuteRadial"
+        fresh_chute.part.modules = []
+
+        def _arm() -> None:
+            fresh_chute.armed = True
+
+        fresh_chute.arm.side_effect = _arm
+        ctx.vessel.parts.parachutes = [cut_chute, fresh_chute]
+
+        self.assertTrue(reentry._is_chute_cut(cut_chute))
+        self.assertFalse(reentry._is_chute_cut(fresh_chute))
+
+        armed = reentry.arm_parachutes(ctx)
+        self.assertEqual(armed, 1)
+        cut_chute.arm.assert_not_called()
+        fresh_chute.arm.assert_called_once()
+
+    @patch("fsw.reentry.time.sleep", return_value=None)
+    @patch("fsw.reentry.execute_next_node")
+    @patch("fsw.reentry.warp.warp_to")
+    def test_deorbit_to_ksc_preserves_sm_sep_bias_via_aim_lon(
+        self,
+        _mock_warp: MagicMock,
+        mock_exec: MagicMock,
+        _mock_sleep: MagicMock,
+    ) -> None:
+        mock_exec.return_value = Ok(detail="burned")
+        ctx = _make_ctx()
+        ctx.autowarp = False
+        ctx.sc.ut = 50_000.0
+
+        body = MagicMock()
+        body.name = "Kerbin"
+        body.equatorial_radius = 600_000.0
+        body.gravitational_parameter = 3.5316e12
+        body.atmosphere_depth = 70_000.0
+        body.rotational_period = 21_549.425
+        body.orbit.period = 9_203_545.0
+        body.reference_frame = "srf"
+        body.non_rotating_reference_frame = "non_rot"
+
+        def _lon_at_pos(pos, _rf) -> float:
+            return float(pos[0])
+
+        def _lat_at_pos(pos, _rf) -> float:
+            return float(pos[1])
+
+        body.longitude_at_position.side_effect = _lon_at_pos
+        body.latitude_at_position.side_effect = _lat_at_pos
+        body.surface_position.side_effect = lambda lat, lon, _rf: (lon, lat, 0.0)
+
+        sun = MagicMock()
+        sun.position.return_value = (-73.8, 0.0, 0.0)
+        ctx.sc.bodies = {"Sun": sun}
+
+        orbit = MagicMock()
+        orbit.body = body
+        orbit.eccentricity = 0.001
+        orbit.periapsis_altitude = 120_000.0
+        orbit.inclination = math.radians(0.2)
+        orbit.period = 2040.0
+        orbit.semi_major_axis = 720_000.0
+        orbit.position_at.return_value = (-170.0, 0.0, 0.0)
+        orbit.velocity_at.return_value = (0.0, 2215.0, 0.0)
+
+        v = ctx.vessel
+        v.orbit = orbit
+        v.flight.return_value.longitude = -165.0
+        v.flight.return_value.mean_altitude = 120_000.0
+
+        created_node = MagicMock()
+        created_node.orbit.periapsis_altitude = 36_000.0
+        v.control.add_node.return_value = created_node
+
+        # Configure Trajectories to report impact right on aim_lon (-73.8 + 9.0 = -64.8)
+        tr = MagicMock()
+        tr.available = True
+        tr.impact_position.return_value = (-64.8, -0.05, 0.0)
+        patch_obj = MagicMock()
+        patch_obj.body.name = "Kerbin"
+        patch_obj.end_ut = 51_500.0
+        tr.impact_patch.return_value = patch_obj
+        ctx.conn.trajectories = tr
+
+        with patch("fsw.reentry._retrograde_dv_for_pe", return_value=85.0):
+            res = reentry.deorbit_to_ksc(
+                ctx,
+                pe_km=36.0,
+                target_lat=-0.05,
+                target_lon=-73.8,
+                sm_sep_bias_deg=9.0,
+                autowarp=False,
+                wait_comms=False,
+            )
+
+        self.assertIsInstance(res, Ok)
+        # Verify Trajectories target was set to aim_lon = target_lon + sm_sep_bias_deg (-64.8)
+        body.surface_position.assert_called_once_with(-0.05, -64.8, "srf")
+        # Distance from aimpoint should be ~0.0 km since impact was at (-0.05, -64.8)
+        self.assertIn("0.0 km", res.detail)
+
+    @patch("fsw.reentry.play_jingle", return_value=None)
+    @patch("fsw.reentry.time.sleep", return_value=None)
+    def test_body_aware_warp_thresholds_duna_kerbin_eve(
+        self,
+        _mock_sleep: MagicMock,
+        _mock_jingle: MagicMock,
+    ) -> None:
+        # RealChute body-aware deploy altitudes
+        rc_chute = MagicMock()
+        rc_chute.part.modules = [SimpleNamespace(name="RealChuteModule")]
+        self.assertEqual(reentry._deploy_altitude_m(rc_chute, body_name="Duna"), 1500.0)
+        self.assertEqual(reentry._deploy_altitude_m(rc_chute, body_name="Kerbin"), 2600.0)
+        self.assertEqual(reentry._deploy_altitude_m(rc_chute, body_name="Eve"), 3000.0)
+
+        cases = [
+            # (body_name, atmo_m, samples[(alt_m, spd_ms, sit)], expected_warp_calls)
+            ("Duna", 50_000.0, [(55_000.0, 900.0, "sub_orbital"), (40_000.0, 800.0, "flying"), (0.0, 0.0, "landed")], [(2, 0), (0, 3)]),
+            ("Kerbin", 70_000.0, [(75_000.0, 2100.0, "sub_orbital"), (55_000.0, 1800.0, "flying"), (0.0, 0.0, "splashed")], [(2, 0), (0, 3)]),
+            ("Eve", 90_000.0, [(95_000.0, 3200.0, "sub_orbital"), (70_000.0, 2500.0, "flying"), (0.0, 0.0, "landed")], [(2, 0), (0, 3)]),
+        ]
+        for body_name, atmo_m, samples, expected_warps in cases:
+            with self.subTest(body=body_name):
+                ctx = _make_ctx()
+                ctx.vessel.orbit.body.name = body_name
+                ctx.vessel.orbit.body.has_atmosphere = True
+                ctx.vessel.orbit.body.atmosphere_depth = atmo_m
+                ctx.vessel.orbit.body.reference_frame = "srf"
+                ctx.sc.ParachuteState.semi_deployed = "semi_deployed"
+                ctx.sc.ParachuteState.deployed = "deployed"
+
+                idx = {"i": 0}
+                hold_calls: list[tuple[int, int]] = []
+
+                def _fake_hold(_ctx, rails: int = 0, physics: int = 0) -> None:
+                    hold_calls.append((rails, physics))
+
+                def _get_flight(_rf=None):
+                    alt_m, spd, _ = samples[min(idx["i"], len(samples) - 1)]
+                    return SimpleNamespace(
+                        mean_altitude=alt_m,
+                        surface_altitude=alt_m,
+                        speed=spd,
+                        vertical_speed=-20.0 if alt_m > 0 else 0.0,
+                    )
+
+                class _SitProp:
+                    @property
+                    def name(self) -> str:
+                        cur = samples[min(idx["i"], len(samples) - 1)][2]
+                        return cur
+
+                ctx.vessel.situation = _SitProp()
+                ctx.vessel.flight.side_effect = _get_flight
+
+                def _advance_sleep(_dt: float) -> None:
+                    idx["i"] += 1
+
+                with (
+                    patch("fsw.reentry.warp.hold", side_effect=_fake_hold),
+                    patch("fsw.reentry.warp.stop"),
+                    patch("fsw.reentry.time.sleep", side_effect=_advance_sleep),
+                ):
+                    reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=15.0)
+
+                self.assertEqual(hold_calls, expected_warps)
+
+
+class TestManeuver(unittest.TestCase):
+    @patch("fsw.maneuver.play_jingle", return_value=None)
+    @patch("fsw.maneuver.stage_dv_ms", return_value=2000.0)
+    def test_execute_next_node_exits_early_returns_failed(
+        self,
+        _mock_dv: MagicMock,
+        _mock_jingle: MagicMock,
+    ) -> None:
+        ctx = _make_ctx()
+        node = MagicMock()
+        node.delta_v = 200.0
+        node.remaining_delta_v = 120.0
+        node.time_to = 30.0
+        node.ut = ctx.sc.ut + 30.0
+        ctx.vessel.control.nodes = [node]
+        ctx.mj.maneuver_planner.executing_node = False
+
+        res = maneuver.execute_next_node(ctx, wait_comms=False)
+        self.assertIsInstance(res, Failed)
+        assert isinstance(res, Failed)
+        self.assertIn("exited early", res.reason)
+        node.remove.assert_called_once()
+        self.assertEqual(ctx.vessel.control.throttle, 0.0)
+
+    @patch("fsw.maneuver.play_jingle", return_value=None)
+    @patch("fsw.maneuver.stage_dv_ms", return_value=5000.0)
+    def test_execute_next_node_max_dv_and_max_wait_guards(
+        self,
+        _mock_dv: MagicMock,
+        _mock_jingle: MagicMock,
+    ) -> None:
+        # max_dv_ms guard
+        ctx = _make_ctx()
+        node = MagicMock()
+        node.delta_v = 450.0
+        node.ut = ctx.sc.ut + 60.0
+        ctx.vessel.control.nodes = [node]
+
+        res_dv = maneuver.execute_next_node(ctx, wait_comms=False, max_dv_ms=300.0)
+        self.assertIsInstance(res_dv, Failed)
+        assert isinstance(res_dv, Failed)
+        self.assertIn("exceeds guard", res_dv.reason)
+        node.remove.assert_called_once()
+        ctx.mj.maneuver_planner.execute_next_node.assert_not_called()
+
+        # max_wait_s guard
+        ctx2 = _make_ctx()
+        node2 = MagicMock()
+        node2.delta_v = 100.0
+        node2.ut = ctx2.sc.ut + 50_000.0
+        ctx2.vessel.control.nodes = [node2]
+
+        res_wait = maneuver.execute_next_node(ctx2, wait_comms=False, max_wait_s=10_000.0)
+        self.assertIsInstance(res_wait, Failed)
+        assert isinstance(res_wait, Failed)
+        self.assertIn("outside guard", res_wait.reason)
+        node2.remove.assert_called_once()
+        ctx2.mj.maneuver_planner.execute_next_node.assert_not_called()
+
+    @patch("fsw.maneuver.play_jingle", return_value=None)
+    def test_check_thrust_control_alignment(self, _mock_jingle: MagicMock) -> None:
+        ctx = _make_ctx()
+        ctrl = MagicMock()
+        ctrl.name = "mk1pod.v2"
+        ctrl.title = "Mk1 Command Pod"
+        ctrl.direction.return_value = (0.0, 1.0, 0.0)
+        ctx.vessel.parts.controlling = ctrl
+
+        thr_ok = MagicMock()
+        thr_ok.thrust_direction.return_value = (0.0, 1.0, 0.0)
+        eng_ok = SimpleNamespace(active=True, has_fuel=True, flameout=False, max_vacuum_thrust=60.0, thrusters=[thr_ok])
+        ctx.vessel.parts.engines = [eng_ok]
+
+        self.assertIsNone(maneuver._check_thrust_control_alignment(ctx))
+
+        # Now flip thrust opposite control part -> Failed and clears nodes
+        node = MagicMock()
+        ctx.vessel.control.nodes = [node]
+        thr_bad = MagicMock()
+        thr_bad.thrust_direction.return_value = (0.0, -1.0, 0.0)
+        eng_bad = SimpleNamespace(active=True, has_fuel=True, flameout=False, max_vacuum_thrust=60.0, thrusters=[thr_bad])
+        ctx.vessel.parts.engines = [eng_bad]
+
+        err = maneuver._check_thrust_control_alignment(ctx)
+        self.assertIsInstance(err, Failed)
+        assert isinstance(err, Failed)
+        self.assertIn("opposes net active thrust", err.reason)
+        node.remove.assert_called_once()
+        self.assertEqual(ctx.vessel.control.throttle, 0.0)
+
+
+class TestCraft(unittest.TestCase):
+    def _make_craft(self, stages: list[str] | None = None) -> tuple[Craft, MagicMock, MagicMock]:
+        ctx = _make_ctx()
+        mission_obj = MagicMock()
+        mission_obj.ctx = ctx
+        mission_obj.dry_run = False
+        return Craft(mission_obj, stages=stages), ctx, mission_obj
+
+    def test_stage_number(self) -> None:
+        c, _, _ = self._make_craft(stages=["s1", "s2", "fairing", "payload"])
+        self.assertEqual(c.stage_number("s1"), 3)
+        self.assertEqual(c.stage_number("S2"), 2)
+        self.assertEqual(c.stage_number("fairing"), 1)
+        self.assertEqual(c.stage_number("payload"), 0)
+        self.assertEqual(c.stage_number(2), 2)
+        self.assertIsNone(c.stage_number(None))
+        with self.assertRaises(ValueError):
+            c.stage_number("nonexistent")
+
+    def test_require_vessel_forbid_station(self) -> None:
+        for vname, vtype in [
+            ("Hestia 1", "ship"),
+            ("Hestia 2 Resupply Station", "ship"),
+            ("Minmus Orbital Outpost", "station"),
+        ]:
+            with self.subTest(vessel=vname, vtype=vtype):
+                c, ctx, m = self._make_craft()
+                ctx.vessel.name = vname
+                ctx.vessel.type.name = vtype
+                ctx.vessel.parts.with_name.return_value = []
+                with self.assertRaises(MissionAbort):
+                    c.require_vessel(forbid_station=True)
+                m.disarm_all.assert_called_once()
+
+        # Non-station vessel with matching part & crew count passes
+        c_ok, ctx_ok, _ = self._make_craft()
+        ctx_ok.vessel.name = "Athena 3"
+        ctx_ok.vessel.type.name = "ship"
+        ctx_ok.vessel.crew = ["Jeb", "Bill"]
+        ctx_ok.vessel.parts.with_name.side_effect = lambda name: [MagicMock()] if name == "mk1-3pod" else []
+        c_ok.require_vessel(part_name="mk1-3pod", min_crew=1, max_crew=3, forbid_station=True)
+
+    @patch("fsw.craft.play_jingle", return_value=None)
+    @patch("fsw.craft.time.sleep", return_value=None)
+    def test_decouple_part_and_neighbor_filter(
+        self,
+        _mock_sleep: MagicMock,
+        _mock_jingle: MagicMock,
+    ) -> None:
+        c, ctx, _ = self._make_craft()
+        dec1 = MagicMock(decoupled=False)
+        p1 = SimpleNamespace(
+            name="Decoupler.1",
+            title="TD-12",
+            decoupler=dec1,
+            parent=SimpleNamespace(name="fuelTank"),
+            children=[SimpleNamespace(name="otherPart")],
+            modules=[],
+        )
+        dec2 = MagicMock(decoupled=False)
+        p2 = SimpleNamespace(
+            name="Decoupler.1",
+            title="TD-12 Upper",
+            decoupler=dec2,
+            parent=SimpleNamespace(name="payloadCore"),
+            children=[],
+            modules=[],
+        )
+        ctx.vessel.parts.with_name.return_value = [p1, p2]
+
+        fired = c.decouple_part("Decoupler.1", neighbor_name="payloadCore", settle_s=0.0)
+        self.assertTrue(fired)
+        dec1.decouple.assert_not_called()
+        dec2.decouple.assert_called_once()
+
+        # PAW fallback when part.decoupler is None
+        ev_dec = MagicMock(gui_name="Decouple", active=True)
+        p3 = SimpleNamespace(
+            name="Decoupler.1",
+            title="TD-12 PAW",
+            decoupler=None,
+            parent=None,
+            children=[],
+            modules=[SimpleNamespace(name="ModuleDecouple", event_list=[ev_dec])],
+        )
+        ctx.vessel.parts.with_name.return_value = [p3]
+        self.assertTrue(c.decouple_part("Decoupler.1", settle_s=0.0))
+        ev_dec.trigger.assert_called_once()
+
+    @patch("fsw.craft.time.sleep", return_value=None)
+    def test_disable_docking_crossfeed(self, _mock_sleep: MagicMock) -> None:
+        c, ctx, _ = self._make_craft()
+        ev_disable = MagicMock(gui_name="Disable Crossfeed", active=True)
+        ev_inactive = MagicMock(gui_name="Disable Crossfeed", active=False)
+        ev_other = MagicMock(gui_name="Control From Here", active=True)
+
+        dp1 = SimpleNamespace(
+            part=SimpleNamespace(
+                title="Clamp-O-Tron 1",
+                modules=[SimpleNamespace(name="ModuleDockingNode", event_list=[ev_other, ev_disable])],
+            )
+        )
+        dp2 = SimpleNamespace(
+            part=SimpleNamespace(
+                title="Clamp-O-Tron 2",
+                modules=[SimpleNamespace(name="ModuleDockingNode", event_list=[ev_inactive])],
+            )
+        )
+        ctx.vessel.parts.docking_ports = [dp1, dp2]
+
+        changed = c.disable_docking_crossfeed()
+        self.assertEqual(changed, 1)
+        ev_disable.trigger.assert_called_once()
+        ev_inactive.trigger.assert_not_called()
+        ev_other.trigger.assert_not_called()
+
+
+class TestScience(unittest.TestCase):
+    @patch("fsw.science.time.sleep", return_value=None)
+    def test_run_science_collect_does_not_dump_when_container_missing(self, _mock_sleep: MagicMock) -> None:
+        ctx = _make_ctx()
+        subj = SimpleNamespace(title="Temperature Scan from Space", science_cap=10.0, science=0.0, is_complete=False)
+        exp = MagicMock()
+        exp.name = "temperatureScan"
+        exp.title = "2HOT Thermometer"
+        exp.inoperable = False
+        exp.has_data = False
+        exp.available = True
+        exp.deployed = False
+        exp.science_subject = subj
+        exp.data = [SimpleNamespace(science_value=8.0, transmit_value=4.0)]
+
+        def _run_exp() -> None:
+            exp.has_data = True
+
+        exp.run.side_effect = _run_exp
+        ctx.vessel.parts.experiments = [exp]
+        ctx.vessel.parts.all = []  # No ModuleScienceContainer -> collect_all_science returns 0
+
+        results = science.run_science(ctx, experiments=(science.THERMOMETER,), on_data=science.COLLECT)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].status, "recorded")
+        self.assertTrue(exp.has_data)
+        exp.dump.assert_not_called()
+        exp.reset.assert_not_called()
+
+
+class TestRendezvous(unittest.TestCase):
+    @patch("fsw.rendezvous.time.sleep", return_value=None)
+    def test_dock_with_target_returns_failed_on_connection_error(self, _mock_sleep: MagicMock) -> None:
+        ctx = _make_ctx()
+        ready = SimpleNamespace(name="ready")
+        docked = SimpleNamespace(name="docked")
+        ctx.sc.DockingPortState.ready = ready
+        ctx.sc.DockingPortState.docked = docked
+
+        my_port = MagicMock(state=ready)
+        tgt_port = MagicMock(state=ready)
+        target = MagicMock()
+        target.name = "Hestia 1"
+        target.parts.all = [1, 2, 3]
+        tgt_port.part.vessel = target
+
+        ctx.vessel.parts.all = [1, 2]
+        ctx.vessel.parts.controlling.docking_port = my_port
+        ctx.sc.target_docking_port = tgt_port
+        ctx.mj.target_controller.normal_target_exists = True
+        ctx.mj.docking_autopilot.enabled = True
+
+        with patch("fsw.rendezvous.relative_state", side_effect=krpc.error.ConnectionError("socket closed")):
+            res = rendezvous.dock_with_target(ctx, target, wait_comms=False, my_port=my_port, tgt_port=tgt_port)
+
+        self.assertIsInstance(res, Failed)
+        assert isinstance(res, Failed)
+        self.assertIn("connection lost", res.reason.lower())
+
+    @patch("fsw.rendezvous.time.sleep", return_value=None)
+    def test_undock_fails_safely_on_ambiguous_multi_port_dock(self, _mock_sleep: MagicMock) -> None:
+        ctx = _make_ctx()
+        docked = SimpleNamespace(name="docked")
+        ctx.sc.DockingPortState.docked = docked
+
+        p1 = MagicMock(state=docked, part=SimpleNamespace(name="dockingPort2", title="Port A"))
+        p2 = MagicMock(state=docked, part=SimpleNamespace(name="dockingPort3", title="Port B"))
+        ctx.vessel.parts.docking_ports = [p1, p2]
+        ctx.vessel.parts.rcs = []
+
+        res_amb = rendezvous.undock(ctx, settle_s=0.0, backaway_s=0.0)
+        self.assertIsInstance(res_amb, Failed)
+        assert isinstance(res_amb, Failed)
+        self.assertIn("Multiple docked ports", res_amb.reason)
+        p1.undock.assert_not_called()
+        p2.undock.assert_not_called()
+
+        # Specifying part_name disambiguates cleanly
+        res_ok = rendezvous.undock(ctx, settle_s=0.0, backaway_s=0.0, part_name="dockingPort3")
+        self.assertIsInstance(res_ok, Ok)
+        p1.undock.assert_not_called()
+        p2.undock.assert_called_once()
+
+
+class TestPayload(unittest.TestCase):
+    def test_deploy_solar_and_antennas_independent_flags(self) -> None:
+        ctx_p = _make_ctx()
+        payload.deploy_solar_and_antennas(ctx_p, deploy_panels=True, deploy_antennas=False)
+        ctx_p.mj.utilities.solar_panels.extend_all.assert_called_once()
+        ctx_p.mj.utilities.antennas.extend_all.assert_not_called()
+
+        ctx_a = _make_ctx()
+        payload.deploy_solar_and_antennas(ctx_a, deploy_panels=False, deploy_antennas=True)
+        ctx_a.mj.utilities.solar_panels.extend_all.assert_not_called()
+        ctx_a.mj.utilities.antennas.extend_all.assert_called_once()
+
+        ctx_n = _make_ctx()
+        payload.deploy_solar_and_antennas(ctx_n, deploy_panels=False, deploy_antennas=False)
+        ctx_n.mj.utilities.solar_panels.extend_all.assert_not_called()
+        ctx_n.mj.utilities.antennas.extend_all.assert_not_called()
+
+
+class TestHopper(unittest.TestCase):
+    MUN_R = 200_000.0
+    MUN_MU = 6.5138398e10
+    MUN_OMEGA = (0.0, -2.0 * math.pi / 138_984.38, 0.0)
+
+    def test_minimum_energy_hop_dv(self) -> None:
+        self.assertEqual(hopper.minimum_energy_hop_dv(self.MUN_R, self.MUN_MU, 0.0), 0.0)
+        dv_10km = hopper.minimum_energy_hop_dv(self.MUN_R, self.MUN_MU, 10_000.0)
+        dv_50km = hopper.minimum_energy_hop_dv(self.MUN_R, self.MUN_MU, 50_000.0)
+        self.assertGreater(dv_10km, 100.0)
+        self.assertGreater(dv_50km, dv_10km)
+
+    def test_predict_ballistic_impact(self) -> None:
+        r0 = (self.MUN_R + 100.0, 0.0, 0.0)
+        v_sub = (150.0, 0.0, 150.0)
+        imp = hopper.predict_ballistic_impact(r0, v_sub, self.MUN_MU, self.MUN_R, self.MUN_OMEGA)
+        self.assertIsNotNone(imp)
+        assert imp is not None
+        r_imp, t_imp = imp
+        self.assertGreater(t_imp, 50.0)
+        self.assertAlmostEqual(math.sqrt(sum(c * c for c in r_imp)), self.MUN_R, delta=50.0)
+
+        # Circular orbit above target radius -> never impacts
+        v_circ = math.sqrt(self.MUN_MU / (self.MUN_R + 20_000.0))
+        no_imp = hopper.predict_ballistic_impact(
+            (self.MUN_R + 20_000.0, 0.0, 0.0),
+            (0.0, 0.0, v_circ),
+            self.MUN_MU,
+            self.MUN_R,
+            self.MUN_OMEGA,
+        )
+        self.assertIsNone(no_imp)
+
+    def test_compute_boost_guidance(self) -> None:
+        r_start = (self.MUN_R, 0.0, 0.0)
+        theta = 20_000.0 / self.MUN_R
+        r_tgt = (self.MUN_R * math.cos(theta), 0.0, self.MUN_R * math.sin(theta))
+        cmd_dir, thr, dv_rem = hopper.compute_boost_guidance(
+            r_start, (0.0, 0.0, 0.0), r_tgt, self.MUN_MU, self.MUN_OMEGA, max_accel=8.0
+        )
+        self.assertAlmostEqual(math.sqrt(sum(c * c for c in cmd_dir)), 1.0, places=5)
+        self.assertGreater(cmd_dir[0], 0.0)  # Points upward off surface
+        self.assertGreater(cmd_dir[2], 0.0)  # Points downrange (+Z)
+        self.assertEqual(thr, 1.0)
+        self.assertGreater(dv_rem, 50.0)
+
+    def test_compute_pdg_command_and_should_start_braking(self) -> None:
+        r_aim = (self.MUN_R + 25.0, 0.0, 0.0)
+        v_aim = (-1.5, 0.0, 0.0)
+        g_vec = (-self.MUN_MU / (self.MUN_R * self.MUN_R), 0.0, 0.0)
+
+        # Falling fast close to aim -> PDG commands strong upward braking and should_start_braking triggers
+        r_low = (self.MUN_R + 600.0, 0.0, -500.0)
+        v_low = (-60.0, 0.0, 60.0)
+        cmd_dir, thr, t_go = hopper.compute_pdg_command(r_low, v_low, r_aim, v_aim, g_vec, max_accel=8.0)
+        self.assertAlmostEqual(math.sqrt(sum(c * c for c in cmd_dir)), 1.0, places=5)
+        self.assertGreater(cmd_dir[0], 0.0)
+        self.assertGreater(thr, 0.2)
+        self.assertLessEqual(thr, 1.0)
+        self.assertGreater(t_go, 0.5)
+
+        ignite_now, _, _, _, _ = hopper.should_start_braking(
+            r_low, v_low, r_aim, v_aim, self.MUN_MU, self.MUN_OMEGA, max_accel=8.0
+        )
+        self.assertTrue(ignite_now)
+
+        # High and rising -> should NOT ignite braking yet
+        r_high = (self.MUN_R + 8_000.0, 0.0, -8_000.0)
+        v_high = (40.0, 0.0, 70.0)
+        ignite_early, _, _, _, _ = hopper.should_start_braking(
+            r_high, v_high, r_aim, v_aim, self.MUN_MU, self.MUN_OMEGA, max_accel=8.0
+        )
+        self.assertFalse(ignite_early)
+
+
+if __name__ == "__main__":
+    unittest.main()

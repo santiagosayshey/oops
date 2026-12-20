@@ -10,8 +10,14 @@ from .log import get_logger
 log = get_logger("payload")
 
 
-def deploy_solar_and_antennas(ctx: FlightContext, *, open_bays: bool = False) -> None:
-    """Extend all deployable solar panels and antennas (opening service/cargo bays only when open_bays=True)."""
+def deploy_solar_and_antennas(
+    ctx: FlightContext,
+    *,
+    deploy_panels: bool = True,
+    deploy_antennas: bool = True,
+    open_bays: bool = False,
+) -> None:
+    """Extend deployable solar panels and/or antennas (opening service/cargo bays only when open_bays=True)."""
     opened = 0
     if open_bays:
         for bay in ctx.vessel.parts.cargo_bays:
@@ -25,22 +31,30 @@ def deploy_solar_and_antennas(ctx: FlightContext, *, open_bays: bool = False) ->
             time.sleep(1.5)
 
     utils = ctx.mj.utilities
-    utils.solar_panels.extend_all()
-    utils.antennas.extend_all()
+    if deploy_panels:
+        utils.solar_panels.extend_all()
+        if open_bays:
+            # Fallback for panels stowed inside freshly opened service bays that MechJeb skipped.
+            for sp in ctx.vessel.parts.solar_panels:
+                try:
+                    if sp.deployable and not sp.deployed:
+                        sp.deployed = True
+                except Exception:
+                    pass
+    if deploy_antennas:
+        utils.antennas.extend_all()
 
-    if open_bays:
-        # Fallback for panels stowed inside freshly opened service bays that MechJeb skipped.
-        for sp in ctx.vessel.parts.solar_panels:
-            try:
-                if sp.deployable and not sp.deployed:
-                    sp.deployed = True
-            except Exception:
-                pass
-
-    if opened:
-        log.info("Opened %d service/cargo bay(s) and extended solar panels/antennas.", opened)
-    else:
-        log.info("Extended solar panels and antennas.")
+    items: list[str] = []
+    if deploy_panels:
+        items.append("solar panels")
+    if deploy_antennas:
+        items.append("antennas")
+    if opened and items:
+        log.info("Opened %d service/cargo bay(s) and extended %s.", opened, " and ".join(items))
+    elif opened:
+        log.info("Opened %d service/cargo bay(s).", opened)
+    elif items:
+        log.info("Extended %s.", " and ".join(items))
 
 
 def stow_solar_and_antennas(

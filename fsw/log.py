@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 from datetime import datetime
 import logging
 import math
@@ -393,50 +392,3 @@ def countdown(seconds: int = 10, label: str = "LAUNCH", sound: bool = True) -> N
     log.info("T-0 — %s", label)
     if sound:
         play_jingle("liftoff")
-
-
-class _TeeStream:
-    def __init__(self, primary, logfile):
-        self.primary = primary
-        self.logfile = logfile
-
-    def write(self, data: str) -> int:
-        self.primary.write(data)
-        self.logfile.write(data)
-        self.logfile.flush()
-        return len(data)
-
-    def flush(self) -> None:
-        self.primary.flush()
-        self.logfile.flush()
-
-    def isatty(self) -> bool:
-        return getattr(self.primary, "isatty", lambda: False)()
-
-
-@contextmanager
-def mission_log(mission_name: str):
-    """Legacy tee context manager kept for standalone CLI tools."""
-    LOGS_DIR.mkdir(parents=True, exist_ok=True)
-    safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in mission_name).strip("_") or "mission"
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    log_path = LOGS_DIR / f"{stamp}_{safe}.log"
-    latest_path = LOGS_DIR / "latest.log"
-
-    orig_out, orig_err = sys.stdout, sys.stderr
-    with open(log_path, "w", encoding="utf-8") as lf:
-        lf.write(f"=== OOPS FLIGHT LOG: {mission_name} ({datetime.now().isoformat(timespec='seconds')}) ===\n")
-        lf.flush()
-        try:
-            if latest_path.exists() or latest_path.is_symlink():
-                latest_path.unlink()
-            latest_path.symlink_to(log_path.name)
-        except OSError:
-            pass
-        sys.stdout = _TeeStream(orig_out, lf)
-        sys.stderr = _TeeStream(orig_err, lf)
-        try:
-            yield log_path
-        finally:
-            sys.stdout = orig_out
-            sys.stderr = orig_err

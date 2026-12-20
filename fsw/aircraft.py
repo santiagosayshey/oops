@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import math
 import time
 from typing import Callable
 
 from .connection import FlightContext
+from .geo import great_circle_nav as _great_circle_nav, wrap_deg
 from .log import beep, get_logger, play_jingle
 from .maneuver import set_smart_ass
 from .outcomes import BurnedOut, Failed, Ok, Outcome, Tipped
@@ -79,32 +79,7 @@ RUNWAY_GATES: dict[str, RunwayGate] = {
 
 def _heading_error_deg(current_deg: float, target_deg: float) -> float:
     """Return signed shortest heading error `(target - current)` in `[-180, 180)`."""
-    return ((target_deg - current_deg + 180.0) % 360.0) - 180.0
-
-
-def _great_circle_nav(
-    lat1_deg: float,
-    lon1_deg: float,
-    lat2_deg: float,
-    lon2_deg: float,
-    radius_m: float,
-) -> tuple[float, float]:
-    """Return `(distance_m, initial_bearing_deg)` along a great circle on a sphere of `radius_m`."""
-    phi1 = math.radians(lat1_deg)
-    phi2 = math.radians(lat2_deg)
-    dphi = math.radians(lat2_deg - lat1_deg)
-    dlam = math.radians(lon2_deg - lon1_deg)
-
-    sin_dphi = math.sin(dphi * 0.5)
-    sin_dlam = math.sin(dlam * 0.5)
-    a = sin_dphi * sin_dphi + math.cos(phi1) * math.cos(phi2) * sin_dlam * sin_dlam
-    c = 2.0 * math.atan2(math.sqrt(max(0.0, a)), math.sqrt(max(0.0, 1.0 - a)))
-    dist_m = radius_m * c
-
-    y = math.sin(dlam) * math.cos(phi2)
-    x = math.cos(phi1) * math.sin(phi2) - math.sin(phi1) * math.cos(phi2) * math.cos(dlam)
-    bearing_deg = (math.degrees(math.atan2(y, x)) + 360.0) % 360.0
-    return dist_m, bearing_deg
+    return wrap_deg(target_deg - current_deg)
 
 
 def _format_eta(seconds: float) -> str:

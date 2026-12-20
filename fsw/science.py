@@ -27,50 +27,65 @@ TELEMETRY = "telemetryReport"
 CREW_REPORT = "crewReport"
 
 
-def collect_all_science(vessel) -> int:
-    """Trigger 'Collect All' on any ModuleScienceContainer (Return/Storage Unit)."""
-    containers = 0
-    triggered = 0
+def collect_all_science(vessel, *, container_index: int | None = None) -> int:
+    """Trigger 'Collect All' on ModuleScienceContainer(s) (optionally selecting a single `container_index`)."""
+    containers: list[tuple[object, object]] = []
     for part in vessel.parts.all:
         for mod in part.modules:
-            if mod.name != "ModuleScienceContainer":
-                continue
-            containers += 1
-            did_one = False
-            for act in mod.action_list:
-                if "collect" in act.gui_name.lower() or "collect" in act.name.lower():
+            if mod.name == "ModuleScienceContainer":
+                containers.append((part, mod))
+
+    if not containers:
+        log.debug("No ModuleScienceContainer found on vessel.")
+        return 0
+
+    if container_index is not None:
+        if container_index < 0 or container_index >= len(containers):
+            log.warning(
+                "Science container_index=%d out of range (vessel has %d container(s)).",
+                container_index,
+                len(containers),
+            )
+            return 0
+        selected = [containers[container_index]]
+    else:
+        selected = containers
+
+    triggered = 0
+    for part, mod in selected:
+        did_one = False
+        for act in mod.action_list:
+            if "collect" in act.gui_name.lower() or "collect" in act.name.lower():
+                try:
+                    act.activated = True
+                    did_one = True
+                    triggered += 1
+                    log.info("Triggered '%s' on %s.", act.gui_name, part.title)
+                    time.sleep(0.3)
+                    break
+                except Exception as exc:
+                    log.warning("Action '%s' failed on %s: %s", act.name, part.title, exc)
+
+        if not did_one:
+            for ev in mod.event_list:
+                if "collect" in ev.gui_name.lower() or "collect" in ev.name.lower():
                     try:
-                        act.activated = True
+                        ev.trigger()
                         did_one = True
                         triggered += 1
-                        log.info("Triggered '%s' on %s.", act.gui_name, part.title)
+                        log.info("Triggered event '%s' on %s.", ev.gui_name, part.title)
                         time.sleep(0.3)
                         break
                     except Exception as exc:
-                        log.warning("Action '%s' failed on %s: %s", act.name, part.title, exc)
+                        log.warning("Event '%s' failed on %s: %s", ev.name, part.title, exc)
 
-            if not did_one:
-                for ev in mod.event_list:
-                    if "collect" in ev.gui_name.lower() or "collect" in ev.name.lower():
-                        try:
-                            ev.trigger()
-                            did_one = True
-                            triggered += 1
-                            log.info("Triggered event '%s' on %s.", ev.gui_name, part.title)
-                            time.sleep(0.3)
-                            break
-                        except Exception as exc:
-                            log.warning("Event '%s' failed on %s: %s", ev.name, part.title, exc)
+        for fld in mod.field_list:
+            if fld.gui_name and any(
+                k in fld.gui_name.lower() or k in fld.name.lower() for k in ("data", "stored", "status")
+            ):
+                log.info("%s -> %s: %s", part.title, fld.gui_name, fld.value)
 
-            for fld in mod.field_list:
-                if fld.gui_name and any(
-                    k in fld.gui_name.lower() or k in fld.name.lower() for k in ("data", "stored", "status")
-                ):
-                    log.info("%s -> %s: %s", part.title, fld.gui_name, fld.value)
-
-    if containers == 0:
-        log.debug("No ModuleScienceContainer found on vessel.")
-    elif triggered == 0:
+    if triggered == 0:
         log.warning("Science container found, but no Collect All action/event matched.")
     return triggered
 
@@ -188,18 +203,21 @@ def run_science(
             continue
 
     if batch_collect and any(r.status == "recorded" for r in results):
-        collect_all_science(vessel)
-        for exp in vessel.parts.experiments:
-            if not _matches_experiments(exp, targets):
-                continue
-            try:
-                if exp.has_data and not exp.inoperable:
-                    if hasattr(exp, "dump"):
-                        exp.dump()
-                    elif hasattr(exp, "reset"):
-                        exp.reset()
-            except Exception:
-                pass
+        collected = collect_all_science(vessel)
+        if collected == 0:
+            log.warning("No science container accepted collected data — keeping recorded data on instrument(s).")
+        else:
+            for exp in vessel.parts.experiments:
+                if not _matches_experiments(exp, targets):
+                    continue
+                try:
+                    if exp.has_data and not exp.inoperable:
+                        log.debug(
+                            "Keeping uncollected data on %s (duplicate already in container or container full).",
+                            exp.title,
+                        )
+                except Exception:
+                    pass
     fresh = [r for r in results if r.status == "recorded"]
     if fresh:
         rec = getattr(ctx, "recorder", None)
@@ -319,16 +337,25 @@ def sweep_orbital_science(
                                 r.value,
                                 v.biome,
                             )
-                    for exp in v.parts.experiments:
-                        if _matches_experiments(exp, targets):
-                            try:
-                                if exp.has_data and not exp.inoperable:
-                                    if hasattr(exp, "dump"):
-                                        exp.dump()
-                                    elif hasattr(exp, "reset"):
-                                        exp.reset()
-                            except Exception:
-                                pass
+                    is_collect_mode = on_data is COLLECT or (isinstance(on_data, str) and on_data.lower() == "collect")
+                    has_container = is_collect_mode and any(
+                        m.name == "ModuleScienceContainer" for p in v.parts.all for m in p.modules
+                    )
+                    if has_container:
+                        for exp in v.parts.experiments:
+                            if _matches_experiments(exp, targets):
+                                try:
+                                    if exp.has_data and not exp.inoperable:
+                                        log.debug(
+                                            "Clearing duplicate uncollected data on %s so orbital sweep can continue.",
+                                            exp.title,
+                                        )
+                                        if hasattr(exp, "dump"):
+                                            exp.dump()
+                                        elif hasattr(exp, "reset"):
+                                            exp.reset()
+                                except Exception:
+                                    pass
                 continue
 
             if len(covered_subjects) >= target_count:

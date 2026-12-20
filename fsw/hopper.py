@@ -5,7 +5,8 @@ from __future__ import annotations
 import math
 import time
 
-from .connection import FlightContext
+from .connection import FlightContext, stage_dv_ms
+from .geo import vector_great_circle_distance_m
 from .landing import wait_until_settled
 from .log import get_logger, play_jingle
 from .maneuver import clear_nodes, set_smart_ass
@@ -116,10 +117,7 @@ def _effective_gravity_bf(r_bf: Vec3, v_bf: Vec3, mu: float, omega_vec: Vec3) ->
 
 def _great_circle_distance_m(r1: Vec3, r2: Vec3, radius_m: float) -> float:
     """Return great-circle surface arc distance (m) between two position vectors on `radius_m`."""
-    u1 = _unit(r1)
-    u2 = _unit(r2)
-    cos_a = max(-1.0, min(1.0, _dot(u1, u2)))
-    return radius_m * math.acos(cos_a)
+    return vector_great_circle_distance_m(r1, r2, radius_m)
 
 
 def _rk4_ballistic_impact(
@@ -939,27 +937,6 @@ def compute_terminal_command(
 # ---------------------------------------------------------------------------
 
 
-def _active_stage_dv_ms(ctx: FlightContext) -> float:
-    """Return active-stage vacuum delta-v (m/s) via KER, or 0.0 if unavailable."""
-    v = ctx.vessel
-    try:
-        ker = getattr(ctx.conn, "kerbal_engineer_redux", None)
-        if ker is not None and ker.available:
-            stages = list(ker.stages(v))
-            if not stages:
-                return 0.0
-            cur = v.control.current_stage
-            for s in stages:
-                if s.number == cur:
-                    return max(0.0, float(s.delta_v))
-            for s in reversed(stages):
-                if s.delta_v > 0.0:
-                    return float(s.delta_v)
-    except Exception as exc:
-        log.warning("KER delta-v query failed: %s", exc)
-    return 0.0
-
-
 def _set_legs_deployed(vessel, deployed: bool) -> None:
     """Deploy or retract landing gear and deployable landing legs cleanly."""
     try:
@@ -1085,7 +1062,7 @@ def hop_to_target(
     ideal_dv = minimum_energy_hop_dv(radius_m, mu, dist_m)
     dv_factor = _DV_SAFETY_FACTOR if twr >= 2.5 else _LOW_TWR_DV_SAFETY_FACTOR
     req_dv = dv_factor * ideal_dv + 20.0
-    avail_dv = _active_stage_dv_ms(ctx)
+    avail_dv = stage_dv_ms(ctx, total=False)
     if avail_dv < req_dv:
         return Failed(
             reason=(

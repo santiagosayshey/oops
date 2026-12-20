@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import time
 
-from .connection import FlightContext
+from .connection import FlightContext, stage_dv_ms
 from .log import get_logger, play_jingle
 from .outcomes import BurnedOut, Failed, Ok, Outcome
 from .recorder import record_event, record_sample
@@ -115,13 +115,68 @@ def _check_thrust_control_alignment(ctx: FlightContext) -> Failed | None:
     return None
 
 
+def _validate_node_guards(
+    ctx: FlightContext,
+    *,
+    max_dv_ms: float | None = None,
+    max_wait_s: float | None = None,
+) -> Failed | None:
+    """Validate next maneuver node against optional delta-v and wait-time guards; clear on failure."""
+    nodes = ctx.vessel.control.nodes
+    if not nodes:
+        return None
+    node = nodes[0]
+    node_dv = float(node.delta_v)
+    if max_dv_ms is not None and node_dv > max_dv_ms:
+        log.error(
+            "Maneuver node dV %.1f m/s exceeds guard max_dv_ms=%.1f m/s — clearing node before ignition.",
+            node_dv,
+            max_dv_ms,
+        )
+        log.debug("%s", ctx.diagnostic_line("NODE_DV_GUARD"))
+        play_jingle("abort_warn")
+        clear_nodes(ctx)
+        return Failed(reason=f"Maneuver node dV {node_dv:.1f} m/s exceeds guard {max_dv_ms:.1f} m/s.")
+    if max_wait_s is not None:
+        wait_s = float(node.ut - ctx.sc.ut)
+        if wait_s < -10.0 or wait_s > max_wait_s:
+            log.error(
+                "Maneuver node wait %.1f s outside guard [-10, %.1f] s — clearing node before ignition.",
+                wait_s,
+                max_wait_s,
+            )
+            log.debug("%s", ctx.diagnostic_line("NODE_WAIT_GUARD"))
+            play_jingle("abort_warn")
+            clear_nodes(ctx)
+            return Failed(reason=f"Maneuver node wait {wait_s:.1f} s outside guard [-10, {max_wait_s:.1f}] s.")
+    return None
+
+
+def _finish_plan(
+    ctx: FlightContext,
+    *,
+    execute: bool,
+    wait_comms: bool,
+    max_dv_ms: float | None,
+    max_wait_s: float | None,
+) -> Outcome:
+    """Validate optional node guards and execute the planned node when execute=True."""
+    if execute:
+        return execute_next_node(ctx, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
+    guard_err = _validate_node_guards(ctx, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
+    return guard_err if guard_err is not None else Ok()
+
+
 def execute_next_node(
     ctx: FlightContext,
     autowarp: bool = True,
     lead_time: float = 3.0,
     wait_comms: bool = True,
+    *,
+    max_dv_ms: float | None = None,
+    max_wait_s: float | None = None,
 ) -> Outcome:
-    """Execute the next maneuver node via MechJeb; returns BurnedOut if active stage runs dry."""
+    """Execute the next maneuver node via MechJeb; returns BurnedOut if stage runs dry or Failed on guard/early exit."""
     if wait_comms:
         ctx.wait_for_comms()
 
@@ -129,25 +184,22 @@ def execute_next_node(
     if not nodes:
         raise RuntimeError("No maneuver node exists to execute.")
 
+    guard_err = _validate_node_guards(ctx, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
+    if guard_err is not None:
+        return guard_err
+
     # Pre-burn dV check: abort before ignition if total vessel dV cannot complete the node.
-    node_dv = nodes[0].delta_v
-    total_dv = 0.0
-    try:
-        ker = ctx.conn.kerbal_engineer_redux
-        if ker.available:
-            stages = ker.stages(ctx.vessel)
-            if stages:
-                total_dv = max((float(s.total_delta_v) for s in stages), default=0.0)
-    except Exception:
-        total_dv = 0.0
+    node_dv = float(nodes[0].delta_v)
+    total_dv = stage_dv_ms(ctx, total=True)
     if total_dv > 0.0 and node_dv > total_dv + 5.0:
         log.warning(
-            "Insufficient dV before ignition: node needs %.1f m/s, vessel has %.1f m/s total — handing back control.",
+            "Insufficient dV before ignition: node needs %.1f m/s, vessel has %.1f m/s total — clearing node.",
             node_dv,
             total_dv,
         )
         log.debug("%s", ctx.diagnostic_line("DV_SHORTFALL"))
         play_jingle("abort_warn")
+        clear_nodes(ctx)
         return BurnedOut(remaining_dv=node_dv, detail=f"need {node_dv:.0f} m/s, have {total_dv:.0f} m/s")
 
     align_err = _check_thrust_control_alignment(ctx)
@@ -231,6 +283,33 @@ def execute_next_node(
             pass
         raise
 
+    rem_nodes = ctx.vessel.control.nodes
+    if rem_nodes:
+        remaining_dv = float(rem_nodes[0].remaining_delta_v)
+        if remaining_dv > max(5.0, 0.05 * node_dv):
+            warp.stop(ctx)
+            try:
+                ctx.vessel.control.throttle = 0.0
+            except Exception:
+                pass
+            clear_nodes(ctx)
+            log.error(
+                "Maneuver executor exited early with %.1f m/s remaining (of %.1f m/s).",
+                remaining_dv,
+                node_dv,
+            )
+            log.debug("%s", ctx.diagnostic_line("NODE_INCOMPLETE"))
+            record_sample(ctx, "burn", force=True)
+            record_event(ctx, "burn", f"Burn Incomplete ({remaining_dv:.0f} m/s rem)")
+            play_jingle("abort_warn")
+            return Failed(
+                reason=(
+                    f"Maneuver executor exited early with {remaining_dv:.1f} m/s remaining "
+                    f"(of {node_dv:.1f} m/s)."
+                )
+            )
+        clear_nodes(ctx)
+
     if not burn_started:
         record_event(ctx, "burn", f"Burn Start ({node_dv:.0f} m/s)")
     record_sample(ctx, "burn", force=True)
@@ -247,6 +326,9 @@ def change_apoapsis(
     lead_time: float = 30.0,
     execute: bool = True,
     wait_comms: bool = True,
+    *,
+    max_dv_ms: float | None = None,
+    max_wait_s: float | None = None,
 ) -> Outcome:
     """Plan (and optionally execute) a MechJeb OperationApoapsis node to `alt_km`."""
     clear_nodes(ctx)
@@ -257,7 +339,7 @@ def change_apoapsis(
         op.time_selector.lead_time = lead_time
     op.make_nodes()
     _check_op_error(op, f"change_apoapsis({alt_km} km)")
-    return execute_next_node(ctx, wait_comms=wait_comms) if execute else Ok()
+    return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
 
 
 def change_periapsis(
@@ -267,6 +349,9 @@ def change_periapsis(
     lead_time: float = 30.0,
     execute: bool = True,
     wait_comms: bool = True,
+    *,
+    max_dv_ms: float | None = None,
+    max_wait_s: float | None = None,
 ) -> Outcome:
     """Plan (and optionally execute) a MechJeb OperationPeriapsis node to `alt_km`."""
     clear_nodes(ctx)
@@ -277,7 +362,7 @@ def change_periapsis(
         op.time_selector.lead_time = lead_time
     op.make_nodes()
     _check_op_error(op, f"change_periapsis({alt_km} km)")
-    return execute_next_node(ctx, wait_comms=wait_comms) if execute else Ok()
+    return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
 
 
 def circularize(
@@ -285,6 +370,9 @@ def circularize(
     time_ref: str = "apoapsis",
     execute: bool = True,
     wait_comms: bool = True,
+    *,
+    max_dv_ms: float | None = None,
+    max_wait_s: float | None = None,
 ) -> Outcome:
     """Plan (and optionally execute) a MechJeb OperationCircularize node at `time_ref`."""
     clear_nodes(ctx)
@@ -292,7 +380,7 @@ def circularize(
     op.time_selector.time_reference = _time_ref(ctx, time_ref)
     op.make_nodes()
     _check_op_error(op, f"circularize({time_ref})")
-    return execute_next_node(ctx, wait_comms=wait_comms) if execute else Ok()
+    return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
 
 
 def change_inclination(
@@ -302,6 +390,9 @@ def change_inclination(
     lead_time: float = 30.0,
     execute: bool = True,
     wait_comms: bool = True,
+    *,
+    max_dv_ms: float | None = None,
+    max_wait_s: float | None = None,
 ) -> Outcome:
     """Plan (and optionally execute) a MechJeb OperationInclination node to `inc_deg`."""
     clear_nodes(ctx)
@@ -312,7 +403,7 @@ def change_inclination(
         op.time_selector.lead_time = lead_time
     op.make_nodes()
     _check_op_error(op, f"change_inclination({inc_deg} deg)")
-    return execute_next_node(ctx, wait_comms=wait_comms) if execute else Ok()
+    return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
 
 
 def resonant_orbit(
@@ -322,6 +413,9 @@ def resonant_orbit(
     time_ref: str = "apoapsis",
     execute: bool = True,
     wait_comms: bool = True,
+    *,
+    max_dv_ms: float | None = None,
+    max_wait_s: float | None = None,
 ) -> Outcome:
     """Plan (and optionally execute) a MechJeb OperationResonantOrbit node for `numerator`/`denominator`."""
     clear_nodes(ctx)
@@ -331,7 +425,7 @@ def resonant_orbit(
     op.time_selector.time_reference = _time_ref(ctx, time_ref)
     op.make_nodes()
     _check_op_error(op, f"resonant_orbit({numerator}/{denominator})")
-    return execute_next_node(ctx, wait_comms=wait_comms) if execute else Ok()
+    return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
 
 
 def match_planes(
@@ -341,6 +435,9 @@ def match_planes(
     min_rel_inc_deg: float = 0.5,
     execute: bool = True,
     wait_comms: bool = True,
+    *,
+    max_dv_ms: float | None = None,
+    max_wait_s: float | None = None,
 ) -> Outcome:
     """Match orbital plane with a target body via MechJeb OperationPlane."""
     bodies = ctx.sc.bodies
@@ -360,7 +457,7 @@ def match_planes(
     op.make_nodes()
     _check_op_error(op, f"match_planes({body_name})")
     log.info("Matching orbital plane with %s (rel inc %.2f deg -> 0 deg).", body_name, rel_inc)
-    return execute_next_node(ctx, wait_comms=wait_comms) if execute else Ok()
+    return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
 
 
 def transfer_to_body(
@@ -371,6 +468,9 @@ def transfer_to_body(
     wait_comms: bool = True,
     avoid_obstruction: bool = True,
     max_avoid_attempts: int = 8,
+    *,
+    max_dv_ms: float | None = None,
+    max_wait_s: float | None = None,
 ) -> Outcome:
     """Plan/execute MechJeb Hohmann transfer to `body_name`, auto-warping >= 2 h if a sibling moon obstructs next_orbit."""
     bodies = ctx.sc.bodies
@@ -409,17 +509,27 @@ def transfer_to_body(
             break
 
         if attempt + 1 >= attempts:
-            log.warning(
-                "Transfer to %s still obstructed by %s after %d attempts — executing anyway.",
+            log.error(
+                "Transfer to %s still obstructed by %s after %d attempts — clearing node and aborting transfer.",
                 body_name,
                 n_nxt.body.name,
                 attempts,
             )
-            break
+            clear_nodes(ctx)
+            return Failed(
+                reason=f"Transfer to {body_name} still obstructed by {n_nxt.body.name} after {attempts} attempts."
+            )
 
         if not getattr(ctx, "autowarp", True):
-            log.warning("Planned %s transfer clips %s SOI, but autowarp is disabled.", body_name, n_nxt.body.name)
-            break
+            log.error(
+                "Planned %s transfer clips %s SOI and autowarp is disabled — clearing node.",
+                body_name,
+                n_nxt.body.name,
+            )
+            clear_nodes(ctx)
+            return Failed(
+                reason=f"Transfer to {body_name} obstructed by {n_nxt.body.name} while autowarp is disabled."
+            )
 
         step_s = max(7200.0, 0.5 * ctx.vessel.orbit.period)
         log.warning(
@@ -433,7 +543,7 @@ def transfer_to_body(
         clear_nodes(ctx)
         warp.warp_to(ctx, ctx.sc.ut + step_s, lead_s=0.0, label=f"clear {n_nxt.body.name} phase")
 
-    return execute_next_node(ctx, wait_comms=wait_comms) if execute else Ok()
+    return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
 
 
 def interplanetary_transfer_to(
@@ -442,6 +552,9 @@ def interplanetary_transfer_to(
     wait_for_phase_angle: bool = True,
     execute: bool = True,
     wait_comms: bool = True,
+    *,
+    max_dv_ms: float | None = None,
+    max_wait_s: float | None = None,
 ) -> Outcome:
     """Plan (and optionally execute) a MechJeb OperationInterplanetaryTransfer burn to `body_name`."""
     bodies = ctx.sc.bodies
@@ -472,7 +585,7 @@ def interplanetary_transfer_to(
         nodes[0].delta_v,
         nodes[0].time_to / 21600.0,
     )
-    return execute_next_node(ctx, wait_comms=wait_comms) if execute else Ok()
+    return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
 
 
 def course_correction(
@@ -480,6 +593,9 @@ def course_correction(
     final_pe_km: float,
     execute: bool = True,
     wait_comms: bool = True,
+    *,
+    max_dv_ms: float | None = None,
+    max_wait_s: float | None = None,
 ) -> Outcome:
     """Plan (and optionally execute) a MechJeb OperationCourseCorrection node to `final_pe_km`."""
     clear_nodes(ctx)
@@ -487,7 +603,7 @@ def course_correction(
     op.final_periapsis_altitude = final_pe_km * 1000.0
     op.make_nodes()
     _check_op_error(op, f"course_correction({final_pe_km} km)")
-    return execute_next_node(ctx, wait_comms=wait_comms) if execute else Ok()
+    return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
 
 
 def moon_return(
@@ -495,29 +611,89 @@ def moon_return(
     kerbin_pe_km: float = 38.0,
     execute: bool = True,
     wait_comms: bool = True,
+    *,
+    align_polar: bool = False,
+    max_dv_ms: float | None = None,
+    max_wait_s: float | None = None,
 ) -> Outcome:
-    """Plan (and optionally execute) a MechJeb OperationMoonReturn burn targeting `kerbin_pe_km`."""
-    clear_nodes(ctx)
+    """Plan (and optionally execute) a MechJeb OperationMoonReturn burn targeting `kerbin_pe_km`.
+
+    When `align_polar=True`, steps across up to half a lunar orbital period to find a low-dV
+    polar ejection window before executing (avoiding costly out-of-plane returns).
+    """
     op = ctx.mj.maneuver_planner.operation_moon_return
     op.moon_return_altitude = kerbin_pe_km * 1000.0
-    op.make_nodes()
-    _check_op_error(op, f"moon_return({kerbin_pe_km} km)")
-    return execute_next_node(ctx, wait_comms=wait_comms) if execute else Ok()
 
+    if not align_polar:
+        clear_nodes(ctx)
+        op.make_nodes()
+        _check_op_error(op, f"moon_return({kerbin_pe_km} km)")
+        return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
 
-def kill_relative_velocity(
-    ctx: FlightContext,
-    time_ref: str = "closest_approach",
-    lead_time: float = 15.0,
-    execute: bool = True,
-    wait_comms: bool = True,
-) -> Outcome:
-    """Plan (and optionally execute) a MechJeb OperationKillRelVel node at `time_ref`."""
+    body = ctx.vessel.orbit.body
+    parent_body = body.orbit.body if body.orbit is not None else None
+    moon_period_s = float(body.orbit.period) if body.orbit is not None and body.orbit.period > 0.0 else 1_077_311.0
+    max_checks = 15
+    step_s = max(1800.0, (0.55 * moon_period_s) / max(1, max_checks - 1))
+
+    if max_dv_ms is not None:
+        threshold_dv = float(max_dv_ms)
+    else:
+        sma = max(float(body.equatorial_radius), float(ctx.vessel.orbit.semi_major_axis))
+        v_circ = math.sqrt(float(body.gravitational_parameter) / sma)
+        threshold_dv = max(220.0, 0.65 * v_circ)
+
+    best_dv = float("inf")
+    can_warp = getattr(ctx, "autowarp", True)
+    checks = max_checks if can_warp else 1
+
+    for attempt in range(checks):
+        clear_nodes(ctx)
+        op.make_nodes()
+        err = (op.error_message or "").strip()
+        nodes = ctx.vessel.control.nodes
+        if err or not nodes:
+            log.warning(
+                "Polar %s return check [%d/%d] failed (%s); stepping +%.1fh.",
+                body.name,
+                attempt + 1,
+                checks,
+                err or "no node",
+                step_s / 3600.0,
+            )
+            clear_nodes(ctx)
+            if attempt + 1 < checks:
+                warp.warp_to(ctx, ctx.sc.ut + step_s, label=f"{body.name} polar TEI +{step_s / 3600.0:.1f}h")
+            continue
+
+        node = nodes[0]
+        dv = float(node.delta_v)
+        wait_s = float(node.ut - ctx.sc.ut)
+        best_dv = min(best_dv, dv)
+        log.info(
+            "Polar %s return check [%d/%d]: planned dV=%.1f m/s in T-%.0fs (threshold <= %.0f m/s).",
+            body.name,
+            attempt + 1,
+            checks,
+            dv,
+            max(0.0, wait_s),
+            threshold_dv,
+        )
+        wait_ok = max_wait_s is None or (-10.0 <= wait_s <= max_wait_s)
+        n_nxt = node.orbit.next_orbit
+        escapes_to_parent = parent_body is None or (n_nxt is not None and n_nxt.body == parent_body)
+        if dv <= threshold_dv and wait_ok and escapes_to_parent:
+            log.info("Aligned polar %s return window found (%.1f m/s).", body.name, dv)
+            return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
+
+        clear_nodes(ctx)
+        if attempt + 1 < checks:
+            warp.warp_to(ctx, ctx.sc.ut + step_s, label=f"{body.name} polar TEI +{step_s / 3600.0:.1f}h")
+
     clear_nodes(ctx)
-    op = ctx.mj.maneuver_planner.operation_kill_rel_vel
-    op.time_selector.time_reference = _time_ref(ctx, time_ref)
-    if time_ref == "x_from_now":
-        op.time_selector.lead_time = lead_time
-    op.make_nodes()
-    _check_op_error(op, f"kill_relative_velocity({time_ref})")
-    return execute_next_node(ctx, wait_comms=wait_comms) if execute else Ok()
+    return Failed(
+        reason=(
+            f"No aligned polar {body.name} return window <= {threshold_dv:.0f} m/s found across {checks} check(s) "
+            f"(best seen: {best_dv:.1f} m/s)."
+        )
+    )

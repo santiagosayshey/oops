@@ -10,7 +10,7 @@ import re
 import time
 from typing import Callable, TextIO
 
-from .connection import FlightContext
+from .connection import FlightContext, stage_dv_ms
 from .log import LOGS_DIR, get_logger
 
 log = get_logger("recorder")
@@ -137,25 +137,10 @@ def _warp_multiplier(sc) -> int:
 
 def _read_dv_ms(ctx: FlightContext, v, current_stage: int) -> float:
     """Return active-stage (or remaining total) vacuum delta-v in m/s via KER, or 0.0."""
-    try:
-        conn = getattr(ctx, "conn", None)
-        ker = getattr(conn, "kerbal_engineer_redux", None) if conn is not None else None
-        if ker is not None and ker.available:
-            stages = list(ker.stages(v))
-            if not stages:
-                return 0.0
-            for s in stages:
-                if int(s.number) == current_stage:
-                    dv = float(s.delta_v)
-                    if math.isfinite(dv) and dv > 0.0:
-                        return round(dv, 1)
-                    break
-            totals = [float(s.total_delta_v) for s in stages if math.isfinite(float(s.total_delta_v))]
-            if totals:
-                return round(max(0.0, max(totals)), 1)
-    except Exception:
-        pass
-    return 0.0
+    dv = stage_dv_ms(ctx, total=False, vessel=v, current_stage=current_stage)
+    if dv <= 0.0:
+        dv = stage_dv_ms(ctx, total=True, vessel=v)
+    return round(dv, 1) if dv > 0.0 else 0.0
 
 
 def _read_fuel_and_ec(v) -> tuple[float, float, float]:

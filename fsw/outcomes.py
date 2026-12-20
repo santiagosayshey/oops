@@ -23,16 +23,11 @@ class Tipped:
 
 
 @dataclass(frozen=True)
-class NoSignal:
-    detail: str = ""
-
-
-@dataclass(frozen=True)
 class Failed:
     reason: str = ""
 
 
-Outcome = Ok | BurnedOut | Tipped | NoSignal | Failed
+Outcome = Ok | BurnedOut | Tipped | Failed
 
 
 @dataclass(frozen=True)

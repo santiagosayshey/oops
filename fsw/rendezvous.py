@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 import time
 
+import krpc
+
 from .connection import FlightContext
 from .log import get_logger, play_jingle
 from .outcomes import Failed, Ok, Outcome
@@ -233,6 +235,9 @@ def dock_with_target(
     da.speed_limit = speed_limit
     da.force_roll = False
 
+    initial_vessel = v
+    initial_parts = len(v.parts.all)
+    initial_target_parts = len(target.parts.all)
     tgt_name = str(target.name)
     log.info("Engaging MechJeb Docking Autopilot -> '%s' (speed limit %.2f m/s).", tgt_name, speed_limit)
     da.enabled = True
@@ -241,14 +246,19 @@ def dock_with_target(
 
     last_status = ""
     last_debug = 0.0
+    conn_err: Exception | None = None
     try:
         while da.enabled:
             try:
                 if my_port.state == docked:
                     break
                 dist, rspd = relative_state(ctx.vessel, target)
-            except Exception:
-                # Target vessel (or my_port reference) merges the instant hard-dock completes.
+            except (krpc.error.ConnectionError, OSError) as exc:
+                conn_err = exc
+                log.error("kRPC connection lost during docking: %s", exc)
+                break
+            except (krpc.error.ServerError, ValueError, KeyError, RuntimeError):
+                # Target vessel (or my_port reference) invalidates the instant hard-dock merges vessels.
                 break
             now = time.monotonic()
             status = da.status
@@ -272,26 +282,66 @@ def dock_with_target(
         except Exception:
             pass
 
+    if conn_err is not None:
+        return Failed(reason=f"kRPC connection lost during docking: {conn_err}")
+
     time.sleep(1.0)
     try:
-        target_merged = target not in ctx.sc.vessels
-    except Exception:
-        target_merged = True
-    if target_merged or my_port.state == docked:
+        live_vessels = list(ctx.sc.vessels)
+        live_vessel = ctx.vessel
+        live_parts = len(live_vessel.parts.all)
+    except (krpc.error.RemoteError, OSError) as exc:
+        return Failed(reason=f"Could not verify docking state over kRPC: {exc}")
+
+    port_now_docked = False
+    try:
+        port_now_docked = my_port.state == docked
+    except (krpc.error.ServerError, ValueError, KeyError, RuntimeError):
+        port_now_docked = False
+
+    target_merged_into_us = (target not in live_vessels) and (live_parts > initial_parts)
+    we_merged_into_target = (
+        (initial_vessel not in live_vessels)
+        and (live_vessel == target)
+        and (live_parts > initial_target_parts)
+    )
+    if target_merged_into_us or we_merged_into_target or port_now_docked:
         play_jingle("docking")
-        log.info("Hard dock confirmed on %s.", ctx.vessel.name)
+        log.info("Hard dock confirmed on %s.", live_vessel.name)
         record_sample(ctx, "docking", force=True)
         record_event(ctx, "docking", f"Hard Dock: {tgt_name}")
-        return Ok(detail=f"Docked ({ctx.vessel.name})")
+        return Ok(detail=f"Docked ({live_vessel.name})")
     return Failed(reason=f"Docking autopilot ended without hard dock (last status: '{last_status}').")
 
 
-def undock(ctx: FlightContext, settle_s: float = 20.0, backaway_s: float = 1.5) -> Outcome:
-    """Undock the active vessel from any docked port, back clear via RCS, and let it drift clear."""
+def undock(
+    ctx: FlightContext,
+    settle_s: float = 20.0,
+    backaway_s: float = 1.5,
+    *,
+    part_name: str | None = None,
+) -> Outcome:
+    """Undock the active vessel from a docked port, back clear via RCS, and let it drift clear."""
     docked = ctx.sc.DockingPortState.docked
-    ports = [p for p in ctx.vessel.parts.docking_ports if p.state == docked]
+    ports = [
+        p
+        for p in ctx.vessel.parts.docking_ports
+        if p.state == docked and (part_name is None or p.part.name == part_name)
+    ]
     if not ports:
-        return Failed(reason="No docked port found on active vessel.")
+        label = f" matching '{part_name}'" if part_name else ""
+        return Failed(reason=f"No docked port{label} found on active vessel.")
+    if part_name is None and len(ports) > 1:
+        names = ", ".join(f"{p.part.title} ({p.part.name})" for p in ports)
+        log.warning(
+            "Multiple docked ports (%d) on %s (%s) — pass part_name= explicitly to undock safely.",
+            len(ports),
+            ctx.vessel.name,
+            names,
+        )
+        return Failed(
+            reason=f"Multiple docked ports ({len(ports)}) on {ctx.vessel.name} — specify part_name= to undock safely."
+        )
     log.info("Undocking from %s.", ports[0].part.title)
     ports[0].undock()
     time.sleep(2.0)

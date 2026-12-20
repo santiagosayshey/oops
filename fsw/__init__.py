@@ -12,10 +12,11 @@ from .aircraft import (
     takeoff_runway,
 )
 from .ascent import AscentConfig, launch_to_orbit, suborbital_hop
-from .connection import FlightContext, connect
-from .craft import Craft, stage_dv_ms
+from .bodies import BODIES, BodySpec, body_spec, safe_warp_altitude_km
+from .connection import FlightContext, connect, stage_dv_ms
+from .craft import Craft
 from .landing import airless_liftoff_to_orbit, land_on_body, pick_flat_site, wait_until_settled
-from .log import beep, countdown, get_logger, mission_log, play_jingle, setup_logging, teardown_logging
+from .log import beep, countdown, get_logger, play_jingle, setup_logging, teardown_logging
 from .maneuver import (
     change_apoapsis,
     change_inclination,
@@ -25,7 +26,6 @@ from .maneuver import (
     course_correction,
     execute_next_node,
     interplanetary_transfer_to,
-    kill_relative_velocity,
     match_planes,
     moon_return,
     resonant_orbit,
@@ -33,7 +33,7 @@ from .maneuver import (
     transfer_to_body,
 )
 from .mission import Mission, MissionAbort
-from .outcomes import BurnedOut, Failed, NoSignal, Ok, Outcome, ScienceResult, Tipped
+from .outcomes import BurnedOut, Failed, Ok, Outcome, ScienceResult, Tipped
 from .payload import deploy_solar_and_antennas, start_scansat_scanners, stow_solar_and_antennas
 from .recorder import FLIGHTS_DIR, FlightRecorder, record_event, record_sample
 from .reentry import arm_parachutes, deorbit_to_ksc, lock_sas_retrograde, reenter_and_land
@@ -70,6 +70,8 @@ __all__ = [
     "AeroWarpGovernor",
     "AscentConfig",
     "BAROMETER",
+    "BODIES",
+    "BodySpec",
     "BurnedOut",
     "COLLECT",
     "CREW_REPORT",
@@ -84,7 +86,6 @@ __all__ = [
     "MATERIALS",
     "Mission",
     "MissionAbort",
-    "NoSignal",
     "Ok",
     "Outcome",
     "RUNWAY_GATES",
@@ -100,6 +101,7 @@ __all__ = [
     "arm_parachutes",
     "autoland_runway",
     "beep",
+    "body_spec",
     "change_apoapsis",
     "change_inclination",
     "change_periapsis",
@@ -120,12 +122,10 @@ __all__ = [
     "get_logger",
     "hold_warp",
     "interplanetary_transfer_to",
-    "kill_relative_velocity",
     "land_on_body",
     "launch_to_orbit",
     "lock_sas_retrograde",
     "match_planes",
-    "mission_log",
     "moon_return",
     "pick_flat_site",
     "play_jingle",
@@ -136,6 +136,7 @@ __all__ = [
     "rendezvous_with_target",
     "resonant_orbit",
     "run_science",
+    "safe_warp_altitude_km",
     "set_smart_ass",
     "setup_logging",
     "stage_dv_ms",

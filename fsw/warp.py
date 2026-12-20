@@ -5,28 +5,23 @@ from __future__ import annotations
 import math
 import time
 
+from .bodies import BODIES, safe_warp_altitude_km as _safe_warp_altitude_km
 from .connection import FlightContext
 from .log import get_logger, play_jingle
 from .recorder import record_event, record_sample
 
 log = get_logger("warp")
 
-# Recommended parking/phasing altitudes (km) cleanly above KSP's fast rails-warp floors
-# (Kerbin >= 120 km -> 100x, Mun >= 60 km -> 100x, Minmus >= 30 km -> 50x, Duna >= 100 km -> 100x).
+# Recommended parking/phasing altitudes (km) cleanly above KSP's fast rails-warp floors,
+# derived from the canonical body table in fsw.bodies (kept here for backwards compatibility).
 SAFE_WARP_ALTITUDE_KM: dict[str, float] = {
-    "kerbin": 122.0,
-    "mun": 62.0,
-    "minmus": 31.0,
-    "duna": 102.0,
-    "ike": 52.0,
-    "eve": 182.0,
-    "gilly": 12.0,
+    key: spec.safe_warp_km for key, spec in BODIES.items()
 }
 
 
 def safe_warp_altitude_km(body_name: str, default_km: float = 100.0) -> float:
     """Return a body's recommended orbital altitude (km) cleanly above KSP's fast rails-warp floor."""
-    return SAFE_WARP_ALTITUDE_KM.get(body_name.strip().lower(), float(default_km))
+    return _safe_warp_altitude_km(body_name, default_km=default_km)
 
 
 def stop(ctx: FlightContext) -> None:
