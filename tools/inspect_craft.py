@@ -222,6 +222,7 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
                             att_nodes[node_name] = m_att.group(1)
         bottom_child = att_nodes.get("bottom")
         decoupler_enabled = True
+        fairing_staging_enabled = True
         docking_crossfeed: bool | None = None
         modules: set[str] = set()
         abort_actions: dict[str, set[str]] = defaultdict(set)
@@ -241,6 +242,9 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
                 m_cf = re.search(r"^\s*crossfeed\s*=\s*(\S+)", mblk, re.M)
                 docking_crossfeed = (m_cf.group(1).strip().lower() != "false") if m_cf else True
             elif mod_name == "ModuleProceduralFairing":
+                m_se = re.search(r"^\s*stagingEnabled\s*=\s*(\S+)", mblk, re.M)
+                if m_se and m_se.group(1).lower() == "false":
+                    fairing_staging_enabled = False
                 m_ic = re.search(r"^\s*interstageCraftID\s*=\s*(\S+)", mblk, re.M)
                 if m_ic and m_ic.group(1).strip() not in ("", "0"):
                     fairing_interstage_id = m_ic.group(1).strip()
@@ -287,6 +291,7 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
                 "torque": float(spec.get("torque", 0.0)),
                 "is_decoupler": bool(spec.get("is_decoupler", False)) and decoupler_enabled,
                 "decoupler_enabled": decoupler_enabled,
+                "fairing_staging_enabled": fairing_staging_enabled,
                 "is_engine_plate": is_engine_plate,
                 "decoupled_child": bottom_child if is_engine_plate else None,
                 "is_clamp": bool(spec.get("is_clamp", False)),
@@ -951,7 +956,7 @@ def inspect_craft(path: Path, payload_t: float = 0.0, body: str = "Kerbin") -> i
             has_rnd = True
         if any(k in low for k in ("sasmodule", "advsasmodule", "probecorehex", "probecoreocto")):
             has_rw = True
-        if "solar" in low:
+        if "solar" in low or "ModuleDeployableSolarPanel" in p["modules"]:
             has_solar = True
         if "antenna" in low or "relay" in low or "dish" in low:
             has_antenna = True
@@ -988,6 +993,8 @@ def inspect_craft(path: Path, payload_t: float = 0.0, body: str = "Kerbin") -> i
                 bits.append(f"thrust={p['thrust_str']}%")
             if p["fsm"]:
                 bits.append(f"fairing_xs={p['fsm']}")
+            if not p["fairing_staging_enabled"]:
+                bits.append("staging=off")
             stages.setdefault(p["istg"], []).append((y, uid, " ".join(bits)))
 
     print("\nStaging (bottom -> top):")
@@ -1142,7 +1149,7 @@ def _print_parts_table(craft_path: Path) -> int:
         wet = p["dry_mass"] + sum(amt * RESOURCE_DENSITY.get(rn, 0.0) for rn, amt in p["resources"].items())
         total_wet += wet
         res_s = ", ".join(f"{rn}={amt:.0f}" for rn, amt in p["resources"].items() if amt > 0.01)
-        stg_s = "off" if not p["decoupler_enabled"] else str(p["istg"])
+        stg_s = "off" if (not p["decoupler_enabled"] or not p["fairing_staging_enabled"]) else str(p["istg"])
         print(f"  y={p['y']:6.2f} stg={stg_s:>3s} wet={wet:6.3f}t  {p['base']:34s} {res_s}")
     print(f"TOTAL WET: {total_wet:.3f} t")
     return 0
