@@ -10,7 +10,7 @@
   - **`Athena 3` Capsule Reentry Calibrated:** Upgraded `fsw/reentry.py` executed `83.5 m/s` deorbit + `-2.0 m/s` live Trajectories trim (`Pe 22.0 km`, pre-sep aim `-70.80°`), clean `95 km` SM sep, and intact `RC.stack` landing at `(+0.089, -78.761)` (`+$17,169` recovered) — measured exact **`8.0°`** west shortfall from dropping the full-fuel `9.5 t` LKO SM. Shifted `_DEFAULT_CAPSULE_TARGET_LON` to `-66.0°` (`fsw/reentry.py`) and updated `Athena 3` `sm_sep_bias_deg` (`2.0°` dry lunar / `8.0°` full LKO) in `fleet.md` and `ksp-reference`.
   - **Open VAB / Mod Maintenance Items:**
     1. `Avalanche Plumes` removed (`RestockWaterfallExpansion` stays — it was Avalanche causing SRB FPS/lighting issues).
-    2. `Titan 2` SRBs rotated cleanly to VAB `X = ±4.28 m` (`Subassemblies/Titan 2.craft` saved), **one 5-second staging fix left:** drag the `19× Vesuvius` group from Stage 2 back down into Stage 3 (with `2× Clydesdale` + `4× Clamps`) and re-save both `VAB/Titan 2` and `Subassemblies/Titan 2` to return to `1.35` SL TWR / `0` blockers.
+    2. `Titan 2` (`VAB/Titan 2.craft`) verified **`0` blockers / `0` warnings** (`X = ±4.28 m` N/S SRBs, `1.35` SL TWR, `1.24` core sep Vac, `3,789 m/s` Vac at `+150 t` payload; overwrite `Subassemblies/Titan 2` with the fixed `02:14` save if not yet updated).
 - **GitHub Repo, README & Highlight Reel Live (`https://github.com/santiagosayshey/oops`):**
   - Public repo connected (`origin`), `README.md` with agency flag (`assets/oops_flag.png`), slogan, and Conventional Commits (`AGENTS.md` Rule 7).
   - `HIGHLIGHTS.md` created (`30` curated HUD-free WebP shots, `3.26 MB` in `docs/highlights/`). Optional follow-up: capture 3 Mission Control V5 screenshots (`/`, `/studio`, `/flights`) into `assets/mc/` for `README.md`.
@@ -20,6 +20,6 @@
 1. **Architecture Discussion — `fsw/fleet/` Protocols for Rockets & Payloads:**
    - Extend the proven `fsw/fleet/` protocol pattern (`Helios2` / `Spaceplane`) to **Launch Vehicles** (`Titan2`, `Atlas2`, `Kronos1`, `Atlas1`, `Hyperion1`) and **Spacecraft/Payloads** (`Athena3`, `Phoebe3`).
    - Goal: keep thin, declarative wrappers over `Craft` that own each vehicle's verified part constants, `stop_stage` lookup, S2-attachment detection, `les_alt_km`, `collect_science=False`, and calibrated reentry/bias constants — debloating mission scripts, improving determinism, and stopping agents from carrying wrong numbers across craft.
-2. **Quick Housekeeping (`~2` min):** Drag `Titan 2`'s `19× Vesuvius` back into Stage 3 (`VAB/Titan 2` + `Subassemblies/Titan 2`) and optionally drop 3 Mission Control V5 screenshots into `assets/mc/`.
+2. **Quick Housekeeping (`~1` min):** Overwrite `Subassemblies/Titan 2` from the verified `VAB/Titan 2` save if not already refreshed, and optionally drop 3 Mission Control V5 screenshots into `assets/mc/`.
 3. **`Ares 3` Duna Flight (`Y29 D107` window):** Author `missions/ares_3.py` (now that `Hestia 1` has `> 600` days of Snacks) and fly the Duna polar orbiter + lander stack.
 4. **Backlog:** `Ares 4` (Duna Rover + Breaking Ground coaxial drone), `Odysseus 1` `3.75 m` redesign, `Helios 2` Block 2 fun additions (Canadarm bay-sill arm, bay/docking/nav lighting, modular Spacelab bay pallets), and optional `Talon F-16` build.
