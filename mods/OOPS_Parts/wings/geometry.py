@@ -58,17 +58,18 @@ STOCK_BIGS_6M_UPPER_PROFILE: tuple[tuple[float, float], ...] = (
     (+0.9650, 0.3239),  # 7:  Flat structural fuel deck aft crest
     (+2.4301, 0.3240),  # 8:  Flat structural fuel deck fwd crest
     (+2.7816, 0.3127),  # 9:  Fwd shoulder 1
-    (+3.1199, 0.2994),  # 10: RCC leading-edge collar seam
-    (+3.3539, 0.2468),  # 11: RCC curve 1
-    (+3.5448, 0.1951),  # 12: RCC curve 2
-    (+3.6497, 0.1456),  # 13: RCC curve 3
-    (+3.7043, 0.0971),  # 14: RCC curve 4
-    (+3.7440, 0.0485),  # 15: RCC curve 5
-    (+3.7602, 0.0000),  # 16: LE nose
+    (+2.9752, 0.3051),  # 10: Inner edge of stock flush black skirt (d_le = 0.7850 m)
+    (+3.1199, 0.2994),  # 11: RCC leading-edge collar seam (d_le = 0.6403 m)
+    (+3.3539, 0.2468),  # 12: RCC curve 1
+    (+3.5448, 0.1951),  # 13: RCC curve 2
+    (+3.6497, 0.1456),  # 14: RCC curve 3
+    (+3.7043, 0.0971),  # 15: RCC curve 4
+    (+3.7440, 0.0485),  # 16: RCC curve 5
+    (+3.7602, 0.0000),  # 17: LE nose
 )
 
 # Centered 3.75 m Big-S airfoil profile (Y in [-1.875, +1.875], exact 0.648 m Big-S thickness,
-# matching 0.440 m rounded TE for Big-S Elevon compatibility and rounded RCC LE).
+# matching 0.440 m rounded TE for Big-S Elevon compatibility and rounded RCC LE + black skirt).
 BIGS_375_UPPER_PROFILE: tuple[tuple[float, float], ...] = (
     (-1.8750, 0.0000),  # 0:  TE tip
     (-1.8624, 0.0791),  # 1:  TE round 1
@@ -80,13 +81,14 @@ BIGS_375_UPPER_PROFILE: tuple[tuple[float, float], ...] = (
     (+0.1800, 0.3239),  # 7:  Flat structural fuel deck aft crest
     (+0.9200, 0.3240),  # 8:  Flat structural fuel deck fwd crest
     (+1.1500, 0.3127),  # 9:  Fwd shoulder 1
-    (+1.3400, 0.2994),  # 10: RCC leading-edge collar seam
-    (+1.5350, 0.2468),  # 11: RCC curve 1
-    (+1.6900, 0.1951),  # 12: RCC curve 2
-    (+1.7800, 0.1456),  # 13: RCC curve 3
-    (+1.8280, 0.0971),  # 14: RCC curve 4
-    (+1.8610, 0.0485),  # 15: RCC curve 5
-    (+1.8750, 0.0000),  # 16: LE nose
+    (+1.2250, 0.3074),  # 10: Inner edge of stock flush black skirt (d_le = 0.6500 m)
+    (+1.3400, 0.2994),  # 11: RCC leading-edge collar seam (d_le = 0.5350 m)
+    (+1.5350, 0.2468),  # 12: RCC curve 1
+    (+1.6900, 0.1951),  # 13: RCC curve 2
+    (+1.7800, 0.1456),  # 14: RCC curve 3
+    (+1.8280, 0.0971),  # 15: RCC curve 4
+    (+1.8610, 0.0485),  # 16: RCC curve 5
+    (+1.8750, 0.0000),  # 17: LE nose
 )
 
 # Profile vertex indices delimiting material/UV zones on (CurvedFront, ElevonBack)
@@ -94,19 +96,25 @@ IDX_TE_TIP: int = 0
 IDX_TE_SHOULDER: int = 4   # Indices 0..4 = Trailing Edge trim/cove
 IDX_CREST_AFT: int = 7     # First full-thickness (0.324 m) crest station
 IDX_CREST_FWD: int = 8     # Forward full-thickness (0.324 m) crest station
-IDX_RCC_COLLAR: int = 10   # Indices 4..10 = Main TPS Wing Skin
-IDX_LE_NOSE: int = 16      # Indices 10..16 = RCC Leading Edge
+IDX_SKIRT_EDGE: int = 10   # Indices 4..10 = Main TPS Wing Skin; 10..11 = Stock flush black skirt
+IDX_RCC_COLLAR: int = 11   # Indices 11..17 = Segmented grey RCC nose
+IDX_LE_NOSE: int = 17      # LE nose tip
 
 # Exact normalized stock Big-S leading-edge thickness curve `(d_inward_m, g(d))`:
 #   g(0.0000) = 0.0000
-#   g(0.6403) = 0.9241  (exact RCC collar seam)
-#   g(1.3301) = 1.0000  (exact full crest)
+#   g(0.6403) = 0.9241  (exact grey RCC / black skirt seam, idx 6)
+#   g(0.7850) = 0.9417  (exact stock flush black skirt / white skin seam, idx 7)
+#   g(1.3301) = 1.0000  (exact full crest, idx 9)
 LE_BLEND_CURVE: tuple[tuple[float, float], ...] = tuple(
     (3.7602 - y, z / HALF_THICKNESS_M) for y, z in reversed(STOCK_BIGS_6M_UPPER_PROFILE[IDX_CREST_FWD:])
 )
-LE_BLEND_RCC_IDX: int = 6                       # Index in LE_BLEND_CURVE where d = 0.6403 m
-LE_BLEND_RCC_WIDTH_M: float = 3.7602 - 3.1199   # 0.6403 m (dark matte RCC wrap width)
-LE_BLEND_FULL_WIDTH_M: float = 3.7602 - 2.4301  # 1.3301 m (full crest transition)
+LE_BLEND_RCC_IDX: int = 6                         # Index in LE_BLEND_CURVE where d = 0.6403 m
+LE_BLEND_SKIRT_IDX: int = 7                       # Index in LE_BLEND_CURVE where d = 0.7850 m
+LE_BLEND_RCC_WIDTH_M: float = 3.7602 - 3.1199     # 0.6403 m (segmented grey RCC width)
+LE_BLEND_SKIRT_WIDTH_M: float = 3.7602 - 2.9752   # 0.7850 m (grey RCC + 14.47 cm stock flush black skirt)
+LE_BLEND_FULL_WIDTH_M: float = 3.7602 - 2.4301    # 1.3301 m (full crest transition)
+# Exact arc-length fraction of the 14.47 cm stock black skirt inside the 0.7850 m total dark LE band
+SKIRT_UV_SPLIT: float = 0.160
 
 # Forbidden developer/code jargon substrings in any player-facing `.cfg` UI string
 FORBIDDEN_CFG_UI_TERMS: tuple[str, ...] = (
@@ -199,7 +207,7 @@ def build_connector_profile(
             back_style=back_style,
             upper=tuple(base_upper),
             te_end=IDX_TE_SHOULDER,
-            skin_end=IDX_RCC_COLLAR,
+            skin_end=IDX_SKIRT_EDGE,
             te_zone="te_trim",
             le_zone="rcc_le",
         )
@@ -215,8 +223,8 @@ def build_connector_profile(
         ]
         fwd_pts = list(base_upper[IDX_CREST_FWD + 1 :])
         pts = tuple([(y_min, 0.0), (y_min, z_bev)] + deck_pts + fwd_pts)
-        # Index of IDX_RCC_COLLAR inside pts: 2 + n_deck_segs + (IDX_RCC_COLLAR - IDX_CREST_FWD)
-        skin_end = 2 + n_deck_segs + (IDX_RCC_COLLAR - IDX_CREST_FWD)
+        # Index of IDX_SKIRT_EDGE inside pts: 2 + n_deck_segs + (IDX_SKIRT_EDGE - IDX_CREST_FWD)
+        skin_end = 2 + n_deck_segs + (IDX_SKIRT_EDGE - IDX_CREST_FWD)
         return EdgeProfileSpec(
             front_style=front_style,
             back_style=back_style,
@@ -559,8 +567,8 @@ def eval_flush_blend_z(
 
 
 def flush_blend_zone(d_side: float, d_front: float) -> str:
-    """Return UV zone (`rcc_le` for `d_side + d_front <= 0.6403 m`, `skin` beyond) on `FlatFront + FlushBlend`."""
-    return "rcc_le" if (d_side + d_front) <= LE_BLEND_RCC_WIDTH_M + 1e-4 else "skin"
+    """Return UV zone (`rcc_le` for `d_side + d_front <= 0.7850 m` [RCC + stock black skirt], `skin` beyond)."""
+    return "rcc_le" if (d_side + d_front) <= LE_BLEND_SKIRT_WIDTH_M + 1e-4 else "skin"
 
 
 def collider_profile_upper(
@@ -572,10 +580,9 @@ def collider_profile_upper(
     y_min = upper[0][0]
     y_max = upper[-1][0]
     if front_style == "CurvedFront" and back_style == "ElevonBack":
-        return [upper[i] for i in (0, 4, 6, 7, 8, 10, 16)]
+        return [upper[i] for i in (0, 4, 6, 7, 8, IDX_RCC_COLLAR, IDX_LE_NOSE)]
     if front_style == "CurvedFront" and back_style == "FlatBack":
-        # Indices after flat rear: 0=(y_min,0), 2=(y_min+bev, z_top), skin_end-2=fwd_crest, skin_end=collar, -1=nose
-        return [(y_min, 0.0), (y_min, HALF_THICKNESS_M), upper[5], upper[7], upper[-1]]
+        return [(y_min, 0.0), (y_min, HALF_THICKNESS_M), upper[5], upper[8], upper[-1]]
     if front_style == "FlatFront" and back_style == "ElevonBack":
         return [upper[0], upper[4], upper[6], upper[7], (y_max, HALF_THICKNESS_M), (y_max, 0.0)]
     return [(y_min, 0.0), (y_min, HALF_THICKNESS_M), (y_max, HALF_THICKNESS_M), (y_max, 0.0)]
@@ -656,7 +663,7 @@ def collider_vertices_ksp(
 
     # Curved corner vertices along outer side (d_side=0) and front face (d_front=0) at key LE_BLEND_CURVE stations
     verts_fb.append((spec.x_min, spec.y_max, 0.0))  # Corner nose apex
-    for k_idx in (3, 6, 8):  # d = 0.1105, 0.6403 (RCC collar), 1.3301 (full crest)
+    for k_idx in (3, LE_BLEND_RCC_IDX, len(LE_BLEND_CURVE) - 1):  # d = 0.1105, 0.6403 (RCC), 1.3301 (full crest)
         dk, gk = LE_BLEND_CURVE[k_idx]
         zk = HALF_THICKNESS_M * gk
         for sgn in (+1.0, -1.0):

@@ -65,9 +65,12 @@ from mods.OOPS_Parts.wings.geometry import (  # noqa: E402
     LE_BLEND_FULL_WIDTH_M,
     LE_BLEND_RCC_IDX,
     LE_BLEND_RCC_WIDTH_M,
+    LE_BLEND_SKIRT_IDX,
+    LE_BLEND_SKIRT_WIDTH_M,
     NRM_STEM,
     NRM_STOCK_STEM,
     ROOT_TUCK_IN_M,
+    SKIRT_UV_SPLIT,
     TEX_SIZE,
     UV_ATLAS_REGIONS,
     WING_SPECS,
@@ -375,14 +378,15 @@ def _build_wing_mesh_flush_blend(
     xs_inboard = [x_split + (k / n_in) * (0.0 - x_split) for k in range(n_in + 1)]
     xs_aft = [x_tip] + xs_inboard  # [x_tip, x_split, ..., 0.0]
 
-    # Arc lengths along LE_BLEND_CURVE[0..LE_BLEND_RCC_IDX] from collar (idx=6 -> 0.0) to nose (idx=0 -> 1.0)
-    rcc_pts = [(d, HALF_THICKNESS_M * g) for d, g in LE_BLEND_CURVE[: LE_BLEND_RCC_IDX + 1]]
+    # Arc lengths along LE_BLEND_CURVE[0..LE_BLEND_SKIRT_IDX] from stock skirt edge (idx=7, d=0.785m -> 0.0)
+    # through grey RCC collar (idx=6, d=0.6403m -> 0.160) to nose (idx=0, d=0.0m -> 1.0)
+    rcc_pts = [(d, HALF_THICKNESS_M * g) for d, g in LE_BLEND_CURVE[: LE_BLEND_SKIRT_IDX + 1]]
     rcc_cum = [0.0]
     for a, b in zip(reversed(rcc_pts), list(reversed(rcc_pts))[1:]):
         rcc_cum.append(rcc_cum[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
     rcc_tot = max(rcc_cum[-1], 1e-6)
-    # t_rcc_by_k[k]: 1.0 at nose (k=0), 0.0 at collar (k=6)
-    t_rcc_by_k = [rcc_cum[LE_BLEND_RCC_IDX - k] / rcc_tot for k in range(LE_BLEND_RCC_IDX + 1)]
+    # t_rcc_by_k[k]: 1.0 at nose (k=0), ~0.160 at RCC collar (k=6), 0.0 at stock black skirt inner edge (k=7)
+    t_rcc_by_k = [rcc_cum[LE_BLEND_SKIRT_IDX - k] / rcc_tot for k in range(LE_BLEND_SKIRT_IDX + 1)]
 
     u_rcc0, v_rcc0, u_rcc1, v_rcc1 = UV_ATLAS_REGIONS["rcc_le"]
     u_te0, v_te0, u_te1, v_te1 = UV_ATLAS_REGIONS["te_trim"]
@@ -491,9 +495,9 @@ def _build_wing_mesh_flush_blend(
                 flip=fl,
             )
 
-        # 5b. Corner contour strips (k=1..7)
+        # 5b. Corner contour strips (k=1..n_levels-2): k < LE_BLEND_SKIRT_IDX (d<=0.785m) -> rcc_le (RCC + stock black skirt!)
         for k in range(1, n_levels - 1):
-            is_rcc = k < LE_BLEND_RCC_IDX
+            is_rcc = k < LE_BLEND_SKIRT_IDX
             for j in range(M):
                 p00, p10, p11, p01 = cc[k][j], cc[k + 1][j], cc[k + 1][j + 1], cc[k][j + 1]
                 if is_rcc:
@@ -1302,16 +1306,14 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
         c11 = img_arr[y1, x1, :]
         return (c00 * (1.0 - fx) + c10 * fx) * (1.0 - fy) + (c01 * (1.0 - fx) + c11 * fx) * fy
 
-    # 2. STOCK-SAMPLED RCC LEADING EDGE + ICONIC STOCK JET-BLACK FLUSH SKIRT
-    # Ground-truth measurements from stock ShuttleDeltaWing.mu + ShuttleWings.dds:
-    #   - Inner ~23% of rcc_le (`lv in [0.00..0.23]`, ~11.2 cm perp): sleek jet-black flush trim skirt
-    #     (`RGB 19..26`, crisp `RGB 40` outer bevel lip, dark seam lines at both edges, satin-matte `A ~68..80`)
-    #     matching stock Swept Ogive (`wingShuttleDelta`) & `wingShuttleRudder` identically!
-    #   - Outer ~77% (`lv in [0.23..1.00]`): de-skewed ShuttleWings.dds Row 1 segmented weathered RCC blocks
-    #     (`u in [0.009..0.6987]` = 6 complete blocks, `v_collar = (168 - 102*u)/2048` -> `v_nose = 20/2048`)
-    #     at calibrated 0.83x luminance and matte alpha matching stock 1:1.
+    # 2. STOCK-SAMPLED RCC LEADING EDGE + EXACT-POSITION STOCK JET-BLACK FLUSH SKIRT
+    # Measured directly from ShuttleDeltaWing.mu + ShuttleWings.dds at X=0 root seam:
+    #   - d = 0.0000..0.6403 m (outer 84% of arc -> lv in [0.160..1.000]): de-skewed ShuttleWings.dds Row 1 RCC blocks
+    #   - d = 0.6403..0.7850 m (inner 16% of arc -> lv in [0.000..0.160]): stock flush jet-black trim skirt (14.47 cm)
+    # Putting SKIRT_UV_SPLIT = 0.160 matches stock Swept Ogive's RCC edge (64.0 cm) and black skirt edge (78.5 cm)
+    # to 0.000 m across the root seam!
     m_le, lu, lv = _region_coords("rcc_le", pad=0.012)
-    skirt_split = 0.230
+    skirt_split = SKIRT_UV_SPLIT
     lv_rcc = np.clip((lv - skirt_split) / (1.0 - skirt_split), 0.0, 1.0)
     u_src = 0.0090 + lu * (0.6987 - 0.0090)
     v_collar_src = (168.0 - 102.0 * u_src) / 2048.0
@@ -1874,18 +1876,19 @@ def build_delta_mesh(
     y_skin_lo = (spec.y_min + 0.018) if back_style == "FlushBack" else spec.uv_skin_y0
     y_skin_hi = spec.uv_skin_y1
 
-    # Physical arc-length lookup along LE_BLEND_CURVE[0..LE_BLEND_RCC_IDX] (d=0 -> t_v=1.0 nose, d=0.6403 -> t_v=0.0 collar)
-    rcc_arc_d = [LE_BLEND_CURVE[k][0] for k in range(LE_BLEND_RCC_IDX + 1)]
+    # Physical arc-length lookup along LE_BLEND_CURVE[0..LE_BLEND_SKIRT_IDX]
+    # (d=0 -> t_v=1.0 nose, d=0.6403 -> t_v=0.160 RCC/skirt seam, d=0.7850 -> t_v=0.0 stock black skirt edge!)
+    rcc_arc_d = [LE_BLEND_CURVE[k][0] for k in range(LE_BLEND_SKIRT_IDX + 1)]
     rcc_arc_cum = [0.0]
-    for k in range(LE_BLEND_RCC_IDX):
+    for k in range(LE_BLEND_SKIRT_IDX):
         da, ga = LE_BLEND_CURVE[k]
         db, gb = LE_BLEND_CURVE[k + 1]
         rcc_arc_cum.append(rcc_arc_cum[-1] + math.hypot(db - da, HALF_THICKNESS_M * (gb - ga)))
     rcc_arc_tot = max(rcc_arc_cum[-1], 1e-6)
 
     def _t_rcc_physical(dy_from_le: float) -> float:
-        d = max(0.0, min(LE_BLEND_RCC_WIDTH_M, dy_from_le))
-        for k in range(LE_BLEND_RCC_IDX):
+        d = max(0.0, min(LE_BLEND_SKIRT_WIDTH_M, dy_from_le))
+        for k in range(LE_BLEND_SKIRT_IDX):
             if d <= rcc_arc_d[k + 1]:
                 f = (d - rcc_arc_d[k]) / max(rcc_arc_d[k + 1] - rcc_arc_d[k], 1e-9)
                 arc_from_nose = rcc_arc_cum[k] + f * (rcc_arc_cum[k + 1] - rcc_arc_cum[k])

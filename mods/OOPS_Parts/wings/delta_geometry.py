@@ -38,8 +38,12 @@ from mods.OOPS_Parts.wings.geometry import (
     HALF_THICKNESS_M,
     IDX_CREST_AFT,
     IDX_CREST_FWD,
+    IDX_LE_NOSE,
     IDX_RCC_COLLAR,
+    IDX_SKIRT_EDGE,
     IDX_TE_SHOULDER,
+    LE_BLEND_FULL_WIDTH_M,
+    LE_BLEND_SKIRT_WIDTH_M,
     NRM_STEM,
     NRM_STOCK_STEM,
     PARTS_SUBDIR,
@@ -155,7 +159,7 @@ class DeltaWingPartSpec:
 
     @property
     def uv_skin_y1(self) -> float:
-        return self.profile_upper[IDX_RCC_COLLAR][0]
+        return self.profile_upper[IDX_SKIRT_EDGE][0]
 
     @property
     def uv_chord_frac(self) -> float:
@@ -295,15 +299,15 @@ def build_delta_station_profile(
 
     w_te_root = prof[IDX_TE_SHOULDER][0] - prof[0][0]
     w_te_full = prof[IDX_CREST_AFT][0] - prof[0][0]
-    w_le_root = prof[-1][0] - prof[IDX_RCC_COLLAR][0]
+    w_le_root = prof[-1][0] - prof[IDX_SKIRT_EDGE][0]   # 0.7850 m = 0.6403 m grey RCC + 0.1447 m stock black skirt
     w_le_full = prof[-1][0] - prof[IDX_CREST_FWD][0]
 
     t_te = [(prof[k][0] - prof[0][0]) / w_te_root for k in range(0, IDX_TE_SHOULDER + 1)]
     t_skin = [
-        (prof[k][0] - prof[IDX_TE_SHOULDER][0]) / (prof[IDX_RCC_COLLAR][0] - prof[IDX_TE_SHOULDER][0])
-        for k in range(IDX_TE_SHOULDER, IDX_RCC_COLLAR + 1)
+        (prof[k][0] - prof[IDX_TE_SHOULDER][0]) / (prof[IDX_SKIRT_EDGE][0] - prof[IDX_TE_SHOULDER][0])
+        for k in range(IDX_TE_SHOULDER, IDX_SKIRT_EDGE + 1)
     ]
-    t_le = [(prof[k][0] - prof[IDX_RCC_COLLAR][0]) / w_le_root for k in range(IDX_RCC_COLLAR, len(prof))]
+    t_le = [(prof[k][0] - prof[IDX_SKIRT_EDGE][0]) / w_le_root for k in range(IDX_SKIRT_EDGE, len(prof))]
 
     if back_style == "ElevonBack":
         if flush_corner:
@@ -330,7 +334,7 @@ def build_delta_station_profile(
                 x=x,
                 upper=tuple(pts),
                 te_end=IDX_TE_SHOULDER,
-                skin_end=IDX_RCC_COLLAR,
+                skin_end=IDX_SKIRT_EDGE,
                 te_zone="te_trim",
                 le_zone="rcc_le",
             )
@@ -361,7 +365,7 @@ def build_delta_station_profile(
             x=x,
             upper=tuple(pts),
             te_end=IDX_TE_SHOULDER,
-            skin_end=IDX_RCC_COLLAR,
+            skin_end=IDX_SKIRT_EDGE,
             te_zone="te_trim",
             le_zone="rcc_le",
         )
@@ -493,16 +497,16 @@ def build_delta_stations(
             stations.append(
                 build_delta_station_profile(spec, x_tip, c_cap, back_style, scale_z=1.0, flush_corner=False)
             )
-            # Sample densely through the 0..1.33 m spanwise RCC + crest transition so FlushBack matches FlushBlend cleanly
-            # Note: on FlushBack, collar is at spanwise d_side = 0.6403 m (u = 1 - 0.6403/span_m) for BOTH Type A & B!
+            # Sample densely through the 0..1.33 m spanwise RCC + black skirt + crest transition
+            # On FlushBack, stock black skirt edge is at spanwise d_side = 0.7850 m for BOTH Type A & B!
             if back_style == "FlushBack":
-                u_collar = max(0.0, min(0.995, 1.0 - 0.6403 / spec.span_m))
-                u_crest = max(0.0, min(0.990, 1.0 - 1.3301 / spec.span_m))
+                u_skirt = max(0.0, min(0.995, 1.0 - LE_BLEND_SKIRT_WIDTH_M / spec.span_m))
+                u_crest = max(0.0, min(0.990, 1.0 - LE_BLEND_FULL_WIDTH_M / spec.span_m))
             else:
-                u_collar = max(0.0, min(0.995, 1.0 - 0.6403 / spec.chord_m))
-                u_crest = max(0.0, min(0.990, 1.0 - 1.3301 / spec.chord_m))
+                u_skirt = max(0.0, min(0.995, 1.0 - LE_BLEND_SKIRT_WIDTH_M / spec.chord_m))
+                u_crest = max(0.0, min(0.990, 1.0 - LE_BLEND_FULL_WIDTH_M / spec.chord_m))
             raw_fracs = sorted(
-                {0.994, 0.985, 0.970, 0.945, round(u_collar, 4), 0.860, round(u_crest, 4), 0.720, 0.550},
+                {0.994, 0.985, 0.970, 0.945, round(u_skirt, 4), 0.860, round(u_crest, 4), 0.720, 0.550},
                 reverse=True,
             )
             fracs = tuple(f for f in raw_fracs if 0.05 < f < 0.996)
@@ -561,7 +565,7 @@ def delta_collider_vertices_ksp(
     def _pick_upper(st: DeltaStation) -> list[tuple[float, float]]:
         u = st.upper
         if back_style == "ElevonBack":
-            return [u[0], u[4], u[7], u[8], u[10], u[16]]
+            return [u[0], u[4], u[7], u[8], u[IDX_RCC_COLLAR], u[IDX_LE_NOSE]]
         return [u[0], u[2], u[6], u[-1]]
 
     root_st = build_delta_station_profile(spec, 0.0, spec.chord_m, back_style, flush_corner=use_flush)

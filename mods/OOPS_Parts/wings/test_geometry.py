@@ -33,6 +33,7 @@ from mods.OOPS_Parts.wings.geometry import (
     LE_BLEND_CURVE,
     LE_BLEND_FULL_WIDTH_M,
     LE_BLEND_RCC_WIDTH_M,
+    LE_BLEND_SKIRT_WIDTH_M,
     ROOT_TUCK_IN_M,
     STOCK_BIGS_6M_UPPER_PROFILE,
     UV_ATLAS_REGIONS,
@@ -145,9 +146,9 @@ class TestBigSWingGeometry(unittest.TestCase):
                     HALF_THICKNESS_M * 0.9241,
                     places=3,
                 )
-                # Diagonal midpoint (d_side=0.32, d_front=0.32 -> sum=0.64): rcc_le boundary!
-                self.assertEqual(flush_blend_zone(0.32, 0.32), "rcc_le")
-                self.assertEqual(flush_blend_zone(0.35, 0.35), "skin")
+                # Diagonal midpoint: d_side + d_front <= 0.7850 m (grey RCC + stock black skirt) -> rcc_le; > 0.7850 m -> skin
+                self.assertEqual(flush_blend_zone(0.39, 0.39), "rcc_le")
+                self.assertEqual(flush_blend_zone(0.42, 0.42), "skin")
                 # Beyond d_side + d_front >= 1.3301: full HALF_THICKNESS_M
                 self.assertAlmostEqual(
                     eval_flush_blend_z(spec, "FlatFront", back, spec.x_min + 0.70, spec.y_max - 0.70),
@@ -301,16 +302,16 @@ class TestBigSDeltaGeometry(unittest.TestCase):
                 self.assertTrue(is_upper_profile_convex(st.upper))
 
         # Regression: BOTH Type A (6x6, 45 deg) AND Type B (3x6, 63.4 deg) on FlushBack+TaperedTip
-        # must match Connector FlushBlend's exact d_side=0.6403 m RCC collar and z(d_side)=HALF_THICKNESS*g(d_side)!
+        # must match stock Swept Ogive & Connector FlushBlend at d_side=0.6403 m (RCC) and d_side=0.7850 m (black skirt)!
         for pid in ("oopsBigSDelta6x6", "oopsBigSDelta3x6"):
             spec = DELTA_SPECS_BY_ID[pid]
-            x_collar = -spec.span_m + LE_BLEND_RCC_WIDTH_M
-            st_col = build_delta_station_profile(
-                spec, x_collar, spec.local_chord(x_collar, "StraightDelta"), "FlushBack", flush_corner=False
+            x_skirt = -spec.span_m + LE_BLEND_SKIRT_WIDTH_M
+            st_sk = build_delta_station_profile(
+                spec, x_skirt, spec.local_chord(x_skirt, "StraightDelta"), "FlushBack", flush_corner=False
             )
-            self.assertAlmostEqual(st_col.upper[2][1], HALF_THICKNESS_M * 0.9241, places=2)
-            # Just outboard of d_side=0.6403 m, entire station is inside rcc_le (0 white sliver!)
-            x_out = -spec.span_m + 0.50
+            self.assertAlmostEqual(st_sk.upper[2][1], HALF_THICKNESS_M * 0.9417, places=2)
+            # Just outboard of d_side=0.7850 m, entire station is inside rcc_le (RCC + black skirt, 0 white sliver!)
+            x_out = -spec.span_m + 0.65
             st_out = build_delta_station_profile(
                 spec, x_out, spec.local_chord(x_out, "StraightDelta"), "FlushBack", flush_corner=False
             )
