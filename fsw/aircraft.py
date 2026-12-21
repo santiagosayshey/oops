@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 import time
 from typing import Callable
 
@@ -73,6 +74,27 @@ RUNWAY_GATES: dict[str, RunwayGate] = {
         heading_deg=90.0,
         runway_query="ksc",
         prefer_end="09",
+    ),
+    # Desert Runway threshold elevation ~822 m MSL; 1500 m MSL gives ~678 m AGL (~12 km IAF standoff).
+    "desert_18": RunwayGate(
+        name="desert_18",
+        lat_deg=-5.3024,
+        lon_deg=-144.0382,
+        alt_m=1500.0,
+        speed_ms=110.0,
+        heading_deg=180.0,
+        runway_query="desert",
+        prefer_end="18",
+    ),
+    "desert_36": RunwayGate(
+        name="desert_36",
+        lat_deg=-7.7452,
+        lon_deg=-144.0406,
+        alt_m=1500.0,
+        speed_ms=110.0,
+        heading_deg=360.0,
+        runway_query="desert",
+        prefer_end="36",
     ),
 }
 
@@ -429,9 +451,11 @@ def _clear_aircraft_thrust_limiters(ctx: FlightContext) -> None:
     for attr in (
         "limit_dynamic_pressure",
         "limit_acceleration",
+        "limit_to_prevent_overheats",
+        "limit_to_prevent_flameout",
+        "differential_throttle",
         "limit_throttle",
         "limiter_min_throttle",
-        "limit_to_prevent_overheats",
     ):
         try:
             if getattr(thrust, attr):
@@ -441,6 +465,35 @@ def _clear_aircraft_thrust_limiters(ctx: FlightContext) -> None:
             pass
     if cleared:
         log.info("Cleared sticky MechJeb thrust limiter(s): %s.", ", ".join(cleared))
+
+
+def _sample_terrain_m(body, fl) -> float:
+    """Return non-negative terrain elevation (m MSL) beneath the aircraft."""
+    terrain_m = max(0.0, float(fl.mean_altitude) - float(fl.surface_altitude))
+    try:
+        sh = body.surface_height(fl.latitude, fl.longitude)
+        if isinstance(sh, (int, float)) and math.isfinite(sh):
+            terrain_m = max(terrain_m, max(0.0, float(sh)))
+    except Exception:
+        pass
+    return terrain_m
+
+
+def _clamp_cruise_altitude_m(
+    base_alt_m: float,
+    terrain_m: float,
+    min_agl_m: float,
+    prev_cmd_alt_m: float | None = None,
+    *,
+    max_descent_step_m: float = 150.0,
+) -> float:
+    """Apply AGL terrain-clearance floor smoothly (climb immediately, step down gently over ridges)."""
+    desired = float(base_alt_m)
+    if min_agl_m > 0.0:
+        desired = max(desired, max(0.0, float(terrain_m)) + float(min_agl_m))
+    if prev_cmd_alt_m is not None and desired < prev_cmd_alt_m:
+        return max(desired, prev_cmd_alt_m - max_descent_step_m)
+    return desired
 
 
 def _engage_ground_roll(ctx: FlightContext, target_hdg: float, pitch_deg: float = 0.5) -> None:
@@ -824,6 +877,7 @@ def cruise_to_coords(
     arrival_km: float = 10.0,
     climb_vs_ms: float = 10.0,
     roll_limit: float = 25.0,
+    min_agl_m: float = 400.0,
     max_warp: int = 4,
     on_biome: Callable[[str, str], None] | None = None,
     biome_needs_stop: Callable[[str, str], bool] | None = None,
@@ -842,13 +896,15 @@ def cruise_to_coords(
 
     dist_m, bearing_deg = _great_circle_nav(fl.latitude, fl.longitude, target_lat_deg, target_lon_deg, radius_m)
     eta_init_s = dist_m / max(speed_ms, 1.0)
+    cmd_alt_m = _clamp_cruise_altitude_m(alt_m, _sample_terrain_m(body, fl), min_agl_m)
     log.info(
-        "Cruise -> (lat=%+.3f, lon=%+.3f): dist %.1f km | hdg %.1f deg | alt %.0f m | spd %.0f m/s | ETA ~%s (arrive <= %.1f km)",
+        "Cruise -> (lat=%+.3f, lon=%+.3f): dist %.1f km | hdg %.1f deg | alt %.0f m (min AGL %.0f m) | spd %.0f m/s | ETA ~%s (arrive <= %.1f km)",
         target_lat_deg,
         target_lon_deg,
         dist_m / 1000.0,
         bearing_deg,
-        alt_m,
+        cmd_alt_m,
+        min_agl_m,
         speed_ms,
         _format_eta(eta_init_s),
         arrival_km,
@@ -870,7 +926,7 @@ def cruise_to_coords(
         ctx,
         heading_deg=bearing_deg,
         speed_ms=speed_ms,
-        alt_m=alt_m,
+        alt_m=cmd_alt_m,
         vert_speed_ms=climb_vs_ms,
         roll_limit=roll_limit,
     )
@@ -886,6 +942,7 @@ def cruise_to_coords(
     last_nav = 0.0
     last_debug = 0.0
     last_biome_key: tuple[str, str] | None = None
+    agl_floor_active = cmd_alt_m > alt_m + 1.0
     arrival_m = arrival_km * 1000.0
 
     record_sample(ctx, "cruise", kind="aircraft", force=True, srf_frame=srf_frame)
@@ -917,11 +974,12 @@ def cruise_to_coords(
                     return Ok(detail=f"Dist {dist_m / 1000.0:.1f} km (manual takeover)")
                 v.control.sas = False
                 v.control.abort = False
+                cmd_alt_m = _clamp_cruise_altitude_m(alt_m, _sample_terrain_m(body, fl), min_agl_m)
                 _configure_autopilot(
                     ctx,
                     heading_deg=bearing_deg,
                     speed_ms=speed_ms,
-                    alt_m=alt_m,
+                    alt_m=cmd_alt_m,
                     vert_speed_ms=climb_vs_ms,
                     roll_limit=roll_limit,
                 )
@@ -948,8 +1006,21 @@ def cruise_to_coords(
                 dist_m, bearing_deg = _great_circle_nav(
                     fl.latitude, fl.longitude, target_lat_deg, target_lon_deg, radius_m
                 )
+                terrain_m = _sample_terrain_m(body, fl)
+                cmd_alt_m = _clamp_cruise_altitude_m(alt_m, terrain_m, min_agl_m, prev_cmd_alt_m=cmd_alt_m)
+                now_floored = cmd_alt_m > alt_m + 1.0
+                if now_floored and not agl_floor_active:
+                    log.info(
+                        "AGL terrain floor engaged: terrain %.0f m -> target alt %.0f m (min AGL %.0f m).",
+                        terrain_m,
+                        cmd_alt_m,
+                        min_agl_m,
+                    )
+                elif not now_floored and agl_floor_active:
+                    log.info("AGL terrain floor cleared -> resuming %.0f m MSL.", alt_m)
+                agl_floor_active = now_floored
                 ap.heading_target = bearing_deg
-                ap.altitude_target = alt_m
+                ap.altitude_target = cmd_alt_m
                 ap.speed_target = speed_ms
                 last_nav = now
 
@@ -1002,7 +1073,7 @@ def cruise_to_coords(
 
             eta_s = max(0.0, dist_m - arrival_m) / max(1.0, fl.horizontal_speed)
             hdg_err = abs(_heading_error_deg(att.heading, bearing_deg))
-            alt_err = abs(fl.mean_altitude - alt_m)
+            alt_err = abs(fl.mean_altitude - cmd_alt_m)
             warp_gov.update(
                 ctx,
                 roll_deg=att.roll,
@@ -1255,12 +1326,14 @@ def _match_runway(
         return None
     if len(matches) == 1:
         return matches[0]
-    # Prefer explicit runway end ("09"/"27") when provided, else match current heading.
-    preferred_suffix = (
-        prefer_end.strip().lower()
-        if prefer_end
-        else ("09" if 0.0 <= (current_hdg % 360.0) < 180.0 else "27")
-    )
+    # Prefer explicit runway end ("09"/"27"/"18"/"36") when provided, else match current heading.
+    hdg = current_hdg % 360.0
+    if prefer_end:
+        preferred_suffix = prefer_end.strip().lower()
+    elif any("18" in r or "36" in r for r in matches):
+        preferred_suffix = "18" if 90.0 <= hdg < 270.0 else "36"
+    else:
+        preferred_suffix = "09" if 0.0 <= hdg < 180.0 else "27"
     for r in matches:
         if preferred_suffix in r.lower():
             return r

@@ -56,6 +56,7 @@ from .science import (
     run_science,
     sweep_orbital_science,
 )
+from .spaceplane import land_spaceplane_at_ksc, ssto_to_orbit
 from .warp import (
     hold as hold_warp,
     stop as stop_warp,
@@ -123,6 +124,7 @@ __all__ = [
     "hold_warp",
     "interplanetary_transfer_to",
     "land_on_body",
+    "land_spaceplane_at_ksc",
     "launch_to_orbit",
     "lock_sas_retrograde",
     "match_planes",
@@ -139,6 +141,7 @@ __all__ = [
     "safe_warp_altitude_km",
     "set_smart_ass",
     "setup_logging",
+    "ssto_to_orbit",
     "stage_dv_ms",
     "start_scansat_scanners",
     "stop_warp",

@@ -19,6 +19,8 @@ from . import warp
 log = get_logger("reentry")
 
 _KSC_KERBIN_ATMO_KM = 70.0
+_CAPSULE_DESCENT_ANGLES = (180.0, 180.0, 180.0, 180.0)
+_SPACEPLANE_DESCENT_ANGLES = (30.0, 25.0, 15.0, 5.0)
 _TRIM_MIN_ALT_KM = 90.0
 _TRIM_MAX_DV_MS = 20.0
 _TRIM_PE_MIN_KM = 25.0
@@ -200,13 +202,21 @@ def _plan_deorbit_window(
     return dt_best, k_best, hour_best, False
 
 
-def _configure_capsule_trajectories(tr, body, target_lat: float, target_lon: float, srf_frame) -> None:
-    """Configure KRPC.Trajectories for ballistic retrograde (180 deg AoA) capsule descent."""
+def _configure_trajectories(
+    tr,
+    body,
+    target_lat: float,
+    target_lon: float,
+    srf_frame,
+    *,
+    angles: tuple[float, float, float, float] = _CAPSULE_DESCENT_ANGLES,
+) -> None:
+    """Configure KRPC.Trajectories AoA descent profile nodes and surface target."""
     dp = tr.descent_profile
     aoa_mode = tr.DescentProfileMode.angle_of_attack
-    for prof_node in (dp.entry, dp.high_altitude, dp.low_altitude, dp.final_approach):
+    for prof_node, ang in zip((dp.entry, dp.high_altitude, dp.low_altitude, dp.final_approach), angles):
         prof_node.mode = aoa_mode
-        prof_node.angle = 180.0
+        prof_node.angle = float(ang)
     tr.always_update = True
     try:
         tgt_pos = body.surface_position(target_lat, target_lon, srf_frame)
@@ -274,7 +284,9 @@ def deorbit_to_ksc(
     pe_km: float = 36.0,
     target_lat: float = -0.05,
     target_lon: float = -73.8,
-    sm_sep_bias_deg: float = 9.0,
+    sm_sep_bias_deg: float | None = None,
+    profile: str = "capsule",
+    descent_angles: tuple[float, float, float, float] | None = None,
     daylight: bool = True,
     max_sun_angle_deg: float = 65.0,
     max_wait_orbits: int = 18,
@@ -283,11 +295,22 @@ def deorbit_to_ksc(
 ) -> Outcome:
     """Plan and execute a daylight, KSC-targeted Kerbin deorbit burn via KRPC.Trajectories and MechJeb.
 
-    `sm_sep_bias_deg` shifts the pre-separation CSM Trajectories aimpoint east (default +9.0 deg,
-    empirically calibrated from Hestia Exp 5: -73.98 -> -82.95 deg after dropping the Service Module
-    at 120 km). Pass `sm_sep_bias_deg=0.0` for single-stage craft that do not shed an SM before entry.
+    `profile='capsule'` (default) configures ballistic 180 deg AoA and defaults `sm_sep_bias_deg` to +9.0 deg.
+    `profile='spaceplane'` configures lifting AoA `(30, 25, 15, 5)` deg (or `descent_angles`) and defaults
+    `sm_sep_bias_deg` to `0.0` deg.
     """
     ctx.require_flight(require_mechjeb=True)
+
+    prof = profile.strip().lower()
+    if prof not in ("capsule", "spaceplane"):
+        return Failed(reason=f"Unknown deorbit profile '{profile}' (expected 'capsule' or 'spaceplane').")
+    if descent_angles is not None:
+        if len(descent_angles) != 4:
+            return Failed(reason=f"descent_angles must have 4 values (entry, high, low, final), got {len(descent_angles)}.")
+        profile_angles = tuple(float(a) for a in descent_angles)
+    else:
+        profile_angles = _SPACEPLANE_DESCENT_ANGLES if prof == "spaceplane" else _CAPSULE_DESCENT_ANGLES
+    effective_bias_deg = (0.0 if prof == "spaceplane" else 9.0) if sm_sep_bias_deg is None else float(sm_sep_bias_deg)
 
     v = ctx.vessel
     orbit = v.orbit
@@ -343,7 +366,7 @@ def deorbit_to_ksc(
     sun_lon_now = float(body.longitude_at_position(sun.position(srf_frame), srf_frame))
     lon_now = float(v.flight(srf_frame).longitude)
 
-    aim_lon = _wrap_deg(target_lon + sm_sep_bias_deg)
+    aim_lon = _wrap_deg(target_lon + effective_bias_deg)
     dt_burn_s, wait_orbits, est_hour_ang, daylight_ok = _plan_deorbit_window(
         lon_now,
         aim_lon,
@@ -420,7 +443,7 @@ def deorbit_to_ksc(
 
     try:
         if use_traj:
-            _configure_capsule_trajectories(tr, body, target_lat, aim_lon, srf_frame)
+            _configure_trajectories(tr, body, target_lat, aim_lon, srf_frame, angles=profile_angles)
             node_impact = _query_trajectories_impact(
                 tr, body, srf_frame, ref_ut=ut_burn, max_flight_s=max_single_pass_s, settle_s=0.4
             )
@@ -469,14 +492,15 @@ def deorbit_to_ksc(
                 imp_lat, imp_lon, _ = node_impact
                 dist_km = _surface_distance_km(imp_lat, imp_lon, target_lat, aim_lon, radius_m)
                 log.info(
-                    "Planned Trajectories deorbit node: dV %.1f m/s at T-%.0f s (Pe %.1f km) | Pre-sep aim (%+.2f, %+.2f), %.1f km from aimpoint (SM bias %+.1f deg).",
+                    "Planned Trajectories deorbit node (%s): dV %.1f m/s at T-%.0f s (Pe %.1f km) | Aim (%+.2f, %+.2f), %.1f km from aimpoint (SM bias %+.1f deg).",
+                    prof,
                     dv_ms,
                     ut_burn - float(ctx.sc.ut),
                     node.orbit.periapsis_altitude / 1000.0,
                     imp_lat,
                     imp_lon,
                     dist_km,
-                    sm_sep_bias_deg,
+                    effective_bias_deg,
                 )
             else:
                 log.info(
@@ -594,11 +618,12 @@ def deorbit_to_ksc(
         dist_km = _surface_distance_km(imp_lat, imp_lon, target_lat, aim_lon, radius_m)
         light = "daylight" if sun_ang <= max_sun_angle_deg else ("twilight" if sun_ang <= 90.0 else "night")
         log.info(
-            "Deorbit complete: Pe %.1f km | Pre-sep aim (lat %+.2f, lon %+.2f, SM bias %+.1f deg), %.1f km from aimpoint | KSC sun angle %.1f deg (%s).",
+            "Deorbit complete (%s): Pe %.1f km | Aim (lat %+.2f, lon %+.2f, SM bias %+.1f deg), %.1f km from aimpoint | KSC sun angle %.1f deg (%s).",
+            prof,
             final_pe_km,
             imp_lat,
             imp_lon,
-            sm_sep_bias_deg,
+            effective_bias_deg,
             dist_km,
             sun_ang,
             light,

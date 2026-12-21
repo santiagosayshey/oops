@@ -1,0 +1,626 @@
+"""Thin MechJeb SSTO ascent and lifting KSC spaceplane return wrappers."""
+
+from __future__ import annotations
+
+import math
+import time
+from typing import Callable
+
+from .aircraft import (
+    AeroWarpGovernor,
+    _activate_all_engines,
+    _clear_aircraft_thrust_limiters,
+    align_approach_gate,
+    autoland_runway,
+    check_pilot_takeover,
+    disarm_aircraft,
+    takeoff_runway,
+)
+from .connection import FlightContext
+from .geo import wrap_deg
+from .log import get_logger, play_jingle
+from .maneuver import circularize, clear_nodes, set_smart_ass
+from .outcomes import BurnedOut, Failed, Ok, Outcome
+from .recorder import record_event, record_sample
+from . import warp
+
+log = get_logger("spaceplane")
+
+_KSC_CENTER_LON_DEG = -74.61
+_SPACE_ALT_KM = 70.5
+
+
+def _launch_azimuth_deg(inc_deg: float, lat_deg: float = 0.0) -> float:
+    """Return surface launch heading (deg) for target inclination `inc_deg` from `lat_deg`."""
+    inc = float(inc_deg)
+    if abs(inc) < 0.05:
+        return 90.0
+    cos_lat = max(1e-6, math.cos(math.radians(lat_deg)))
+    ratio = max(-1.0, min(1.0, math.cos(math.radians(abs(inc))) / cos_lat))
+    beta = math.degrees(math.asin(ratio))
+    return (beta if inc >= 0.0 else (180.0 - beta)) % 360.0
+
+
+def _multimodal_engines(vessel) -> list:
+    return [eng for eng in vessel.parts.engines if getattr(eng, "has_modes", False)]
+
+
+def _disable_auto_mode_switch(vessel) -> int:
+    """Disable automatic mode switching on all multimodal engines to prevent asymmetric flameout."""
+    changed = 0
+    for eng in _multimodal_engines(vessel):
+        if getattr(eng, "auto_mode_switch", False):
+            eng.auto_mode_switch = False
+            changed += 1
+    return changed
+
+
+def _switch_multimodal_mode(vessel, target_mode: str) -> int:
+    """Synchronously switch all multimodal engines to `target_mode` (e.g. 'ClosedCycle' or 'AirBreathing')."""
+    switched = 0
+    needle = target_mode.strip().lower()
+    for eng in _multimodal_engines(vessel):
+        eng.auto_mode_switch = False
+        cur = str(getattr(eng, "mode", "") or "")
+        if cur.strip().lower() == needle:
+            continue
+        modes = getattr(eng, "modes", None)
+        exact_target = target_mode
+        if isinstance(modes, dict):
+            for k in modes:
+                if str(k).strip().lower() == needle:
+                    exact_target = str(k)
+                    break
+        try:
+            eng.mode = exact_target
+            if str(getattr(eng, "mode", "") or "").strip().lower() != needle:
+                eng.toggle_mode()
+        except Exception:
+            eng.toggle_mode()
+        switched += 1
+    return switched
+
+
+def _peak_skin_temp_k(vessel) -> float:
+    """Return peak part skin temperature (K) across the active vessel."""
+    return max((float(getattr(p, "skin_temperature", 0.0) or 0.0) for p in vessel.parts.all), default=0.0)
+
+
+def _set_smart_ass_surface(ctx: FlightContext, heading_deg: float, pitch_deg: float, roll_deg: float = 0.0) -> None:
+    sa = ctx.mj.smart_ass
+    sa.interface_mode = ctx.mj.SmartASSInterfaceMode.surface
+    sa.surface_heading = heading_deg % 360.0
+    sa.surface_pitch = float(pitch_deg)
+    sa.surface_roll = float(roll_deg)
+    sa.force_pitch = True
+    sa.force_yaw = True
+    sa.force_roll = True
+    sa.autopilot_mode = ctx.mj.SmartASSAutopilotMode.surface
+    sa.update(False)
+
+
+def _set_smart_ass_aoa(ctx: FlightContext, aoa_deg: float, roll_deg: float = 0.0) -> None:
+    sa = ctx.mj.smart_ass
+    sa.interface_mode = ctx.mj.SmartASSInterfaceMode.surface
+    sa.force_pitch = True
+    sa.force_yaw = True
+    sa.force_roll = True
+    sa.surface_vel_pitch = float(aoa_deg)
+    sa.surface_vel_yaw = 0.0
+    sa.surface_vel_roll = float(roll_deg)
+    sa.autopilot_mode = ctx.mj.SmartASSAutopilotMode.surface_prograde
+    sa.update(False)
+
+
+def _reentry_target_aoa(alt_km: float, entry_aoa_deg: float, low_aoa_deg: float, final_aoa_deg: float) -> float:
+    if alt_km > 35.0:
+        return float(entry_aoa_deg)
+    if alt_km >= 15.0:
+        return float(low_aoa_deg)
+    return float(final_aoa_deg)
+
+
+def _pick_ksc_runway_gate(lon_deg: float, runway_end: str) -> tuple[str, str]:
+    """Return `(gate_key, prefer_end)` for KSC approach ('ksc_09' if west of KSC, 'ksc_27' if east)."""
+    end = runway_end.strip().lower()
+    if end in ("09", "ksc_09"):
+        return "ksc_09", "09"
+    if end in ("27", "ksc_27"):
+        return "ksc_27", "27"
+    return ("ksc_09", "09") if wrap_deg(lon_deg - _KSC_CENTER_LON_DEG) <= 0.0 else ("ksc_27", "27")
+
+
+def ssto_to_orbit(
+    ctx: FlightContext,
+    *,
+    alt_km: float = 100.0,
+    inc_deg: float = 0.0,
+    rotate_speed_ms: float = 85.0,
+    climb_pitch_deg: float = 12.0,
+    speedrun_alt_km: float = 12.0,
+    speedrun_pitch_deg: float = 6.0,
+    switch_min_alt_km: float = 18.0,
+    switch_min_speed_ms: float = 1200.0,
+    switch_max_alt_km: float = 23.5,
+    rocket_pitch_deg: float = 18.0,
+    max_skin_temp_k: float = 2100.0,
+    max_warp: int = 2,
+    dry_run: bool = False,
+    wait_fn: Callable[[str], None] | None = None,
+) -> Outcome:
+    """Fly an SSTO from runway to circular Kerbin orbit via MechJeb Smart A.S.S. and Maneuver Planner."""
+    ctx.require_flight(require_mechjeb=True)
+    ctx.wait_for_comms()
+
+    v = ctx.vessel
+    body = v.orbit.body
+    srf_frame = body.reference_frame
+    fl = v.flight(srf_frame)
+    launch_hdg = _launch_azimuth_deg(inc_deg, fl.latitude)
+
+    _clear_aircraft_thrust_limiters(ctx)
+    _disable_auto_mode_switch(v)
+
+    log.info(
+        "SSTO ascent: %s | target %.1f km @ %.1f deg (hdg %.1f deg) | climb %.0f deg -> speedrun %.0f deg @ %.1f km -> rocket %.0f deg",
+        v.name,
+        alt_km,
+        inc_deg,
+        launch_hdg,
+        climb_pitch_deg,
+        speedrun_pitch_deg,
+        speedrun_alt_km,
+        rocket_pitch_deg,
+    )
+    if dry_run:
+        log.info("Dry-run complete (not launching SSTO).")
+        return Ok(detail="dry-run")
+
+    if v.situation.name in ("landed", "pre_launch") or fl.mean_altitude < 1350.0:
+        res = takeoff_runway(
+            ctx,
+            heading_deg=None if v.situation.name in ("landed", "pre_launch") else launch_hdg,
+            rotate_speed_ms=rotate_speed_ms,
+            climb_alt_m=1500.0,
+            cruise_speed_ms=max(220.0, rotate_speed_ms * 2.5),
+            climb_vs_ms=15.0,
+            ground_roll_smart_ass=True,
+            max_warp=max_warp,
+            dry_run=False,
+            wait_fn=wait_fn,
+        )
+        if not isinstance(res, Ok):
+            return res
+
+    v = ctx.vessel
+    ctx.mj.aircraft_autopilot.enabled = False
+    v.control.sas = False
+    v.control.abort = False
+    _clear_aircraft_thrust_limiters(ctx)
+    _disable_auto_mode_switch(v)
+    _activate_all_engines(v)
+    v.control.throttle = 1.0
+
+    mm_init = _multimodal_engines(v)
+    closed_cycle = bool(mm_init) and all(str(getattr(e, "mode", "")).strip().lower() == "closedcycle" for e in mm_init)
+    meco = False
+    thermal_bias = 0.0
+    last_thermal_step = -999.0
+    last_att_cmd: tuple | None = None
+    ema_accel = 5.0
+    accel_samples = 0
+    peak_air_thrust = 0.0
+    prev_spd: float | None = None
+    prev_ut: float | None = None
+    prev_t: float | None = None
+    last_debug = 0.0
+
+    warp_gov = AeroWarpGovernor(
+        max_warp=min(2, max(1, max_warp)),
+        max_roll_deg=8.0,
+        max_pitch_deg=35.0,
+        max_vs_ms=400.0,
+        min_agl_m=2000.0,
+        tiered=False,
+        label="ssto_ascent",
+    )
+
+    try:
+        while True:
+            if check_pilot_takeover(ctx, expect_autopilot=False, wait_fn=wait_fn):
+                warp_gov.force_drop(ctx, reason="pilot takeover")
+                v = ctx.vessel
+                if v.orbit.periapsis_altitude / 1000.0 >= 70.0:
+                    return Ok(detail=f"{ctx.status_line()} (manual takeover)")
+                v.control.sas = False
+                v.control.abort = False
+                _clear_aircraft_thrust_limiters(ctx)
+                _disable_auto_mode_switch(v)
+                last_att_cmd = None
+                continue
+
+            v = ctx.vessel
+            fl = v.flight(srf_frame)
+            att = v.flight()
+            now = time.monotonic()
+            ut_now = float(ctx.sc.ut)
+            alt_km_now = fl.mean_altitude / 1000.0
+            ap_km = v.orbit.apoapsis_altitude / 1000.0
+            pe_km = v.orbit.periapsis_altitude / 1000.0
+            spd = float(fl.speed)
+            peak_skin = _peak_skin_temp_k(v)
+
+            if prev_spd is not None and prev_ut is not None and prev_t is not None:
+                dt = (ut_now - prev_ut) if (ut_now - prev_ut) > 1e-3 else (now - prev_t)
+                if dt > 1e-3:
+                    ema_accel = 0.35 * ((spd - prev_spd) / dt) + 0.65 * ema_accel
+                    accel_samples += 1
+            prev_spd, prev_ut, prev_t = spd, ut_now, now
+
+            if peak_skin > max_skin_temp_k and (now - last_thermal_step) >= 1.5:
+                thermal_bias = min(15.0, thermal_bias + 3.0)
+                last_thermal_step = now
+                log.warning("Skin temp %.0f K > %.0f K -> pitching up +%.0f deg.", peak_skin, max_skin_temp_k, thermal_bias)
+            elif peak_skin < (max_skin_temp_k - 150.0) and thermal_bias > 0.0 and (now - last_thermal_step) >= 3.0:
+                thermal_bias = max(0.0, thermal_bias - 1.0)
+                last_thermal_step = now
+
+            if not closed_cycle:
+                mm = _multimodal_engines(v)
+                if mm:
+                    cur_thrust = sum(float(getattr(e, "available_thrust", 0.0) or 0.0) for e in mm if e.active)
+                    if alt_km_now >= speedrun_alt_km:
+                        peak_air_thrust = max(peak_air_thrust, cur_thrust)
+                    any_flameout = alt_km_now >= speedrun_alt_km and any(e.active and e.flameout for e in mm)
+                    plateau = (
+                        alt_km_now >= switch_min_alt_km
+                        and spd >= switch_min_speed_ms
+                        and (
+                            (accel_samples >= 3 and ema_accel < 0.8)
+                            or (peak_air_thrust > 1.0 and cur_thrust < 0.35 * peak_air_thrust)
+                        )
+                    )
+                    if any_flameout or alt_km_now >= switch_max_alt_km or plateau:
+                        warp_gov.force_drop(ctx, reason="closed-cycle switch", now=now)
+                        switched = _switch_multimodal_mode(v, "ClosedCycle")
+                        closed_cycle = True
+                        play_jingle("staging_fairing")
+                        record_event(ctx, "ascent", "Closed-Cycle Switch", kind="aircraft", srf_frame=srf_frame)
+                        log.info(
+                            "Switched %d multimodal engine(s) -> ClosedCycle (Alt %.1f km, Spd %.0f m/s, accel %.2f m/s^2).",
+                            switched,
+                            alt_km_now,
+                            spd,
+                            ema_accel,
+                        )
+
+            if not meco and ap_km >= alt_km:
+                meco = True
+                v.control.throttle = 0.0
+                warp_gov.force_drop(ctx, reason="MECO", now=now)
+                record_event(ctx, "coast", "MECO", kind="aircraft", srf_frame=srf_frame)
+                log.info("SSTO MECO: Alt %.1f km | Ap %.1f km | Pe %.1f km.", alt_km_now, ap_km, pe_km)
+
+            if meco:
+                if alt_km_now >= _SPACE_ALT_KM and ap_km >= _SPACE_ALT_KM:
+                    v.control.throttle = 0.0
+                    break
+                if ap_km < alt_km - 0.5:
+                    v.control.throttle = 1.0 if (alt_km - ap_km) > 2.0 else 0.4
+                elif ap_km >= alt_km + 0.3:
+                    v.control.throttle = 0.0
+                att_cmd: tuple = ("prograde",) if alt_km_now >= 50.0 else ("aoa", 0.0)
+            elif not closed_cycle:
+                base_pitch = climb_pitch_deg if alt_km_now < speedrun_alt_km else speedrun_pitch_deg
+                att_cmd = ("surf", launch_hdg, round(base_pitch + thermal_bias, 1))
+                v.control.throttle = 1.0
+            else:
+                if alt_km_now < 36.0:
+                    att_cmd = ("surf", launch_hdg, round(rocket_pitch_deg + thermal_bias, 1))
+                elif alt_km_now < 50.0:
+                    att_cmd = ("aoa", round(thermal_bias, 1))
+                else:
+                    att_cmd = ("prograde",)
+                v.control.throttle = 1.0
+
+            if att_cmd != last_att_cmd:
+                if att_cmd[0] == "surf":
+                    _set_smart_ass_surface(ctx, att_cmd[1], att_cmd[2], 0.0)
+                elif att_cmd[0] == "aoa":
+                    _set_smart_ass_aoa(ctx, att_cmd[1], 0.0)
+                else:
+                    set_smart_ass(ctx, "prograde")
+                last_att_cmd = att_cmd
+
+            if closed_cycle and v.available_thrust <= 0.1 and (not meco or (ap_km < _SPACE_ALT_KM and fl.vertical_speed <= 0.0)):
+                disarm_aircraft(ctx, cut_throttle=True)
+                return BurnedOut(detail=f"SSTO propellant depleted (Alt {alt_km_now:.1f} km, Ap {ap_km:.1f} km).")
+
+            record_sample(ctx, "coast" if meco else "ascent", kind="aircraft", srf_frame=srf_frame)
+
+            allow_ascent_warp = (alt_km_now >= 4.0 and peak_skin < max_skin_temp_k - 150.0) and (
+                (not closed_cycle and alt_km_now < switch_min_alt_km - 1.0)
+                or (meco and alt_km_now >= 45.0 and v.control.throttle == 0.0)
+            )
+            warp_gov.update(
+                ctx,
+                roll_deg=att.roll,
+                pitch_deg=att.pitch,
+                vs_ms=fl.vertical_speed,
+                agl_m=fl.surface_altitude,
+                allow_warp=allow_ascent_warp,
+                phase_lock_reason="SSTO transition/thermal 1x lock",
+                now=now,
+            )
+
+            if (now - last_debug) >= 2.0:
+                log.debug(
+                    "SSTO: Alt %.1f km | Ap %.1f km | Spd %.0f m/s | Accel %+.2f | Skin %.0f K | CC=%s | Thr %.0f%%",
+                    alt_km_now,
+                    ap_km,
+                    spd,
+                    ema_accel,
+                    peak_skin,
+                    closed_cycle,
+                    v.control.throttle * 100.0,
+                )
+                last_debug = now
+
+            time.sleep(0.15)
+
+        warp.stop(ctx)
+        v.control.throttle = 0.0
+        if v.orbit.periapsis_altitude / 1000.0 < 70.0:
+            log.info("SSTO in space (Alt %.1f km, Ap %.1f km) — circularizing at apoapsis.", alt_km_now, ap_km)
+            res = circularize(ctx, time_ref="apoapsis", execute=True, wait_comms=True)
+            clear_nodes(ctx)
+            if not isinstance(res, Ok):
+                return res
+
+        play_jingle("orbit_burn")
+        record_sample(ctx, "orbit", kind="aircraft", force=True, srf_frame=srf_frame)
+        record_event(ctx, "orbit", "SSTO Orbit Achieved", kind="aircraft", srf_frame=srf_frame)
+        log.info("SSTO orbit achieved -> %s", ctx.status_line())
+        return Ok(detail=ctx.status_line())
+    except KeyboardInterrupt:
+        log.warning("KeyboardInterrupt — disarming SSTO ascent.")
+        disarm_aircraft(ctx, cut_throttle=True)
+        raise
+    finally:
+        warp.stop(ctx)
+
+
+def land_spaceplane_at_ksc(
+    ctx: FlightContext,
+    *,
+    entry_alt_km: float = 72.0,
+    entry_aoa_deg: float = 30.0,
+    low_aoa_deg: float = 15.0,
+    final_aoa_deg: float = 5.0,
+    airbrake_max_mach: float = 1.8,
+    airbrake_max_skin_k: float = 900.0,
+    jet_switch_alt_km: float = 10.0,
+    jet_switch_speed_ms: float = 300.0,
+    approach_speed_ms: float = 75.0,
+    touchdown_speed_ms: float = 55.0,
+    runway_end: str = "auto",
+    max_warp: int = 2,
+    dry_run: bool = False,
+    wait_fn: Callable[[str], None] | None = None,
+) -> Outcome:
+    """Fly lifting spaceplane atmospheric reentry, airbrake gating, AirBreathing switch, and KSC autoland."""
+    ctx.require_flight(require_mechjeb=True)
+    ctx.wait_for_comms()
+
+    v = ctx.vessel
+    body = v.orbit.body
+    srf_frame = body.reference_frame
+    fl = v.flight(srf_frame)
+    alt_km_now = fl.mean_altitude / 1000.0
+
+    log.info(
+        "Spaceplane KSC return: %s | Alt %.1f km | AoA %.0f/%.0f/%.0f deg | Airbrakes < M%.1f & %.0f K | End=%s",
+        v.name,
+        alt_km_now,
+        entry_aoa_deg,
+        low_aoa_deg,
+        final_aoa_deg,
+        airbrake_max_mach,
+        airbrake_max_skin_k,
+        runway_end,
+    )
+    if dry_run:
+        log.info("Dry-run complete (not reentering spaceplane).")
+        return Ok(detail="dry-run")
+
+    if alt_km_now > entry_alt_km:
+        pe_km = v.orbit.periapsis_altitude / 1000.0
+        if pe_km >= entry_alt_km:
+            return Failed(reason=f"Spaceplane Pe {pe_km:.1f} km >= entry_alt_km {entry_alt_km:.1f} km — deorbit first.")
+        warp.warp_to_altitude(ctx, entry_alt_km, falling=True, lead_s=10.0)
+
+    v = ctx.vessel
+    disarm_aircraft(ctx, cut_throttle=True)
+    _clear_aircraft_thrust_limiters(ctx)
+    _disable_auto_mode_switch(v)
+    v.control.sas = False
+    v.control.abort = False
+    v.control.brakes = False
+    v.control.gear = False
+
+    in_blackout_sas = False
+    last_aoa: float | None = None
+    brakes_on = False
+    last_debug = 0.0
+
+    warp_gov = AeroWarpGovernor(
+        max_warp=min(2, max(1, max_warp)),
+        max_roll_deg=12.0,
+        max_pitch_deg=45.0,
+        max_vs_ms=500.0,
+        min_agl_m=3000.0,
+        tiered=False,
+        label="spaceplane_reentry",
+    )
+
+    try:
+        while True:
+            v = ctx.vessel
+            if not in_blackout_sas:
+                if check_pilot_takeover(ctx, expect_autopilot=False, wait_fn=wait_fn):
+                    warp_gov.force_drop(ctx, reason="pilot takeover")
+                    v = ctx.vessel
+                    sit = v.situation.name
+                    if sit == "landed":
+                        return Ok(detail="Landed during manual takeover")
+                    if sit == "splashed":
+                        return Failed(reason="Spaceplane splashed down during manual takeover.")
+                    v.control.sas = False
+                    v.control.abort = False
+                    last_aoa = None
+                    continue
+            elif v.control.abort:
+                if check_pilot_takeover(ctx, expect_autopilot=False, wait_fn=wait_fn):
+                    in_blackout_sas = False
+                    last_aoa = None
+                    continue
+
+            fl = v.flight(srf_frame)
+            att = v.flight()
+            sit = v.situation.name
+            now = time.monotonic()
+            alt_km_now = fl.mean_altitude / 1000.0
+            spd = float(fl.speed)
+            mach = float(fl.mach)
+            peak_skin = _peak_skin_temp_k(v)
+
+            if sit == "landed":
+                disarm_aircraft(ctx, cut_throttle=True)
+                return Ok(detail=f"Landed on surface (lat={fl.latitude:+.3f}, lon={fl.longitude:+.3f})")
+            if sit == "splashed":
+                disarm_aircraft(ctx, cut_throttle=True)
+                return Failed(reason="Spaceplane splashed down before KSC approach.")
+
+            if alt_km_now <= jet_switch_alt_km and spd <= jet_switch_speed_ms:
+                break
+
+            target_aoa = _reentry_target_aoa(alt_km_now, entry_aoa_deg, low_aoa_deg, final_aoa_deg)
+
+            if v.crew_count == 0 and not in_blackout_sas and 25.0 <= alt_km_now <= 56.0 and spd > 1300.0:
+                warp_gov.force_drop(ctx, reason="plasma blackout SAS handoff", now=now)
+                set_smart_ass(ctx, "off")
+                v.control.sas = True
+                try:
+                    v.control.sas_mode = ctx.sc.SASMode.stability_assist
+                except Exception:
+                    pass
+                in_blackout_sas = True
+                last_aoa = None
+                record_event(ctx, "reentry", "Blackout SAS Hold", kind="aircraft", srf_frame=srf_frame)
+                log.info(
+                    "Uncrewed plasma blackout guard (Alt %.1f km, %.0f m/s) — holding stock SAS stability_assist.",
+                    alt_km_now,
+                    spd,
+                )
+            elif in_blackout_sas and (alt_km_now < 25.0 or spd < 1200.0):
+                v.control.sas = False
+                in_blackout_sas = False
+                last_aoa = None
+                record_event(ctx, "reentry", "Smart A.S.S. Resumed", kind="aircraft", srf_frame=srf_frame)
+                log.info("Plasma blackout cleared (Alt %.1f km, %.0f m/s) — resuming Smart A.S.S. AoA.", alt_km_now, spd)
+
+            if not in_blackout_sas and target_aoa != last_aoa:
+                _set_smart_ass_aoa(ctx, target_aoa, 0.0)
+                last_aoa = target_aoa
+                log.info("Reentry AoA -> %.0f deg (Alt %.1f km, M%.2f, %.0f m/s).", target_aoa, alt_km_now, mach, spd)
+
+            safe_brakes = (mach < airbrake_max_mach) and (peak_skin < airbrake_max_skin_k)
+            want_brakes = (alt_km_now <= 35.0) and safe_brakes
+            if want_brakes != brakes_on:
+                v.control.brakes = want_brakes
+                brakes_on = want_brakes
+                log.info(
+                    "Airbrakes %s (Alt %.1f km, M%.2f, Skin %.0f K).",
+                    "DEPLOYED" if brakes_on else "RETRACTED",
+                    alt_km_now,
+                    mach,
+                    peak_skin,
+                )
+
+            record_sample(ctx, "reentry", kind="aircraft", srf_frame=srf_frame)
+
+            warp_gov.update(
+                ctx,
+                roll_deg=att.roll,
+                pitch_deg=att.pitch,
+                vs_ms=fl.vertical_speed,
+                agl_m=fl.surface_altitude,
+                allow_warp=(not in_blackout_sas and alt_km_now >= 20.0 and peak_skin < airbrake_max_skin_k),
+                phase_lock_reason="reentry thermal/blackout/low-alt 1x lock",
+                now=now,
+            )
+
+            if (now - last_debug) >= 2.0:
+                log.debug(
+                    "Reentry: Alt %.1f km | Spd %.0f m/s (M%.2f) | AoA %.0f deg | Skin %.0f K | Brakes=%s | SAS=%s",
+                    alt_km_now,
+                    spd,
+                    mach,
+                    target_aoa,
+                    peak_skin,
+                    brakes_on,
+                    in_blackout_sas,
+                )
+                last_debug = now
+
+            time.sleep(0.15)
+
+        warp.stop(ctx)
+        v = ctx.vessel
+        v.control.brakes = False
+        if in_blackout_sas:
+            v.control.sas = False
+
+        if v.resources.amount("LiquidFuel") > 1.0:
+            switched = _switch_multimodal_mode(v, "AirBreathing")
+            _activate_all_engines(v)
+            record_event(ctx, "approach", "AirBreathing Switch", kind="aircraft", srf_frame=srf_frame)
+            log.info("Subsonic jet recovery: switched %d multimodal engine(s) -> AirBreathing.", switched)
+
+        fl = v.flight(srf_frame)
+        gate_key, prefer_end = _pick_ksc_runway_gate(fl.longitude, runway_end)
+        log.info(
+            "Handing off to KSC approach gate '%s' (lon=%+.2f deg, Alt %.0f m, Spd %.0f m/s).",
+            gate_key,
+            fl.longitude,
+            fl.mean_altitude,
+            fl.speed,
+        )
+        gate_res = align_approach_gate(
+            ctx,
+            gate_key,
+            transit_alt_m=max(1800.0, min(4000.0, fl.mean_altitude)),
+            transit_speed_ms=max(160.0, approach_speed_ms * 2.0),
+            max_warp=max_warp,
+            dry_run=False,
+            wait_fn=wait_fn,
+        )
+        if not isinstance(gate_res, Ok):
+            return gate_res
+
+        return autoland_runway(
+            ctx,
+            "KSC",
+            prefer_end=prefer_end,
+            approach_speed_ms=approach_speed_ms,
+            touchdown_speed_ms=touchdown_speed_ms,
+            max_warp=max_warp,
+            dry_run=False,
+            wait_fn=wait_fn,
+        )
+    except KeyboardInterrupt:
+        log.warning("KeyboardInterrupt — disarming spaceplane return.")
+        disarm_aircraft(ctx, cut_throttle=True)
+        raise
+    finally:
+        warp.stop(ctx)
