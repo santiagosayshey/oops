@@ -7,7 +7,7 @@ import time
 from ..aircraft import AircraftPidConfig, AuthoritySchedule
 from ..craft import Craft
 from ..log import get_logger
-from ..outcomes import Ok, Outcome
+from ..outcomes import Outcome
 from ..spaceplane import _disable_auto_mode_switch
 
 log = get_logger("fleet.helios2")
@@ -121,6 +121,32 @@ def _set_bays(vessel, part_names: tuple[str, ...], *, open_bay: bool) -> int:
     return changed
 
 
+def _solar_panel_state(sp) -> str:
+    """Return lowercased kRPC DeployableState enum name (or '' if unavailable)."""
+    return str(getattr(getattr(sp, "state", None), "name", "") or "").lower()
+
+
+def _wait_solar_panels(
+    panels: list,
+    predicate,
+    *,
+    timeout_s: float = 10.0,
+    poll_s: float = 0.25,
+) -> bool:
+    """Poll `panels` until `predicate(panels)` holds or `timeout_s` elapses."""
+    if predicate(panels):
+        return True
+    deadline = time.monotonic() + timeout_s
+    max_polls = max(1, int(round(timeout_s / poll_s)))
+    for _ in range(max_polls):
+        time.sleep(poll_s)
+        if predicate(panels):
+            return True
+        if time.monotonic() >= deadline:
+            break
+    return bool(predicate(panels))
+
+
 def _set_solar_panels(vessel, part_name: str, *, deployed: bool) -> int:
     """Idempotently extend or retract deployable solar panels matching `part_name`."""
     changed = 0
@@ -128,15 +154,61 @@ def _set_solar_panels(vessel, part_name: str, *, deployed: bool) -> int:
         sp = getattr(part, "solar_panel", None)
         if sp is None or not sp.deployable:
             continue
-        state_name = str(getattr(getattr(sp, "state", None), "name", "") or "").lower()
+        state_name = _solar_panel_state(sp)
         if deployed:
-            if not bool(sp.deployed) and state_name != "extending":
+            if not bool(sp.deployed) and state_name not in ("deploying", "deployed", "extending", "extended"):
                 sp.deployed = True
                 changed += 1
-        elif bool(sp.deployed) or state_name in ("extended", "extending"):
+        elif bool(sp.deployed) or state_name in ("deployed", "deploying", "extended", "extending"):
             sp.deployed = False
             changed += 1
     return changed
+
+
+def _retract_solar_panels_and_wait(
+    vessel,
+    part_name: str,
+    *,
+    timeout_s: float = 10.0,
+    poll_s: float = 0.25,
+) -> int:
+    """Wait for any unfolding panels, command retract, and wait until retracted before closing bay."""
+    panels = [
+        sp
+        for part in vessel.parts.with_name(part_name)
+        if (sp := getattr(part, "solar_panel", None)) is not None and sp.deployable
+    ]
+    if not panels:
+        return 0
+
+    if any(_solar_panel_state(sp) in ("deploying", "extending") for sp in panels):
+        settled = _wait_solar_panels(
+            panels,
+            lambda ps: all(_solar_panel_state(p) not in ("deploying", "extending") for p in ps),
+            timeout_s=timeout_s,
+            poll_s=poll_s,
+        )
+        if not settled:
+            log.warning("%s still unfolding after %.1f s — commanding retract anyway.", part_name, timeout_s)
+
+    retracted = _set_solar_panels(vessel, part_name, deployed=False)
+    retracting_now = sum(1 for sp in panels if _solar_panel_state(sp) == "retracting")
+    if retracted == 0 and retracting_now == 0:
+        return 0
+
+    has_state = any(_solar_panel_state(sp) != "" for sp in panels)
+    if has_state:
+        stowed = _wait_solar_panels(
+            panels,
+            lambda ps: all(_solar_panel_state(p) in ("retracted", "broken") for p in ps),
+            timeout_s=timeout_s,
+            poll_s=poll_s,
+        )
+        if not stowed:
+            log.warning("%s did not reach retracted state within %.1f s — closing bay.", part_name, timeout_s)
+    else:
+        time.sleep(2.0)
+    return max(retracted, retracting_now)
 
 
 class Helios2:
@@ -207,11 +279,9 @@ class Helios2:
             log.info("Helios 2 solar deployed (%d service bay(s), %d solar panel(s)).", opened, deployed)
 
     def stow_solar(self, *, close_service_bay: bool = True) -> None:
-        """Retract the SP-10L solar panels and optionally close the Mk4 service bay."""
+        """Retract the SP-10L solar panels, wait until stowed, and optionally close the Mk4 service bay."""
         v = self.craft.vessel
-        retracted = _set_solar_panels(v, self.SOLAR_PANEL_PART, deployed=False)
-        if retracted:
-            time.sleep(2.0)
+        retracted = _retract_solar_panels_and_wait(v, self.SOLAR_PANEL_PART)
         closed = _set_bays(v, (self.SERVICE_BAY_PART,), open_bay=False) if close_service_bay else 0
         if retracted or closed:
             log.info("Helios 2 solar stowed (%d solar panel(s), %d service bay(s)).", retracted, closed)
@@ -251,9 +321,8 @@ class Helios2:
     def stow_payload(self) -> None:
         """Retract solar panels and comms dish, then close cargo/service bays plus the docking nose shield."""
         v = self.craft.vessel
-        if _set_solar_panels(v, self.SOLAR_PANEL_PART, deployed=False):
+        if _retract_solar_panels_and_wait(v, self.SOLAR_PANEL_PART):
             self.craft.stow_payload(retract_panels=True, retract_antennas=True, close_bays=False)
-            time.sleep(2.0)
         self.craft.stow_payload(retract_panels=True, retract_antennas=True, close_bays=True)
         if _set_nose_shield(v, self.DOCKING_NOSE_PART, open_shield=False):
             log.info("Closed %s docking nose shield.", self.DOCKING_NOSE_PART)
@@ -279,11 +348,10 @@ class Helios2:
                 log.info("Shut down %d active engine(s) for docking safety.", shutdown)
 
     def prepare_for_reentry(self) -> None:
-        """Stow dish/bay/nose-shield, restore flight control point, disable RCS, and lock CUTLASS engines active in ClosedCycle."""
+        """Stow dish/bay/nose-shield, restore flight control point, and lock CUTLASS engines active in ClosedCycle."""
         self.stow_payload()
         self.craft.set_control_from(self._flight_control_part())
         if not self.craft.mission.dry_run:
-            self.craft.vessel.control.rcs = False
             self.craft.set_engine_mode("ClosedCycle", auto_switch=False)
             self.craft.activate_engines()
         disabled = _disable_auto_mode_switch(self.craft.vessel)
@@ -328,7 +396,7 @@ class Helios2:
         user_warp: bool = True,
     ) -> Outcome:
         """Fly Helios 2 SSTO ascent to circular Kerbin orbit."""
-        res = self.craft.ssto_to_orbit(
+        return self.craft.ssto_to_orbit(
             alt_km=alt_km,
             inc_deg=inc_deg,
             rotate_speed_ms=92.0,
@@ -342,10 +410,6 @@ class Helios2:
             max_warp=max_warp,
             user_warp=user_warp,
         )
-        if isinstance(res, Ok) and not self.craft.mission.dry_run:
-            self.craft.vessel.control.rcs = True
-            log.info("Helios 2 orbital RCS enabled.")
-        return res
 
     def rendezvous(
         self,
@@ -464,6 +528,7 @@ class Helios2:
             pitch_up_limit=12.0,
             pitch_down_limit=8.0,
             roll_limit=12.0,
+            approach_roll_limit=35.0,
             reverse_thrust=False,
             progressive_brakes=(45.0, 130.0),
             drag_chute_parts=self.DRAG_CHUTE_PARTS,

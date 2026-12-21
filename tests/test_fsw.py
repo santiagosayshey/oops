@@ -701,6 +701,40 @@ class TestCraft(unittest.TestCase):
         ctx_ok.vessel.parts.with_name.side_effect = lambda name: [MagicMock()] if name == "mk1-3pod" else []
         c_ok.require_vessel(part_name="mk1-3pod", min_crew=1, max_crew=3, forbid_station=True)
 
+    def test_log_status_milestone_and_dry_run(self) -> None:
+        from fsw import craft as fsw_craft
+
+        c, ctx, m = self._make_craft()
+        ctx.vessel.mass = 95_400.0
+        ctx.vessel.orbit.body.name = "Kerbin"
+        ctx.vessel.situation = SimpleNamespace(name="orbiting")
+        ctx.vessel.flight.return_value = SimpleNamespace(mean_altitude=100_400.0)
+        res_map = {"LiquidFuel": 1200.4, "Oxidizer": 0.0}
+
+        def _amt(name: str) -> float:
+            if name not in res_map:
+                raise KeyError(name)
+            return res_map[name]
+
+        ctx.vessel.resources.amount.side_effect = _amt
+
+        with (
+            patch("fsw.craft.stage_dv_ms", return_value=420.0),
+            self.assertLogs(fsw_craft.log, level="INFO") as cm,
+        ):
+            c.log_status("Orbit arrival")
+
+        self.assertEqual(
+            cm.records[0].getMessage(),
+            "Orbit arrival: mass=95.4 t | LF=1200 | Ox=0 | MP=0 | dV=420 m/s | orbiting @ Kerbin (100.4 km)",
+        )
+
+        # Dry-run logs cleanly without touching vessel telemetry
+        m.dry_run = True
+        with self.assertLogs(fsw_craft.log, level="INFO") as cm_dry:
+            c.log_status("Orbit arrival")
+        self.assertEqual(cm_dry.records[0].getMessage(), "Orbit arrival: [dry-run]")
+
     @patch("fsw.craft.play_jingle", return_value=None)
     @patch("fsw.craft.time.sleep", return_value=None)
     def test_decouple_part_and_neighbor_filter(

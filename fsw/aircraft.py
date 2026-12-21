@@ -522,6 +522,7 @@ class AeroWarpGovernor:
         alt_err_m: float | None = None,
         eta_s: float | None = None,
         allow_warp: bool = True,
+        max_warp_cap: int | None = None,
         phase_lock_reason: str | None = None,
         now: float | None = None,
     ) -> int:
@@ -579,6 +580,19 @@ class AeroWarpGovernor:
             self.warp_reason = "Approaching waypoint"
             return 1
 
+        step_max = (
+            self.effective_max_warp
+            if max_warp_cap is None
+            else min(self.effective_max_warp, max(1, int(max_warp_cap)))
+        )
+        if step_max <= 1:
+            reason_txt = phase_lock_reason or "1x limit"
+            self._snap_down(ctx, t, reason_txt)
+            self.allowed_warp = 1
+            self.warp_ok = False
+            self.warp_reason = reason_txt
+            return 1
+
         turn_roll_limit = max(self.max_roll_deg, self.max_turn_roll_deg)
 
         if not self.auto_ramp:
@@ -627,13 +641,18 @@ class AeroWarpGovernor:
                 or (hdg_err_deg is not None and abs(hdg_err_deg) > self.max_hdg_err_deg)
             )
             if in_steady_turn:
-                allowed_cap = min(self.effective_max_warp, 2)
+                allowed_cap = min(step_max, 2)
                 cap_reason = f"steady turn (|roll|={abs(roll_deg):.1f} deg)"
                 ui_clear = f"Steady turn (up to {allowed_cap}x)"
             else:
-                allowed_cap = self.effective_max_warp
-                cap_reason = f"max {allowed_cap}x cap"
-                ui_clear = f"Clear (up to {allowed_cap}x)"
+                allowed_cap = step_max
+                capped = max_warp_cap is not None and step_max < self.effective_max_warp
+                cap_reason = (phase_lock_reason or f"max {allowed_cap}x cap") if capped else f"max {allowed_cap}x cap"
+                ui_clear = (
+                    f"{phase_lock_reason} (up to {allowed_cap}x)"
+                    if (capped and phase_lock_reason)
+                    else f"Clear (up to {allowed_cap}x)"
+                )
 
             if self.current_warp > allowed_cap:
                 log.info(
@@ -684,7 +703,7 @@ class AeroWarpGovernor:
             else:
                 self._osc_hits = 0
 
-        tier_cap = self.effective_max_warp
+        tier_cap = step_max
         tier_reason = ""
         if self.tiered:
             if agl_m < self.min_agl_m:
@@ -721,19 +740,19 @@ class AeroWarpGovernor:
             )
             if agl_m >= self.high_agl_m:
                 if straight_level:
-                    tier_cap = self.effective_max_warp
+                    tier_cap = step_max
                 elif abs(roll_deg) <= 8.0:
-                    tier_cap = min(self.effective_max_warp, 3)
+                    tier_cap = min(step_max, 3)
                     tier_reason = f"high-alt climb/descent (|alt_err|={abs(alt_err_m or 0.0):.0f}m, VS={vs_ms:+.1f}m/s)"
                 else:
-                    tier_cap = min(self.effective_max_warp, 2)
+                    tier_cap = min(step_max, 2)
                     tier_reason = f"high-alt gentle turn (|roll|={abs(roll_deg):.1f} deg)"
             else:
                 if straight_level:
-                    tier_cap = min(self.effective_max_warp, 2)
+                    tier_cap = min(step_max, 2)
                     tier_reason = f"mid-alt cruise (height {agl_m:.0f}m < {self.high_agl_m:.0f}m)"
                 elif agl_m >= 300.0 and abs(pitch_deg) <= self.max_pitch_deg and abs(vs_ms) <= self.max_vs_ms:
-                    tier_cap = min(self.effective_max_warp, 2)
+                    tier_cap = min(step_max, 2)
                     tier_reason = f"mid-alt steady turn (|roll|={abs(roll_deg):.1f} deg)"
                 else:
                     self._snap_down(ctx, t, f"mid-alt maneuver (height {agl_m:.0f}m < {self.high_agl_m:.0f}m)")
@@ -776,14 +795,21 @@ class AeroWarpGovernor:
             if abs(roll_deg) > self.max_roll_deg or (
                 hdg_err_deg is not None and abs(hdg_err_deg) > self.max_hdg_err_deg
             ):
-                tier_cap = min(self.effective_max_warp, 2)
+                tier_cap = min(step_max, 2)
                 tier_reason = f"steady turn (|roll|={abs(roll_deg):.1f} deg)"
+
+        capped_by_phase = max_warp_cap is not None and step_max < self.effective_max_warp and tier_cap == step_max
+        if capped_by_phase and not tier_reason:
+            tier_reason = phase_lock_reason or f"cap {step_max}x"
 
         self.allowed_warp = tier_cap
         self.warp_ok = True
-        self.warp_reason = (
-            f"Steady turn (up to {tier_cap}x)" if "turn" in tier_reason else f"Clear (up to {tier_cap}x)"
-        )
+        if "turn" in tier_reason:
+            self.warp_reason = f"Steady turn (up to {tier_cap}x)"
+        elif capped_by_phase and phase_lock_reason:
+            self.warp_reason = f"{phase_lock_reason} (up to {tier_cap}x)"
+        else:
+            self.warp_reason = f"Clear (up to {tier_cap}x)"
 
         if self.current_warp > tier_cap:
             log.info("AeroWarp [%s]: %dx -> %dx (%s).", self.label, self.current_warp, tier_cap, tier_reason or "tier cap")
@@ -989,7 +1015,7 @@ def _configure_autopilot(
     ap.pitch_up_limit = pitch_up_limit
     ap.pitch_down_limit = pitch_down_limit
     ap.roll_limit = roll_limit
-    ap.bank_angle = min(roll_limit, 25.0) if bank_angle is None else bank_angle
+    ap.bank_angle = min(roll_limit, 45.0) if bank_angle is None else bank_angle
     ap.enabled = True
     # Allow one physics tick for kRPC Control/MechJeb getters to refresh before takeover polling.
     time.sleep(0.1)
@@ -1161,6 +1187,7 @@ def takeoff_runway(
     pitch_down_limit: float = 10.0,
     roll_limit: float = 25.0,
     ground_roll_smart_ass: bool = False,
+    handoff_to_autopilot: bool = True,
     pid_config: AircraftPidConfig | None = None,
     authority_schedule: AuthoritySchedule | None = None,
     max_warp: int = 2,
@@ -1308,6 +1335,21 @@ def takeoff_runway(
                 v = ctx.vessel
                 fl = v.flight(srf_frame)
                 att = v.flight()
+                if (
+                    not handoff_to_autopilot
+                    and v.situation.name == "flying"
+                    and fl.surface_altitude > liftoff_agl_m
+                ):
+                    if not gear_retracted:
+                        v.control.gear = False
+                    log.info(
+                        "Airborne climb complete after pilot takeover (AGL %.0f m, Spd %.0f m/s).",
+                        fl.surface_altitude,
+                        fl.speed,
+                    )
+                    record_sample(ctx, "climb", kind="aircraft", force=True, srf_frame=srf_frame)
+                    record_event(ctx, "climb", "Climb Complete", kind="aircraft", srf_frame=srf_frame)
+                    return Ok(detail=f"AGL {fl.surface_altitude:.0f} m (manual takeover)")
                 if v.situation.name == "flying" and fl.mean_altitude >= climb_alt_m - 150.0:
                     log.info(
                         "Climb already complete after pilot takeover (Alt %.0f m, Spd %.0f m/s).",
@@ -1385,6 +1427,23 @@ def takeoff_runway(
                 if not rotated:
                     rotated = True
                     record_event(ctx, "climb", "Rotate", kind="aircraft", srf_frame=srf_frame)
+                if not handoff_to_autopilot:
+                    warp.stop(ctx)
+                    if not gear_retracted and agl_m > gear_retract_alt_m:
+                        v.control.gear = False
+                        gear_retracted = True
+                        play_jingle("liftoff")
+                        record_event(ctx, "climb", "Gear Up", kind="aircraft", srf_frame=srf_frame)
+                        log.info("Airborne (AGL %.0f m, %.0f m/s) — landing gear retracted.", agl_m, fl.speed)
+                    record_sample(ctx, "climb", kind="aircraft", force=True, srf_frame=srf_frame)
+                    record_event(ctx, "climb", "Airborne Climb", kind="aircraft", srf_frame=srf_frame)
+                    log.safe(
+                        "Airborne climb established via Smart A.S.S. (AGL %.0f m, %.0f m/s, pitch %+.1f deg) — staying on Smart A.S.S.",
+                        agl_m,
+                        fl.speed,
+                        att.pitch,
+                    )
+                    return Ok(detail=f"AGL {agl_m:.0f} m, {fl.speed:.0f} m/s (Smart A.S.S.)")
                 init_vs = max(float(climb_vs_ms), min(25.0, float(fl.vertical_speed)))
                 set_smart_ass(ctx, "off")
                 using_smart_ass = False
@@ -1400,7 +1459,7 @@ def takeoff_runway(
                     pitch_up_limit=pitch_up_limit,
                     pitch_down_limit=0.0,
                     roll_limit=roll_limit,
-                    bank_angle=min(roll_limit, 25.0),
+                    bank_angle=min(roll_limit, 45.0),
                     pid_config=pid_config,
                 )
                 roll_limits_restored = True
@@ -1540,6 +1599,7 @@ def cruise_to_coords(
     speed_ms: float = 155.0,
     arrival_km: float = 10.0,
     climb_vs_ms: float = 10.0,
+    pitch_down_limit: float = 10.0,
     roll_limit: float = 25.0,
     min_agl_m: float = 400.0,
     pid_config: AircraftPidConfig | None = None,
@@ -1597,15 +1657,19 @@ def cruise_to_coords(
         speed_ms=speed_ms,
         alt_m=cmd_alt_m,
         vert_speed_ms=climb_vs_ms,
+        pitch_down_limit=pitch_down_limit,
         roll_limit=roll_limit,
         pid_config=pid_config,
     )
 
     auth_sched = DynamicAuthorityScheduler(authority_schedule)
+    vs_warp_limit = max(15.0, abs(climb_vs_ms) + 4.0)
     warp_gov = AeroWarpGovernor(
         max_warp=max_warp,
         min_agl_m=300.0,
         high_agl_m=1500.0,
+        max_vs_ms=vs_warp_limit,
+        max_climb_vs_ms=max(16.0, vs_warp_limit),
         tiered=True,
         auto_ramp=not user_warp,
         label="cruise",
@@ -1658,6 +1722,7 @@ def cruise_to_coords(
                     speed_ms=speed_ms,
                     alt_m=cmd_alt_m,
                     vert_speed_ms=climb_vs_ms,
+                    pitch_down_limit=pitch_down_limit,
                     roll_limit=roll_limit,
                     pid_config=pid_config,
                 )
@@ -1897,6 +1962,7 @@ def align_approach_gate(
 
     # Leg 1a: high-altitude transit clearing terrain/structures until descent gate.
     if dist_m > descent_km * 1000.0:
+        high_transit = fl.mean_altitude > (transit_alt_m + 1500.0)
         res = cruise_to_coords(
             ctx,
             gate_lat,
@@ -1904,6 +1970,8 @@ def align_approach_gate(
             alt_m=transit_alt_m,
             speed_ms=transit_speed_ms,
             arrival_km=descent_km,
+            climb_vs_ms=24.0 if high_transit else 10.0,
+            pitch_down_limit=15.0 if high_transit else 10.0,
             roll_limit=roll_limit,
             pid_config=pid_config,
             authority_schedule=authority_schedule,
@@ -1911,6 +1979,7 @@ def align_approach_gate(
             user_warp=user_warp,
             on_biome=on_biome,
             biome_needs_stop=biome_needs_stop,
+            use_airbrakes=high_transit,
             phase_label=f"Cruise -> {gate_label}",
             dry_run=False,
             wait_fn=wait_fn,
@@ -1918,7 +1987,9 @@ def align_approach_gate(
         if not isinstance(res, Ok):
             return res
 
-    # Leg 1b: gentle descent & deceleration into the IAF standoff box (arrival_km > 2.65 km turn radius).
+    # Leg 1b: descent & deceleration into the IAF standoff box (faster VS when starting > 1500 m high).
+    fl_leg1b = ctx.vessel.flight(srf_frame)
+    high_descent = fl_leg1b.mean_altitude > (gate.alt_m + 1500.0)
     res = cruise_to_coords(
         ctx,
         gate_lat,
@@ -1926,7 +1997,8 @@ def align_approach_gate(
         alt_m=gate.alt_m,
         speed_ms=target_gate_speed,
         arrival_km=arrival_km,
-        climb_vs_ms=12.0,
+        climb_vs_ms=24.0 if high_descent else 12.0,
+        pitch_down_limit=15.0 if high_descent else 10.0,
         roll_limit=roll_limit,
         pid_config=pid_config,
         authority_schedule=authority_schedule,
@@ -1942,8 +2014,13 @@ def align_approach_gate(
     if not isinstance(res, Ok):
         return res
 
-    # Leg 2: align on final approach heading, wings level, at gate altitude and speed (locked 1x).
+    # Leg 2: align on final approach heading, wings level, at gate altitude and speed (straight-line descent allows 2x-4x).
     warp.stop(ctx)
+    fl_leg2 = ctx.vessel.flight(srf_frame)
+    high_gate_descent = fl_leg2.mean_altitude > (gate.alt_m + 1500.0)
+    gate_vs_ms = 24.0 if high_gate_descent else 10.0
+    gate_pitch_down = 15.0 if high_gate_descent else 10.0
+    rwy_lat, rwy_lon = _great_circle_destination(gate.lat_deg, gate.lon_deg, gate.heading_deg, 12_000.0, radius_m)
 
     def _configure_gate_hold() -> None:
         ctrl = ctx.vessel.control
@@ -1954,22 +2031,35 @@ def align_approach_gate(
             heading_deg=gate.heading_deg,
             speed_ms=target_gate_speed,
             alt_m=gate.alt_m,
-            vert_speed_ms=10.0,
+            vert_speed_ms=gate_vs_ms,
+            pitch_down_limit=gate_pitch_down,
             roll_limit=roll_limit,
             pid_config=pid_config,
         )
 
     _configure_gate_hold()
     auth_sched = DynamicAuthorityScheduler(authority_schedule)
+    gate_warp_gov = AeroWarpGovernor(
+        max_warp=min(4, max(1, max_warp)),
+        max_roll_deg=5.0,
+        max_hdg_err_deg=3.0,
+        max_pitch_deg=18.0,
+        max_vs_ms=max(15.0, gate_vs_ms + 4.0),
+        min_agl_m=300.0,
+        tiered=False,
+        auto_ramp=not user_warp,
+        label="gate_align",
+    )
     max_alt_m = gate.alt_m + 120.0
     max_spd_ms = target_gate_speed + 25.0
     airbrakes_deployed = False
     publish_guidance_status(f"Gate Turn ({gate.name})", warp_ok=False, warp_reason="Gate alignment", max_warp=1)
     log.info(
-        "Stabilizing in gate '%s' (1x lock): hdg %03.0f deg | alt <= %.0f m | spd <= %.0f m/s.",
+        "Stabilizing in gate '%s': hdg %03.0f deg | alt <= %.0f m (VS %.0f m/s) | spd <= %.0f m/s.",
         gate.name,
         gate.heading_deg,
         max_alt_m,
+        gate_vs_ms,
         max_spd_ms,
     )
 
@@ -1979,6 +2069,7 @@ def align_approach_gate(
     try:
         while True:
             if check_pilot_takeover(ctx, expect_autopilot=True, wait_fn=wait_fn):
+                gate_warp_gov.force_drop(ctx, reason="pilot takeover")
                 if airbrakes_deployed:
                     _set_airbrakes(ctx.vessel, False)
                     airbrakes_deployed = False
@@ -2014,8 +2105,6 @@ def align_approach_gate(
                 return BurnedOut(detail=f"LiquidFuel depleted during gate '{gate.name}' alignment.")
 
             auth_sched.tick(v, fl, now=now)
-            warp.stop(ctx)
-            publish_guidance_status(f"Gate Turn ({gate.name})", warp_ok=False, warp_reason="Gate alignment", max_warp=1)
             record_sample(ctx, "approach_gate", kind="aircraft", srf_frame=srf_frame)
 
             if sit == "flying" and fl.surface_altitude > 100.0:
@@ -2046,6 +2135,7 @@ def align_approach_gate(
             alt_m = fl.mean_altitude
 
             if hdg_err < 8.0 and roll_abs < 8.0 and alt_m <= max_alt_m and fl.speed <= max_spd_ms:
+                warp.stop(ctx)
                 record_sample(ctx, "approach_gate", kind="aircraft", force=True, srf_frame=srf_frame)
                 record_event(ctx, "approach_gate", f"Gate Aligned: {gate.name}", kind="aircraft", srf_frame=srf_frame)
                 log.info(
@@ -2058,6 +2148,31 @@ def align_approach_gate(
                     fl.speed,
                 )
                 return Ok(detail=f"Gate {gate.name} (Alt {alt_m:.0f} m, Hdg {att.heading:.0f} deg)")
+
+            dist_rwy_m, _ = _great_circle_nav(fl.latitude, fl.longitude, rwy_lat, rwy_lon, radius_m)
+            straight_gate_descent = (
+                roll_abs < 5.0
+                and hdg_err < 3.0
+                and dist_rwy_m > 4000.0
+                and fl.surface_altitude >= 300.0
+            )
+            gate_warp_gov.update(
+                ctx,
+                roll_deg=att.roll,
+                pitch_deg=att.pitch,
+                vs_ms=fl.vertical_speed,
+                agl_m=fl.surface_altitude,
+                hdg_err_deg=hdg_err,
+                allow_warp=straight_gate_descent,
+                phase_lock_reason="Gate alignment",
+                now=now,
+            )
+            publish_guidance_status(
+                f"Gate Descent ({gate.name})" if straight_gate_descent else f"Gate Turn ({gate.name})",
+                warp_ok=gate_warp_gov.warp_ok,
+                warp_reason=gate_warp_gov.warp_reason,
+                max_warp=gate_warp_gov.max_warp,
+            )
 
             if (now - t0) >= align_timeout_s:
                 record_event(ctx, "approach_gate", f"Gate Aligned: {gate.name}", kind="aircraft", srf_frame=srf_frame)
@@ -2241,7 +2356,7 @@ def autoland_runway(
         if force or active_roll_limit is None or abs(target_roll - active_roll_limit) > 0.1:
             ap = ctx.mj.aircraft_autopilot
             ap.roll_limit = target_roll
-            ap.bank_angle = min(target_roll, 25.0)
+            ap.bank_angle = min(target_roll, 45.0)
             if active_roll_limit is not None and abs(target_roll - active_roll_limit) > 0.1:
                 log.info(
                     "Autoland bank limit: %.0f deg -> %.0f deg (state='%s', dist %.2f km).",
@@ -2286,9 +2401,9 @@ def autoland_runway(
 
     auth_sched = DynamicAuthorityScheduler(authority_schedule)
     warp_gov = AeroWarpGovernor(
-        max_warp=min(2, max(1, max_warp)),
-        max_roll_deg=4.0,
-        max_vs_ms=8.0,
+        max_warp=min(4, max(1, max_warp)),
+        max_roll_deg=5.0,
+        max_vs_ms=12.0,
         min_agl_m=180.0,
         tiered=False,
         auto_ramp=not user_warp,
@@ -2502,9 +2617,10 @@ def autoland_runway(
                     airbrakes_deployed = False
                     log.info("Retracted airbrakes before flare/touchdown.")
 
+                straight_outer = dist_m > 4000.0 and abs(att.roll) < 5.0 and agl_m >= 300.0
                 state_ok = (
                     ("proceeding" in state_l or "glideslope" in state_l)
-                    and ("initial" not in state_l)
+                    and (("initial" not in state_l) or straight_outer)
                     and not in_flare_or_rollout
                 )
                 allow_approach_warp = (
@@ -2515,6 +2631,7 @@ def autoland_runway(
                     and not in_gear_window
                     and state_ok
                 )
+                approach_warp_cap = min(4, max(1, max_warp)) if straight_outer else min(2, max(1, max_warp))
                 if in_gear_window:
                     lock_reason = "Gear deploy window"
                 elif dist_m < 2200.0:
@@ -2534,6 +2651,7 @@ def autoland_runway(
                     vs_ms=fl.vertical_speed,
                     agl_m=agl_m,
                     allow_warp=allow_approach_warp,
+                    max_warp_cap=approach_warp_cap,
                     phase_lock_reason=lock_reason,
                     now=now,
                 )

@@ -301,9 +301,9 @@ class TestReentrySpaceplaneProfile(unittest.TestCase):
         # Default sm_sep_bias_deg for spaceplane is 0.0 -> aims directly at target_lon (-73.8)
         body.surface_position.assert_called_once_with(-0.05, -73.8, "srf")
 
-        # Spaceplane profile defaults (when pe_km & target_lon omitted): Pe 40 km, lon -79.0, bias 0.0
+        # Spaceplane profile defaults (when pe_km & target_lon omitted): Pe 40 km, lon -73.5, bias 0.0
         body.surface_position.reset_mock()
-        tr.impact_position.return_value = (-79.0, -0.05, 0.0)
+        tr.impact_position.return_value = (-73.5, -0.05, 0.0)
         pe_radii_seen: list[float] = []
 
         def _rec_sp_dv(_r, _v, target_pe_r, _mu):
@@ -315,7 +315,7 @@ class TestReentrySpaceplaneProfile(unittest.TestCase):
 
         self.assertIsInstance(res_def, Ok)
         self.assertAlmostEqual(pe_radii_seen[0], 640_000.0, places=1)
-        body.surface_position.assert_called_once_with(-0.05, -79.0, "srf")
+        body.surface_position.assert_called_once_with(-0.05, -73.5, "srf")
 
         # Invalid profile returns Failed cleanly
         bad = reentry.deorbit_to_ksc(ctx, profile="glider", autowarp=False, wait_comms=False)
@@ -1167,7 +1167,6 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         self.assertEqual(craft.ssto_to_orbit.call_args.kwargs["speedrun_alt_km"], 15.0)
         self.assertTrue(craft.ssto_to_orbit.call_args.kwargs["user_warp"])
         self.assertEqual(craft.ssto_to_orbit.call_args.kwargs["max_warp"], 4)
-        self.assertTrue(craft.vessel.control.rcs)
 
         craft.rendezvous.return_value = Ok()
         ship.rendezvous("Hestia 1")
@@ -1181,6 +1180,8 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         self.assertTrue(craft.land_spaceplane_at_ksc.call_args.kwargs["user_warp"])
         self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["max_warp"], 4)
         self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["runway_end"], "auto")
+        self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["roll_limit"], 12.0)
+        self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["approach_roll_limit"], 35.0)
         self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["progressive_brakes"], (45.0, 130.0))
         self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["drag_chute_parts"], ("RC.radial",))
 
@@ -1316,23 +1317,65 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
                 close_bays=True,
             )
 
-            # _set_solar_panels retracts panels that are mid-extension (deployed=False, state.name="extending")
-            sp_extending = SimpleNamespace(
-                solar_panel=SimpleNamespace(
-                    deployable=True,
-                    deployed=False,
-                    state=SimpleNamespace(name="extending"),
-                )
-            )
-            parts_map["solarPanelSP10L"] = [sp_extending]
-            service_bay.cargo_bay.open = True
-            mock_sleep.reset_mock()
-            ship.stow_solar()
-            self.assertFalse(sp_extending.solar_panel.deployed)
-            self.assertFalse(service_bay.cargo_bay.open)
-            mock_sleep.assert_called_once_with(2.0)
+            # stow_solar waits for kRPC DeployableState "deploying" -> "deployed", commands retract, waits for "retracted", THEN closes bay
+            events: list[str] = []
 
-    def test_helios2_docking_engine_shutdown_and_reentry_rcs_disable(self) -> None:
+            class _StatePanel:
+                def __init__(self) -> None:
+                    self.deployable = True
+                    self._deployed = False
+                    self.state = SimpleNamespace(name="deploying")
+
+                @property
+                def deployed(self) -> bool:
+                    return self._deployed
+
+                @deployed.setter
+                def deployed(self, val: bool) -> None:
+                    self._deployed = val
+                    events.append(f"set_deployed={val}@{self.state.name}")
+                    if not val:
+                        self.state = SimpleNamespace(name="retracting")
+
+            class _TrackedBay:
+                def __init__(self) -> None:
+                    self._open = True
+
+                @property
+                def open(self) -> bool:
+                    return self._open
+
+                @open.setter
+                def open(self, val: bool) -> None:
+                    self._open = val
+                    events.append(f"bay_open={val}@{sp_stateful.state.name}")
+
+            sp_stateful = _StatePanel()
+            tracked_bay = _TrackedBay()
+            parts_map["solarPanelSP10L"] = [SimpleNamespace(solar_panel=sp_stateful)]
+            parts_map["mk4servicebay-1"] = [SimpleNamespace(cargo_bay=tracked_bay)]
+
+            poll_i = {"n": 0}
+
+            def _advance_panel(_dt: float) -> None:
+                poll_i["n"] += 1
+                if sp_stateful.state.name == "deploying" and poll_i["n"] >= 2:
+                    sp_stateful.state = SimpleNamespace(name="deployed")
+                    sp_stateful._deployed = True
+                elif sp_stateful.state.name == "retracting" and poll_i["n"] >= 4:
+                    sp_stateful.state = SimpleNamespace(name="retracted")
+
+            mock_sleep.reset_mock()
+            mock_sleep.side_effect = _advance_panel
+            ship.stow_solar()
+            self.assertFalse(sp_stateful.deployed)
+            self.assertEqual(sp_stateful.state.name, "retracted")
+            self.assertFalse(tracked_bay.open)
+            # Retract was issued ONLY after deploying -> deployed, and bay closed ONLY after retracting -> retracted
+            self.assertEqual(events, ["set_deployed=False@deployed", "bay_open=False@retracted"])
+            self.assertEqual(mock_sleep.call_count, 4)
+
+    def test_helios2_docking_engine_shutdown_and_reentry_preserves_rcs(self) -> None:
         from fsw import Helios2
 
         nose = SimpleNamespace(
@@ -1360,12 +1403,12 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         self.assertFalse(eng_active_2.active)
         self.assertFalse(eng_inactive.active)
 
-        # prepare_for_reentry disables RCS and re-activates engines in ClosedCycle
+        # prepare_for_reentry keeps RCS enabled through orbital deorbit burn and activates engines in ClosedCycle
         craft.vessel.control.rcs = True
         with patch("fsw.fleet.helios2.time.sleep", return_value=None):
             ship.prepare_for_reentry()
 
-        self.assertFalse(craft.vessel.control.rcs)
+        self.assertTrue(craft.vessel.control.rcs)
         craft.set_engine_mode.assert_called_once_with("ClosedCycle", auto_switch=False)
         craft.activate_engines.assert_called_once()
 
@@ -2044,6 +2087,367 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         self.assertIsInstance(res_ssto, Failed)
         self.assertEqual(mock_to.call_args.kwargs["rotate_pitch_deg"], 7.0)
         self.assertEqual(mock_to.call_args.kwargs["pitch_up_limit"], 12.0)
+        self.assertFalse(mock_to.call_args.kwargs["handoff_to_autopilot"])
+
+    def test_ssto_seamless_smart_ass_takeoff_pitch_ramp_and_70km_rcs(self) -> None:
+        # 1. takeoff_runway(handoff_to_autopilot=False) exits at AGL > 150 m on Smart A.S.S. with zero AircraftAutopilot handoff
+        ctx = _make_ctx()
+        ctx.vessel.situation.name = "landed"
+        ctx.vessel.control.gear = True
+        ap = SimpleNamespace(enabled=False)
+        ctx.mj.aircraft_autopilot = ap
+
+        timeline = [
+            ("landed", 2.0, 72.0, 0.0),
+            ("landed", 2.0, 72.0, 95.0),
+            ("flying", 60.0, 130.0, 110.0),
+            ("flying", 160.0, 230.0, 125.0),
+        ]
+        idx = {"i": 0}
+
+        def _flight(_rf=None):
+            sit, agl, alt, hspd = timeline[min(idx["i"], len(timeline) - 1)]
+            ctx.vessel.situation.name = sit
+            return SimpleNamespace(
+                latitude=-0.05,
+                longitude=-74.5,
+                mean_altitude=alt,
+                surface_altitude=agl,
+                speed=hspd,
+                horizontal_speed=hspd,
+                vertical_speed=15.0,
+                heading=90.0,
+                pitch=7.0,
+                roll=0.0,
+                dynamic_pressure=3500.0,
+            )
+
+        ctx.vessel.flight.side_effect = _flight
+
+        def _sleep(dt: float) -> None:
+            if abs(dt - 0.15) < 1e-6:
+                idx["i"] += 1
+
+        with (
+            patch("fsw.aircraft.play_jingle", return_value=None),
+            patch("fsw.aircraft.time.sleep", side_effect=_sleep),
+        ):
+            res = aircraft.takeoff_runway(
+                ctx,
+                heading_deg=90.0,
+                rotate_speed_ms=92.0,
+                rotate_pitch_deg=7.0,
+                pitch_up_limit=12.0,
+                ground_roll_smart_ass=True,
+                handoff_to_autopilot=False,
+            )
+
+        self.assertIsInstance(res, Ok)
+        self.assertFalse(ap.enabled)
+        self.assertFalse(ctx.vessel.control.gear)
+        self.assertEqual(ctx.mj.smart_ass.autopilot_mode, "surface")
+        self.assertEqual(ctx.mj.smart_ass.surface_pitch, 7.0)
+
+        # 2. ssto_to_orbit smoothly ramps Smart A.S.S. pitch 7 -> 18 deg across 0.2..1.5 km and enables RCS at 70.5 km before circularize
+        ctx2 = _make_ctx()
+        ctx2.vessel.situation.name = "flying"
+        ctx2.vessel.control.rcs = False
+        r1 = _FakeRapier("AirBreathing")
+        ctx2.vessel.parts.engines = [r1]
+        ctx2.vessel.parts.all = [SimpleNamespace(skin_temperature=600.0)]
+
+        # (alt_m, ap_m, pe_m, spd)
+        frames = [
+            (230.0, 500.0, -550_000.0, 125.0),     # initial check (> 150 m AGL -> skips takeoff_runway)
+            (250.0, 800.0, -550_000.0, 130.0),     # 0.25 km -> ~7 deg
+            (850.0, 2_000.0, -540_000.0, 180.0),   # 0.85 km -> ~12-13 deg
+            (1_600.0, 4_000.0, -520_000.0, 240.0), # 1.60 km -> 18 deg
+            (71_000.0, 100_500.0, 10_000.0, 2150.0),  # MECO + > 70.5 km -> RCS ON before circularize!
+        ]
+        idx2 = {"i": 0}
+        pitches: list[float] = []
+        rcs_before_circ: list[bool] = []
+
+        def _rec_surf(_c, _hdg, pitch, _roll=0.0):
+            pitches.append(pitch)
+
+        def _fake_circ(c, **_kw):
+            rcs_before_circ.append(bool(c.vessel.control.rcs))
+            return Ok(detail="circ")
+
+        def _flight2(_rf=None):
+            alt_m, ap_m, pe_m, spd = frames[min(idx2["i"], len(frames) - 1)]
+            ctx2.vessel.orbit.apoapsis_altitude = ap_m
+            ctx2.vessel.orbit.periapsis_altitude = pe_m
+            return SimpleNamespace(
+                latitude=0.0,
+                longitude=-74.5,
+                mean_altitude=alt_m,
+                surface_altitude=alt_m,
+                speed=spd,
+                vertical_speed=80.0,
+                pitch=10.0,
+                roll=0.0,
+                heading=90.0,
+            )
+
+        ctx2.vessel.flight.side_effect = _flight2
+
+        def _adv2(_dt: float) -> None:
+            idx2["i"] += 1
+            ctx2.sc.ut += 2.0
+
+        with (
+            patch("fsw.spaceplane._set_smart_ass_surface", side_effect=_rec_surf),
+            patch("fsw.spaceplane.circularize", side_effect=_fake_circ),
+            patch("fsw.spaceplane.clear_nodes"),
+            patch("fsw.spaceplane.play_jingle", return_value=None),
+            patch("fsw.spaceplane.time.sleep", side_effect=_adv2),
+            patch("fsw.spaceplane.time.monotonic", side_effect=[float(t * 2) for t in range(1, 30)]),
+        ):
+            res2 = spaceplane.ssto_to_orbit(
+                ctx2, alt_km=100.0, rotate_pitch_deg=7.0, pitch_up_limit=12.0, climb_pitch_deg=18.0
+            )
+
+        self.assertIsInstance(res2, Ok)
+        self.assertEqual(pitches[0], 7.0)
+        self.assertTrue(any(11.0 <= p <= 14.0 for p in pitches), f"Expected intermediate ramp pitch in {pitches}")
+        self.assertIn(18.0, pitches)
+        self.assertEqual(rcs_before_circ, [True])
+        self.assertTrue(ctx2.vessel.control.rcs)
+
+    @patch("fsw.spaceplane.autoland_runway", return_value=Ok(detail="Stopped on KSC Runway 09"))
+    @patch("fsw.spaceplane.align_approach_gate", return_value=Ok(detail="Gate ksc_09"))
+    def test_land_spaceplane_tiered_reentry_aerowarp_70km_rcs_and_pattern_bank(
+        self,
+        mock_gate: MagicMock,
+        mock_autoland: MagicMock,
+    ) -> None:
+        ctx = _make_ctx()
+        ctx.autowarp = True
+        ctx.vessel.crew_count = 0
+        ctx.vessel.control.rcs = True  # Starts with orbital RCS ON
+        skin_part = SimpleNamespace(skin_temperature=500.0)
+        ctx.vessel.parts.all = [skin_part]
+        ctx.vessel.situation.name = "sub_orbital"
+        ctx.vessel.orbit.periapsis_altitude = 40_000.0
+
+        # (alt_m, spd, mach, skin_k, user_warp_before_tick)
+        # Note: disarm_aircraft zeroes warp on entry (tick 0 -> 1x), then user engages 4x from tick 1 onward.
+        frames = [
+            (71_500.0, 2200.0, 7.0, 400.0, 0),   # 0: >70 km -> RCS stays ON (1x right after entry disarm)
+            (70_500.0, 2180.0, 6.9, 500.0, 3),   # 1: >70 km -> RCS still ON, Skin <1500 K -> 4x OK
+            (55_000.0, 2100.0, 6.5, 1100.0, 3),  # 2: <70 km -> RCS OFF! Skin <1500 K -> 4x OK
+            (38_000.0, 1700.0, 5.2, 1600.0, 3),  # 3: 1500 <= Skin < 1750 K -> steps down 4x -> 2x
+            (34_000.0, 1500.0, 4.6, 1780.0, 1),  # 4: Skin >= 1750 K -> drops to 1x
+            (16_000.0, 420.0, 1.4, 650.0, 3),    # 5: <20 km cool glide -> 4x OK!
+            (10_300.0, 310.0, 1.0, 420.0, 3),    # 6: <= 10.5 km approaching jet switch -> drops to 1x
+            (9_800.0, 250.0, 0.8, 380.0, 0),     # 7: <= 10 km & <= 300 m/s -> exits to KSC gate
+        ]
+        idx = {"i": 0}
+        ctx.sc.physics_warp_factor = frames[0][4]
+        rcs_trace: list[bool] = []
+        warp_trace: list[int] = []
+
+        def _flight(_rf=None):
+            alt_m, spd, mach, skin, _wf = frames[min(idx["i"], len(frames) - 1)]
+            skin_part.skin_temperature = skin
+            return SimpleNamespace(
+                latitude=-0.05,
+                longitude=-78.0,
+                mean_altitude=alt_m,
+                surface_altitude=alt_m,
+                speed=spd,
+                mach=mach,
+                vertical_speed=-40.0,
+                pitch=15.0,
+                roll=0.0,
+                heading=90.0,
+            )
+
+        ctx.vessel.flight.side_effect = _flight
+
+        def _sleep(_dt: float) -> None:
+            rcs_trace.append(bool(ctx.vessel.control.rcs))
+            warp_trace.append(ctx.sc.physics_warp_factor + 1)
+            idx["i"] += 1
+            if idx["i"] < len(frames):
+                ctx.sc.physics_warp_factor = frames[idx["i"]][4]
+
+        with patch("fsw.spaceplane.time.sleep", side_effect=_sleep):
+            res = spaceplane.land_spaceplane_at_ksc(
+                ctx,
+                roll_limit=12.0,
+                approach_roll_limit=35.0,
+                max_warp=4,
+                user_warp=True,
+            )
+
+        self.assertIsInstance(res, Ok)
+        # RCS stayed ON above 70 km (71.5 & 70.5 km), then turned OFF at 55 km (< 70 km) and stayed OFF
+        self.assertEqual(rcs_trace, [True, True, False, False, False, False, False])
+        # Tiered warp: 1x (entry) -> 4x (70.5 km) -> 4x (55 km <1500 K) -> 2x (1600 K) -> 1x (1780 K) -> 4x (16 km cool glide) -> 1x (<=10.5 km)
+        self.assertEqual(warp_trace, [1, 4, 4, 2, 1, 4, 1])
+        # Gate received 35 deg pattern bank and 1800 m transit alt; autoland received 12 deg final & 35 deg approach bank
+        self.assertEqual(mock_gate.call_args.kwargs["roll_limit"], 35.0)
+        self.assertEqual(mock_gate.call_args.kwargs["transit_alt_m"], 1800.0)
+        self.assertEqual(mock_autoland.call_args.kwargs["roll_limit"], 12.0)
+        self.assertEqual(mock_autoland.call_args.kwargs["approach_roll_limit"], 35.0)
+
+    def test_high_alt_gate_descent_vs_straight_warp_and_35deg_pattern_bank(self) -> None:
+        # 1. align_approach_gate from 9,975 m uses 24 m/s descent VS & 15 deg pitch_down on Leg 1a/1b/2,
+        #    and allows 4x straight-line warp in Leg 2 when |roll| < 5, |hdg_err| < 3, dist > 4 km
+        ctx = _make_ctx()
+        ctx.autowarp = True
+        ctx.vessel.situation.name = "flying"
+        ctx.mj.aircraft_autopilot.enabled = True
+        gate = aircraft.RUNWAY_GATES["ksc_09"]
+        cruise_calls: list[dict] = []
+
+        def _fake_cruise(_c, _lat, _lon, **kwargs):
+            cruise_calls.append(dict(kwargs))
+            return Ok(detail="mock")
+
+        # Leg 2 ticks: start at gate (12 km west of runway threshold) descending from 3,500 m
+        # Tick 0: straight & level (roll=1, hdg=90, dist~12 km) -> 4x allowed!
+        # Tick 1: turning (roll=12, hdg=105) -> drops to 1x!
+        # Tick 2: settled at gate alt 1050 m -> exits aligned Ok
+        leg2_frames = [
+            (gate.lat_deg, gate.lon_deg - 4.0, 9_975.0, 160.0, 90.0, 0.0),  # initial dist check (far west -> Leg 1a + 1b)
+            (gate.lat_deg, gate.lon_deg - 1.0, 4_500.0, 140.0, 90.0, 0.0),  # Leg 1b alt check (> gate+1500 -> 24 m/s)
+            (gate.lat_deg, gate.lon_deg, 3_500.0, 120.0, 90.0, 1.0),        # Leg 2 init + tick 0 (entry 1x, then user engages 4x)
+            (gate.lat_deg, gate.lon_deg, 3_200.0, 120.0, 90.0, 1.0),        # Leg 2 tick 1 (straight descent -> 4x allowed!)
+            (gate.lat_deg, gate.lon_deg, 2_800.0, 120.0, 105.0, 12.0),      # Leg 2 tick 2 (turning -> drops to 1x!)
+            (gate.lat_deg, gate.lon_deg, 1_050.0, 110.0, 90.0, 0.5),        # Leg 2 tick 3 (aligned -> exit)
+        ]
+        f_idx = {"i": 0}
+        leg2_warps: list[int] = []
+
+        def _flight(_rf=None):
+            lat, lon, alt, spd, hdg, roll = leg2_frames[min(f_idx["i"], len(leg2_frames) - 1)]
+            return SimpleNamespace(
+                latitude=lat,
+                longitude=lon,
+                mean_altitude=alt,
+                surface_altitude=alt - 70.0,
+                speed=spd,
+                horizontal_speed=spd,
+                vertical_speed=-20.0 if alt > 1200.0 else 0.0,
+                heading=hdg,
+                pitch=-8.0 if alt > 1200.0 else 1.0,
+                roll=roll,
+                dynamic_pressure=3000.0,
+            )
+
+        ctx.vessel.flight.side_effect = _flight
+
+        def _fake_cruise_adv(_c, _lat, _lon, **kwargs):
+            cruise_calls.append(dict(kwargs))
+            f_idx["i"] += 1
+            return Ok(detail="mock")
+
+        def _sleep_gate(dt: float) -> None:
+            if abs(dt - 0.15) < 1e-6:
+                leg2_warps.append(ctx.sc.physics_warp_factor + 1)
+                f_idx["i"] += 1
+                ctx.sc.physics_warp_factor = 3  # user requests 4x before next tick
+
+        ctx.sc.physics_warp_factor = 3  # user at 4x entering Leg 2
+        with (
+            patch("fsw.aircraft.cruise_to_coords", side_effect=_fake_cruise_adv),
+            patch("fsw.aircraft.time.sleep", side_effect=_sleep_gate),
+        ):
+            res = aircraft.align_approach_gate(
+                ctx,
+                "ksc_09",
+                transit_alt_m=1800.0,
+                roll_limit=35.0,
+                max_warp=4,
+                user_warp=True,
+            )
+
+        self.assertIsInstance(res, Ok)
+        self.assertEqual(len(cruise_calls), 2)
+        # Leg 1a (9975 m > 1800+1500) and Leg 1b (4500 m > 1050+1500) both commanded 24 m/s descent VS & 15 deg pitch_down
+        self.assertEqual(cruise_calls[0]["climb_vs_ms"], 24.0)
+        self.assertEqual(cruise_calls[0]["pitch_down_limit"], 15.0)
+        self.assertTrue(cruise_calls[0]["use_airbrakes"])
+        self.assertEqual(cruise_calls[1]["climb_vs_ms"], 24.0)
+        self.assertEqual(cruise_calls[1]["pitch_down_limit"], 15.0)
+        # Leg 2 configured 24 m/s VS & 35 deg bank_angle, kept 4x straight-line, dropped to 1x when banking
+        self.assertEqual(ctx.mj.aircraft_autopilot.vert_speed_target, 24.0)
+        self.assertEqual(ctx.mj.aircraft_autopilot.bank_angle, 35.0)
+        self.assertEqual(leg2_warps, [1, 4, 1])
+
+        # 2. autoland_runway with approach_roll_limit=35.0 & roll_limit=12.0 banks 35 deg > 5.5 km and clamps 12 deg <= 5.5 km
+        ctx_al = _make_ctx()
+        ctx_al.autowarp = True
+        ctx_al.vessel.control.gear = True
+        ap_al = SimpleNamespace(enabled=False, pitch_up_limit=15.0, pitch_down_limit=10.0, roll_limit=25.0, bank_angle=25.0)
+        ctx_al.mj.aircraft_autopilot = ap_al
+        ctx_al.mj.aircraft_approach.runways = ["KSC Runway 09"]
+        ctx_al.mj.aircraft_approach.enabled = True
+        ctx_al.vessel.parts.all = [object()]
+        ctx_al.vessel.parts.control_surfaces = []
+
+        seq_al = [
+            ("flying", "Proceeding to the initial approach point", 9_000.0, 500.0, 100.0, 3),  # >5.5 km -> 35 deg, straight >4 km -> 4x!
+            ("flying", "Proceeding to the touchdown point", 3_500.0, 260.0, 80.0, 3),          # <=5.5 km -> 12 deg, <=4 km -> 2x cap!
+            ("landed", "Rolling out", 0.0, 2.0, 0.2, 0),
+        ]
+        al_i = {"i": 0}
+        al_rolls: list[tuple[float, float]] = []
+        al_warps: list[int] = []
+        ctx_al.sc.physics_warp_factor = 3
+        ctx_al.mj.aircraft_approach.state = seq_al[0][1]
+        ctx_al.mj.aircraft_approach.distance_to_runway = seq_al[0][2]
+
+        def _flight_al(_rf=None):
+            sit, st, dm, agl, spd, _wf = seq_al[min(al_i["i"], len(seq_al) - 1)]
+            ctx_al.vessel.situation.name = sit
+            ctx_al.mj.aircraft_approach.state = st
+            ctx_al.mj.aircraft_approach.distance_to_runway = dm
+            return SimpleNamespace(
+                latitude=-0.05,
+                longitude=-75.5,
+                mean_altitude=agl + 70.0,
+                surface_altitude=agl,
+                speed=spd,
+                horizontal_speed=spd,
+                vertical_speed=-5.0 if sit == "flying" else 0.0,
+                heading=90.0,
+                pitch=1.0,
+                roll=1.0,
+                dynamic_pressure=3000.0,
+            )
+
+        ctx_al.vessel.flight.side_effect = _flight_al
+
+        def _sleep_al(dt: float) -> None:
+            if abs(dt - 0.15) < 1e-6:
+                al_rolls.append((ap_al.roll_limit, ap_al.bank_angle))
+                al_warps.append(ctx_al.sc.physics_warp_factor + 1)
+                al_i["i"] += 1
+                if al_i["i"] < len(seq_al):
+                    ctx_al.sc.physics_warp_factor = seq_al[al_i["i"]][5]
+
+        with (
+            patch("fsw.aircraft.play_jingle", return_value=None),
+            patch("fsw.aircraft.time.sleep", side_effect=_sleep_al),
+        ):
+            res_al = aircraft.autoland_runway(
+                ctx_al,
+                "KSC",
+                prefer_end="09",
+                roll_limit=12.0,
+                approach_roll_limit=35.0,
+                max_warp=4,
+                user_warp=True,
+            )
+
+        self.assertIsInstance(res_al, Ok)
+        self.assertEqual(al_rolls, [(35.0, 35.0), (12.0, 12.0)])
+        self.assertEqual(al_warps, [4, 2])
 
     def test_autoland_allows_2x_warp_with_gear_down_until_2200m_or_180m_and_auto_ramp_turn_cap(self) -> None:
         # 1. autoland_runway allows 2x warp on stabilized final with gear down >= 2.2 km & >= 180 m, locks 1x inside

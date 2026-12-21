@@ -25,7 +25,7 @@ _SPACEPLANE_DESCENT_ANGLES = SPACEPLANE_DESCENT_ANGLES
 _DEFAULT_CAPSULE_PE_KM = 24.0
 _DEFAULT_CAPSULE_TARGET_LON = -70.0
 _DEFAULT_SPACEPLANE_PE_KM = 40.0
-_DEFAULT_SPACEPLANE_TARGET_LON = -79.0
+_DEFAULT_SPACEPLANE_TARGET_LON = -73.5
 _TRIM_MIN_ALT_KM = 90.0
 _TRIM_MAX_DV_MS = 20.0
 _TRIM_PE_MIN_KM = 25.0
@@ -303,7 +303,7 @@ def deorbit_to_ksc(
     `profile='capsule'` (default) uses ballistic 180 deg AoA and defaults to Pe 24 km, lon -70.0 deg
     (center of KSC's eastern ocean), and 0.0 deg bias.
     `profile='spaceplane'` uses lifting AoA `SPACEPLANE_DESCENT_ANGLES` `(30, 20, 15, 5)` deg and
-    defaults to Pe 40 km, lon -79.0 deg (west of KSC for AirBreathing jet recovery), and 0.0 deg bias.
+    defaults to Pe 40 km, lon -73.5 deg (calibrated for straight-in Runway 09 jet recovery), and 0.0 deg bias.
     """
     ctx.require_flight(require_mechjeb=True)
 

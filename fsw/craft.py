@@ -262,6 +262,42 @@ class Craft:
         """Start inactive resource converters on the active vessel whose inputs include `fuel`."""
         return _start_fuel_cells(self.vessel, fuel=fuel)
 
+    def log_status(self, label: str) -> None:
+        """Log a concise mission milestone snapshot (mass, LF/Ox/MP, total dV, situation, body, altitude)."""
+        if self.mission.dry_run:
+            log.info("%s: [dry-run]", label)
+            return
+        v = self.vessel
+        res = v.resources
+
+        def _res(name: str) -> float:
+            try:
+                return float(res.amount(name))
+            except Exception:
+                return 0.0
+
+        try:
+            dv_ms = float(self.remaining_dv_ms)
+        except Exception:
+            dv_ms = 0.0
+        try:
+            alt_km = float(v.flight().mean_altitude) / 1000.0
+        except Exception:
+            alt_km = 0.0
+        sit = getattr(getattr(v, "situation", None), "name", "unknown")
+        log.info(
+            "%s: mass=%.1f t | LF=%.0f | Ox=%.0f | MP=%.0f | dV=%.0f m/s | %s @ %s (%.1f km)",
+            label,
+            float(v.mass) / 1000.0,
+            _res("LiquidFuel"),
+            _res("Oxidizer"),
+            _res("MonoPropellant"),
+            dv_ms,
+            sit,
+            self.body_name,
+            alt_km,
+        )
+
     def require(self, outcome: Outcome, label: str) -> None:
         """Assert a MechJeb/FSW outcome is Ok; otherwise log diagnostics and hand over to operator."""
         if isinstance(outcome, Ok):
@@ -678,6 +714,7 @@ class Craft:
         pitch_down_limit: float = 10.0,
         roll_limit: float = 25.0,
         ground_roll_smart_ass: bool = False,
+        handoff_to_autopilot: bool = True,
         pid_config: AircraftPidConfig | None = None,
         authority_schedule: AuthoritySchedule | None = None,
         max_warp: int = 2,
@@ -697,6 +734,7 @@ class Craft:
             pitch_down_limit=pitch_down_limit,
             roll_limit=roll_limit,
             ground_roll_smart_ass=ground_roll_smart_ass,
+            handoff_to_autopilot=handoff_to_autopilot,
             pid_config=pid_config,
             authority_schedule=authority_schedule,
             max_warp=max_warp,
@@ -893,10 +931,11 @@ class Craft:
         pitch_up_limit: float | None = 12.0,
         pitch_down_limit: float | None = 8.0,
         roll_limit: float | None = 20.0,
+        approach_roll_limit: float | None = None,
         reverse_thrust: bool = False,
         progressive_brakes: tuple[float, float] | None = None,
         drag_chute_parts: tuple[str, ...] | None = None,
-        max_warp: int = 2,
+        max_warp: int = 4,
         user_warp: bool = False,
     ) -> Outcome:
         """Fly lifting spaceplane atmospheric reentry, airbrake gating, AirBreathing switch, and KSC autoland."""
@@ -919,6 +958,7 @@ class Craft:
             pitch_up_limit=pitch_up_limit,
             pitch_down_limit=pitch_down_limit,
             roll_limit=roll_limit,
+            approach_roll_limit=approach_roll_limit,
             reverse_thrust=reverse_thrust,
             progressive_brakes=progressive_brakes,
             drag_chute_parts=drag_chute_parts,

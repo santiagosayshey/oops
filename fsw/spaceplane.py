@@ -215,7 +215,7 @@ def ssto_to_orbit(
         log.info("Dry-run complete (not launching SSTO).")
         return Ok(detail="dry-run")
 
-    if v.situation.name in ("landed", "pre_launch") or fl.mean_altitude < 1350.0:
+    if v.situation.name in ("landed", "pre_launch") or fl.surface_altitude < 150.0:
         res = takeoff_runway(
             ctx,
             heading_deg=None if v.situation.name in ("landed", "pre_launch") else launch_hdg,
@@ -226,6 +226,7 @@ def ssto_to_orbit(
             climb_vs_ms=15.0,
             pitch_up_limit=pitch_up_limit,
             ground_roll_smart_ass=True,
+            handoff_to_autopilot=False,
             pid_config=pid_config,
             authority_schedule=authority_schedule,
             max_warp=max_warp,
@@ -244,6 +245,12 @@ def ssto_to_orbit(
     _disable_auto_mode_switch(v)
     _activate_all_engines(v)
     v.control.throttle = 1.0
+
+    ramp_start_pitch = (
+        max(1.0, min(10.0, float(pitch_up_limit)))
+        if rotate_pitch_deg is None
+        else max(1.0, min(float(pitch_up_limit), float(rotate_pitch_deg)))
+    )
 
     mm_init = _multimodal_engines(v)
     closed_cycle = bool(mm_init) and all(str(getattr(e, "mode", "")).strip().lower() == "closedcycle" for e in mm_init)
@@ -358,7 +365,13 @@ def ssto_to_orbit(
                     v.control.throttle = 0.0
                 att_cmd: tuple = ("prograde",) if alt_km_now >= 50.0 else ("aoa", 0.0)
             elif not closed_cycle:
-                base_pitch = climb_pitch_deg if alt_km_now < speedrun_alt_km else speedrun_pitch_deg
+                if alt_km_now < 1.5 and ramp_start_pitch < climb_pitch_deg:
+                    frac = max(0.0, min(1.0, (alt_km_now - 0.2) / 1.3))
+                    base_pitch = round(ramp_start_pitch + (climb_pitch_deg - ramp_start_pitch) * frac)
+                elif alt_km_now < speedrun_alt_km:
+                    base_pitch = climb_pitch_deg
+                else:
+                    base_pitch = speedrun_pitch_deg
                 att_cmd = ("surf", launch_hdg, round(base_pitch + thermal_bias, 1))
                 v.control.throttle = 1.0
             else:
@@ -442,6 +455,9 @@ def ssto_to_orbit(
 
         warp.stop(ctx)
         v.control.throttle = 0.0
+        if not v.control.rcs:
+            v.control.rcs = True
+            log.info("Crossed %.1f km into space — orbital RCS enabled.", _SPACE_ALT_KM)
         if v.orbit.periapsis_altitude / 1000.0 < 70.0:
             publish_guidance_status("SSTO Circularize", warp_ok=False, warp_reason="Orbital burn", max_warp=1)
             log.info("SSTO in space (Alt %.1f km, Ap %.1f km) — circularizing at apoapsis.", alt_km_now, ap_km)
@@ -484,10 +500,11 @@ def land_spaceplane_at_ksc(
     pitch_up_limit: float | None = 12.0,
     pitch_down_limit: float | None = 8.0,
     roll_limit: float | None = 20.0,
+    approach_roll_limit: float | None = None,
     reverse_thrust: bool = False,
     progressive_brakes: tuple[float, float] | None = None,
     drag_chute_parts: tuple[str, ...] | None = None,
-    max_warp: int = 2,
+    max_warp: int = 4,
     user_warp: bool = False,
     dry_run: bool = False,
     wait_fn: Callable[[str], None] | None = None,
@@ -590,6 +607,10 @@ def land_spaceplane_at_ksc(
                 disarm_aircraft(ctx, cut_throttle=True)
                 return Failed(reason="Spaceplane splashed down before KSC approach.")
 
+            if alt_km_now < 70.0 and v.control.rcs:
+                v.control.rcs = False
+                log.info("Atmospheric entry (Alt %.1f km < 70.0 km) — RCS disabled.", alt_km_now)
+
             if alt_km_now <= jet_switch_alt_km and spd <= jet_switch_speed_ms:
                 break
 
@@ -649,12 +670,24 @@ def land_spaceplane_at_ksc(
             record_sample(ctx, "reentry", kind="aircraft", srf_frame=srf_frame)
 
             if in_blackout_sas:
+                reentry_allow = False
+                reentry_cap = 1
                 reentry_lock = "Plasma blackout"
-            elif peak_skin >= airbrake_max_skin_k:
-                reentry_lock = "High heating"
-            elif alt_km_now < 20.0:
-                reentry_lock = "Lower atmosphere"
+            elif peak_skin >= 1750.0:
+                reentry_allow = False
+                reentry_cap = 1
+                reentry_lock = "Peak heating (>=1750 K)"
+            elif alt_km_now <= (jet_switch_alt_km + 0.5):
+                reentry_allow = False
+                reentry_cap = 1
+                reentry_lock = "Jet handoff"
+            elif peak_skin >= 1500.0:
+                reentry_allow = True
+                reentry_cap = 2
+                reentry_lock = "Moderate heating"
             else:
+                reentry_allow = True
+                reentry_cap = 4
                 reentry_lock = ""
             warp_gov.update(
                 ctx,
@@ -662,7 +695,8 @@ def land_spaceplane_at_ksc(
                 pitch_deg=att.pitch,
                 vs_ms=fl.vertical_speed,
                 agl_m=fl.surface_altitude,
-                allow_warp=(not in_blackout_sas and alt_km_now >= 20.0 and peak_skin < airbrake_max_skin_k),
+                allow_warp=reentry_allow,
+                max_warp_cap=reentry_cap,
                 phase_lock_reason=reentry_lock or "Reentry lock",
                 now=now,
             )
@@ -709,11 +743,17 @@ def land_spaceplane_at_ksc(
             fl.mean_altitude,
             fl.speed,
         )
+        pattern_roll_limit = (
+            float(approach_roll_limit)
+            if approach_roll_limit is not None
+            else (float(roll_limit) if roll_limit is not None and roll_limit >= 20.0 else 25.0)
+        )
         gate_res = align_approach_gate(
             ctx,
             gate_key,
-            transit_alt_m=max(1800.0, min(4000.0, fl.mean_altitude)),
+            transit_alt_m=1800.0,
             transit_speed_ms=max(160.0, approach_speed_ms * 2.0),
+            roll_limit=pattern_roll_limit,
             pid_config=pid_config,
             authority_schedule=authority_schedule,
             max_warp=max_warp,
@@ -736,6 +776,7 @@ def land_spaceplane_at_ksc(
             pitch_up_limit=pitch_up_limit,
             pitch_down_limit=pitch_down_limit,
             roll_limit=roll_limit,
+            approach_roll_limit=approach_roll_limit,
             progressive_brakes=progressive_brakes,
             drag_chute_parts=drag_chute_parts,
             max_warp=max_warp,
