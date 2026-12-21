@@ -40,7 +40,7 @@ from .maneuver import (
 from .mission import Mission, MissionAbort
 from .outcomes import BurnedOut, Failed, Ok, Outcome, ScienceResult, Tipped
 from .payload import deploy_solar_and_antennas, start_fuel_cells, start_scansat_scanners, stow_solar_and_antennas
-from .recorder import FLIGHTS_DIR, FlightRecorder, record_event, record_sample
+from .recorder import FLIGHTS_DIR, FlightRecorder, clear_guidance_status, publish_guidance_status, record_event, record_sample
 from .reentry import (
     SPACEPLANE_DESCENT_ANGLES,
     arm_parachutes,
@@ -128,6 +128,7 @@ __all__ = [
     "change_periapsis",
     "check_pilot_takeover",
     "circularize",
+    "clear_guidance_status",
     "clear_nodes",
     "collect_all_science",
     "connect",
@@ -151,6 +152,7 @@ __all__ = [
     "moon_return",
     "pick_flat_site",
     "play_jingle",
+    "publish_guidance_status",
     "record_event",
     "record_sample",
     "reenter_and_land",

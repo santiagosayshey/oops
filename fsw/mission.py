@@ -16,7 +16,7 @@ except ImportError:  # pragma: no cover - non-POSIX fallback
 from .connection import FlightContext, connect
 from .log import countdown as _countdown, get_logger, play_jingle, setup_logging, teardown_logging
 from .photo import convert_mission_screenshots, take_screenshot
-from .recorder import FlightRecorder, infer_phase, record_event, record_sample
+from .recorder import FlightRecorder, clear_guidance_status, infer_phase, record_event, record_sample
 from . import warp
 
 
@@ -195,6 +195,7 @@ class Mission:
                 play_jingle("abort_warn")
                 self.log.exception("Unhandled error in mission '%s': %s", self.name, exc)
         finally:
+            clear_guidance_status()
             if self.recorder is not None:
                 try:
                     self.recorder.close()
@@ -217,6 +218,7 @@ class Mission:
 
     def disarm_all(self) -> None:
         """Disable all MechJeb autopilots, stop warp, and cut throttle."""
+        clear_guidance_status()
         if self.ctx is None:
             return
         ctx = self.ctx

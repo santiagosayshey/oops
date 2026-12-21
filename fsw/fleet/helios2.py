@@ -216,7 +216,7 @@ class Helios2:
         heading_deg: float | None = 90.0,
         climb_alt_m: float = 1800.0,
         cruise_speed_ms: float = 185.0,
-        max_warp: int = 1,
+        max_warp: int = 4,
         user_warp: bool = True,
     ) -> Outcome:
         """Fly a Helios 2 runway takeoff and climb with calibrated PIDs and dynamic authority schedule."""
@@ -243,7 +243,7 @@ class Helios2:
         *,
         alt_km: float = 100.0,
         inc_deg: float = 0.0,
-        max_warp: int = 2,
+        max_warp: int = 4,
         user_warp: bool = True,
     ) -> Outcome:
         """Fly Helios 2 SSTO ascent to circular Kerbin orbit."""
@@ -264,7 +264,7 @@ class Helios2:
         transit_alt_m: float = 1800.0,
         transit_speed_ms: float = 185.0,
         descent_km: float = 18.0,
-        max_warp: int = 2,
+        max_warp: int = 4,
         user_warp: bool = True,
     ) -> Outcome:
         """Align Helios 2 with a named runway approach gate using heavy-safe gate speed, PIDs, and authority schedule."""
@@ -290,7 +290,7 @@ class Helios2:
         speed_ms: float = 160.0,
         arrival_km: float = 2.0,
         min_agl_m: float = 400.0,
-        max_warp: int = 2,
+        max_warp: int = 4,
         user_warp: bool = True,
     ) -> Outcome:
         """Cruise Helios 2 along great-circle bearing with calibrated PIDs and dynamic authority schedule."""
@@ -315,7 +315,7 @@ class Helios2:
         *,
         prefer_end: str | None = "27",
         heavy: bool | None = None,
-        max_warp: int = 1,
+        max_warp: int = 2,
         user_warp: bool = True,
     ) -> Outcome:
         """Autoland Helios 2 on a runway with mass-aware speeds, tail-strike pitch clamp, PIDs, and authority schedule."""
@@ -342,7 +342,7 @@ class Helios2:
         self,
         *,
         runway_end: str = "auto",
-        max_warp: int = 2,
+        max_warp: int = 4,
         user_warp: bool = True,
     ) -> Outcome:
         """Fly Helios 2 lifting reentry (4-band AoA), AirBreathing recovery, and KSC autoland (after deorbit_to_ksc)."""

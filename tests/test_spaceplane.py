@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
-from fsw import aircraft, geo, reentry, spaceplane
+from fsw import aircraft, geo, recorder, reentry, spaceplane
 from fsw.outcomes import BurnedOut, Failed, Ok
 
 
@@ -75,6 +77,9 @@ class _FakeRapier:
 
 
 class TestAircraftRunwayAndAgl(unittest.TestCase):
+    def tearDown(self) -> None:
+        recorder.clear_guidance_status()
+
     def test_desert_runway_gates_geometry_and_clearance(self) -> None:
         self.assertIn("desert_18", aircraft.RUNWAY_GATES)
         self.assertIn("desert_36", aircraft.RUNWAY_GATES)
@@ -315,6 +320,9 @@ class TestReentrySpaceplaneProfile(unittest.TestCase):
 
 
 class TestSpaceplaneHelpersAndFlights(unittest.TestCase):
+    def tearDown(self) -> None:
+        recorder.clear_guidance_status()
+
     def test_multimodal_sync_switchover_and_fallback(self) -> None:
         r1 = _FakeRapier("AirBreathing")
         r2 = _FakeRapier("AirBreathing", raise_on_set=True)
@@ -584,6 +592,9 @@ class TestSpaceplaneHelpersAndFlights(unittest.TestCase):
 
 
 class TestSpaceplaneControlsAndFleet(unittest.TestCase):
+    def tearDown(self) -> None:
+        recorder.clear_guidance_status()
+
     def test_apply_aircraft_pid_clamps_zero_ki_against_nan(self) -> None:
         ap = SimpleNamespace()
         ctx = SimpleNamespace(mj=SimpleNamespace(aircraft_autopilot=ap))
@@ -913,18 +924,22 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         self.assertEqual(front_wheel.brakes, 0.0)
         self.assertEqual(rear_wheel.brakes, 150.0)
 
-        # Heavy auto-detection (>= 160 t) + user_warp=True default on all atmospheric methods
+        # Heavy auto-detection (>= 160 t) + user_warp=True & atmospheric max_warp defaults
         ship.takeoff()
         self.assertTrue(craft.takeoff_runway.call_args.kwargs["user_warp"])
+        self.assertEqual(craft.takeoff_runway.call_args.kwargs["max_warp"], 4)
 
         ship.to_orbit()
         self.assertTrue(craft.ssto_to_orbit.call_args.kwargs["user_warp"])
+        self.assertEqual(craft.ssto_to_orbit.call_args.kwargs["max_warp"], 4)
 
         ship.cruise_to(-1.5, -71.9)
         self.assertTrue(craft.cruise_to_coords.call_args.kwargs["user_warp"])
+        self.assertEqual(craft.cruise_to_coords.call_args.kwargs["max_warp"], 4)
 
         ship.return_to_ksc()
         self.assertTrue(craft.land_spaceplane_at_ksc.call_args.kwargs["user_warp"])
+        self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["max_warp"], 4)
         self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["runway_end"], "auto")
 
         ship.land_at_runway("KSC", prefer_end="27")
@@ -936,10 +951,12 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         self.assertEqual(kw["roll_limit"], 12.0)
         self.assertFalse(kw["reverse_thrust"])
         self.assertTrue(kw["user_warp"])
+        self.assertEqual(kw["max_warp"], 2)
 
         ship.align_gate("ksc_27")
         self.assertEqual(craft.align_approach_gate.call_args.kwargs["gate_speed_ms"], 125.0)
         self.assertTrue(craft.align_approach_gate.call_args.kwargs["user_warp"])
+        self.assertEqual(craft.align_approach_gate.call_args.kwargs["max_warp"], 4)
 
         # Light auto-detection (< 160 t)
         craft.vessel.mass = 105_000.0
@@ -963,6 +980,303 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         started = start_fuel_cells(vessel, fuel="LiquidFuel")
         self.assertEqual(started, 1)
         rc.start.assert_called_once_with(0)
+
+    def test_aero_warp_300m_floor_cap_gear_lock_and_status_reporting(self) -> None:
+        ctx = _make_ctx()
+        ctx.autowarp = True
+
+        # 300 m floor + 4x cap in user-warp mode
+        gov = aircraft.AeroWarpGovernor(
+            max_warp=4,
+            min_agl_m=300.0,
+            max_roll_deg=4.0,
+            max_hdg_err_deg=5.0,
+            max_pitch_deg=15.0,
+            max_vs_ms=15.0,
+            tiered=False,
+            auto_ramp=False,
+            label="takeoff",
+        )
+        # Below 300 m -> 1x locked with plain-English reason
+        ctx.sc.physics_warp_factor = 3  # 4x
+        self.assertEqual(
+            gov.update(ctx, roll_deg=0.0, pitch_deg=5.0, vs_ms=8.0, agl_m=280.0, hdg_err_deg=0.5, now=1.0),
+            1,
+        )
+        self.assertEqual(ctx.sc.physics_warp_factor, 0)
+        self.assertFalse(gov.warp_ok)
+        self.assertEqual(gov.warp_reason, "Low height (<300 m)")
+
+        # Above 300 m, calm -> allows up to 4x and reports warp_ok=True
+        ctx.sc.physics_warp_factor = 3  # 4x
+        self.assertEqual(
+            gov.update(ctx, roll_deg=0.5, pitch_deg=5.0, vs_ms=8.0, agl_m=320.0, hdg_err_deg=0.5, now=2.0),
+            4,
+        )
+        self.assertEqual(ctx.sc.physics_warp_factor, 3)
+        self.assertTrue(gov.warp_ok)
+        self.assertEqual(gov.warp_reason, "Clear (up to 4x)")
+
+        # Gear down phase lock -> 1x locked with exact "Gear down" reason
+        self.assertEqual(
+            gov.update(
+                ctx,
+                roll_deg=0.0,
+                pitch_deg=5.0,
+                vs_ms=8.0,
+                agl_m=450.0,
+                hdg_err_deg=0.5,
+                allow_warp=False,
+                phase_lock_reason="Gear down",
+                now=3.0,
+            ),
+            1,
+        )
+        self.assertEqual(ctx.sc.physics_warp_factor, 0)
+        self.assertFalse(gov.warp_ok)
+        self.assertEqual(gov.warp_reason, "Gear down")
+
+        # Banking -> "Banking"
+        ctx.sc.physics_warp_factor = 2  # 3x
+        self.assertEqual(
+            gov.update(ctx, roll_deg=9.0, pitch_deg=2.0, vs_ms=1.0, agl_m=500.0, hdg_err_deg=0.5, now=4.0),
+            1,
+        )
+        self.assertFalse(gov.warp_ok)
+        self.assertEqual(gov.warp_reason, "Banking")
+
+        # User warp above max_warp (e.g. 4x when max_warp=2) -> capped down to 2x while remaining warp_ok=True
+        gov2 = aircraft.AeroWarpGovernor(max_warp=2, min_agl_m=300.0, auto_ramp=False, label="approach")
+        ctx.sc.physics_warp_factor = 3  # user tried 4x
+        self.assertEqual(
+            gov2.update(ctx, roll_deg=0.0, pitch_deg=1.0, vs_ms=-2.0, agl_m=600.0, now=5.0),
+            2,
+        )
+        self.assertEqual(ctx.sc.physics_warp_factor, 1)  # 2x = physics_warp_factor 1
+        self.assertTrue(gov2.warp_ok)
+        self.assertEqual(gov2.warp_reason, "Clear (up to 2x)")
+
+    def test_airbrakes_helper_hysteresis_and_gate_speed_exit(self) -> None:
+        ab1 = SimpleNamespace(part=SimpleNamespace(name="airbrake1"), deployed=False)
+        ab2 = SimpleNamespace(part=SimpleNamespace(name="airbrake1"), deployed=False)
+        elevon = SimpleNamespace(part=SimpleNamespace(name="elevon"), deployed=False)
+        vessel = SimpleNamespace(
+            parts=SimpleNamespace(control_surfaces=[ab1, ab2, elevon]),
+            control=SimpleNamespace(brakes=False),
+        )
+
+        # _set_airbrakes toggles only airbrake1 and never touches wheel brakes or elevons
+        self.assertEqual(aircraft._set_airbrakes(vessel, True), 2)
+        self.assertTrue(ab1.deployed and ab2.deployed)
+        self.assertFalse(elevon.deployed)
+        self.assertFalse(vessel.control.brakes)
+        self.assertEqual(aircraft._set_airbrakes(vessel, True), 0)
+        self.assertEqual(aircraft._set_airbrakes(vessel, False), 2)
+        self.assertFalse(ab1.deployed or ab2.deployed)
+
+        # align_approach_gate Leg 2: overspeed deploys airbrakes, blocks exit until <= gate_spd+25, retracts <= +10
+        ctx = _make_ctx()
+        ctx.vessel.situation.name = "flying"
+        ctx.vessel.control.brakes = False
+        ctx.vessel.parts.control_surfaces = [ab1, ab2, elevon]
+        ctx.mj.aircraft_autopilot.enabled = True
+        # Start inside arrival_km so cruise_to_coords returns immediately, entering Leg 2 directly
+        gate = aircraft.RUNWAY_GATES["ksc_27"]
+        frames = [
+            # Initial distance check + Leg 1b cruise_to_coords check (already within arrival_km)
+            SimpleNamespace(
+                latitude=gate.lat_deg, longitude=gate.lon_deg, mean_altitude=920.0,
+                surface_altitude=850.0, speed=165.0, horizontal_speed=165.0, vertical_speed=0.0,
+                heading=270.0, pitch=1.0, roll=0.0, dynamic_pressure=4000.0,
+            ),
+            # Leg 2 tick 1: aligned heading/roll/alt, but speed 160 > 125+25 -> deploys airbrakes, does NOT exit yet
+            SimpleNamespace(
+                latitude=gate.lat_deg, longitude=gate.lon_deg, mean_altitude=920.0,
+                surface_altitude=850.0, speed=160.0, horizontal_speed=160.0, vertical_speed=0.0,
+                heading=270.0, pitch=1.0, roll=0.0, dynamic_pressure=4000.0,
+            ),
+            # Leg 2 tick 2: speed 152 > 150 -> airbrakes stay deployed (hysteresis), still blocks exit
+            SimpleNamespace(
+                latitude=gate.lat_deg, longitude=gate.lon_deg, mean_altitude=920.0,
+                surface_altitude=850.0, speed=152.0, horizontal_speed=152.0, vertical_speed=0.0,
+                heading=270.0, pitch=1.0, roll=0.0, dynamic_pressure=4000.0,
+            ),
+            # Leg 2 tick 3: speed 134 <= 125+10 -> retracts airbrakes and satisfies <= 150 exit check!
+            SimpleNamespace(
+                latitude=gate.lat_deg, longitude=gate.lon_deg, mean_altitude=920.0,
+                surface_altitude=850.0, speed=134.0, horizontal_speed=134.0, vertical_speed=0.0,
+                heading=270.0, pitch=1.0, roll=0.0, dynamic_pressure=4000.0,
+            ),
+        ]
+        state = {"i": 0}
+        ab_trace: list[bool] = []
+
+        def _flight(_rf=None):
+            return frames[min(state["i"], len(frames) - 1)]
+
+        ctx.vessel.flight.side_effect = _flight
+
+        def _advance(_dt: float) -> None:
+            if state["i"] >= 1:
+                ab_trace.append(bool(ab1.deployed))
+            state["i"] += 1
+
+        with tempfile.TemporaryDirectory() as tmp:
+            gpath = Path(tmp) / "flight_guidance.json"
+            with (
+                patch.object(recorder, "GUIDANCE_STATUS_PATH", gpath),
+                patch("fsw.aircraft.time.sleep", side_effect=_advance),
+            ):
+                recorder.clear_guidance_status(path=gpath)
+                res = aircraft.align_approach_gate(
+                    ctx,
+                    "ksc_27",
+                    gate_speed_ms=125.0,
+                    arrival_km=3.0,
+                    descent_km=12.0,
+                )
+
+        self.assertIsInstance(res, Ok)
+        self.assertEqual(ab_trace, [True, True])
+        self.assertFalse(ab1.deployed)
+        self.assertFalse(ab2.deployed)
+        self.assertFalse(ctx.vessel.control.brakes)
+
+        # autoland_runway: hot approach deploys airbrakes, retracts before flare, never touches wheel brakes in flight
+        ctx2 = _make_ctx()
+        ab_auto = SimpleNamespace(part=SimpleNamespace(name="airbrake1"), deployed=False)
+        ctx2.vessel.situation.name = "flying"
+        ctx2.vessel.control.brakes = False
+        ctx2.vessel.control.gear = False
+        ctx2.vessel.parts.all = [ab_auto.part]
+        ctx2.vessel.parts.control_surfaces = [ab_auto]
+        ctx2.mj.aircraft_approach.runways = ["KSC Runway 27"]
+        ctx2.mj.aircraft_approach.enabled = True
+        ctx2.mj.aircraft_approach.distance_to_runway = 4000.0
+        auto_states = ["Proceeding", "Proceeding", "Flaring", "Rolling out"]
+        auto_frames = [
+            # Initial heading check + tick 0: hot (145 > 108+25) at 400 m AGL -> deploy airbrakes
+            ("flying", 400.0, 145.0, 145.0),
+            # Tick 1: still flying (140 > 108+10) at 250 m AGL -> stay deployed
+            ("flying", 250.0, 140.0, 140.0),
+            # Tick 2: Flaring at 90 m AGL -> retract airbrakes cleanly before touchdown
+            ("flying", 90.0, 100.0, 100.0),
+            # Tick 3: Landed and stopped -> full stop Ok
+            ("landed", 2.0, 0.2, 0.2),
+        ]
+        idx2 = {"i": 0}
+        auto_ab_trace: list[bool] = []
+        auto_brakes_in_flight: list[bool] = []
+
+        def _flight2(_rf=None):
+            k = min(idx2["i"], len(auto_frames) - 1)
+            sit, agl, spd, hspd = auto_frames[k]
+            ctx2.vessel.situation.name = sit
+            ctx2.mj.aircraft_approach.state = auto_states[k]
+            return SimpleNamespace(
+                latitude=-0.05, longitude=-74.5, mean_altitude=agl + 70.0, surface_altitude=agl,
+                speed=spd, horizontal_speed=hspd, vertical_speed=-3.0,
+                heading=270.0, pitch=2.0, roll=0.0, dynamic_pressure=3500.0,
+            )
+
+        ctx2.vessel.flight.side_effect = _flight2
+
+        def _sleep2(dt: float) -> None:
+            # Skip the 0.1s engage sleep and 0.5s full-stop settle sleep when tracing loop ticks
+            if abs(dt - 0.15) < 1e-6:
+                auto_ab_trace.append(bool(ab_auto.deployed))
+                auto_brakes_in_flight.append(bool(ctx2.vessel.control.brakes))
+                idx2["i"] += 1
+
+        with tempfile.TemporaryDirectory() as tmp:
+            gpath = Path(tmp) / "flight_guidance.json"
+            with (
+                patch.object(recorder, "GUIDANCE_STATUS_PATH", gpath),
+                patch("fsw.aircraft.play_jingle", return_value=None),
+                patch("fsw.aircraft.time.sleep", side_effect=_sleep2),
+            ):
+                recorder.clear_guidance_status(path=gpath)
+                res2 = aircraft.autoland_runway(ctx2, "KSC", prefer_end="27", approach_speed_ms=108.0, touchdown_speed_ms=92.0)
+
+        self.assertIsInstance(res2, Ok)
+        self.assertEqual(auto_ab_trace, [True, True, False])
+        self.assertEqual(auto_brakes_in_flight, [False, False, False])
+
+    def test_publish_and_clear_guidance_status_and_mc_reader(self) -> None:
+        from mc.server.telemetry import _read_flight_guidance
+
+        with tempfile.TemporaryDirectory() as tmp:
+            gpath = Path(tmp) / "flight_guidance.json"
+            recorder.clear_guidance_status(path=gpath)
+
+            # First publish writes atomically
+            wrote1 = recorder.publish_guidance_status(
+                "KSC 27 Final Approach",
+                warp_ok=True,
+                warp_reason="Clear (up to 2x)",
+                max_warp=2,
+                path=gpath,
+                now=1000.0,
+            )
+            self.assertTrue(wrote1)
+            self.assertTrue(gpath.is_file())
+            self.assertFalse(gpath.with_suffix(".tmp").exists())
+            data = json.loads(gpath.read_text(encoding="utf-8"))
+            self.assertEqual(data["phase"], "KSC 27 Final Approach")
+            self.assertTrue(data["warp_ok"])
+            self.assertEqual(data["warp_reason"], "Clear (up to 2x)")
+            self.assertEqual(data["max_warp"], 2)
+            self.assertEqual(data["ts"], 1000.0)
+
+            # Identical state within 5 s heartbeat is skipped
+            wrote_dup = recorder.publish_guidance_status(
+                "KSC 27 Final Approach",
+                warp_ok=True,
+                warp_reason="Clear (up to 2x)",
+                max_warp=2,
+                path=gpath,
+                now=1002.0,
+            )
+            self.assertFalse(wrote_dup)
+
+            # Identical state at >= 5 s writes heartbeat refresh
+            wrote_hb = recorder.publish_guidance_status(
+                "KSC 27 Final Approach",
+                warp_ok=True,
+                warp_reason="Clear (up to 2x)",
+                max_warp=2,
+                path=gpath,
+                now=1005.5,
+            )
+            self.assertTrue(wrote_hb)
+
+            # State change writes immediately
+            wrote_chg = recorder.publish_guidance_status(
+                "KSC 27 Final Approach",
+                warp_ok=False,
+                warp_reason="Gear down",
+                max_warp=2,
+                path=gpath,
+                now=1006.0,
+            )
+            self.assertTrue(wrote_chg)
+
+            # MC telemetry reader returns fresh guidance and ignores stale (> 15 s)
+            fresh = _read_flight_guidance(now=1012.0, path=gpath)
+            self.assertIsNotNone(fresh)
+            assert fresh is not None
+            self.assertEqual(fresh.phase, "KSC 27 Final Approach")
+            self.assertFalse(fresh.warp_ok)
+            self.assertEqual(fresh.warp_reason, "Gear down")
+            self.assertEqual(fresh.max_warp, 2)
+
+            stale = _read_flight_guidance(now=1025.0, path=gpath)
+            self.assertIsNone(stale)
+
+            # Clear removes file cleanly
+            recorder.clear_guidance_status(path=gpath)
+            self.assertFalse(gpath.exists())
+            self.assertIsNone(_read_flight_guidance(now=1012.0, path=gpath))
 
 
 if __name__ == "__main__":

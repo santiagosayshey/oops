@@ -24,7 +24,7 @@ from .geo import wrap_deg
 from .log import get_logger, play_jingle
 from .maneuver import circularize, clear_nodes, set_smart_ass
 from .outcomes import BurnedOut, Failed, Ok, Outcome
-from .recorder import record_event, record_sample
+from .recorder import clear_guidance_status, publish_guidance_status, record_event, record_sample
 from .reentry import SPACEPLANE_DESCENT_ANGLES
 from . import warp
 
@@ -241,7 +241,7 @@ def ssto_to_orbit(
 
     auth_sched = DynamicAuthorityScheduler(authority_schedule)
     warp_gov = AeroWarpGovernor(
-        max_warp=min(2, max(1, max_warp)),
+        max_warp=min(4, max(1, max_warp)),
         max_roll_deg=8.0,
         max_pitch_deg=35.0,
         max_vs_ms=400.0,
@@ -369,6 +369,16 @@ def ssto_to_orbit(
                 (not closed_cycle and alt_km_now < switch_min_alt_km - 1.0)
                 or (meco and alt_km_now >= 45.0 and v.control.throttle == 0.0)
             )
+            if peak_skin >= max_skin_temp_k - 150.0:
+                ascent_lock = "Thermal guard"
+            elif alt_km_now < 4.0:
+                ascent_lock = "Low climb"
+            elif not closed_cycle:
+                ascent_lock = "Mode switch window"
+            elif not meco:
+                ascent_lock = "Rocket climb"
+            else:
+                ascent_lock = "Coast trim"
             warp_gov.update(
                 ctx,
                 roll_deg=att.roll,
@@ -376,8 +386,23 @@ def ssto_to_orbit(
                 vs_ms=fl.vertical_speed,
                 agl_m=fl.surface_altitude,
                 allow_warp=allow_ascent_warp,
-                phase_lock_reason="SSTO transition/thermal 1x lock",
+                phase_lock_reason=ascent_lock,
                 now=now,
+            )
+            g_phase = (
+                "SSTO Coast to Space"
+                if meco
+                else (
+                    "SSTO Rocket Climb"
+                    if closed_cycle
+                    else ("SSTO Speedrun" if alt_km_now >= speedrun_alt_km else "SSTO Jet Climb")
+                )
+            )
+            publish_guidance_status(
+                g_phase,
+                warp_ok=warp_gov.warp_ok,
+                warp_reason=warp_gov.warp_reason,
+                max_warp=warp_gov.max_warp,
             )
 
             if (now - last_debug) >= 2.0:
@@ -398,12 +423,14 @@ def ssto_to_orbit(
         warp.stop(ctx)
         v.control.throttle = 0.0
         if v.orbit.periapsis_altitude / 1000.0 < 70.0:
+            publish_guidance_status("SSTO Circularize", warp_ok=False, warp_reason="Orbital burn", max_warp=1)
             log.info("SSTO in space (Alt %.1f km, Ap %.1f km) — circularizing at apoapsis.", alt_km_now, ap_km)
             res = circularize(ctx, time_ref="apoapsis", execute=True, wait_comms=True)
             clear_nodes(ctx)
             if not isinstance(res, Ok):
                 return res
 
+        clear_guidance_status()
         play_jingle("orbit_burn")
         record_sample(ctx, "orbit", kind="aircraft", force=True, srf_frame=srf_frame)
         record_event(ctx, "orbit", "SSTO Orbit Achieved", kind="aircraft", srf_frame=srf_frame)
@@ -491,7 +518,7 @@ def land_spaceplane_at_ksc(
 
     auth_sched = DynamicAuthorityScheduler(authority_schedule)
     warp_gov = AeroWarpGovernor(
-        max_warp=min(2, max(1, max_warp)),
+        max_warp=min(4, max(1, max_warp)),
         max_roll_deg=12.0,
         max_pitch_deg=45.0,
         max_vs_ms=500.0,
@@ -589,6 +616,14 @@ def land_spaceplane_at_ksc(
 
             record_sample(ctx, "reentry", kind="aircraft", srf_frame=srf_frame)
 
+            if in_blackout_sas:
+                reentry_lock = "Plasma blackout"
+            elif peak_skin >= airbrake_max_skin_k:
+                reentry_lock = "High heating"
+            elif alt_km_now < 20.0:
+                reentry_lock = "Lower atmosphere"
+            else:
+                reentry_lock = ""
             warp_gov.update(
                 ctx,
                 roll_deg=att.roll,
@@ -596,8 +631,14 @@ def land_spaceplane_at_ksc(
                 vs_ms=fl.vertical_speed,
                 agl_m=fl.surface_altitude,
                 allow_warp=(not in_blackout_sas and alt_km_now >= 20.0 and peak_skin < airbrake_max_skin_k),
-                phase_lock_reason="reentry thermal/blackout/low-alt 1x lock",
+                phase_lock_reason=reentry_lock or "Reentry lock",
                 now=now,
+            )
+            publish_guidance_status(
+                "Reentry (Blackout SAS)" if in_blackout_sas else f"Spaceplane Reentry (AoA {target_aoa:.0f}°)",
+                warp_ok=warp_gov.warp_ok,
+                warp_reason=warp_gov.warp_reason,
+                max_warp=warp_gov.max_warp,
             )
 
             if (now - last_debug) >= 2.0:

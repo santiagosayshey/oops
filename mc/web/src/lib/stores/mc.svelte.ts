@@ -56,6 +56,7 @@ function emptyTelemetry(): TelemetryMessage {
       crew_assigned: 0,
     },
     vessel: null,
+    guidance: null,
     trail: [],
     error: null,
   };
@@ -428,7 +429,11 @@ class MissionControlStore {
               prev.scene !== msg.scene ||
               prevVesselKey !== nextVesselKey ||
               prev.warp_factor !== msg.warp_factor ||
-              prev.physics_warp !== msg.physics_warp;
+              prev.physics_warp !== msg.physics_warp ||
+              (prev.guidance?.phase ?? null) !== (msg.guidance?.phase ?? null) ||
+              (prev.guidance?.warp_ok ?? null) !== (msg.guidance?.warp_ok ?? null) ||
+              (prev.guidance?.warp_reason ?? null) !== (msg.guidance?.warp_reason ?? null) ||
+              (prev.guidance?.max_warp ?? null) !== (msg.guidance?.max_warp ?? null);
 
             if (immediate || now - this.lastDisplayTelemetryMs >= DISPLAY_TELEMETRY_INTERVAL_MS) {
               this.displayTelemetry = msg;

@@ -81,6 +81,7 @@
   const openRuns = $derived(mcStore.openRuns);
   const activeRun = $derived(mcStore.activeRun);
   const vessel = $derived(mcStore.displayTelemetry.vessel);
+  const guidance = $derived(mcStore.displayTelemetry.guidance ?? null);
   const career = $derived(mcStore.displayTelemetry.career);
   const kspConnected = $derived(mcStore.displayTelemetry.connected);
   const warpFactor = $derived(mcStore.displayTelemetry.warp_factor);
@@ -603,6 +604,51 @@
         <div class="mt-0.5 text-[12.5px] text-muted-foreground truncate">
           {vessel.body} · {vessel.situation}{vessel.biome ? ` · ${vessel.biome}` : ""}
         </div>
+
+        <!-- Live Atmospheric Guidance & Warp Permission Badge -->
+        {#if guidance}
+          <div
+            class="mt-2.5 flex flex-col gap-1.5 px-2.5 py-2 rounded-sm border bg-background {guidance.warp_ok
+              ? 'border-[color:var(--status-go-border)]'
+              : 'border-[color:var(--status-warn-border)]'}"
+            aria-label="Active flight guidance and warp permission"
+          >
+            <div class="flex items-center justify-between gap-2 min-w-0">
+              <span
+                class="text-[11px] font-semibold uppercase tracking-[0.06em] text-foreground truncate"
+                title={guidance.phase}
+              >
+                {guidance.phase}
+              </span>
+              <span
+                class="h-1.5 w-1.5 rounded-full shrink-0 {guidance.warp_ok
+                  ? 'bg-[var(--status-go)]'
+                  : 'bg-[var(--status-warn)]'}"
+              ></span>
+            </div>
+            <div
+              class="flex items-center min-w-0"
+              title={guidance.warp_ok
+                ? `WARP OK (up to ${guidance.max_warp}x)`
+                : guidance.warp_reason
+                  ? `1x LOCKED — ${guidance.warp_reason}`
+                  : "1x LOCKED"}
+            >
+              {#if guidance.warp_ok}
+                <Badge variant="go" class="tabular-mono text-[10.5px] px-1.5 py-0 h-[19px]">
+                  WARP OK (up to {guidance.max_warp}x)
+                </Badge>
+              {:else}
+                <Badge
+                  variant="warn"
+                  class="tabular-mono text-[10.5px] px-1.5 py-0 h-[19px] max-w-full truncate"
+                >
+                  1x LOCKED{guidance.warp_reason ? ` — ${guidance.warp_reason}` : ""}
+                </Badge>
+              {/if}
+            </div>
+          </div>
+        {/if}
 
         <!-- CommNet Bar -->
         {@const bars = signalBarCount(vessel.signal_strength)}

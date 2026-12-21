@@ -96,6 +96,14 @@ export interface VesselTelemetry {
   resources: ResourceLevel[];
 }
 
+export interface FlightGuidanceStatus {
+  phase: string;
+  warp_ok: boolean;
+  warp_reason: string;
+  max_warp: number;
+  ts: number;
+}
+
 export interface TelemetryMessage {
   type: "telemetry";
   ts: number;
@@ -105,6 +113,7 @@ export interface TelemetryMessage {
   physics_warp: boolean;
   career: CareerSnapshot;
   vessel: VesselTelemetry | null;
+  guidance?: FlightGuidanceStatus | null;
   trail: TrajectoryPoint[];
   trail_unchanged?: boolean;
   error: string | null;

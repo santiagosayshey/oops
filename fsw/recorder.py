@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 import json
 import math
+import os
 from pathlib import Path
 import re
 import time
@@ -16,7 +17,11 @@ from .log import LOGS_DIR, get_logger
 log = get_logger("recorder")
 
 FLIGHTS_DIR = LOGS_DIR / "flights"
+GUIDANCE_STATUS_PATH = LOGS_DIR / "flight_guidance.json"
 SCHEMA_VERSION = 2
+
+_last_guidance_sig: tuple[Path, str, bool, str, int] | None = None
+_last_guidance_write_ts: float = -1e9
 
 _RAILS_RATES: tuple[int, ...] = (1, 5, 10, 50, 100, 1000, 10000, 100000)
 
@@ -668,3 +673,53 @@ def record_event(
         return rec.event(ctx, phase, label, kind=kind, category=category, srf_frame=srf_frame)
     except Exception:
         return False
+
+
+def publish_guidance_status(
+    phase: str,
+    *,
+    warp_ok: bool,
+    warp_reason: str = "",
+    max_warp: int = 1,
+    path: Path | None = None,
+    now: float | None = None,
+) -> bool:
+    """Atomically publish live maneuver phase and warp permission to logs/flight_guidance.json."""
+    global _last_guidance_sig, _last_guidance_write_ts
+    target = GUIDANCE_STATUS_PATH if path is None else Path(path)
+    t = time.time() if now is None else float(now)
+    clamped_max = max(1, min(4, int(max_warp)))
+    sig = (target, str(phase), bool(warp_ok), str(warp_reason), clamped_max)
+    if sig == _last_guidance_sig and (t - _last_guidance_write_ts) < 5.0:
+        return False
+
+    payload = {
+        "ts": round(t, 3),
+        "phase": sig[1],
+        "warp_ok": sig[2],
+        "warp_reason": sig[3],
+        "max_warp": clamped_max,
+    }
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+        os.replace(tmp, target)
+        _last_guidance_sig = sig
+        _last_guidance_write_ts = t
+        return True
+    except OSError:
+        return False
+
+
+def clear_guidance_status(path: Path | None = None) -> None:
+    """Clear the live flight guidance status file and reset the publish cache."""
+    global _last_guidance_sig, _last_guidance_write_ts
+    target = GUIDANCE_STATUS_PATH if path is None else Path(path)
+    _last_guidance_sig = None
+    _last_guidance_write_ts = -1e9
+    for candidate in (target, target.with_suffix(".tmp")):
+        try:
+            candidate.unlink(missing_ok=True)
+        except OSError:
+            pass

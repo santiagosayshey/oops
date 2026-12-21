@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
+import json
 import math
 from pathlib import Path
 import re
@@ -24,11 +25,65 @@ from tools.studio_server import _latlon_alt_to_local_rh
 from .models import (
     CareerSnapshot,
     ContractSummary,
+    FlightGuidanceStatus,
     ResourceLevel,
     TelemetryMessage,
     TrajectoryPoint,
     VesselTelemetry,
 )
+
+GUIDANCE_STATUS_PATH = ROOT / "logs" / "flight_guidance.json"
+GUIDANCE_MAX_AGE_S = 15.0
+
+_GUIDANCE_CACHE_LOCK = threading.Lock()
+_GUIDANCE_CACHE: tuple[int, int, FlightGuidanceStatus] | None = None
+
+
+def _read_flight_guidance(
+    now: float | None = None,
+    *,
+    path: Path = GUIDANCE_STATUS_PATH,
+) -> FlightGuidanceStatus | None:
+    """Read live atmospheric guidance status if present and fresh (<= 15 s old)."""
+    global _GUIDANCE_CACHE
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+
+    cur = time.time() if now is None else float(now)
+    parsed: FlightGuidanceStatus | None = None
+    use_cache = path == GUIDANCE_STATUS_PATH
+    if use_cache:
+        with _GUIDANCE_CACHE_LOCK:
+            if _GUIDANCE_CACHE is not None and _GUIDANCE_CACHE[0] == st.st_mtime_ns and _GUIDANCE_CACHE[1] == st.st_size:
+                parsed = _GUIDANCE_CACHE[2]
+
+    if parsed is None:
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(raw, dict):
+                return None
+            ts = _finite(raw.get("ts"), 0.0)
+            phase = str(raw.get("phase") or "").strip()
+            if not phase or ts <= 0.0:
+                return None
+            parsed = FlightGuidanceStatus(
+                phase=phase,
+                warp_ok=bool(raw.get("warp_ok", False)),
+                warp_reason=str(raw.get("warp_reason") or ""),
+                max_warp=max(1, min(4, int(raw.get("max_warp", 1)))),
+                ts=ts,
+            )
+        except Exception:
+            return None
+        if use_cache:
+            with _GUIDANCE_CACHE_LOCK:
+                _GUIDANCE_CACHE = (st.st_mtime_ns, st.st_size, parsed)
+
+    if (cur - parsed.ts) > GUIDANCE_MAX_AGE_S:
+        return None
+    return parsed
 
 STORED_EXP_RE = re.compile(r"(\d+)\s+experiment", re.I)
 
@@ -551,7 +606,11 @@ class TelemetryBroker:
 
     def latest(self) -> TelemetryMessage:
         with self._lock:
-            return self._latest
+            msg = self._latest
+        guidance = _read_flight_guidance()
+        if guidance != msg.guidance:
+            return msg.model_copy(update={"guidance": guidance})
+        return msg
 
     def career(self) -> CareerSnapshot:
         with self._lock:
@@ -631,6 +690,7 @@ class TelemetryBroker:
                     physics_warp=False,
                     career=read_sfs_career_snapshot(),
                     vessel=None,
+                    guidance=_read_flight_guidance(),
                     trail=[],
                     trail_unchanged=False,
                     error=f"KSP offline ({type(exc).__name__})",
@@ -973,6 +1033,7 @@ class TelemetryBroker:
                     if self._trail or self._trail_vessel_key is not None:
                         self._reset_trail()
 
+                guidance_status = _read_flight_guidance(now)
                 if self._trail_version != self._last_published_trail_version:
                     self._cached_trail_list = list(self._trail)
                     full_msg = TelemetryMessage(
@@ -983,6 +1044,7 @@ class TelemetryBroker:
                         physics_warp=physics_warp,
                         career=career,
                         vessel=vessel_telem,
+                        guidance=guidance_status,
                         trail=self._cached_trail_list,
                         trail_unchanged=False,
                         error=None,
@@ -998,6 +1060,7 @@ class TelemetryBroker:
                         physics_warp=physics_warp,
                         career=career,
                         vessel=vessel_telem,
+                        guidance=guidance_status,
                         trail=[],
                         trail_unchanged=True,
                         error=None,

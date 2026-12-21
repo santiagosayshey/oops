@@ -102,6 +102,14 @@ class VesselTelemetry(BaseModel):
     resources: list[ResourceLevel] = Field(default_factory=list)
 
 
+class FlightGuidanceStatus(BaseModel):
+    phase: str
+    warp_ok: bool
+    warp_reason: str = ""
+    max_warp: int = 1
+    ts: float = 0.0
+
+
 class TelemetryMessage(BaseModel):
     type: Literal["telemetry"] = "telemetry"
     ts: float
@@ -111,6 +119,7 @@ class TelemetryMessage(BaseModel):
     physics_warp: bool = False
     career: CareerSnapshot = Field(default_factory=CareerSnapshot)
     vessel: VesselTelemetry | None = None
+    guidance: FlightGuidanceStatus | None = None
     trail: list[TrajectoryPoint] = Field(default_factory=list)
     trail_unchanged: bool = False
     error: str | None = None
