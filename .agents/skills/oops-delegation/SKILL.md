@@ -37,6 +37,7 @@ when the subagent exits.
 | Task | Action | Subagent Type & Role |
 |---|---|---|
 | Flight log post-mortem (`logs/latest.log` + `fsw/*.py`) | **Delegate** | `research` — `Flight Log Investigator` |
+| Photo / screenshot visual inspection (`.png`/`.webp`/`.jpg`) | **Delegate** | `research` — `Photo Analyst` ([photo-analyst](file:///home/schau/code/ksp/.agents/skills/photo-analyst/SKILL.md)) |
 | Post-CKAN mod/part/tech-tree audit (`tools/parts.py`, `MODS.md`) | **Delegate** | `self` — `Mod & Part Auditor` |
 | Surveying `>= 3` archived missions or deep codebase research | **Delegate** | `research` — `Codebase Researcher` |
 | Multi-file `fsw/`, `tools/`, or `mc/` implementation | **Delegate** | `self` — `FSW Implementer` |

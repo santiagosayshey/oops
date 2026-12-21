@@ -40,7 +40,7 @@ HELIOS2_AUTH = AuthoritySchedule(
 )
 
 
-def _configure_brakes(vessel, *, rear_brake_pct: float = 50.0) -> int:
+def _configure_brakes(vessel, *, rear_brake_pct: float = 45.0) -> int:
     """Set 0% brakes on front nose gear (+Y forward of CoM) and `rear_brake_pct` on rear mains."""
     ref = vessel.reference_frame
     configured = 0
@@ -172,10 +172,10 @@ class Helios2:
             switched = self.craft.set_engine_mode("AirBreathing", auto_switch=False)
             started_cells = self.craft.start_fuel_cells(fuel="LiquidFuel")
             surfaces = _configure_control_surfaces(self.craft.vessel)
-            brakes = _configure_brakes(self.craft.vessel, rear_brake_pct=50.0)
+            brakes = _configure_brakes(self.craft.vessel, rear_brake_pct=45.0)
             self.stow_payload()
             log.info(
-                "Helios 2 systems ready: switched %d engine(s) -> AirBreathing, started %d fuel-cell converter(s), configured %d control surface(s), %d gear brake(s) (0%%/50%%).",
+                "Helios 2 systems ready: switched %d engine(s) -> AirBreathing, started %d fuel-cell converter(s), configured %d control surface(s), %d gear brake(s) (0%%/45%%).",
                 switched,
                 started_cells,
                 surfaces,
@@ -285,6 +285,7 @@ class Helios2:
         return self.craft.takeoff_runway(
             heading_deg=heading_deg,
             rotate_speed_ms=rotate_ms,
+            rotate_pitch_deg=7.0,
             climb_alt_m=climb_alt_m,
             cruise_speed_ms=cruise_speed_ms,
             climb_vs_ms=18.0,
@@ -312,6 +313,8 @@ class Helios2:
             alt_km=alt_km,
             inc_deg=inc_deg,
             rotate_speed_ms=92.0,
+            rotate_pitch_deg=7.0,
+            pitch_up_limit=12.0,
             pid_config=self.PID,
             authority_schedule=self.AUTH,
             max_warp=max_warp,
@@ -336,6 +339,7 @@ class Helios2:
             transit_speed_ms=transit_speed_ms,
             gate_speed_ms=gate_spd,
             descent_km=descent_km,
+            roll_limit=22.0,
             pid_config=self.PID,
             authority_schedule=self.AUTH,
             max_warp=max_warp,
@@ -395,6 +399,7 @@ class Helios2:
             pitch_up_limit=12.0,
             pitch_down_limit=8.0,
             roll_limit=12.0,
+            progressive_brakes=(45.0, 130.0),
             drag_chute_parts=self.DRAG_CHUTE_PARTS,
             max_warp=max_warp,
             user_warp=user_warp,
@@ -418,6 +423,7 @@ class Helios2:
             pitch_down_limit=8.0,
             roll_limit=12.0,
             reverse_thrust=False,
+            progressive_brakes=(45.0, 130.0),
             drag_chute_parts=self.DRAG_CHUTE_PARTS,
             max_warp=max_warp,
             user_warp=user_warp,

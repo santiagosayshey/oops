@@ -59,6 +59,28 @@ def great_circle_nav(
     )
 
 
+def great_circle_destination(
+    lat_deg: float,
+    lon_deg: float,
+    bearing_deg: float,
+    distance_m: float,
+    radius_m: float,
+) -> tuple[float, float]:
+    """Return `(lat_deg, lon_deg)` reached by traveling `distance_m` along `bearing_deg` on `radius_m`."""
+    if distance_m == 0.0 or radius_m <= 0.0:
+        return float(lat_deg), wrap_deg(float(lon_deg))
+    phi1 = math.radians(lat_deg)
+    lam1 = math.radians(lon_deg)
+    theta = math.radians(bearing_deg)
+    delta = float(distance_m) / float(radius_m)
+    sin_phi2 = math.sin(phi1) * math.cos(delta) + math.cos(phi1) * math.sin(delta) * math.cos(theta)
+    phi2 = math.asin(max(-1.0, min(1.0, sin_phi2)))
+    y = math.sin(theta) * math.sin(delta) * math.cos(phi1)
+    x = math.cos(delta) - math.sin(phi1) * math.sin(phi2)
+    lam2 = lam1 + math.atan2(y, x)
+    return math.degrees(phi2), wrap_deg(math.degrees(lam2))
+
+
 def vector_great_circle_distance_m(
     r1: tuple[float, float, float],
     r2: tuple[float, float, float],
