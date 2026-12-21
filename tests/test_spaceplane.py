@@ -1169,7 +1169,7 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
             self.assertFalse(cargo_1.cargo_bay.open)
             self.assertFalse(cargo_2.cargo_bay.open)
             self.assertFalse(dish.antenna.deployed)
-            mock_sleep.assert_called_once_with(1.5)
+            mock_sleep.assert_called_once_with(2.5)
 
             # stow_solar(close_service_bay=False) retracts panels, waits 2.0 s, leaves bay open
             mock_sleep.reset_mock()

@@ -194,7 +194,7 @@ class Helios2:
         v = self.craft.vessel
         opened = _set_bays(v, (self.SERVICE_BAY_PART,), open_bay=True)
         if opened:
-            time.sleep(1.5)
+            time.sleep(2.5)
         deployed = _set_solar_panels(v, self.SOLAR_PANEL_PART, deployed=True)
         if opened or deployed:
             log.info("Helios 2 solar deployed (%d service bay(s), %d solar panel(s)).", opened, deployed)
@@ -264,9 +264,12 @@ class Helios2:
             log.warning("%s missing ModuleDockingNode — keeping current control point.", self.DOCKING_NOSE_PART)
 
     def prepare_for_reentry(self) -> None:
-        """Stow dish/bay/nose-shield, restore flight control point, and disable CUTLASS auto-switching."""
+        """Stow dish/bay/nose-shield, restore flight control point, and lock CUTLASS engines active in ClosedCycle."""
         self.stow_payload()
         self.craft.set_control_from(self._flight_control_part())
+        if not self.craft.mission.dry_run:
+            self.craft.set_engine_mode("ClosedCycle", auto_switch=False)
+            self.craft.activate_engines()
         disabled = _disable_auto_mode_switch(self.craft.vessel)
         if disabled:
             log.info("Disabled auto_mode_switch on %d multimodal engine(s) for reentry.", disabled)
@@ -315,6 +318,7 @@ class Helios2:
             rotate_speed_ms=92.0,
             rotate_pitch_deg=7.0,
             pitch_up_limit=12.0,
+            max_skin_temp_k=1850.0,
             pid_config=self.PID,
             authority_schedule=self.AUTH,
             max_warp=max_warp,
