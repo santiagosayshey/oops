@@ -37,20 +37,20 @@ All local fixes live in `GameData/OOPS_Patches/` so original mod files remain un
 | `MechJebUnlocked` | Unlocks all MechJeb2 modules from Career start | Manual / Local | Required for full FSW automation from Day 1 |
 
 <!-- BEGIN CKAN -->
-## 3. CKAN-Managed Mods (65 User-Selected)
+## 3. CKAN-Managed Mods (67 User-Selected)
 
-Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` (excluding `40` auto-installed dependencies and `10` DLC/texture/config sub-packs).
+Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` (excluding `41` auto-installed dependencies and `10` DLC/texture/config sub-packs).
 
 ### Automation, Flight & Telemetry
 | Mod | CKAN ID | Version | Summary |
 |---|---|---|---|
 | **Kerbal Engineer Redux** | `KerbalEngineerRedux` | `1.1.9.5` | Reveals important statistics about your ship and its orbit during building and flight |
-| **MechJeb 2** | `MechJeb2` | `2.15.4.0` | Anatid Robotics and Multiversal Mechatronics proudly presents the first flight assistant au… |
+| **MechJeb 2** | `MechJeb2` | `2.15.4.1` | Anatid Robotics and Multiversal Mechatronics proudly presents the first flight assistant au… |
 | **RasterPropMonitor** | `RasterPropMonitor` | `1:v1.1.0.1` | Modifies stock and some modded IVAs with functional props |
 | **RealChute for Stock** | `RealChuteForStock` | `v1.4.10.1` | Gives stock/ReStock parachutes RealChute capabilities |
-| **SCANsat** | `SCANsat` | `v21.1` | SCANsat: Real Scanning, Real Science, Warp Speed! |
+| **SCANsat** | `SCANsat` | `v22.3` | SCANsat: Real Scanning, Real Science, Warp Speed! |
 | **Trajectories** | `Trajectories` | `v2.4.5.6` | The mod displays trajectory predictions, accounting for atmospheric drag, lift, etc. |
-| **kRPC: Remote Procedure Call Server** | `kRPC` | `v0.8.0` | kRPC allows you to control the game from external programs. |
+| **kRPC: Remote Procedure Call Server** | `kRPC` | `v0.9.0` | kRPC allows you to control the game from external programs. |
 
 ### Visuals & Audio
 | Mod | CKAN ID | Version | Summary |
@@ -63,19 +63,18 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 | **Firefly** | `Firefly` | `1.0.6` | A mod for Kerbal Space Program that enhances reentry and aerodynamic effects. |
 | **Rocket Sound Enhancement** | `RocketSoundEnhancement` | `0.9.13` | Plugin for modders to add more detailed sound effects to the game, featuring a robust Layer… |
 | **TUFX** | `TUFX` | `1.1.1` | Post-processing FX for KSP |
-| **VaporCones** | `VaporCones` | `1.2.0` | VaporCones adds a vapor cone effect to high-speed flight in Kerbal Space Program. |
+| **VaporCones2** | `VaporCones` | `1:1.1` | Adds Volumetric Vapor Cones to KSP |
 | **Waterfall Core** | `Waterfall` | `0.11.0` | Core Waterfall plugin to drive engine effects, plus default effect templates. |
-| **Waterfall - Restock** | `WaterfallRestock` | `0.2.3` | Waterfall configuration for the Restock and Restock+ mods. |
 | **ZTheme** | `ZTheme` | `v1.2.2` | A (very cool) dark UI mod for KSP |
 
 ### Planets & Terrain
 | Mod | CKAN ID | Version | Summary |
 |---|---|---|---|
 | **Minor Planets Expansion** | `MinorPlanetsExpansion` | `v1.1.1` | Official GitHub of Exo's Minor Planets Expansion, where indev features and full builds can… |
-| **OuterParallax-MPE** | `OuterParallax-MPE` | `0.7.1` | Adds Parallax Continued configs for MPE with custom assets. |
-| **OuterParallax-OPM** | `OuterParallax-OPM` | `0.7.1` | Adds Parallax Continued configs for OPM with custom assets. |
+| **OuterParallax-MPE** | `OuterParallax-MPE` | `0.7.2` | Adds Parallax Continued configs for MPE with custom assets. |
+| **OuterParallax-OPM** | `OuterParallax-OPM` | `0.7.2` | Adds Parallax Continued configs for OPM with custom assets. |
 | **Outer Planets Mod** | `OuterPlanetsMod` | `2:2.2.12` | The Outer Planets Mod is a mod that expands the outer edges of the Kerbol system to create… |
-| **Parallax Continued** | `ParallaxContinued` | `1.1.1` | A visual mod which overhauls the planet shaders and adds grass, forest, and other types of… |
+| **Parallax Continued** | `ParallaxContinued` | `1.1.2` | A visual mod which overhauls the planet shaders and adds grass, forest, and other types of… |
 | **Parallax Continued Lifeless Eve Patch** | `ParallaxContinued-Lifeless-Eve-Patch` | `1.0.0` | Removes the complex life and bubbles from Eve |
 
 ### Parts & Construction
@@ -120,7 +119,7 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 |---|---|---|---|
 | **Easy Vessel Switch (EVS)** | `EasyVesselSwitch` | `2.3` | The stock game doesn't offer a consistent model of the camera positioning when the active v… |
 | **KSP Community Fixes** | `KSPCommunityFixes` | `1:1.41.1` | Fixes for stock bugs, also provides various QoL/UI improvements |
-| **Kerbal Joint Reinforcement Continued** | `KerbalJointReinforcementContinued` | `v3.8.7.0` | KJR tightens up the joints between parts and adds some physics-adjusting parameters to make… |
+| **Kerbal Joint Reinforcement Continued** | `KerbalJointReinforcementContinued` | `v3.9.1.0` | KJR tightens up the joints between parts and adds some physics-adjusting parameters to make… |
 | **Parking Brake** | `ParkingBrake` | `0.5.0.6` | KSP mod for stopping sliding of a vessel on a slope. |
 | **QuickSearch** | `QuickSearch` | `1:3.3.1.3` | QuickSearch is a small plugin which adds an extension to the part search function on the ed… |
 | **SmartStage** | `SmartStage` | `1:2.9.14.2` | SmartStage attempts to find optimal staging in VAB |
@@ -131,13 +130,16 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 ### Other User-Installed Mods
 | Mod | CKAN ID | Version | Summary |
 |---|---|---|---|
+| **Avalanche Plumes** | `AvalanchePlumes` | `v1.0.7` | Improving SRB Plume Visuals |
 | **Community Category Kit** | `CommunityCategoryKit` | `v112.0.1` | Common parts categories for KSP mods |
+| **EVAJetpackWaterfall** | `EVAJetpackWaterfall` | `v1.1` | add waterfall for kerbal's EVA jetpack! |
 | **KSC Enhanced** | `KSCEnhanced` | `2.0.0` | An enhancement of the stock KSC |
+| **Restock Waterfall Expansion** | `RestockWaterfallExpansion` | `3.1.0` | A customized version of Stock Waterfall Effects, Waterfall Restock, and Jet Sounds Continue… |
 
 <details>
-<summary>Auto-installed dependencies (40) &amp; companion sub-packs (10)</summary>
+<summary>Auto-installed dependencies (41) &amp; companion sub-packs (10)</summary>
 
-- **Dependencies:** `B9PartSwitch`, `Benjee10-SharedAssets`, `ClickThroughBlocker`, `CommunityResourcePack`, `CommunityTerrainTexturePack`, `ContractConfigurator`, `ContractParser`, `CryoTanks-Core`, `CustomPreLaunchChecks`, `DeployableEngines`, `DistantObject-default`, `DynamicBatteryStorage`, `FireflyAPI`, `HabTechProps`, `Harmony2`, `KSPBurst-Lite`, `KSPTextureLoader`, `KerbalActuators`, `KerbalKonstructs`, `Kopernicus`, `ModularFlightIntegrator`, `ModuleManager`, `NearFutureElectrical-Core`, `NearFutureProps`, `NearFutureSolar-Core`, `OrdinaryKonstruction`, `OuterParallax`, `ProgressParser`, `RasterPropMonitor-Core`, `RealChute`, `RocketSoundEnhancement-Config-Default`, `Shabby`, `SpaceDust`, `SpaceTuxLibrary`, `StockalikeStructures`, `SystemHeat`, `ToolbarController`, `TundraSpaceCenter`, `VertexHeightOblateAdvanced`, `VertexMitchellNetravaliHeightMap`
+- **Dependencies:** `B9PartSwitch`, `Benjee10-SharedAssets`, `ClickThroughBlocker`, `CommunityResourcePack`, `CommunityTerrainTexturePack`, `ContractConfigurator`, `ContractParser`, `CryoTanks-Core`, `CustomPreLaunchChecks`, `DeployableEngines`, `DistantObject-default`, `DynamicBatteryStorage`, `FireflyAPI`, `HabTechProps`, `Harmony2`, `KSPBurst-Lite`, `KSPTextureLoader`, `KerbalActuators`, `KerbalKonstructs`, `Kopernicus`, `ModularFlightIntegrator`, `ModuleManager`, `NearFutureElectrical-Core`, `NearFutureProps`, `NearFutureSolar-Core`, `OrdinaryKonstruction`, `OuterParallax`, `ProgressParser`, `RasterPropMonitor-Core`, `RealChute`, `RocketSoundEnhancement-Config-Default`, `Shabby`, `SmokeScreen`, `SpaceDust`, `SpaceTuxLibrary`, `StockalikeStructures`, `SystemHeat`, `ToolbarController`, `TundraSpaceCenter`, `VertexHeightOblateAdvanced`, `VertexMitchellNetravaliHeightMap`
 - **Companion / DLC packs:** `BreakingGround-DLC`, `HUDReplacer`, `KSPBurst`, `KSPCommunityPartModules`, `MakingHistory-DLC`, `ParallaxContinued-Planet-Textures`, `ParallaxContinued-Scatter-Textures`, `ParallaxContinued-Terrain-Textures`, `StationPartsExpansionRedux-IVAs`, `Toolbar`
 </details>
 <!-- END CKAN -->

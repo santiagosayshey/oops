@@ -14,6 +14,7 @@
   import Viewport3D from '$lib/studio/Viewport3D.svelte';
   import { evaluateAero } from '$lib/studio/aero';
   import {
+    clearMeshCache,
     fetchAeroBodies,
     fetchCraft,
     fetchCrafts,
@@ -410,6 +411,7 @@
   async function handleReload(): Promise<void> {
     reloading = true;
     errorMsg = null;
+    clearMeshCache();
     try {
       await loadLists();
       if (activeRoute) {

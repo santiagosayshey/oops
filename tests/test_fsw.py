@@ -278,6 +278,228 @@ class TestReentry(unittest.TestCase):
         # Distance from aimpoint should be ~0.0 km since impact was at (-0.05, -64.8)
         self.assertIn("0.0 km", res.detail)
 
+    @patch("fsw.reentry.time.sleep", return_value=None)
+    @patch("fsw.reentry.execute_next_node")
+    @patch("fsw.reentry.warp.warp_to")
+    def test_deorbit_to_ksc_capsule_defaults_and_post_solve_daylight_recheck(
+        self,
+        _mock_warp: MagicMock,
+        mock_exec: MagicMock,
+        _mock_sleep: MagicMock,
+    ) -> None:
+        mock_exec.return_value = Ok(detail="burned")
+        ctx = _make_ctx()
+        ctx.autowarp = False
+        ctx.sc.ut = 50_000.0
+
+        body = MagicMock()
+        body.name = "Kerbin"
+        body.equatorial_radius = 600_000.0
+        body.gravitational_parameter = 3.5316e12
+        body.atmosphere_depth = 70_000.0
+        body.rotational_period = 21_549.425
+        body.orbit.period = 9_203_545.0
+        body.reference_frame = "srf"
+        body.non_rotating_reference_frame = "non_rot"
+        body.longitude_at_position.side_effect = lambda pos, _rf: float(pos[0])
+        body.latitude_at_position.side_effect = lambda pos, _rf: float(pos[1])
+        body.surface_position.side_effect = lambda lat, lon, _rf: (lon, lat, 0.0)
+
+        sun = MagicMock()
+        # Start sun at -70.0 (noon at default capsule target_lon=-70.0)
+        sun.position.return_value = (-70.0, 0.0, 0.0)
+        ctx.sc.bodies = {"Sun": sun}
+
+        orbit = MagicMock()
+        orbit.body = body
+        orbit.eccentricity = 0.001
+        orbit.periapsis_altitude = 120_000.0
+        orbit.inclination = math.radians(0.1)
+        orbit.period = 2040.0
+        orbit.semi_major_axis = 720_000.0
+        orbit.position_at.return_value = (-170.0, 0.0, 0.0)
+        orbit.velocity_at.return_value = (0.0, 2215.0, 0.0)
+
+        ctx.vessel.orbit = orbit
+        ctx.vessel.flight.return_value.longitude = -165.0
+        ctx.vessel.flight.return_value.mean_altitude = 120_000.0
+
+        created_node = MagicMock()
+        created_node.orbit.periapsis_altitude = 24_000.0
+        ctx.vessel.control.add_node.return_value = created_node
+
+        dp = SimpleNamespace(
+            entry=SimpleNamespace(mode=None, angle=None),
+            high_altitude=SimpleNamespace(mode=None, angle=None),
+            low_altitude=SimpleNamespace(mode=None, angle=None),
+            final_approach=SimpleNamespace(mode=None, angle=None),
+        )
+        tr = MagicMock()
+        tr.available = True
+        tr.descent_profile = dp
+        tr.DescentProfileMode.angle_of_attack = "aoa_enum"
+        tr.impact_position.return_value = (-70.0, -0.05, 0.0)
+        patch_obj = MagicMock()
+        patch_obj.body.name = "Kerbin"
+        patch_obj.end_ut = 51_500.0
+        tr.impact_patch.return_value = patch_obj
+        ctx.conn.trajectories = tr
+
+        pe_radii_seen: list[float] = []
+
+        def _rec_dv(_r, _v, target_pe_r, _mu):
+            pe_radii_seen.append(target_pe_r)
+            return 95.0
+
+        with patch("fsw.reentry._retrograde_dv_for_pe", side_effect=_rec_dv):
+            res = reentry.deorbit_to_ksc(ctx, autowarp=False, wait_comms=False)
+
+        self.assertIsInstance(res, Ok)
+        # Capsule defaults: Pe 24 km (624 km radius), target_lon -70.0, bias 0.0
+        self.assertTrue(pe_radii_seen)
+        self.assertAlmostEqual(pe_radii_seen[0], 624_000.0, places=1)
+        body.surface_position.assert_called_once_with(-0.05, -70.0, "srf")
+
+        # Post-solve daylight re-check: if Trajectories solves an impact UT landing in twilight/night (> 65 deg),
+        # deorbit_to_ksc shifts by ±1 synodic orbit and re-solves once.
+        ctx2 = _make_ctx()
+        ctx2.autowarp = False
+        ctx2.sc.ut = 50_000.0
+        ctx2.sc.bodies = {"Sun": sun}
+        # Place sun 70 deg east of -70.0 (at 0.0) so after ~4500 s sun moves westward to ~-75 deg (daylight),
+        # whereas at initial imp_ut=50_600 s sun is at -10 deg (| -70 - (-10) | = 60... wait: use +5 deg so
+        # initial imp_ut has sun at -5 -> | -70 - (-5) | = 65 -> make sun at +20 -> initial angle = 80 > 65 deg,
+        # and +1 synodic orbit (~2253 s -> sun moves -37.5 deg) brings angle down to ~42.5 deg <= 65 deg!).
+        sun_shift = MagicMock()
+        # At ut_burn=50_200, imp_ut=50_800 (+800 s -> sun moves -13.3 deg from +15 to +1.7 deg -> angle 71.7 > 65 deg).
+        # Shifting +1 synodic orbit (~2253 s -> sun moves -37.5 deg to -35.8 deg) lowers angle to 34.2 deg <= 65 deg!
+        sun_shift.position.return_value = (15.0, 0.0, 0.0)
+        ctx2.sc.bodies = {"Sun": sun_shift}
+        ctx2.vessel.orbit = orbit
+        ctx2.vessel.flight.return_value.longitude = -165.0
+        ctx2.vessel.flight.return_value.mean_altitude = 120_000.0
+
+        node2 = MagicMock()
+        node2.ut = 50_200.0
+        node2.orbit.periapsis_altitude = 24_000.0
+        ctx2.vessel.control.add_node.return_value = node2
+
+        tr2 = MagicMock()
+        tr2.available = True
+        tr2.descent_profile = dp
+        tr2.DescentProfileMode.angle_of_attack = "aoa_enum"
+        tr2.impact_position.return_value = (-70.0, -0.05, 0.0)
+
+        def _dynamic_patch():
+            p = MagicMock()
+            p.body.name = "Kerbin"
+            p.end_ut = float(node2.ut) + 600.0
+            return p
+
+        tr2.impact_patch.side_effect = _dynamic_patch
+        ctx2.conn.trajectories = tr2
+
+        initial_node_uts: list[float] = []
+
+        def _make_node(ut_val, **_kw):
+            initial_node_uts.append(float(ut_val))
+            node2.ut = float(ut_val)
+            return node2
+
+        ctx2.vessel.control.add_node.side_effect = _make_node
+
+        with (
+            patch("fsw.reentry._retrograde_dv_for_pe", return_value=95.0),
+            patch("fsw.reentry._plan_deorbit_window", return_value=(200.0, 0, 10.0, True)),
+            patch("fsw.reentry._surface_lon_at_ut", side_effect=lambda *_a: reentry._wrap_deg(-70.0 - reentry._estimate_ballistic_deorbit(120_000.0, 24_000.0)[2])),
+        ):
+            res2 = reentry.deorbit_to_ksc(ctx2, max_sun_angle_deg=65.0, autowarp=False, wait_comms=False)
+
+        self.assertIsInstance(res2, Ok)
+        self.assertEqual(len(initial_node_uts), 1)
+        # Post-solve daylight re-check must have shifted node2.ut by +1 synodic orbit (~2253 s)
+        self.assertGreater(node2.ut - initial_node_uts[0], 2000.0)
+
+    @patch("fsw.reentry.time.sleep", return_value=None)
+    @patch("fsw.reentry.execute_next_node")
+    @patch("fsw.reentry.warp.warp_to")
+    def test_deorbit_to_ksc_trim_polls_past_stale_trajectories_cache(
+        self,
+        _mock_warp: MagicMock,
+        mock_exec: MagicMock,
+        _mock_sleep: MagicMock,
+    ) -> None:
+        mock_exec.return_value = Ok(detail="burned")
+        ctx = _make_ctx()
+        ctx.autowarp = False
+        ctx.sc.ut = 50_000.0
+
+        body = MagicMock()
+        body.name = "Kerbin"
+        body.equatorial_radius = 600_000.0
+        body.gravitational_parameter = 3.5316e12
+        body.atmosphere_depth = 70_000.0
+        body.rotational_period = 21_549.425
+        body.orbit.period = 9_203_545.0
+        body.reference_frame = "srf"
+        body.non_rotating_reference_frame = "non_rot"
+        body.longitude_at_position.side_effect = lambda pos, _rf: float(pos[0])
+        body.latitude_at_position.side_effect = lambda pos, _rf: float(pos[1])
+        body.surface_position.side_effect = lambda lat, lon, _rf: (lon, lat, 0.0)
+
+        sun = MagicMock()
+        sun.position.return_value = (-70.0, 0.0, 0.0)
+        ctx.sc.bodies = {"Sun": sun}
+
+        orbit = MagicMock()
+        orbit.body = body
+        orbit.eccentricity = 0.001
+        orbit.periapsis_altitude = 120_000.0
+        orbit.inclination = math.radians(0.1)
+        orbit.period = 2040.0
+        orbit.semi_major_axis = 720_000.0
+        orbit.position_at.return_value = (-170.0, 0.0, 0.0)
+        orbit.velocity_at.return_value = (0.0, 2215.0, 0.0)
+
+        ctx.vessel.orbit = orbit
+        ctx.vessel.flight.return_value.longitude = -165.0
+        ctx.vessel.flight.return_value.mean_altitude = 115_000.0
+
+        trim_node = MagicMock()
+        trim_node.orbit.periapsis_altitude = 24_000.0
+        trim_node.time_to = 50.0
+        main_node = MagicMock()
+        main_node.orbit.periapsis_altitude = 24_000.0
+        ctx.vessel.control.add_node.side_effect = [main_node, trim_node]
+
+        # Sequence of Trajectories impact_position calls:
+        # 1: pre-burn converged at -70.0
+        # 2: post-burn initial impact is +4.0 deg east (-66.0) -> triggers trim
+        # 3: FIRST trim poll returns stale -66.0 (old cached impact!)
+        # 4: SECOND trim poll returns refreshed -69.9 (within 0.5 deg -> converged!)
+        # 5: post-trim verification returns -70.0
+        tr = MagicMock()
+        tr.available = True
+        tr.impact_position.side_effect = [
+            (-70.0, -0.05, 0.0),
+            (-66.0, -0.05, 0.0),
+            (-66.0, -0.05, 0.0),
+            (-69.9, -0.05, 0.0),
+            (-70.0, -0.05, 0.0),
+        ]
+        patch_obj = MagicMock()
+        patch_obj.body.name = "Kerbin"
+        patch_obj.end_ut = 51_500.0
+        tr.impact_patch.return_value = patch_obj
+        ctx.conn.trajectories = tr
+
+        with patch("fsw.reentry._retrograde_dv_for_pe", return_value=95.0):
+            res = reentry.deorbit_to_ksc(ctx, autowarp=False, wait_comms=False)
+
+        self.assertIsInstance(res, Ok)
+        # Main burn + trim burn both executed (did not bail out on stale first poll)
+        self.assertEqual(mock_exec.call_count, 2)
+
     @patch("fsw.reentry.play_jingle", return_value=None)
     @patch("fsw.reentry.time.sleep", return_value=None)
     def test_body_aware_warp_thresholds_duna_kerbin_eve(

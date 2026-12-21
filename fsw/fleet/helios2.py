@@ -1,0 +1,361 @@
+"""Helios 2 heavy Mk4 SSTO Spaceplane fleet implementation."""
+
+from __future__ import annotations
+
+import time
+
+from ..aircraft import AircraftPidConfig, AuthoritySchedule
+from ..craft import Craft
+from ..log import get_logger
+from ..outcomes import Outcome
+from ..spaceplane import _disable_auto_mode_switch
+
+log = get_logger("fleet.helios2")
+
+HELIOS2_PID = AircraftPidConfig(
+    pit_kp=2.0,
+    pit_ki=0.50,
+    pit_kd=0.25,
+    rol_kp=0.40,
+    rol_ki=0.02,
+    rol_kd=0.35,
+    yaw_kp=0.70,
+    yaw_ki=0.01,
+    yaw_kd=0.25,
+    acc_kp=0.30,
+    acc_ki=0.15,
+    acc_kd=0.05,
+)
+
+HELIOS2_AUTH = AuthoritySchedule(
+    pitch_q_ref_kpa=7.5,
+    pitch_min_pct=25.0,
+    pitch_max_pct=100.0,
+    roll_q_ref_kpa=5.5,
+    roll_min_pct=20.0,
+    roll_max_pct=55.0,
+    yaw_q_ref_kpa=7.5,
+    yaw_min_pct=25.0,
+    yaw_max_pct=65.0,
+)
+
+
+def _configure_brakes(vessel, *, rear_brake_pct: float = 150.0) -> int:
+    """Set 0% brakes on front nose gear (+Y forward of CoM) and `rear_brake_pct` on rear mains."""
+    ref = vessel.reference_frame
+    configured = 0
+    for wh in vessel.parts.wheels:
+        if not getattr(wh, "has_brakes", False):
+            continue
+        fwd_m = float(wh.part.position(ref)[1])
+        target = 0.0 if fwd_m > 0.0 else float(rear_brake_pct)
+        if abs(float(wh.brakes) - target) > 0.5:
+            wh.brakes = target
+        configured += 1
+    return configured
+
+
+def _configure_control_surfaces(vessel) -> int:
+    """Enforce deterministic pitch/roll/yaw axis roles on Helios 2 control surfaces."""
+    ref = vessel.reference_frame
+    configured = 0
+    for cs in vessel.parts.control_surfaces:
+        name = cs.part.name
+        if name == "airbrake1":
+            continue
+        if name == "oopsBigSElevonLarge":
+            roles = (True, False, False)
+        elif name == "wingShuttleElevon2":
+            roles = (True, True, False)
+        elif name == "oopsBigSElevonSmall":
+            roles = (False, True, False)
+        elif name == "wingShuttleRudder":
+            # Forward of CoM (+Y in vessel frame) = canards (pitch); aft = twin tail fins (yaw).
+            fwd_m = float(cs.part.position(ref)[1])
+            roles = (True, False, False) if fwd_m > 0.0 else (False, False, True)
+        else:
+            continue
+        p, r, y = roles
+        if cs.pitch_enabled != p:
+            cs.pitch_enabled = p
+        if cs.roll_enabled != r:
+            cs.roll_enabled = r
+        if cs.yaw_enabled != y:
+            cs.yaw_enabled = y
+        configured += 1
+    return configured
+
+
+def _set_nose_shield(vessel, part_name: str, *, open_shield: bool) -> bool:
+    """Idempotently open or close the `mk4nose-docking` nose cone shield."""
+    changed = False
+    for part in vessel.parts.with_name(part_name):
+        dp = getattr(part, "docking_port", None)
+        if dp is not None and getattr(dp, "has_shield", False):
+            want_shielded = not open_shield
+            if bool(dp.shielded) != want_shielded:
+                dp.shielded = want_shielded
+                changed = True
+            continue
+        target_ev = "open" if open_shield else "close"
+        for mod in part.modules:
+            if mod.name != "ModuleAnimateGeneric":
+                continue
+            for ev in mod.event_list:
+                if target_ev in ev.gui_name.lower() and ev.active:
+                    ev.trigger()
+                    changed = True
+                    break
+    return changed
+
+
+class Helios2:
+    """Helios 2 Mk4 SSTO Spaceplane controller satisfying the `Spaceplane` protocol."""
+
+    DRONE_CORE_PART: str = "mk4drone-1"
+    COCKPIT_PART: str = "mk4cockpit-1"
+    DOCKING_NOSE_PART: str = "mk4nose-docking"
+    CARGO_BAY_PART: str = "mk4cargo-1"
+    DISH_PART: str = "mediumDishAntenna"
+    TAIL_STRIKE_DEG: float = 15.4
+    HEAVY_MASS_T: float = 160.0
+
+    PID: AircraftPidConfig = HELIOS2_PID
+    AUTH: AuthoritySchedule = HELIOS2_AUTH
+
+    def __init__(self, craft: Craft) -> None:
+        self.craft = craft
+
+    def _is_heavy(self, heavy: bool | None = None) -> bool:
+        if heavy is not None:
+            return bool(heavy)
+        return (self.craft.vessel.mass / 1000.0) >= self.HEAVY_MASS_T
+
+    def _flight_control_part(self) -> str:
+        v = self.craft.vessel
+        if len(v.crew) > 0 and v.parts.with_name(self.COCKPIT_PART):
+            return self.COCKPIT_PART
+        return self.DRONE_CORE_PART
+
+    def preflight(self, *, max_crew: int | None = 0) -> None:
+        """Verify Helios 2 vessel identity, set flight control point, configure CUTLASS/fuel cells, and stow payload."""
+        self.craft.require_vessel(part_name=self.DRONE_CORE_PART, max_crew=max_crew)
+        self.craft.set_control_from(self._flight_control_part())
+        if not self.craft.mission.dry_run:
+            switched = self.craft.set_engine_mode("AirBreathing", auto_switch=False)
+            started_cells = self.craft.start_fuel_cells(fuel="LiquidFuel")
+            surfaces = _configure_control_surfaces(self.craft.vessel)
+            brakes = _configure_brakes(self.craft.vessel, rear_brake_pct=150.0)
+            self.stow_payload()
+            log.info(
+                "Helios 2 systems ready: switched %d engine(s) -> AirBreathing, started %d fuel-cell converter(s), configured %d control surface(s), %d gear brake(s) (0%%/150%%).",
+                switched,
+                started_cells,
+                surfaces,
+                brakes,
+            )
+        v = self.craft.vessel
+        log.info(
+            "Helios 2 preflight ready (%d parts, mass %.1f t, LiquidFuel %.0f) — tap T (SAS) anytime for manual takeover.",
+            len(v.parts.all),
+            v.mass / 1000.0,
+            v.resources.amount("LiquidFuel"),
+        )
+
+    def deploy_payload(self, *, open_bay: bool = True, deploy_dish: bool = True) -> None:
+        """Open the Mk4 cargo bay and/or extend the medium comms dish."""
+        v = self.craft.vessel
+        opened = 0
+        if open_bay:
+            for part in v.parts.with_name(self.CARGO_BAY_PART):
+                bay = getattr(part, "cargo_bay", None)
+                if bay is not None and not bay.open:
+                    bay.open = True
+                    opened += 1
+            if opened:
+                time.sleep(1.5)
+        deployed = 0
+        if deploy_dish:
+            for part in v.parts.with_name(self.DISH_PART):
+                ant = getattr(part, "antenna", None)
+                if ant is not None and ant.deployable and not ant.deployed:
+                    ant.deployed = True
+                    deployed += 1
+        if opened or deployed:
+            log.info("Helios 2 payload deployed (%d cargo bay(s), %d dish(es)).", opened, deployed)
+
+    def stow_payload(self) -> None:
+        """Retract comms dish and close cargo/service bays plus the docking nose shield."""
+        self.craft.stow_payload(retract_panels=False, retract_antennas=True, close_bays=True)
+        if _set_nose_shield(self.craft.vessel, self.DOCKING_NOSE_PART, open_shield=False):
+            log.info("Closed %s docking nose shield.", self.DOCKING_NOSE_PART)
+
+    def prepare_for_docking(self) -> None:
+        """Open the `mk4nose-docking` shield and switch control point to the docking nose."""
+        v = self.craft.vessel
+        if _set_nose_shield(v, self.DOCKING_NOSE_PART, open_shield=True):
+            log.info("Opened %s docking nose shield.", self.DOCKING_NOSE_PART)
+            time.sleep(1.5)
+        matches = v.parts.with_name(self.DOCKING_NOSE_PART)
+        if matches and any(m.name == "ModuleDockingNode" for m in matches[0].modules):
+            self.craft.set_control_from(self.DOCKING_NOSE_PART)
+        else:
+            log.warning("%s missing ModuleDockingNode — keeping current control point.", self.DOCKING_NOSE_PART)
+
+    def prepare_for_reentry(self) -> None:
+        """Stow dish/bay/nose-shield, restore flight control point, and disable CUTLASS auto-switching."""
+        self.stow_payload()
+        self.craft.set_control_from(self._flight_control_part())
+        disabled = _disable_auto_mode_switch(self.craft.vessel)
+        if disabled:
+            log.info("Disabled auto_mode_switch on %d multimodal engine(s) for reentry.", disabled)
+
+    def takeoff(
+        self,
+        *,
+        heading_deg: float | None = 90.0,
+        climb_alt_m: float = 1800.0,
+        cruise_speed_ms: float = 185.0,
+        max_warp: int = 1,
+        user_warp: bool = True,
+    ) -> Outcome:
+        """Fly a Helios 2 runway takeoff and climb with calibrated PIDs and dynamic authority schedule."""
+        rotate_ms = 92.0 if self._is_heavy() else 72.0
+        return self.craft.takeoff_runway(
+            heading_deg=heading_deg,
+            rotate_speed_ms=rotate_ms,
+            climb_alt_m=climb_alt_m,
+            cruise_speed_ms=cruise_speed_ms,
+            climb_vs_ms=10.0,
+            gear_retract_alt_m=45.0,
+            pitch_up_limit=12.0,
+            pitch_down_limit=10.0,
+            roll_limit=22.0,
+            ground_roll_smart_ass=True,
+            pid_config=self.PID,
+            authority_schedule=self.AUTH,
+            max_warp=max_warp,
+            user_warp=user_warp,
+        )
+
+    def to_orbit(
+        self,
+        *,
+        alt_km: float = 100.0,
+        inc_deg: float = 0.0,
+        max_warp: int = 2,
+        user_warp: bool = True,
+    ) -> Outcome:
+        """Fly Helios 2 SSTO ascent to circular Kerbin orbit."""
+        return self.craft.ssto_to_orbit(
+            alt_km=alt_km,
+            inc_deg=inc_deg,
+            rotate_speed_ms=92.0,
+            pid_config=self.PID,
+            authority_schedule=self.AUTH,
+            max_warp=max_warp,
+            user_warp=user_warp,
+        )
+
+    def align_gate(
+        self,
+        gate_key: str,
+        *,
+        transit_alt_m: float = 1800.0,
+        transit_speed_ms: float = 185.0,
+        descent_km: float = 18.0,
+        max_warp: int = 2,
+        user_warp: bool = True,
+    ) -> Outcome:
+        """Align Helios 2 with a named runway approach gate using heavy-safe gate speed, PIDs, and authority schedule."""
+        gate_spd = 125.0 if self._is_heavy() else None
+        return self.craft.align_approach_gate(
+            gate_key,
+            transit_alt_m=transit_alt_m,
+            transit_speed_ms=transit_speed_ms,
+            gate_speed_ms=gate_spd,
+            descent_km=descent_km,
+            pid_config=self.PID,
+            authority_schedule=self.AUTH,
+            max_warp=max_warp,
+            user_warp=user_warp,
+        )
+
+    def cruise_to(
+        self,
+        lat_deg: float,
+        lon_deg: float,
+        *,
+        alt_m: float = 1800.0,
+        speed_ms: float = 160.0,
+        arrival_km: float = 2.0,
+        min_agl_m: float = 400.0,
+        max_warp: int = 2,
+        user_warp: bool = True,
+    ) -> Outcome:
+        """Cruise Helios 2 along great-circle bearing with calibrated PIDs and dynamic authority schedule."""
+        return self.craft.cruise_to_coords(
+            lat_deg,
+            lon_deg,
+            alt_m=alt_m,
+            speed_ms=speed_ms,
+            arrival_km=arrival_km,
+            climb_vs_ms=10.0,
+            roll_limit=22.0,
+            min_agl_m=min_agl_m,
+            pid_config=self.PID,
+            authority_schedule=self.AUTH,
+            max_warp=max_warp,
+            user_warp=user_warp,
+        )
+
+    def land_at_runway(
+        self,
+        runway_query: str = "KSC",
+        *,
+        prefer_end: str | None = "27",
+        heavy: bool | None = None,
+        max_warp: int = 1,
+        user_warp: bool = True,
+    ) -> Outcome:
+        """Autoland Helios 2 on a runway with mass-aware speeds, tail-strike pitch clamp, PIDs, and authority schedule."""
+        is_heavy = self._is_heavy(heavy)
+        v_app, v_td = (108.0, 92.0) if is_heavy else (78.0, 64.0)
+        return self.craft.autoland_runway(
+            runway_query,
+            prefer_end=prefer_end,
+            glideslope_deg=3.0,
+            approach_speed_ms=v_app,
+            touchdown_speed_ms=v_td,
+            gear_deploy_km=6.0,
+            reverse_thrust=False,
+            pid_config=self.PID,
+            authority_schedule=self.AUTH,
+            pitch_up_limit=12.0,
+            pitch_down_limit=8.0,
+            roll_limit=12.0,
+            max_warp=max_warp,
+            user_warp=user_warp,
+        )
+
+    def return_to_ksc(
+        self,
+        *,
+        runway_end: str = "auto",
+        max_warp: int = 2,
+        user_warp: bool = True,
+    ) -> Outcome:
+        """Fly Helios 2 lifting reentry (4-band AoA), AirBreathing recovery, and KSC autoland (after deorbit_to_ksc)."""
+        return self.craft.land_spaceplane_at_ksc(
+            approach_speed_ms=78.0,
+            touchdown_speed_ms=64.0,
+            runway_end=runway_end,
+            pid_config=self.PID,
+            authority_schedule=self.AUTH,
+            pitch_up_limit=12.0,
+            pitch_down_limit=8.0,
+            roll_limit=12.0,
+            reverse_thrust=False,
+            max_warp=max_warp,
+            user_warp=user_warp,
+        )

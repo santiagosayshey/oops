@@ -19,6 +19,236 @@ log = get_logger("aircraft")
 
 
 @dataclass(frozen=True)
+class AircraftPidConfig:
+    """MechJeb AircraftAutopilot PID gains (all Ki values clamped >= 1e-4 to avoid NaN)."""
+
+    pit_kp: float
+    pit_ki: float
+    pit_kd: float
+    rol_kp: float
+    rol_ki: float
+    rol_kd: float
+    yaw_kp: float
+    yaw_ki: float
+    yaw_kd: float
+    acc_kp: float
+    acc_ki: float
+    acc_kd: float
+
+
+def apply_aircraft_pid(ctx: FlightContext, pid: AircraftPidConfig | None) -> None:
+    """Apply `AircraftPidConfig` gains to MechJeb AircraftAutopilot (clamping every Ki >= 1e-4)."""
+    if pid is None:
+        return
+    ap = ctx.mj.aircraft_autopilot
+    ap.pit_kp = float(pid.pit_kp)
+    ap.pit_ki = max(1e-4, float(pid.pit_ki))
+    ap.pit_kd = float(pid.pit_kd)
+    ap.rol_kp = float(pid.rol_kp)
+    ap.rol_ki = max(1e-4, float(pid.rol_ki))
+    ap.rol_kd = float(pid.rol_kd)
+    ap.yaw_kp = float(pid.yaw_kp)
+    ap.yaw_ki = max(1e-4, float(pid.yaw_ki))
+    ap.yaw_kd = float(pid.yaw_kd)
+    ap.acc_kp = float(pid.acc_kp)
+    ap.acc_ki = max(1e-4, float(pid.acc_ki))
+    ap.acc_kd = float(pid.acc_kd)
+    log.debug(
+        "Applied AircraftAutopilot PIDs: pit=(%.2f,%.4f,%.2f) rol=(%.2f,%.4f,%.2f) yaw=(%.2f,%.4f,%.2f) acc=(%.2f,%.4f,%.2f)",
+        ap.pit_kp,
+        ap.pit_ki,
+        ap.pit_kd,
+        ap.rol_kp,
+        ap.rol_ki,
+        ap.rol_kd,
+        ap.yaw_kp,
+        ap.yaw_ki,
+        ap.yaw_kd,
+        ap.acc_kp,
+        ap.acc_ki,
+        ap.acc_kd,
+    )
+
+
+@dataclass(frozen=True)
+class AuthoritySchedule:
+    """Dynamic-pressure (`q`) control-surface authority schedule parameters (percent 0..150)."""
+
+    pitch_q_ref_kpa: float = 5.0
+    pitch_min_pct: float = 12.0
+    pitch_max_pct: float = 100.0
+    roll_q_ref_kpa: float = 4.0
+    roll_min_pct: float = 10.0
+    roll_max_pct: float = 80.0
+    yaw_q_ref_kpa: float = 6.0
+    yaw_min_pct: float = 15.0
+    yaw_max_pct: float = 100.0
+    min_update_s: float = 0.5
+    deadband_pct: float = 1.0
+
+    @staticmethod
+    def axis_pct(q_kpa: float, q_ref_kpa: float, min_pct: float, max_pct: float) -> float:
+        """Compute clamped authority percentage `max_pct * (q_ref / max(q, 0.5))`."""
+        raw = float(max_pct) * (float(q_ref_kpa) / max(float(q_kpa), 0.5))
+        return max(float(min_pct), min(float(max_pct), raw))
+
+    def target_pct(self, q_kpa: float, *, pitch: bool, roll: bool, yaw: bool) -> float | None:
+        """Return target authority percentage for a control surface's enabled axes (min across mixed axes)."""
+        targets: list[float] = []
+        if pitch:
+            targets.append(self.axis_pct(q_kpa, self.pitch_q_ref_kpa, self.pitch_min_pct, self.pitch_max_pct))
+        if roll:
+            targets.append(self.axis_pct(q_kpa, self.roll_q_ref_kpa, self.roll_min_pct, self.roll_max_pct))
+        if yaw:
+            targets.append(self.axis_pct(q_kpa, self.yaw_q_ref_kpa, self.yaw_min_pct, self.yaw_max_pct))
+        return min(targets) if targets else None
+
+
+class DynamicAuthorityScheduler:
+    """Rate-limited (~2 Hz, >= 1% deadband) dynamic-pressure control-surface authority scheduler."""
+
+    def __init__(self, schedule: AuthoritySchedule | None) -> None:
+        self.schedule = schedule
+        self._last_update_t: float = -1e9
+        self._cached_part_count: int = -1
+        self._surfaces: list[tuple[object, object, bool, bool, bool]] = []
+        self._initial_auth: dict[object, float] = {}
+        self._last_sent: dict[object, float] = {}
+
+    def _refresh_surfaces(self, vessel) -> None:
+        try:
+            cur_count = len(vessel.parts.all)
+        except Exception:
+            cur_count = -1
+        if self._surfaces and cur_count == self._cached_part_count:
+            return
+        surfaces: list[tuple[object, object, bool, bool, bool]] = []
+        try:
+            all_cs = list(vessel.parts.control_surfaces)
+        except Exception:
+            return
+        for cs in all_cs:
+            try:
+                part_name = str(cs.part.name or "")
+                if part_name == "airbrake1":
+                    continue
+                p_en = bool(cs.pitch_enabled)
+                r_en = bool(cs.roll_enabled)
+                y_en = bool(cs.yaw_enabled)
+                if not (p_en or r_en or y_en):
+                    continue
+                key = getattr(cs, "_object_id", None)
+                if key is None:
+                    key = id(cs)
+                if key not in self._initial_auth:
+                    self._initial_auth[key] = float(cs.authority_limiter)
+                surfaces.append((key, cs, p_en, r_en, y_en))
+            except Exception:
+                continue
+        self._surfaces = surfaces
+        self._cached_part_count = cur_count
+
+    def tick(
+        self,
+        vessel,
+        flight=None,
+        *,
+        min_q_kpa: float = 0.0,
+        now: float | None = None,
+    ) -> int:
+        """Rate-limited tick: returns 0 before reading kRPC telemetry if disabled or within update interval."""
+        if self.schedule is None:
+            return 0
+        t = time.monotonic() if now is None else float(now)
+        if (t - self._last_update_t) < self.schedule.min_update_s:
+            return 0
+        try:
+            fl = vessel.flight() if flight is None else flight
+            q_kpa = float(fl.dynamic_pressure) / 1000.0
+        except Exception:
+            return 0
+        if q_kpa <= min_q_kpa:
+            return 0
+        return self.update(vessel, q_kpa=q_kpa, now=t)
+
+    def update(
+        self,
+        vessel,
+        *,
+        q_kpa: float | None = None,
+        now: float | None = None,
+        force: bool = False,
+    ) -> int:
+        """Adjust control-surface authority limiters for current dynamic pressure `q_kpa` (Pa / 1000)."""
+        if self.schedule is None:
+            return 0
+        t = time.monotonic() if now is None else float(now)
+        if not force and (t - self._last_update_t) < self.schedule.min_update_s:
+            return 0
+
+        if q_kpa is None:
+            try:
+                q_kpa = float(vessel.flight().dynamic_pressure) / 1000.0
+            except Exception:
+                return 0
+
+        self._refresh_surfaces(vessel)
+        updated = 0
+        for key, cs, p_en, r_en, y_en in self._surfaces:
+            target = self.schedule.target_pct(q_kpa, pitch=p_en, roll=r_en, yaw=y_en)
+            if target is None:
+                continue
+            target_r = round(target, 1)
+            prev = self._last_sent.get(key)
+            if force or prev is None or abs(target_r - prev) >= self.schedule.deadband_pct:
+                try:
+                    cs.authority_limiter = target_r
+                    self._last_sent[key] = target_r
+                    updated += 1
+                except Exception:
+                    continue
+        self._last_update_t = t
+        if updated > 0:
+            p_pct = self.schedule.target_pct(q_kpa, pitch=True, roll=False, yaw=False)
+            r_pct = self.schedule.target_pct(q_kpa, pitch=False, roll=True, yaw=False)
+            y_pct = self.schedule.target_pct(q_kpa, pitch=False, roll=False, yaw=True)
+            log.debug(
+                "Authority schedule (q=%.2f kPa): updated %d surface(s) -> pitch=%.0f%% roll=%.0f%% yaw=%.0f%%.",
+                q_kpa,
+                updated,
+                p_pct or 0.0,
+                r_pct or 0.0,
+                y_pct or 0.0,
+            )
+        return updated
+
+    def restore(self, vessel, *, only_if_landed: bool = True) -> int:
+        """Restore captured initial authority limiters (by default only when landed/stopped on surface)."""
+        if self.schedule is None or not self._surfaces:
+            return 0
+        if only_if_landed:
+            try:
+                if vessel.situation.name not in ("landed", "pre_launch", "splashed"):
+                    return 0
+            except Exception:
+                return 0
+        restored = 0
+        for key, cs, p_en, r_en, y_en in self._surfaces:
+            init_val = self._initial_auth.get(key, 100.0)
+            low_speed = self.schedule.target_pct(0.5, pitch=p_en, roll=r_en, yaw=y_en)
+            target_val = max(init_val, low_speed) if low_speed is not None else init_val
+            try:
+                cs.authority_limiter = target_val
+                self._last_sent[key] = target_val
+                restored += 1
+            except Exception:
+                continue
+        if restored > 0:
+            log.debug("Authority schedule restored %d surface(s) to low-speed limits.", restored)
+        return restored
+
+
+@dataclass(frozen=True)
 class RunwayGate:
     """Initial Approach Fix (IAF) standoff box aligned with a runway centerline."""
 
@@ -136,6 +366,7 @@ class AeroWarpGovernor:
         tiered: bool = True,
         max_pitch_rate_dps: float = 5.0,
         max_roll_rate_dps: float = 8.0,
+        auto_ramp: bool = True,
         label: str = "aero",
     ) -> None:
         self.requested_max_warp = max(1, min(4, int(max_warp)))
@@ -156,6 +387,7 @@ class AeroWarpGovernor:
         self.tiered = bool(tiered)
         self.max_pitch_rate_dps = float(max_pitch_rate_dps)
         self.max_roll_rate_dps = float(max_roll_rate_dps)
+        self.auto_ramp = bool(auto_ramp)
         self.label = label
 
         self.current_warp: int = 1
@@ -165,6 +397,13 @@ class AeroWarpGovernor:
         self._prev_pitch: float | None = None
         self._prev_roll: float | None = None
         self._osc_hits: int = 0
+
+    def _sync_warp(self, ctx: FlightContext) -> int:
+        try:
+            self.current_warp = max(1, min(4, int(ctx.sc.physics_warp_factor) + 1))
+        except Exception:
+            pass
+        return self.current_warp
 
     def _reset_rate_tracker(self) -> None:
         self._prev_t = None
@@ -194,6 +433,7 @@ class AeroWarpGovernor:
     def force_drop(self, ctx: FlightContext, reason: str = "forced", now: float | None = None) -> None:
         """Unconditionally stop physics warp and apply settle cooldown."""
         t = time.monotonic() if now is None else float(now)
+        self._sync_warp(ctx)
         if self.current_warp > 1:
             log.info("AeroWarp [%s]: %dx -> 1x (%s).", self.label, self.current_warp, reason)
         self._apply_warp(ctx, 1)
@@ -218,6 +458,7 @@ class AeroWarpGovernor:
     ) -> int:
         """Evaluate risk-tiered stability/lookahead/rates and return active warp multiplier (1..4)."""
         t = time.monotonic() if now is None else float(now)
+        self._sync_warp(ctx)
 
         rate_sampled = False
         pitch_rate = 0.0
@@ -254,6 +495,33 @@ class AeroWarpGovernor:
         if eta_s is not None and eta_s <= self.lookahead_s:
             self._snap_down(ctx, t, f"lookahead ETA {eta_s:.0f}s <= {self.lookahead_s:.0f}s")
             return 1
+
+        if not self.auto_ramp:
+            if self.current_warp > 1 and rate_sampled and (
+                pitch_rate > self.max_pitch_rate_dps or roll_rate > self.max_roll_rate_dps
+            ):
+                self._snap_down(
+                    ctx,
+                    t,
+                    f"oscillation |dp/dt|={pitch_rate:.1f} |dr/dt|={roll_rate:.1f} deg/s",
+                    always_cooldown=True,
+                )
+                return 1
+            drop_reason: str | None = None
+            if agl_m < self.min_agl_m:
+                drop_reason = f"AGL {agl_m:.0f}m < {self.min_agl_m:.0f}m"
+            elif abs(roll_deg) > self.max_roll_deg:
+                drop_reason = f"|roll| {abs(roll_deg):.1f} > {self.max_roll_deg:.1f} deg"
+            elif hdg_err_deg is not None and abs(hdg_err_deg) > self.max_hdg_err_deg:
+                drop_reason = f"|hdg_err| {abs(hdg_err_deg):.1f} > {self.max_hdg_err_deg:.1f} deg"
+            elif abs(pitch_deg) > self.max_pitch_deg:
+                drop_reason = f"|pitch| {abs(pitch_deg):.1f} > {self.max_pitch_deg:.1f} deg"
+            elif abs(vs_ms) > self.max_vs_ms:
+                drop_reason = f"|vs| {abs(vs_ms):.1f} > {self.max_vs_ms:.1f} m/s"
+            if drop_reason is not None:
+                self._snap_down(ctx, t, drop_reason)
+                return 1
+            return self.current_warp
 
         if self.current_warp > 1 and rate_sampled:
             if pitch_rate > self.max_pitch_rate_dps or roll_rate > self.max_roll_rate_dps:
@@ -525,7 +793,9 @@ def _configure_autopilot(
     pitch_down_limit: float = 10.0,
     roll_limit: float = 25.0,
     bank_angle: float | None = None,
+    pid_config: AircraftPidConfig | None = None,
 ) -> None:
+    apply_aircraft_pid(ctx, pid_config)
     ap = ctx.mj.aircraft_autopilot
     ap.heading_target = heading_deg % 360.0
     ap.heading_hold_enabled = True
@@ -560,6 +830,114 @@ def _activate_all_engines(vessel) -> int:
     return count
 
 
+def _is_drag_chute(chute) -> bool:
+    """Return True if `chute` is a drag/drogue chute (never an orbital main chute)."""
+    part = getattr(chute, "part", None)
+    if part is None:
+        return False
+    part_name = str(getattr(part, "name", "") or "").lower()
+    part_title = str(getattr(part, "title", "") or "").lower()
+    modules = list(getattr(part, "modules", ()) or ())
+    rc_mods = [m for m in modules if getattr(m, "name", "") in ("RealChuteModule", "ProceduralChute")]
+
+    if rc_mods:
+        saw_main_or_dual = False
+        saw_drag_or_drogue = False
+        for mod in rc_mods:
+            for fld in getattr(mod, "field_list", ()) or ():
+                fname = str(getattr(fld, "name", "") or "").lower()
+                fgui = str(getattr(fld, "gui_name", "") or "").lower()
+                fval = str(getattr(fld, "value", "") or "").strip().lower()
+                if "deployonground" in fname or "deploy on ground" in fgui:
+                    if fval == "true" or getattr(fld, "bool_value", False) is True:
+                        return True
+                if any(k in fname or k in fgui for k in ("case", "type", "gui", "preset", "chute", "mode")):
+                    if "dual" in fval or "main" in fval:
+                        saw_main_or_dual = True
+                    if "drag" in fval or "drogue" in fval:
+                        saw_drag_or_drogue = True
+            cfg = str(getattr(mod, "config", "") or "").lower()
+            if cfg:
+                if "deployonground = true" in cfg:
+                    return True
+                if "typeid = 0" in cfg or "casename = main" in cfg or "casename = dual" in cfg:
+                    saw_main_or_dual = True
+                if (
+                    "casename = drag" in cfg
+                    or "casename = drogue" in cfg
+                    or "typeid = 1" in cfg
+                    or "typeid = 2" in cfg
+                    or "chutetexture = drag" in cfg
+                    or "chutetexture = drogue" in cfg
+                ):
+                    saw_drag_or_drogue = True
+            for ev in getattr(mod, "event_list", ()) or ():
+                egui = str(getattr(ev, "gui_name", "") or "").lower()
+                if "drag" in egui or "drogue" in egui:
+                    saw_drag_or_drogue = True
+        if saw_drag_or_drogue and not saw_main_or_dual:
+            return True
+        if ("drag" in part_name or "drogue" in part_name or "drag" in part_title or "drogue" in part_title) and not saw_main_or_dual:
+            return True
+        return False
+
+    return ("drogue" in part_name) or ("drag" in part_name) or ("drogue" in part_title) or ("drag" in part_title)
+
+
+def _deploy_drag_chutes(vessel) -> int:
+    """Deploy stowed drag/drogue chutes on runway touchdown (never deploys orbital main chutes)."""
+    try:
+        chutes = list(getattr(vessel.parts, "parachutes", ()) or ())
+    except Exception:
+        return 0
+    deployed = 0
+    for chute in chutes:
+        try:
+            state = getattr(chute, "state", None)
+            if state is not None and str(getattr(state, "name", "")).lower() == "cut":
+                continue
+            if getattr(chute, "deployed", False):
+                continue
+            if not _is_drag_chute(chute):
+                continue
+            is_rc = any(getattr(m, "name", "") == "RealChuteModule" for m in (getattr(chute.part, "modules", ()) or ()))
+            triggered = False
+            try:
+                chute.deploy()
+                triggered = True
+            except Exception as exc:
+                log.warning("Drag chute deploy() failed on %s: %s", getattr(chute.part, "title", "?"), exc)
+            if is_rc and not (getattr(chute, "deployed", False) or getattr(chute, "armed", False)):
+                for mod in getattr(chute.part, "modules", ()) or ():
+                    if getattr(mod, "name", "") != "RealChuteModule":
+                        continue
+                    for ev in getattr(mod, "event_list", ()) or ():
+                        if getattr(ev, "name", "") == "GUIDeploy" and getattr(ev, "active", False):
+                            try:
+                                ev.trigger()
+                                triggered = True
+                                break
+                            except Exception:
+                                pass
+                    if triggered and (getattr(chute, "deployed", False) or getattr(chute, "armed", False)):
+                        break
+                    for act in getattr(mod, "action_list", ()) or ():
+                        if getattr(act, "name", "") == "ActionDeploy":
+                            try:
+                                act.activated = True
+                                triggered = True
+                                break
+                            except Exception:
+                                pass
+            if triggered:
+                deployed += 1
+        except Exception:
+            continue
+    if deployed > 0:
+        log.info("Deployed %d drag/drogue chute(s) on touchdown.", deployed)
+    return deployed
+
+
 def takeoff_runway(
     ctx: FlightContext,
     *,
@@ -573,7 +951,10 @@ def takeoff_runway(
     pitch_down_limit: float = 10.0,
     roll_limit: float = 25.0,
     ground_roll_smart_ass: bool = False,
+    pid_config: AircraftPidConfig | None = None,
+    authority_schedule: AuthoritySchedule | None = None,
     max_warp: int = 2,
+    user_warp: bool = False,
     dry_run: bool = False,
     wait_fn: Callable[[str], None] | None = None,
 ) -> Outcome:
@@ -644,7 +1025,7 @@ def takeoff_runway(
         log.info("Activated %d engine(s) for takeoff.", activated)
 
     rotate_pitch_deg = max(1.0, min(10.0, float(pitch_up_limit)))
-    liftoff_agl_m = 10.0
+    liftoff_agl_m = 150.0
     already_flying = v.situation.name == "flying" and fl.horizontal_speed >= rotate_speed_ms
     rotated = already_flying
     limits_restored = v.situation.name == "flying" and fl.surface_altitude > 15.0
@@ -673,12 +1054,14 @@ def takeoff_runway(
             pitch_down_limit=pitch_down_limit if limits_restored else 0.0,
             roll_limit=roll_limit if limits_restored else 2.0,
             bank_angle=min(roll_limit, 25.0) if limits_restored else 0.0,
+            pid_config=pid_config,
         )
         log.info("Rolling on heading %.1f deg (holding level until %.0f m/s).", target_hdg, rotate_speed_ms)
 
     record_sample(ctx, "climb" if rotated else "takeoff", kind="aircraft", force=True, srf_frame=srf_frame)
     record_event(ctx, "takeoff", "Takeoff Roll", kind="aircraft", srf_frame=srf_frame)
 
+    auth_sched = DynamicAuthorityScheduler(authority_schedule)
     warp_gov = AeroWarpGovernor(
         max_warp=min(2, max(1, max_warp)),
         max_roll_deg=4.0,
@@ -687,6 +1070,7 @@ def takeoff_runway(
         max_vs_ms=max(15.0, abs(climb_vs_ms) + 4.0),
         min_agl_m=500.0,
         tiered=False,
+        auto_ramp=not user_warp,
         label="takeoff",
     )
 
@@ -735,6 +1119,7 @@ def takeoff_runway(
                         pitch_down_limit=pitch_down_limit if limits_restored else 0.0,
                         roll_limit=roll_limit if limits_restored else 2.0,
                         bank_angle=min(roll_limit, 25.0) if limits_restored else 0.0,
+                        pid_config=pid_config,
                     )
                 log.info("Resuming automated takeoff/climb -> %.0f m.", climb_alt_m)
                 continue
@@ -784,6 +1169,7 @@ def takeoff_runway(
                     pitch_down_limit=pitch_down_limit if limits_restored else 0.0,
                     roll_limit=roll_limit if limits_restored else 2.0,
                     bank_angle=min(roll_limit, 25.0) if limits_restored else 0.0,
+                    pid_config=pid_config,
                 )
                 log.info(
                     "Airborne (AGL %.1f m, %.1f m/s) — handing off Smart A.S.S. -> Aircraft Autopilot (climb %.0f m, +%.0f m/s VS).",
@@ -798,6 +1184,9 @@ def takeoff_runway(
                 ap.roll_limit = roll_limit
                 ap.bank_angle = min(roll_limit, 25.0)
                 limits_restored = True
+
+            if sit == "flying" and agl_m > 15.0:
+                auth_sched.tick(v, fl, now=now)
 
             if not gear_retracted and sit == "flying" and agl_m > gear_retract_alt_m:
                 v.control.gear = False
@@ -878,7 +1267,10 @@ def cruise_to_coords(
     climb_vs_ms: float = 10.0,
     roll_limit: float = 25.0,
     min_agl_m: float = 400.0,
+    pid_config: AircraftPidConfig | None = None,
+    authority_schedule: AuthoritySchedule | None = None,
     max_warp: int = 4,
+    user_warp: bool = False,
     on_biome: Callable[[str, str], None] | None = None,
     biome_needs_stop: Callable[[str, str], bool] | None = None,
     dry_run: bool = False,
@@ -929,13 +1321,16 @@ def cruise_to_coords(
         alt_m=cmd_alt_m,
         vert_speed_ms=climb_vs_ms,
         roll_limit=roll_limit,
+        pid_config=pid_config,
     )
 
+    auth_sched = DynamicAuthorityScheduler(authority_schedule)
     warp_gov = AeroWarpGovernor(
         max_warp=max_warp,
         min_agl_m=1000.0,
         high_agl_m=1500.0,
         tiered=True,
+        auto_ramp=not user_warp,
         label="cruise",
     )
     ap = ctx.mj.aircraft_autopilot
@@ -982,6 +1377,7 @@ def cruise_to_coords(
                     alt_m=cmd_alt_m,
                     vert_speed_ms=climb_vs_ms,
                     roll_limit=roll_limit,
+                    pid_config=pid_config,
                 )
                 log.info("Resuming automated cruise (dist %.1f km, hdg %.1f deg).", dist_m / 1000.0, bearing_deg)
                 last_nav = time.monotonic()
@@ -1000,6 +1396,8 @@ def cruise_to_coords(
             if v.resources.amount("LiquidFuel") <= 0.01:
                 disarm_aircraft(ctx, cut_throttle=True)
                 return BurnedOut(detail=f"LiquidFuel depleted during cruise ({dist_m / 1000.0:.1f} km remaining).")
+
+            auth_sched.tick(v, fl, now=now)
 
             nav_period = 1.0 / max(1, warp_gov.current_warp)
             if (now - last_nav) >= nav_period:
@@ -1115,10 +1513,14 @@ def align_approach_gate(
     *,
     transit_alt_m: float = 1800.0,
     transit_speed_ms: float = 160.0,
+    gate_speed_ms: float | None = None,
     arrival_km: float = 3.0,
     descent_km: float = 12.0,
     align_timeout_s: float = 90.0,
+    pid_config: AircraftPidConfig | None = None,
+    authority_schedule: AuthoritySchedule | None = None,
     max_warp: int = 4,
+    user_warp: bool = False,
     on_biome: Callable[[str, str], None] | None = None,
     biome_needs_stop: Callable[[str, str], bool] | None = None,
     dry_run: bool = False,
@@ -1138,6 +1540,7 @@ def align_approach_gate(
     srf_frame = body.reference_frame
     fl = v.flight(srf_frame)
     dist_m, _ = _great_circle_nav(fl.latitude, fl.longitude, gate.lat_deg, gate.lon_deg, float(body.equatorial_radius))
+    target_gate_speed = gate.speed_ms if gate_speed_ms is None else float(gate_speed_ms)
 
     log.info(
         "Approach gate '%s' (lat=%+.4f, lon=%+.4f): dist %.1f km | transit %.0f m @ %.0f m/s -> gate %.0f m @ %.0f m/s hdg %03.0f deg",
@@ -1148,7 +1551,7 @@ def align_approach_gate(
         transit_alt_m,
         transit_speed_ms,
         gate.alt_m,
-        gate.speed_ms,
+        target_gate_speed,
         gate.heading_deg,
     )
 
@@ -1165,7 +1568,10 @@ def align_approach_gate(
             alt_m=transit_alt_m,
             speed_ms=transit_speed_ms,
             arrival_km=descent_km,
+            pid_config=pid_config,
+            authority_schedule=authority_schedule,
             max_warp=max_warp,
+            user_warp=user_warp,
             on_biome=on_biome,
             biome_needs_stop=biome_needs_stop,
             dry_run=False,
@@ -1180,10 +1586,13 @@ def align_approach_gate(
         gate.lat_deg,
         gate.lon_deg,
         alt_m=gate.alt_m,
-        speed_ms=gate.speed_ms,
+        speed_ms=target_gate_speed,
         arrival_km=arrival_km,
         climb_vs_ms=12.0,
+        pid_config=pid_config,
+        authority_schedule=authority_schedule,
         max_warp=max_warp,
+        user_warp=user_warp,
         on_biome=on_biome,
         biome_needs_stop=biome_needs_stop,
         dry_run=False,
@@ -1202,20 +1611,22 @@ def align_approach_gate(
         _configure_autopilot(
             ctx,
             heading_deg=gate.heading_deg,
-            speed_ms=gate.speed_ms,
+            speed_ms=target_gate_speed,
             alt_m=gate.alt_m,
             vert_speed_ms=10.0,
             roll_limit=25.0,
+            pid_config=pid_config,
         )
 
     _configure_gate_hold()
+    auth_sched = DynamicAuthorityScheduler(authority_schedule)
     max_alt_m = gate.alt_m + 120.0
     log.info(
         "Stabilizing in gate '%s' (1x lock): hdg %03.0f deg | alt <= %.0f m | spd %.0f m/s.",
         gate.name,
         gate.heading_deg,
         max_alt_m,
-        gate.speed_ms,
+        target_gate_speed,
     )
 
     t0 = time.monotonic()
@@ -1255,6 +1666,8 @@ def align_approach_gate(
                 disarm_aircraft(ctx, cut_throttle=True)
                 return BurnedOut(detail=f"LiquidFuel depleted during gate '{gate.name}' alignment.")
 
+            auth_sched.tick(v, fl, now=now)
+            warp.stop(ctx)
             record_sample(ctx, "approach_gate", kind="aircraft", srf_frame=srf_frame)
 
             hdg_err = abs(_heading_error_deg(att.heading, gate.heading_deg))
@@ -1352,7 +1765,13 @@ def autoland_runway(
     gear_max_speed_ms: float = 120.0,
     reverse_thrust: bool = True,
     stop_speed_ms: float = 1.0,
+    pid_config: AircraftPidConfig | None = None,
+    authority_schedule: AuthoritySchedule | None = None,
+    pitch_up_limit: float | None = None,
+    pitch_down_limit: float | None = None,
+    roll_limit: float | None = None,
     max_warp: int = 2,
+    user_warp: bool = False,
     dry_run: bool = False,
     wait_fn: Callable[[str], None] | None = None,
 ) -> Outcome:
@@ -1392,6 +1811,32 @@ def autoland_runway(
         log.info("Dry-run complete (not starting autoland).")
         return Ok(detail=f"dry-run ({matched})")
 
+    initial_parts = len(v.parts.all)
+    touched_down = False
+
+    def _check_part_loss(vessel) -> Failed | None:
+        cur_parts = len(vessel.parts.all)
+        if cur_parts < initial_parts:
+            warp.stop(ctx)
+            disarm_aircraft(ctx, cut_throttle=True)
+            try:
+                vessel.control.thrust_reversers = False
+                vessel.control.brakes = True
+            except Exception:
+                pass
+            msg = f"Part loss during autoland at '{matched}' ({initial_parts} -> {cur_parts} parts)."
+            log.error("%s", msg)
+            record_event(
+                ctx,
+                "rollout" if touched_down else "approach",
+                f"Part Loss ({initial_parts}->{cur_parts})",
+                kind="aircraft",
+                category="behavior",
+                srf_frame=srf_frame,
+            )
+            return Failed(reason=msg)
+        return None
+
     def _engage_approach() -> None:
         ctrl = ctx.vessel.control
         ctrl.sas = False
@@ -1406,22 +1851,33 @@ def autoland_runway(
         approach.brake_as_soon_as_landed = True
         approach.engage_reverse_if_available = reverse_thrust
         approach.autoland()
+        # MechJebModuleSpaceplaneAutopilot drives AircraftAutopilot underneath; apply PIDs & clamps after enable.
+        apply_aircraft_pid(ctx, pid_config)
+        ap = ctx.mj.aircraft_autopilot
+        if pitch_up_limit is not None:
+            ap.pitch_up_limit = float(pitch_up_limit)
+        if pitch_down_limit is not None:
+            ap.pitch_down_limit = float(pitch_down_limit)
+        if roll_limit is not None:
+            ap.roll_limit = float(roll_limit)
+            ap.bank_angle = min(float(roll_limit), 25.0)
         # Allow one physics tick for kRPC Control/MechJeb getters to refresh before takeover polling.
         time.sleep(0.1)
 
     _engage_approach()
 
+    auth_sched = DynamicAuthorityScheduler(authority_schedule)
     warp_gov = AeroWarpGovernor(
         max_warp=min(2, max(1, max_warp)),
         max_roll_deg=4.0,
         max_vs_ms=8.0,
         min_agl_m=200.0,
         tiered=False,
+        auto_ramp=not user_warp,
         label="approach",
     )
 
     gear_deployed = bool(v.control.gear)
-    touched_down = False
     flare_recorded = False
     last_state = ""
     last_debug = 0.0
@@ -1434,6 +1890,8 @@ def autoland_runway(
             if check_pilot_takeover(ctx, expect_approach=not touched_down, wait_fn=wait_fn):
                 warp_gov.force_drop(ctx, reason="pilot takeover")
                 v = ctx.vessel
+                if (loss := _check_part_loss(v)) is not None:
+                    return loss
                 fl = v.flight(srf_frame)
                 sit = v.situation.name
                 if sit == "splashed":
@@ -1446,6 +1904,9 @@ def autoland_runway(
                     v.control.brakes = True
                     touched_down = True
                     if fl.horizontal_speed < stop_speed_ms:
+                        if (loss := _check_part_loss(v)) is not None:
+                            return loss
+                        auth_sched.restore(v, only_if_landed=True)
                         record_sample(ctx, "rollout", kind="aircraft", force=True, srf_frame=srf_frame)
                         record_event(ctx, "rollout", "Full Stop", kind="aircraft", srf_frame=srf_frame)
                         log.info("Landed and stopped at '%s' after pilot takeover.", matched)
@@ -1463,6 +1924,8 @@ def autoland_runway(
                 continue
 
             v = ctx.vessel
+            if (loss := _check_part_loss(v)) is not None:
+                return loss
             fl = v.flight(srf_frame)
             att = v.flight()
             sit = v.situation.name
@@ -1470,6 +1933,9 @@ def autoland_runway(
             state = str(approach.state)
             agl_m = fl.surface_altitude
             now = time.monotonic()
+
+            if not touched_down and sit == "flying":
+                auth_sched.tick(v, fl, now=now)
 
             if state != last_state:
                 log.info(
@@ -1519,6 +1985,15 @@ def autoland_runway(
                 if not touched_down:
                     warp_gov.force_drop(ctx, reason="touchdown", now=now)
                     touched_down = True
+                    drag_chutes = _deploy_drag_chutes(v)
+                    if drag_chutes > 0:
+                        record_event(
+                            ctx,
+                            "rollout",
+                            f"Drag Chutes Deployed ({drag_chutes})",
+                            kind="aircraft",
+                            srf_frame=srf_frame,
+                        )
                     play_jingle("touchdown")
                     record_sample(ctx, "rollout", kind="aircraft", force=True, srf_frame=srf_frame)
                     record_event(ctx, "rollout", "Touchdown", kind="aircraft", srf_frame=srf_frame)
@@ -1531,11 +2006,15 @@ def autoland_runway(
                     )
                 if fl.horizontal_speed < stop_speed_ms:
                     time.sleep(0.5)
-                    fl = ctx.vessel.flight(srf_frame)
-                    if ctx.vessel.situation.name == "landed" and fl.horizontal_speed < stop_speed_ms:
+                    v_stop = ctx.vessel
+                    if (loss := _check_part_loss(v_stop)) is not None:
+                        return loss
+                    fl = v_stop.flight(srf_frame)
+                    if v_stop.situation.name == "landed" and fl.horizontal_speed < stop_speed_ms:
                         disarm_aircraft(ctx, cut_throttle=True)
-                        ctx.vessel.control.thrust_reversers = False
-                        ctx.vessel.control.brakes = True
+                        v_stop.control.thrust_reversers = False
+                        v_stop.control.brakes = True
+                        auth_sched.restore(v_stop, only_if_landed=True)
                         record_sample(ctx, "rollout", kind="aircraft", force=True, srf_frame=srf_frame)
                         record_event(ctx, "rollout", "Full Stop", kind="aircraft", srf_frame=srf_frame)
                         log.info(
@@ -1543,7 +2022,7 @@ def autoland_runway(
                             matched,
                             fl.latitude,
                             fl.longitude,
-                            len(ctx.vessel.parts.all),
+                            len(v_stop.parts.all),
                         )
                         return Ok(detail=f"Stopped on {matched}")
             elif sit == "splashed":

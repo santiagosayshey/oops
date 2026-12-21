@@ -4,6 +4,18 @@ from __future__ import annotations
 
 import unittest
 
+from mods.OOPS_Parts.wings.delta_geometry import (
+    CLIPPED_TIP_SPAN_FRAC,
+    DELTA_EDGE_STYLES,
+    DELTA_SPECS,
+    DELTA_SPECS_BY_ID,
+    DELTA_TIP_STYLES,
+    build_delta_station_profile,
+    build_delta_stations,
+    delta_collider_vertices_ksp,
+    render_delta_part_cfg,
+    validate_delta_cfg_text,
+)
 from mods.OOPS_Parts.wings.geometry import (
     BIGS_375_UPPER_PROFILE,
     EDGE_STYLES,
@@ -186,6 +198,89 @@ class TestBigSWingGeometry(unittest.TestCase):
             with self.subTest(part=spec.part_id):
                 cfg_text = render_part_cfg(spec)
                 validate_cfg_text(spec, cfg_text)
+
+
+class TestBigSDeltaGeometry(unittest.TestCase):
+    def test_three_delta_parts_defined(self) -> None:
+        expected_ids = {"oopsBigSDelta6x6", "oopsBigSDelta3x6", "oopsBigSDelta375"}
+        self.assertEqual(set(DELTA_SPECS_BY_ID.keys()), expected_ids)
+        self.assertEqual(len(DELTA_SPECS), 3)
+
+    def test_delta_scaling_and_centroids(self) -> None:
+        for spec in DELTA_SPECS:
+            with self.subTest(part=spec.part_id):
+                self.assertAlmostEqual(spec.mass_t / spec.deflection_lift_coeff, 0.10, places=6)
+                self.assertAlmostEqual(spec.liquid_fuel / spec.deflection_lift_coeff, 60.0, places=6)
+                self.assertAlmostEqual(spec.cost / spec.deflection_lift_coeff, 600.0, places=6)
+                self.assertAlmostEqual(spec.com_offset[0], -spec.span_m / 3.0, places=3)
+                self.assertAlmostEqual(spec.com_offset[1], (2.0 * spec.y_min + spec.y_max) / 3.0, places=3)
+                self.assertAlmostEqual(spec.com_offset[2], 0.0, places=6)
+                self.assertAlmostEqual(spec.full_thickness_m, FULL_THICKNESS_M, places=4)
+
+        self.assertAlmostEqual(DELTA_SPECS_BY_ID["oopsBigSDelta6x6"].sweep_deg, 45.0, places=1)
+        self.assertAlmostEqual(DELTA_SPECS_BY_ID["oopsBigSDelta375"].sweep_deg, 45.0, places=2)
+        self.assertAlmostEqual(DELTA_SPECS_BY_ID["oopsBigSDelta3x6"].sweep_deg, 63.43, places=1)
+
+    def test_root_profile_matches_connectors_exactly(self) -> None:
+        for spec in DELTA_SPECS:
+            st = build_delta_station_profile(spec, 0.0, spec.chord_m, "CurvedTE")
+            self.assertEqual(len(st.upper), len(spec.profile_upper))
+            for (y_got, z_got), (y_exp, z_exp) in zip(st.upper, spec.profile_upper):
+                self.assertAlmostEqual(y_got, y_exp, places=4)
+                self.assertAlmostEqual(z_got, z_exp, places=4)
+
+    def test_all_delta_stations_convex_and_flush_bounds(self) -> None:
+        for spec in DELTA_SPECS:
+            for edge_style in DELTA_EDGE_STYLES:
+                for tip_style in DELTA_TIP_STYLES:
+                    with self.subTest(part=spec.part_id, edge=edge_style, tip=tip_style):
+                        stations = build_delta_stations(spec, edge_style, tip_style)
+                        self.assertGreaterEqual(len(stations), 6)
+                        # Strictly increasing X from outboard tip to root tuck-in
+                        xs = [st.x for st in stations]
+                        self.assertEqual(xs, sorted(xs))
+                        self.assertEqual(len(set(xs)), len(xs))
+                        bmin, bmax = spec.expected_bounds_ksp(tip_style)
+                        self.assertAlmostEqual(xs[0], bmin[0], places=4)
+                        self.assertAlmostEqual(xs[-1], bmax[0], places=4)
+                        # Every station has identical topology and is strictly convex
+                        n_up = len(stations[0].upper)
+                        for st in stations:
+                            self.assertEqual(len(st.upper), n_up)
+                            self.assertTrue(is_upper_profile_convex(st.upper))
+                            loop = full_closed_profile(st.upper)
+                            self.assertEqual(len(set(loop)), len(loop))
+                            self.assertLessEqual(max(z for _, z in st.upper), HALF_THICKNESS_M + 1e-6)
+                        # Root station (index -2) matches exact chord bounds
+                        root_st = stations[-2]
+                        self.assertAlmostEqual(root_st.x, 0.0, places=6)
+                        self.assertAlmostEqual(root_st.upper[0][0], spec.y_min, places=4)
+                        self.assertAlmostEqual(root_st.upper[-1][0], spec.y_max, places=4)
+                        self.assertAlmostEqual(max(z for _, z in root_st.upper), HALF_THICKNESS_M, places=4)
+                        if edge_style == "FlatSlab":
+                            for idx in range(root_st.te_end, root_st.skin_end + 1):
+                                self.assertAlmostEqual(root_st.upper[idx][1], HALF_THICKNESS_M, places=4)
+
+    def test_delta_colliders_enclosed_all_variants(self) -> None:
+        for spec in DELTA_SPECS:
+            for edge_style in DELTA_EDGE_STYLES:
+                for tip_style in DELTA_TIP_STYLES:
+                    with self.subTest(part=spec.part_id, edge=edge_style, tip=tip_style):
+                        verts = delta_collider_vertices_ksp(spec, edge_style, tip_style)
+                        self.assertGreaterEqual(len(verts), 8)
+                        bmin, bmax = spec.expected_bounds_ksp(tip_style)
+                        self.assertAlmostEqual(min(v[0] for v in verts), bmin[0], places=4)
+                        self.assertLessEqual(max(v[0] for v in verts), bmax[0] + 1e-6)
+                        self.assertAlmostEqual(min(v[1] for v in verts), bmin[1], places=4)
+                        self.assertAlmostEqual(max(v[1] for v in verts), bmax[1], places=4)
+                        self.assertGreaterEqual(min(v[2] for v in verts), bmin[2] - 1e-6)
+                        self.assertLessEqual(max(v[2] for v in verts), bmax[2] + 1e-6)
+
+    def test_delta_cfg_generation_and_validation(self) -> None:
+        for spec in DELTA_SPECS:
+            with self.subTest(part=spec.part_id):
+                cfg_text = render_delta_part_cfg(spec)
+                validate_delta_cfg_text(spec, cfg_text)
 
 
 if __name__ == "__main__":

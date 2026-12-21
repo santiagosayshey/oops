@@ -20,7 +20,12 @@ log = get_logger("reentry")
 
 _KSC_KERBIN_ATMO_KM = 70.0
 _CAPSULE_DESCENT_ANGLES = (180.0, 180.0, 180.0, 180.0)
-_SPACEPLANE_DESCENT_ANGLES = (30.0, 25.0, 15.0, 5.0)
+SPACEPLANE_DESCENT_ANGLES: tuple[float, float, float, float] = (30.0, 20.0, 15.0, 5.0)
+_SPACEPLANE_DESCENT_ANGLES = SPACEPLANE_DESCENT_ANGLES
+_DEFAULT_CAPSULE_PE_KM = 24.0
+_DEFAULT_CAPSULE_TARGET_LON = -70.0
+_DEFAULT_SPACEPLANE_PE_KM = 40.0
+_DEFAULT_SPACEPLANE_TARGET_LON = -79.0
 _TRIM_MIN_ALT_KM = 90.0
 _TRIM_MAX_DV_MS = 20.0
 _TRIM_PE_MIN_KM = 25.0
@@ -281,9 +286,9 @@ def _node_retro_dv_at_ut(orbit, non_rot_frame, ut_burn: float, target_pe_radius_
 def deorbit_to_ksc(
     ctx: FlightContext,
     *,
-    pe_km: float = 36.0,
+    pe_km: float | None = None,
     target_lat: float = -0.05,
-    target_lon: float = -73.8,
+    target_lon: float | None = None,
     sm_sep_bias_deg: float | None = None,
     profile: str = "capsule",
     descent_angles: tuple[float, float, float, float] | None = None,
@@ -295,9 +300,10 @@ def deorbit_to_ksc(
 ) -> Outcome:
     """Plan and execute a daylight, KSC-targeted Kerbin deorbit burn via KRPC.Trajectories and MechJeb.
 
-    `profile='capsule'` (default) configures ballistic 180 deg AoA and defaults `sm_sep_bias_deg` to +9.0 deg.
-    `profile='spaceplane'` configures lifting AoA `(30, 25, 15, 5)` deg (or `descent_angles`) and defaults
-    `sm_sep_bias_deg` to `0.0` deg.
+    `profile='capsule'` (default) uses ballistic 180 deg AoA and defaults to Pe 24 km, lon -70.0 deg
+    (center of KSC's eastern ocean), and 0.0 deg bias.
+    `profile='spaceplane'` uses lifting AoA `SPACEPLANE_DESCENT_ANGLES` `(30, 20, 15, 5)` deg and
+    defaults to Pe 40 km, lon -79.0 deg (west of KSC for AirBreathing jet recovery), and 0.0 deg bias.
     """
     ctx.require_flight(require_mechjeb=True)
 
@@ -309,8 +315,14 @@ def deorbit_to_ksc(
             return Failed(reason=f"descent_angles must have 4 values (entry, high, low, final), got {len(descent_angles)}.")
         profile_angles = tuple(float(a) for a in descent_angles)
     else:
-        profile_angles = _SPACEPLANE_DESCENT_ANGLES if prof == "spaceplane" else _CAPSULE_DESCENT_ANGLES
-    effective_bias_deg = (0.0 if prof == "spaceplane" else 9.0) if sm_sep_bias_deg is None else float(sm_sep_bias_deg)
+        profile_angles = SPACEPLANE_DESCENT_ANGLES if prof == "spaceplane" else _CAPSULE_DESCENT_ANGLES
+    if prof == "spaceplane":
+        effective_pe_km = _DEFAULT_SPACEPLANE_PE_KM if pe_km is None else float(pe_km)
+        effective_target_lon = _DEFAULT_SPACEPLANE_TARGET_LON if target_lon is None else float(target_lon)
+    else:
+        effective_pe_km = _DEFAULT_CAPSULE_PE_KM if pe_km is None else float(pe_km)
+        effective_target_lon = _DEFAULT_CAPSULE_TARGET_LON if target_lon is None else float(target_lon)
+    effective_bias_deg = 0.0 if sm_sep_bias_deg is None else float(sm_sep_bias_deg)
 
     v = ctx.vessel
     orbit = v.orbit
@@ -323,8 +335,8 @@ def deorbit_to_ksc(
     pe_now_km = orbit.periapsis_altitude / 1000.0
     if pe_now_km <= _KSC_KERBIN_ATMO_KM:
         return Failed(reason=f"Vessel is not in stable Kerbin orbit (Pe {pe_now_km:.1f} km <= 70.0 km).")
-    if not (0.0 <= pe_km < _KSC_KERBIN_ATMO_KM):
-        return Failed(reason=f"Target periapsis {pe_km:.1f} km must be within [0, 70) km.")
+    if not (0.0 <= effective_pe_km < _KSC_KERBIN_ATMO_KM):
+        return Failed(reason=f"Target periapsis {effective_pe_km:.1f} km must be within [0, 70) km.")
 
     inc_deg = math.degrees(float(orbit.inclination))
     if inc_deg > 90.0:
@@ -355,7 +367,7 @@ def deorbit_to_ksc(
     mean_alt_m = max(atmo_m + 1_000.0, float(orbit.semi_major_axis) - radius_m)
     est_dv_ms, flight_time_s, surface_arc_deg = _estimate_ballistic_deorbit(
         mean_alt_m,
-        pe_km * 1000.0,
+        effective_pe_km * 1000.0,
         radius_m=radius_m,
         mu=mu,
         atmo_depth_m=atmo_m,
@@ -366,7 +378,7 @@ def deorbit_to_ksc(
     sun_lon_now = float(body.longitude_at_position(sun.position(srf_frame), srf_frame))
     lon_now = float(v.flight(srf_frame).longitude)
 
-    aim_lon = _wrap_deg(target_lon + effective_bias_deg)
+    aim_lon = _wrap_deg(effective_target_lon + effective_bias_deg)
     dt_burn_s, wait_orbits, est_hour_ang, daylight_ok = _plan_deorbit_window(
         lon_now,
         aim_lon,
@@ -397,7 +409,7 @@ def deorbit_to_ksc(
             dt_burn_s / 60.0,
             wait_orbits,
             target_lat,
-            target_lon,
+            effective_target_lon,
             abs(est_hour_ang),
             est_hour_ang,
         )
@@ -427,7 +439,7 @@ def deorbit_to_ksc(
     if ut_burn < ut_now + 75.0:
         ut_burn += synodic_period_s
 
-    target_pe_radius_m = radius_m + pe_km * 1000.0
+    target_pe_radius_m = radius_m + effective_pe_km * 1000.0
     dv_ms = _node_retro_dv_at_ut(orbit, non_rot_frame, ut_burn, target_pe_radius_m, mu)
     if dv_ms <= 0.1:
         dv_ms = est_dv_ms
@@ -441,6 +453,51 @@ def deorbit_to_ksc(
     clear_nodes(ctx)
     node = v.control.add_node(ut_burn, prograde=-dv_ms, normal=0.0, radial=0.0)
 
+    def _converge_traj_node(
+        start_ut: float,
+        start_dv: float,
+        init_impact: tuple[float, float, float],
+    ) -> tuple[float, float, tuple[float, float, float]]:
+        cur_ut = start_ut
+        cur_dv = start_dv
+        cur_imp = init_impact
+        bumped_orbit = False
+        for itr in range(6):
+            imp_lat, imp_lon, _ = cur_imp
+            err_east = _wrap_deg(imp_lon - aim_lon)
+            log.debug(
+                "Trajectories node iter %d: ut=%.1f (T-%.0fs) dV=%.1f m/s -> imp (%+.2f, %+.2f), err_east=%+.2f deg",
+                itr,
+                cur_ut,
+                cur_ut - float(ctx.sc.ut),
+                cur_dv,
+                imp_lat,
+                imp_lon,
+                err_east,
+            )
+            if abs(err_east) <= _NODE_CONVERGE_DEG:
+                break
+            step_s = max(-0.35 * synodic_period_s, min(0.35 * synodic_period_s, -err_east / gt_deg_s))
+            cand_ut = cur_ut + step_s
+            min_allowed_ut = float(ctx.sc.ut) + 60.0
+            if cand_ut < min_allowed_ut:
+                if not bumped_orbit and (min_allowed_ut - cand_ut) > 20.0:
+                    cand_ut += synodic_period_s
+                    bumped_orbit = True
+                else:
+                    cand_ut = min_allowed_ut
+            cur_ut = cand_ut
+            cur_dv = _node_retro_dv_at_ut(v.orbit, non_rot_frame, cur_ut, target_pe_radius_m, mu)
+            node.ut = cur_ut
+            node.prograde = -cur_dv
+            refined = _query_trajectories_impact(
+                tr, body, srf_frame, ref_ut=cur_ut, max_flight_s=max_single_pass_s, settle_s=0.35
+            )
+            if refined is None:
+                break
+            cur_imp = refined
+        return cur_ut, cur_dv, cur_imp
+
     try:
         if use_traj:
             _configure_trajectories(tr, body, target_lat, aim_lon, srf_frame, angles=profile_angles)
@@ -453,41 +510,54 @@ def deorbit_to_ksc(
                 )
 
             if node_impact is not None:
-                bumped_orbit = False
-                for itr in range(6):
-                    imp_lat, imp_lon, imp_ut = node_impact
-                    err_east = _wrap_deg(imp_lon - aim_lon)
-                    log.debug(
-                        "Trajectories node iter %d: ut=%.1f (T-%.0fs) dV=%.1f m/s -> imp (%+.2f, %+.2f), err_east=%+.2f deg",
-                        itr,
-                        ut_burn,
-                        ut_burn - float(ctx.sc.ut),
-                        dv_ms,
-                        imp_lat,
-                        imp_lon,
-                        err_east,
-                    )
-                    if abs(err_east) <= _NODE_CONVERGE_DEG:
-                        break
-                    step_s = max(-0.35 * synodic_period_s, min(0.35 * synodic_period_s, -err_east / gt_deg_s))
-                    cand_ut = ut_burn + step_s
-                    min_allowed_ut = float(ctx.sc.ut) + 60.0
-                    if cand_ut < min_allowed_ut:
-                        if not bumped_orbit and (min_allowed_ut - cand_ut) > 20.0:
-                            cand_ut += synodic_period_s
-                            bumped_orbit = True
-                        else:
-                            cand_ut = min_allowed_ut
-                    ut_burn = cand_ut
-                    dv_ms = _node_retro_dv_at_ut(v.orbit, non_rot_frame, ut_burn, target_pe_radius_m, mu)
-                    node.ut = ut_burn
-                    node.prograde = -dv_ms
-                    refined = _query_trajectories_impact(
-                        tr, body, srf_frame, ref_ut=ut_burn, max_flight_s=max_single_pass_s, settle_s=0.35
-                    )
-                    if refined is None:
-                        break
-                    node_impact = refined
+                ut_burn, dv_ms, node_impact = _converge_traj_node(ut_burn, dv_ms, node_impact)
+
+                # Post-solve daylight re-check at solved impact UT; shift ±1 synodic orbit and re-solve once if needed.
+                if daylight:
+                    sun_lon_solve = float(body.longitude_at_position(sun.position(srf_frame), srf_frame))
+                    ut_check = float(ctx.sc.ut)
+                    solved_imp_ut = node_impact[2]
+                    solved_sun_lon = _predict_sun_lon_deg(sun_lon_solve, max(0.0, solved_imp_ut - ut_check), solar_day_s)
+                    solved_sun_ang = abs(_local_sun_angle_deg(effective_target_lon, solved_sun_lon))
+                    if solved_sun_ang > max_sun_angle_deg:
+                        best_shift: int | None = None
+                        best_ang = solved_sun_ang
+                        for shift in (-1, 1):
+                            cand_ut = ut_burn + shift * synodic_period_s
+                            if cand_ut < ut_check + 60.0:
+                                continue
+                            cand_imp_ut = solved_imp_ut + shift * synodic_period_s
+                            cand_sun_lon = _predict_sun_lon_deg(
+                                sun_lon_solve, max(0.0, cand_imp_ut - ut_check), solar_day_s
+                            )
+                            cand_ang = abs(_local_sun_angle_deg(effective_target_lon, cand_sun_lon))
+                            if cand_ang < best_ang:
+                                best_ang = cand_ang
+                                best_shift = shift
+                        if best_shift is not None:
+                            prev_ut, prev_dv, prev_imp = ut_burn, dv_ms, node_impact
+                            log.info(
+                                "Post-solve daylight re-check: solved sun angle %.1f deg > %.0f deg — shifting %+d synodic orbit (est. %.1f deg) and re-solving.",
+                                solved_sun_ang,
+                                max_sun_angle_deg,
+                                best_shift,
+                                best_ang,
+                            )
+                            shifted_ut = ut_burn + best_shift * synodic_period_s
+                            shifted_dv = _node_retro_dv_at_ut(v.orbit, non_rot_frame, shifted_ut, target_pe_radius_m, mu)
+                            if shifted_dv <= 0.1:
+                                shifted_dv = dv_ms
+                            node.ut = shifted_ut
+                            node.prograde = -shifted_dv
+                            shifted_imp = _query_trajectories_impact(
+                                tr, body, srf_frame, ref_ut=shifted_ut, max_flight_s=max_single_pass_s, settle_s=0.45
+                            )
+                            if shifted_imp is not None:
+                                ut_burn, dv_ms, node_impact = _converge_traj_node(shifted_ut, shifted_dv, shifted_imp)
+                            else:
+                                ut_burn, dv_ms, node_impact = prev_ut, prev_dv, prev_imp
+                                node.ut = ut_burn
+                                node.prograde = -dv_ms
 
                 imp_lat, imp_lon, _ = node_impact
                 dist_km = _surface_distance_km(imp_lat, imp_lon, target_lat, aim_lon, radius_m)
@@ -526,6 +596,7 @@ def deorbit_to_ksc(
         # Post-burn live Trajectories verification & optional <= 20 m/s trim while still above 90 km.
         if use_traj:
             v = ctx.vessel
+            time.sleep(0.3)
             post_impact = _query_trajectories_impact(
                 tr, body, srf_frame, ref_ut=float(ctx.sc.ut), max_flight_s=max_single_pass_s, settle_s=0.5
             )
@@ -534,8 +605,8 @@ def deorbit_to_ksc(
                 imp_lat, imp_lon, imp_ut = post_impact
                 err_east = _wrap_deg(imp_lon - aim_lon)
                 if abs(err_east) > _TRIM_ERR_THRESHOLD_DEG and (imp_ut - float(ctx.sc.ut)) > 180.0:
-                    trim_pe_min = max(15.0, min(_TRIM_PE_MIN_KM, pe_km - 5.0))
-                    trim_pe_max = min(48.0, max(_TRIM_PE_MAX_KM, pe_km + 5.0))
+                    trim_pe_min = max(15.0, min(_TRIM_PE_MIN_KM, effective_pe_km - 5.0))
+                    trim_pe_max = min(48.0, max(_TRIM_PE_MAX_KM, effective_pe_km + 5.0))
                     trim_ut = float(ctx.sc.ut) + 50.0
                     # Estimate conservative trim (~0.5 m/s per deg); negative = retrograde (shifts west).
                     trim_dv = max(-_TRIM_MAX_DV_MS, min(_TRIM_MAX_DV_MS, -err_east * 0.5))
@@ -549,17 +620,23 @@ def deorbit_to_ksc(
                         trim_dv *= 0.5
                         trim_node.prograde = trim_dv
 
-                    # Refine trim dV with Trajectories if it evaluates the post-burn trim node.
+                    # Wait for KSP patched-conics & Trajectories background thread to refresh after adding trim node.
+                    time.sleep(0.3)
                     prev_dv = 0.0
                     prev_err = err_east
                     for _ in range(3):
-                        cand_imp = _query_trajectories_impact(
-                            tr, body, srf_frame, ref_ut=trim_ut, max_flight_s=max_single_pass_s, settle_s=0.35
-                        )
-                        if cand_imp is None:
-                            break
-                        cand_err = _wrap_deg(cand_imp[1] - aim_lon)
-                        if abs(cand_err - prev_err) < 0.05:
+                        cand_imp = None
+                        cand_err = prev_err
+                        for _poll in range(3):
+                            cand_imp = _query_trajectories_impact(
+                                tr, body, srf_frame, ref_ut=trim_ut, max_flight_s=max_single_pass_s, settle_s=0.45
+                            )
+                            if cand_imp is None:
+                                continue
+                            cand_err = _wrap_deg(cand_imp[1] - aim_lon)
+                            if abs(cand_err - prev_err) >= 0.05:
+                                break
+                        if cand_imp is None or abs(cand_err - prev_err) < 0.05:
                             break
                         if abs(cand_err) <= _NODE_CONVERGE_DEG:
                             break
@@ -575,6 +652,7 @@ def deorbit_to_ksc(
                             trim_dv = prev_dv
                             trim_node.prograde = trim_dv
                             break
+                        time.sleep(0.2)
 
                     final_pe_km = float(trim_node.orbit.periapsis_altitude) / 1000.0
                     if abs(trim_dv) >= 0.5 and trim_pe_min <= final_pe_km <= trim_pe_max:
@@ -591,6 +669,7 @@ def deorbit_to_ksc(
                         clear_nodes(ctx)
                         if not isinstance(trim_res, Ok):
                             return trim_res
+                        time.sleep(0.3)
                         post_impact = _query_trajectories_impact(
                             tr, body, srf_frame, ref_ut=float(ctx.sc.ut), max_flight_s=max_single_pass_s, settle_s=0.5
                         )
@@ -614,7 +693,7 @@ def deorbit_to_ksc(
         imp_lat, imp_lon, imp_ut = impact
         dt_to_imp = max(0.0, imp_ut - float(ctx.sc.ut))
         sun_lon_imp = _predict_sun_lon_deg(sun_lon_post, dt_to_imp, solar_day_s)
-        sun_ang = abs(_local_sun_angle_deg(target_lon, sun_lon_imp))
+        sun_ang = abs(_local_sun_angle_deg(effective_target_lon, sun_lon_imp))
         dist_km = _surface_distance_km(imp_lat, imp_lon, target_lat, aim_lon, radius_m)
         light = "daylight" if sun_ang <= max_sun_angle_deg else ("twilight" if sun_ang <= 90.0 else "night")
         log.info(
@@ -633,17 +712,17 @@ def deorbit_to_ksc(
         )
 
     sun_lon_imp = _predict_sun_lon_deg(sun_lon_post, flight_time_s, solar_day_s)
-    sun_ang = abs(_local_sun_angle_deg(target_lon, sun_lon_imp))
+    sun_ang = abs(_local_sun_angle_deg(effective_target_lon, sun_lon_imp))
     light = "daylight" if sun_ang <= max_sun_angle_deg else ("twilight" if sun_ang <= 90.0 else "night")
     log.info(
         "Deorbit complete: Pe %.1f km | Analytical target (lat %+.2f, lon %+.2f) | Est. sun angle %.1f deg (%s).",
         final_pe_km,
         target_lat,
-        target_lon,
+        effective_target_lon,
         sun_ang,
         light,
     )
-    return Ok(detail=f"Pe {final_pe_km:.1f} km | target ({target_lat:+.2f}, {target_lon:+.2f}) | sun {sun_ang:.0f} deg")
+    return Ok(detail=f"Pe {final_pe_km:.1f} km | target ({target_lat:+.2f}, {effective_target_lon:+.2f}) | sun {sun_ang:.0f} deg")
 
 
 def lock_sas_retrograde(ctx: FlightContext, settle_s: float = 4.0, retract_antennas: bool = True) -> None:

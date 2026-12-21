@@ -6,6 +6,8 @@ import time
 from typing import Callable, Iterable
 
 from .aircraft import (
+    AircraftPidConfig,
+    AuthoritySchedule,
     align_approach_gate as _align_approach_gate,
     autoland_runway as _autoland_runway,
     cruise_to_coords as _cruise_to_coords,
@@ -31,8 +33,14 @@ from .maneuver import (
 )
 from .mission import Mission, MissionAbort
 from .outcomes import Failed, Ok, Outcome, ScienceResult
-from .payload import deploy_solar_and_antennas, start_scansat_scanners, stow_solar_and_antennas
+from .payload import (
+    deploy_solar_and_antennas,
+    start_fuel_cells as _start_fuel_cells,
+    start_scansat_scanners,
+    stow_solar_and_antennas,
+)
 from .reentry import (
+    SPACEPLANE_DESCENT_ANGLES,
     arm_parachutes as _arm_parachutes,
     deorbit_to_ksc as _deorbit_to_ksc,
     lock_sas_retrograde as _lock_sas_retrograde,
@@ -42,6 +50,7 @@ from .rendezvous import dock_with_target, find_vessel_in_soi, rendezvous_with_ta
 from .science import ALL, COLLECT, GRAVIOLI, KEEP, run_science, sweep_orbital_science as _sweep_orbital_science
 from .spaceplane import (
     land_spaceplane_at_ksc as _land_spaceplane_at_ksc,
+    set_multimodal_engine_mode as _set_multimodal_engine_mode,
     ssto_to_orbit as _ssto_to_orbit,
 )
 from . import warp
@@ -244,6 +253,14 @@ class Craft:
         if count:
             log.info("Activated %d engine(s) on %s.", count, self.vessel.name)
         return count
+
+    def set_engine_mode(self, mode: str, *, auto_switch: bool = False) -> int:
+        """Synchronously set all multimodal engines on the active vessel to `mode` and configure auto-switching."""
+        return _set_multimodal_engine_mode(self.vessel, mode, auto_switch=auto_switch)
+
+    def start_fuel_cells(self, fuel: str = "LiquidFuel") -> int:
+        """Start inactive resource converters on the active vessel whose inputs include `fuel`."""
+        return _start_fuel_cells(self.vessel, fuel=fuel)
 
     def require(self, outcome: Outcome, label: str) -> None:
         """Assert a MechJeb/FSW outcome is Ok; otherwise log diagnostics and hand over to operator."""
@@ -658,7 +675,10 @@ class Craft:
         pitch_down_limit: float = 10.0,
         roll_limit: float = 25.0,
         ground_roll_smart_ass: bool = False,
+        pid_config: AircraftPidConfig | None = None,
+        authority_schedule: AuthoritySchedule | None = None,
         max_warp: int = 2,
+        user_warp: bool = False,
     ) -> Outcome:
         """Take off from a runway and climb via MechJeb Aircraft Autopilot (tap T/SAS for instant manual takeover)."""
         return _takeoff_runway(
@@ -673,7 +693,10 @@ class Craft:
             pitch_down_limit=pitch_down_limit,
             roll_limit=roll_limit,
             ground_roll_smart_ass=ground_roll_smart_ass,
+            pid_config=pid_config,
+            authority_schedule=authority_schedule,
             max_warp=max_warp,
+            user_warp=user_warp,
             dry_run=self.mission.dry_run,
             wait_fn=self.mission.wait_for_player,
         )
@@ -689,7 +712,10 @@ class Craft:
         climb_vs_ms: float = 10.0,
         roll_limit: float = 25.0,
         min_agl_m: float = 400.0,
+        pid_config: AircraftPidConfig | None = None,
+        authority_schedule: AuthoritySchedule | None = None,
         max_warp: int = 4,
+        user_warp: bool = False,
         on_biome: Callable[[str, str], None] | None = None,
         biome_needs_stop: Callable[[str, str], bool] | None = None,
     ) -> Outcome:
@@ -704,7 +730,10 @@ class Craft:
             climb_vs_ms=climb_vs_ms,
             roll_limit=roll_limit,
             min_agl_m=min_agl_m,
+            pid_config=pid_config,
+            authority_schedule=authority_schedule,
             max_warp=max_warp,
+            user_warp=user_warp,
             on_biome=on_biome,
             biome_needs_stop=biome_needs_stop,
             dry_run=self.mission.dry_run,
@@ -717,9 +746,13 @@ class Craft:
         *,
         transit_alt_m: float = 1800.0,
         transit_speed_ms: float = 160.0,
+        gate_speed_ms: float | None = None,
         arrival_km: float = 3.0,
         descent_km: float = 12.0,
+        pid_config: AircraftPidConfig | None = None,
+        authority_schedule: AuthoritySchedule | None = None,
         max_warp: int = 4,
+        user_warp: bool = False,
         on_biome: Callable[[str, str], None] | None = None,
         biome_needs_stop: Callable[[str, str], bool] | None = None,
     ) -> Outcome:
@@ -729,9 +762,13 @@ class Craft:
             gate_key,
             transit_alt_m=transit_alt_m,
             transit_speed_ms=transit_speed_ms,
+            gate_speed_ms=gate_speed_ms,
             arrival_km=arrival_km,
             descent_km=descent_km,
+            pid_config=pid_config,
+            authority_schedule=authority_schedule,
             max_warp=max_warp,
+            user_warp=user_warp,
             on_biome=on_biome,
             biome_needs_stop=biome_needs_stop,
             dry_run=self.mission.dry_run,
@@ -748,7 +785,13 @@ class Craft:
         touchdown_speed_ms: float = 48.0,
         gear_deploy_km: float = 6.0,
         reverse_thrust: bool = True,
+        pid_config: AircraftPidConfig | None = None,
+        authority_schedule: AuthoritySchedule | None = None,
+        pitch_up_limit: float | None = None,
+        pitch_down_limit: float | None = None,
+        roll_limit: float | None = None,
         max_warp: int = 2,
+        user_warp: bool = False,
     ) -> Outcome:
         """Autoland on a MechJeb runway matching `runway_query` with automatic gear deploy and rollout braking."""
         return _autoland_runway(
@@ -760,7 +803,13 @@ class Craft:
             touchdown_speed_ms=touchdown_speed_ms,
             gear_deploy_km=gear_deploy_km,
             reverse_thrust=reverse_thrust,
+            pid_config=pid_config,
+            authority_schedule=authority_schedule,
+            pitch_up_limit=pitch_up_limit,
+            pitch_down_limit=pitch_down_limit,
+            roll_limit=roll_limit,
             max_warp=max_warp,
+            user_warp=user_warp,
             dry_run=self.mission.dry_run,
             wait_fn=self.mission.wait_for_player,
         )
@@ -781,7 +830,10 @@ class Craft:
         switch_max_alt_km: float = 23.5,
         rocket_pitch_deg: float = 18.0,
         max_skin_temp_k: float = 2100.0,
+        pid_config: AircraftPidConfig | None = None,
+        authority_schedule: AuthoritySchedule | None = None,
         max_warp: int = 2,
+        user_warp: bool = False,
     ) -> Outcome:
         """Fly an SSTO from runway to circular Kerbin orbit via MechJeb Smart A.S.S. and Maneuver Planner."""
         return _ssto_to_orbit(
@@ -797,7 +849,10 @@ class Craft:
             switch_max_alt_km=switch_max_alt_km,
             rocket_pitch_deg=rocket_pitch_deg,
             max_skin_temp_k=max_skin_temp_k,
+            pid_config=pid_config,
+            authority_schedule=authority_schedule,
             max_warp=max_warp,
+            user_warp=user_warp,
             dry_run=self.mission.dry_run,
             wait_fn=self.mission.wait_for_player,
         )
@@ -806,23 +861,32 @@ class Craft:
         self,
         *,
         entry_alt_km: float = 72.0,
-        entry_aoa_deg: float = 30.0,
-        low_aoa_deg: float = 15.0,
-        final_aoa_deg: float = 5.0,
+        entry_aoa_deg: float = SPACEPLANE_DESCENT_ANGLES[0],
+        high_aoa_deg: float = SPACEPLANE_DESCENT_ANGLES[1],
+        low_aoa_deg: float = SPACEPLANE_DESCENT_ANGLES[2],
+        final_aoa_deg: float = SPACEPLANE_DESCENT_ANGLES[3],
         airbrake_max_mach: float = 1.8,
         airbrake_max_skin_k: float = 900.0,
         jet_switch_alt_km: float = 10.0,
         jet_switch_speed_ms: float = 300.0,
         approach_speed_ms: float = 75.0,
-        touchdown_speed_ms: float = 55.0,
+        touchdown_speed_ms: float = 64.0,
         runway_end: str = "auto",
+        pid_config: AircraftPidConfig | None = None,
+        authority_schedule: AuthoritySchedule | None = None,
+        pitch_up_limit: float | None = 12.0,
+        pitch_down_limit: float | None = 8.0,
+        roll_limit: float | None = 20.0,
+        reverse_thrust: bool = False,
         max_warp: int = 2,
+        user_warp: bool = False,
     ) -> Outcome:
         """Fly lifting spaceplane atmospheric reentry, airbrake gating, AirBreathing switch, and KSC autoland."""
         return _land_spaceplane_at_ksc(
             self.ctx,
             entry_alt_km=entry_alt_km,
             entry_aoa_deg=entry_aoa_deg,
+            high_aoa_deg=high_aoa_deg,
             low_aoa_deg=low_aoa_deg,
             final_aoa_deg=final_aoa_deg,
             airbrake_max_mach=airbrake_max_mach,
@@ -832,7 +896,14 @@ class Craft:
             approach_speed_ms=approach_speed_ms,
             touchdown_speed_ms=touchdown_speed_ms,
             runway_end=runway_end,
+            pid_config=pid_config,
+            authority_schedule=authority_schedule,
+            pitch_up_limit=pitch_up_limit,
+            pitch_down_limit=pitch_down_limit,
+            roll_limit=roll_limit,
+            reverse_thrust=reverse_thrust,
             max_warp=max_warp,
+            user_warp=user_warp,
             dry_run=self.mission.dry_run,
             wait_fn=self.mission.wait_for_player,
         )
@@ -841,9 +912,9 @@ class Craft:
 
     def deorbit_to_ksc(
         self,
-        pe_km: float = 36.0,
+        pe_km: float | None = None,
         target_lat: float = -0.05,
-        target_lon: float = -73.8,
+        target_lon: float | None = None,
         sm_sep_bias_deg: float | None = None,
         profile: str = "capsule",
         descent_angles: tuple[float, float, float, float] | None = None,

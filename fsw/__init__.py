@@ -2,9 +2,13 @@
 
 from .aircraft import (
     AeroWarpGovernor,
+    AircraftPidConfig,
+    AuthoritySchedule,
+    DynamicAuthorityScheduler,
     RUNWAY_GATES,
     RunwayGate,
     align_approach_gate,
+    apply_aircraft_pid,
     autoland_runway,
     check_pilot_takeover,
     cruise_to_coords,
@@ -15,6 +19,7 @@ from .ascent import AscentConfig, launch_to_orbit, suborbital_hop
 from .bodies import BODIES, BodySpec, body_spec, safe_warp_altitude_km
 from .connection import FlightContext, connect, stage_dv_ms
 from .craft import Craft
+from .fleet import HELIOS2_AUTH, HELIOS2_PID, Helios2, Spaceplane
 from .landing import airless_liftoff_to_orbit, land_on_body, pick_flat_site, wait_until_settled
 from .log import beep, countdown, get_logger, play_jingle, setup_logging, teardown_logging
 from .maneuver import (
@@ -34,9 +39,15 @@ from .maneuver import (
 )
 from .mission import Mission, MissionAbort
 from .outcomes import BurnedOut, Failed, Ok, Outcome, ScienceResult, Tipped
-from .payload import deploy_solar_and_antennas, start_scansat_scanners, stow_solar_and_antennas
+from .payload import deploy_solar_and_antennas, start_fuel_cells, start_scansat_scanners, stow_solar_and_antennas
 from .recorder import FLIGHTS_DIR, FlightRecorder, record_event, record_sample
-from .reentry import arm_parachutes, deorbit_to_ksc, lock_sas_retrograde, reenter_and_land
+from .reentry import (
+    SPACEPLANE_DESCENT_ANGLES,
+    arm_parachutes,
+    deorbit_to_ksc,
+    lock_sas_retrograde,
+    reenter_and_land,
+)
 from .rendezvous import dock_with_target, find_vessel_in_soi, relative_state, rendezvous_with_target, undock
 from .science import (
     ALL,
@@ -56,7 +67,7 @@ from .science import (
     run_science,
     sweep_orbital_science,
 )
-from .spaceplane import land_spaceplane_at_ksc, ssto_to_orbit
+from .spaceplane import land_spaceplane_at_ksc, set_multimodal_engine_mode, ssto_to_orbit
 from .warp import (
     hold as hold_warp,
     stop as stop_warp,
@@ -69,7 +80,9 @@ __all__ = [
     "ALL",
     "ATMOSPHERE",
     "AeroWarpGovernor",
+    "AircraftPidConfig",
     "AscentConfig",
+    "AuthoritySchedule",
     "BAROMETER",
     "BODIES",
     "BodySpec",
@@ -77,12 +90,16 @@ __all__ = [
     "COLLECT",
     "CREW_REPORT",
     "Craft",
+    "DynamicAuthorityScheduler",
     "FLIGHTS_DIR",
     "Failed",
     "FlightContext",
     "FlightRecorder",
     "GOO",
     "GRAVIOLI",
+    "HELIOS2_AUTH",
+    "HELIOS2_PID",
+    "Helios2",
     "KEEP",
     "MATERIALS",
     "Mission",
@@ -92,13 +109,16 @@ __all__ = [
     "RUNWAY_GATES",
     "RunwayGate",
     "SEISMOMETER",
+    "SPACEPLANE_DESCENT_ANGLES",
     "ScienceResult",
+    "Spaceplane",
     "TELEMETRY",
     "THERMOMETER",
     "TRANSMIT",
     "Tipped",
     "airless_liftoff_to_orbit",
     "align_approach_gate",
+    "apply_aircraft_pid",
     "arm_parachutes",
     "autoland_runway",
     "beep",
@@ -139,10 +159,12 @@ __all__ = [
     "resonant_orbit",
     "run_science",
     "safe_warp_altitude_km",
+    "set_multimodal_engine_mode",
     "set_smart_ass",
     "setup_logging",
     "ssto_to_orbit",
     "stage_dv_ms",
+    "start_fuel_cells",
     "start_scansat_scanners",
     "stop_warp",
     "stow_solar_and_antennas",

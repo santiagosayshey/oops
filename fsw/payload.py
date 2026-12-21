@@ -118,3 +118,20 @@ def start_scansat_scanners(ctx: FlightContext) -> int:
     if started == 0:
         log.debug("All SCANsat scanners already active (or none present).")
     return started
+
+
+def start_fuel_cells(vessel, *, fuel: str = "LiquidFuel") -> int:
+    """Start inactive resource converters whose inputs include `fuel` (skipping unused alternate modes)."""
+    started = 0
+    for rc in vessel.parts.resource_converters:
+        for idx in range(rc.count):
+            if fuel not in rc.inputs(idx):
+                continue
+            if not rc.active(idx):
+                rc.start(idx)
+                started += 1
+    if started:
+        log.info("Started %d %s fuel-cell converter(s) on %s.", started, fuel, vessel.name)
+    else:
+        log.debug("All %s fuel-cell converters already active (or none present).", fuel)
+    return started

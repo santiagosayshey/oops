@@ -8,6 +8,9 @@ from typing import Callable
 
 from .aircraft import (
     AeroWarpGovernor,
+    AircraftPidConfig,
+    AuthoritySchedule,
+    DynamicAuthorityScheduler,
     _activate_all_engines,
     _clear_aircraft_thrust_limiters,
     align_approach_gate,
@@ -22,6 +25,7 @@ from .log import get_logger, play_jingle
 from .maneuver import circularize, clear_nodes, set_smart_ass
 from .outcomes import BurnedOut, Failed, Ok, Outcome
 from .recorder import record_event, record_sample
+from .reentry import SPACEPLANE_DESCENT_ANGLES
 from . import warp
 
 log = get_logger("spaceplane")
@@ -55,17 +59,17 @@ def _disable_auto_mode_switch(vessel) -> int:
     return changed
 
 
-def _switch_multimodal_mode(vessel, target_mode: str) -> int:
-    """Synchronously switch all multimodal engines to `target_mode` (e.g. 'ClosedCycle' or 'AirBreathing')."""
+def set_multimodal_engine_mode(vessel, mode: str, *, auto_switch: bool = False) -> int:
+    """Synchronously set all multimodal engines to `mode` (e.g. 'AirBreathing' or 'ClosedCycle') and configure auto-switching."""
     switched = 0
-    needle = target_mode.strip().lower()
+    needle = mode.strip().lower()
     for eng in _multimodal_engines(vessel):
-        eng.auto_mode_switch = False
+        eng.auto_mode_switch = bool(auto_switch)
         cur = str(getattr(eng, "mode", "") or "")
         if cur.strip().lower() == needle:
             continue
         modes = getattr(eng, "modes", None)
-        exact_target = target_mode
+        exact_target = mode
         if isinstance(modes, dict):
             for k in modes:
                 if str(k).strip().lower() == needle:
@@ -79,6 +83,11 @@ def _switch_multimodal_mode(vessel, target_mode: str) -> int:
             eng.toggle_mode()
         switched += 1
     return switched
+
+
+def _switch_multimodal_mode(vessel, target_mode: str) -> int:
+    """Synchronously switch all multimodal engines to `target_mode` (e.g. 'ClosedCycle' or 'AirBreathing')."""
+    return set_multimodal_engine_mode(vessel, target_mode, auto_switch=False)
 
 
 def _peak_skin_temp_k(vessel) -> float:
@@ -112,10 +121,19 @@ def _set_smart_ass_aoa(ctx: FlightContext, aoa_deg: float, roll_deg: float = 0.0
     sa.update(False)
 
 
-def _reentry_target_aoa(alt_km: float, entry_aoa_deg: float, low_aoa_deg: float, final_aoa_deg: float) -> float:
+def _reentry_target_aoa(
+    alt_km: float,
+    entry_aoa_deg: float = SPACEPLANE_DESCENT_ANGLES[0],
+    high_aoa_deg: float = SPACEPLANE_DESCENT_ANGLES[1],
+    low_aoa_deg: float = SPACEPLANE_DESCENT_ANGLES[2],
+    final_aoa_deg: float = SPACEPLANE_DESCENT_ANGLES[3],
+) -> float:
+    """Return target AoA matching Trajectories' 4 Kerbin altitude bands (>35, 17.5-35, 3.5-17.5, <3.5 km)."""
     if alt_km > 35.0:
         return float(entry_aoa_deg)
-    if alt_km >= 15.0:
+    if alt_km > 17.5:
+        return float(high_aoa_deg)
+    if alt_km > 3.5:
         return float(low_aoa_deg)
     return float(final_aoa_deg)
 
@@ -144,7 +162,10 @@ def ssto_to_orbit(
     switch_max_alt_km: float = 23.5,
     rocket_pitch_deg: float = 18.0,
     max_skin_temp_k: float = 2100.0,
+    pid_config: AircraftPidConfig | None = None,
+    authority_schedule: AuthoritySchedule | None = None,
     max_warp: int = 2,
+    user_warp: bool = False,
     dry_run: bool = False,
     wait_fn: Callable[[str], None] | None = None,
 ) -> Outcome:
@@ -185,7 +206,10 @@ def ssto_to_orbit(
             cruise_speed_ms=max(220.0, rotate_speed_ms * 2.5),
             climb_vs_ms=15.0,
             ground_roll_smart_ass=True,
+            pid_config=pid_config,
+            authority_schedule=authority_schedule,
             max_warp=max_warp,
+            user_warp=user_warp,
             dry_run=False,
             wait_fn=wait_fn,
         )
@@ -215,6 +239,7 @@ def ssto_to_orbit(
     prev_t: float | None = None
     last_debug = 0.0
 
+    auth_sched = DynamicAuthorityScheduler(authority_schedule)
     warp_gov = AeroWarpGovernor(
         max_warp=min(2, max(1, max_warp)),
         max_roll_deg=8.0,
@@ -222,6 +247,7 @@ def ssto_to_orbit(
         max_vs_ms=400.0,
         min_agl_m=2000.0,
         tiered=False,
+        auto_ramp=not user_warp,
         label="ssto_ascent",
     )
 
@@ -249,6 +275,7 @@ def ssto_to_orbit(
             pe_km = v.orbit.periapsis_altitude / 1000.0
             spd = float(fl.speed)
             peak_skin = _peak_skin_temp_k(v)
+            auth_sched.tick(v, fl, min_q_kpa=0.2, now=now)
 
             if prev_spd is not None and prev_ut is not None and prev_t is not None:
                 dt = (ut_now - prev_ut) if (ut_now - prev_ut) > 1e-3 else (now - prev_t)
@@ -394,17 +421,25 @@ def land_spaceplane_at_ksc(
     ctx: FlightContext,
     *,
     entry_alt_km: float = 72.0,
-    entry_aoa_deg: float = 30.0,
-    low_aoa_deg: float = 15.0,
-    final_aoa_deg: float = 5.0,
+    entry_aoa_deg: float = SPACEPLANE_DESCENT_ANGLES[0],
+    high_aoa_deg: float = SPACEPLANE_DESCENT_ANGLES[1],
+    low_aoa_deg: float = SPACEPLANE_DESCENT_ANGLES[2],
+    final_aoa_deg: float = SPACEPLANE_DESCENT_ANGLES[3],
     airbrake_max_mach: float = 1.8,
     airbrake_max_skin_k: float = 900.0,
     jet_switch_alt_km: float = 10.0,
     jet_switch_speed_ms: float = 300.0,
     approach_speed_ms: float = 75.0,
-    touchdown_speed_ms: float = 55.0,
+    touchdown_speed_ms: float = 64.0,
     runway_end: str = "auto",
+    pid_config: AircraftPidConfig | None = None,
+    authority_schedule: AuthoritySchedule | None = None,
+    pitch_up_limit: float | None = 12.0,
+    pitch_down_limit: float | None = 8.0,
+    roll_limit: float | None = 20.0,
+    reverse_thrust: bool = False,
     max_warp: int = 2,
+    user_warp: bool = False,
     dry_run: bool = False,
     wait_fn: Callable[[str], None] | None = None,
 ) -> Outcome:
@@ -419,10 +454,11 @@ def land_spaceplane_at_ksc(
     alt_km_now = fl.mean_altitude / 1000.0
 
     log.info(
-        "Spaceplane KSC return: %s | Alt %.1f km | AoA %.0f/%.0f/%.0f deg | Airbrakes < M%.1f & %.0f K | End=%s",
+        "Spaceplane KSC return: %s | Alt %.1f km | AoA %.0f/%.0f/%.0f/%.0f deg | Airbrakes < M%.1f & %.0f K | End=%s",
         v.name,
         alt_km_now,
         entry_aoa_deg,
+        high_aoa_deg,
         low_aoa_deg,
         final_aoa_deg,
         airbrake_max_mach,
@@ -453,6 +489,7 @@ def land_spaceplane_at_ksc(
     brakes_on = False
     last_debug = 0.0
 
+    auth_sched = DynamicAuthorityScheduler(authority_schedule)
     warp_gov = AeroWarpGovernor(
         max_warp=min(2, max(1, max_warp)),
         max_roll_deg=12.0,
@@ -460,6 +497,7 @@ def land_spaceplane_at_ksc(
         max_vs_ms=500.0,
         min_agl_m=3000.0,
         tiered=False,
+        auto_ramp=not user_warp,
         label="spaceplane_reentry",
     )
 
@@ -493,6 +531,8 @@ def land_spaceplane_at_ksc(
             spd = float(fl.speed)
             mach = float(fl.mach)
             peak_skin = _peak_skin_temp_k(v)
+            if sit == "flying":
+                auth_sched.tick(v, fl, min_q_kpa=0.2, now=now)
 
             if sit == "landed":
                 disarm_aircraft(ctx, cut_throttle=True)
@@ -504,7 +544,7 @@ def land_spaceplane_at_ksc(
             if alt_km_now <= jet_switch_alt_km and spd <= jet_switch_speed_ms:
                 break
 
-            target_aoa = _reentry_target_aoa(alt_km_now, entry_aoa_deg, low_aoa_deg, final_aoa_deg)
+            target_aoa = _reentry_target_aoa(alt_km_now, entry_aoa_deg, high_aoa_deg, low_aoa_deg, final_aoa_deg)
 
             if v.crew_count == 0 and not in_blackout_sas and 25.0 <= alt_km_now <= 56.0 and spd > 1300.0:
                 warp_gov.force_drop(ctx, reason="plasma blackout SAS handoff", now=now)
@@ -601,7 +641,10 @@ def land_spaceplane_at_ksc(
             gate_key,
             transit_alt_m=max(1800.0, min(4000.0, fl.mean_altitude)),
             transit_speed_ms=max(160.0, approach_speed_ms * 2.0),
+            pid_config=pid_config,
+            authority_schedule=authority_schedule,
             max_warp=max_warp,
+            user_warp=user_warp,
             dry_run=False,
             wait_fn=wait_fn,
         )
@@ -614,7 +657,14 @@ def land_spaceplane_at_ksc(
             prefer_end=prefer_end,
             approach_speed_ms=approach_speed_ms,
             touchdown_speed_ms=touchdown_speed_ms,
+            reverse_thrust=reverse_thrust,
+            pid_config=pid_config,
+            authority_schedule=authority_schedule,
+            pitch_up_limit=pitch_up_limit,
+            pitch_down_limit=pitch_down_limit,
+            roll_limit=roll_limit,
             max_warp=max_warp,
+            user_warp=user_warp,
             dry_run=False,
             wait_fn=wait_fn,
         )

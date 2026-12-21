@@ -37,12 +37,26 @@ _ROOT = Path(__file__).resolve().parents[3]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
+from mods.OOPS_Parts.wings.delta_geometry import (  # noqa: E402
+    DELTA_EDGE_STYLES,
+    DELTA_SPECS,
+    DELTA_SPECS_BY_ID,
+    DELTA_TIP_STYLES,
+    DeltaStation,
+    DeltaWingPartSpec,
+    build_delta_stations,
+    delta_collider_vertices_ksp,
+    render_delta_part_cfg,
+    validate_delta_cfg_text,
+)
 from mods.OOPS_Parts.wings.geometry import (  # noqa: E402
     DIFF_DARK_STEM,
+    DIFF_SMOOTH_WHITE_STEM,
     DIFF_WHITE_STEM,
     EDGE_STYLES,
     EdgeProfileSpec,
     HALF_THICKNESS_M,
+    NRM_SMOOTH_STEM,
     NRM_STEM,
     ROOT_TUCK_IN_M,
     TEX_SIZE,
@@ -68,10 +82,12 @@ KSP_GAMEDATA = Path(
     "/mnt/c/Program Files (x86)/Steam/steamapps/common/Kerbal Space Program/GameData"
 )
 PARTS_OUT_DIR = KSP_GAMEDATA / "OOPS_Parts" / "Parts" / "bigs_wings"
+ELEVONS_OUT_DIR = KSP_GAMEDATA / "OOPS_Parts" / "Parts" / "bigs_elevons"
 STOCK_DELTA_MU = KSP_GAMEDATA / "Squad" / "Parts" / "Aero" / "shuttleWings" / "ShuttleDeltaWing.mu"
 STOCK_WHITE_TEX = KSP_GAMEDATA / "Squad" / "Parts" / "Aero" / "shuttleWings" / "ShuttleWings.dds"
 STOCK_DARK_TEX = KSP_GAMEDATA / "OOPS_Patches" / "Textures" / "ShuttleWings_Dark.png"
 RENDERS_DIR = _ROOT / "mods" / "OOPS_Parts" / "renders"
+SCRATCH_DELTA_RENDERS_DIR = _ROOT / "scratch" / "bigs_delta_renders"
 DEBUG_OUT_DIR = _ROOT / "mods" / "OOPS_Parts" / "wings" / "out"
 SHOWCASE_PATH = RENDERS_DIR / "bigs_wings_pbr_showcase.png"
 VARIANTS_SHOWCASE_PATH = RENDERS_DIR / "bigs_wings_edge_variants.png"
@@ -918,17 +934,48 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
     dark_sm[m_rib] = np.where(on_hardware, 0.16, 0.09)[m_rib]
     height[m_rib] = (np.where(on_hardware, 0.58, 0.46) - np.where(bolts, 0.24, 0.0) + 0.02 * (rib_grain - 0.5))[m_rib]
 
-    # 5. BLEND 3D CYCLES AO/NORMAL & SAVE
+    # 5. STOCK WHITE (SMOOTH) VARIANT + SMOOTH NORMAL MAP
+    # Copies exact calibrated RCC LE, TE trim, and end-rib artwork from ShuttleWhite, while replacing
+    # the main wing skin with stock-matched smooth matte white TPS (RGB ~169/170/169, A=3) and zero grid grooves.
+    smooth_white_rgb = white_rgb.copy()
+    smooth_white_sm = white_sm.copy()
+    height_smooth = height.copy()
+
+    m_skin, lu, lv = _region_coords("skin", pad=0.012)
+    s_broad = _fbm_2d(lu, lv, base_u=7.0, base_v=7.0, seed=307, octaves=3)
+    s_streak = _fbm_2d(lu, lv, base_u=36.0, base_v=4.0, seed=409, octaves=4)
+    s_grain = _fbm_2d(lu, lv, base_u=110.0, base_v=110.0, seed=521, octaves=3)
+    sw_base = (
+        0.666
+        + 0.016 * (s_broad - 0.5)
+        - 0.018 * np.clip(s_streak - 0.46, 0.0, 1.0)
+        + 0.010 * (s_grain - 0.5)
+    )
+    smooth_white_rgb[m_skin, 0] = (sw_base * 0.998)[m_skin]
+    smooth_white_rgb[m_skin, 1] = (sw_base * 1.002)[m_skin]
+    smooth_white_rgb[m_skin, 2] = (sw_base * 0.998)[m_skin]
+    smooth_white_sm[m_skin] = 0.012
+    height_smooth[m_skin] = (0.50 - 0.010 * (s_grain - 0.5))[m_skin]
+
+    # 6. BLEND 3D CYCLES AO/NORMAL & SAVE ALL 5 SHARED TEXTURES
     ao_gain = 0.74 + 0.26 * np.clip(ao_3d[:, :, np.newaxis], 0.0, 1.0)
     white_final = _linear_to_srgb(_srgb_to_linear(white_rgb) * ao_gain)
+    smooth_white_final = _linear_to_srgb(_srgb_to_linear(smooth_white_rgb) * ao_gain)
     dark_final = _linear_to_srgb(_srgb_to_linear(dark_rgb) * ao_gain)
 
     detail_nrm = _height_to_normal(height, strength=3.4)
     combined_nrm = _blend_normals_rnm(np.clip(nrm_3d, 0.0, 1.0), detail_nrm)
 
+    detail_smooth_nrm = _height_to_normal(height_smooth, strength=3.4)
+    combined_smooth_nrm = _blend_normals_rnm(np.clip(nrm_3d, 0.0, 1.0), detail_smooth_nrm)
+
     white_rgba = np.empty((H, W, 4), dtype=np.float32)
     white_rgba[:, :, :3] = np.clip(white_final, 0.0, 1.0)
     white_rgba[:, :, 3] = np.clip(white_sm, 0.0, 0.85)
+
+    smooth_white_rgba = np.empty((H, W, 4), dtype=np.float32)
+    smooth_white_rgba[:, :, :3] = np.clip(smooth_white_final, 0.0, 1.0)
+    smooth_white_rgba[:, :, 3] = np.clip(smooth_white_sm, 0.0, 0.85)
 
     dark_rgba = np.empty((H, W, 4), dtype=np.float32)
     dark_rgba[:, :, :3] = np.clip(dark_final, 0.0, 1.0)
@@ -937,11 +984,16 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
     nrm_rgba = np.ones((H, W, 4), dtype=np.float32)
     nrm_rgba[:, :, :3] = combined_nrm
 
+    nrm_smooth_rgba = np.ones((H, W, 4), dtype=np.float32)
+    nrm_smooth_rgba[:, :, :3] = combined_smooth_nrm
+
     PARTS_OUT_DIR.mkdir(parents=True, exist_ok=True)
     DEBUG_OUT_DIR.mkdir(parents=True, exist_ok=True)
     _save_png_array(white_rgba, PARTS_OUT_DIR / f"{DIFF_WHITE_STEM}.png", has_alpha=True)
+    _save_png_array(smooth_white_rgba, PARTS_OUT_DIR / f"{DIFF_SMOOTH_WHITE_STEM}.png", has_alpha=True)
     _save_png_array(dark_rgba, PARTS_OUT_DIR / f"{DIFF_DARK_STEM}.png", has_alpha=True)
     _save_png_array(nrm_rgba, PARTS_OUT_DIR / f"{NRM_STEM}.png", has_alpha=False)
+    _save_png_array(nrm_smooth_rgba, PARTS_OUT_DIR / f"{NRM_SMOOTH_STEM}.png", has_alpha=False)
 
     def _down4(img_rgba: np.ndarray) -> np.ndarray:
         return img_rgba.reshape((512, 4, 512, 4, 4)).mean(axis=(1, 3))
@@ -964,9 +1016,378 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
     d_a = dark_rgba[:, :, 3] * 255.0
     print(
         f"[Textures] Saved {DIFF_WHITE_STEM}.png (Alpha {w_a.min():.0f}/{w_a.mean():.0f}/{w_a.max():.0f}), "
-        f"{DIFF_DARK_STEM}.png (Alpha {d_a.min():.0f}/{d_a.mean():.0f}/{d_a.max():.0f}), "
-        f"{NRM_STEM}.png in {time.monotonic() - t0:.1f}s"
+        f"{DIFF_SMOOTH_WHITE_STEM}.png, {DIFF_DARK_STEM}.png (Alpha {d_a.min():.0f}/{d_a.mean():.0f}/{d_a.max():.0f}), "
+        f"{NRM_STEM}.png, {NRM_SMOOTH_STEM}.png in {time.monotonic() - t0:.1f}s"
     )
+
+
+# ---------------------------------------------------------------------------
+# Right-Angle Big-S Delta Wing Mesh, Convex Collider & Unity Winding Verifier
+# ---------------------------------------------------------------------------
+
+
+def _delta_segment_zone(i0: int, i1: int, n_upper: int, st: DeltaStation) -> str:
+    u0 = i0 if i0 < n_upper else (2 * n_upper - 2 - i0)
+    u1 = i1 if i1 < n_upper else (2 * n_upper - 2 - i1)
+    lo, hi = min(u0, u1), max(u0, u1)
+    if hi <= st.te_end:
+        return st.te_zone
+    if lo >= st.skin_end:
+        return st.le_zone
+    return "skin"
+
+
+def _map_delta_skin_uv(
+    x: float,
+    y: float,
+    spec: DeltaWingPartSpec,
+    *,
+    y_skin_lo: float,
+    y_skin_hi: float,
+) -> tuple[float, float]:
+    """Planar physical-meter UV projection on main TPS skin for 1:1 grid alignment with square/rect connectors."""
+    u0, v0, u1, v1 = UV_ATLAS_REGIONS["skin"]
+    s_u = max(0.0, min(1.0, -x / spec.uv_span_ref_m))
+    t_v = max(0.0, min(1.0, (y - y_skin_lo) / max(y_skin_hi - y_skin_lo, 1e-6)))
+    u = u0 + s_u * (u1 - u0)
+    v_lo = 0.5 * (1.0 - spec.uv_chord_frac)
+    v = v0 + (v_lo + t_v * spec.uv_chord_frac) * (v1 - v0)
+    return (u, v)
+
+
+def _map_delta_end_rib_uv(y: float, z: float, y_min: float, chord: float) -> tuple[float, float]:
+    u0, v0, u1, v1 = UV_ATLAS_REGIONS["end_rib"]
+    pad_u = 0.03 * (u1 - u0)
+    pad_v = 0.02 * (v1 - v0)
+    nu = max(0.0, min(1.0, 0.5 + 0.5 * (z / HALF_THICKNESS_M)))
+    nv = max(0.0, min(1.0, (y - y_min) / max(chord, 1e-4)))
+    return (
+        u0 + pad_u + nu * (u1 - u0 - 2.0 * pad_u),
+        v0 + pad_v + nv * (v1 - v0 - 2.0 * pad_v),
+    )
+
+
+def _cap_delta_ring(
+    bm: Any,
+    ring: Sequence[Any],
+    prof: Sequence[tuple[float, float]],
+    n_upper: int,
+    *,
+    uv_layer: Any,
+    y_min: float,
+    chord: float,
+    zone: str = "end_rib",
+    flip: bool = False,
+) -> None:
+    """Cap a closed symmetric delta profile ring with zero collinear/degenerate triangles."""
+    n_loop = len(ring)
+
+    def _uv_pt(py: float, pz: float) -> tuple[float, float]:
+        if zone == "rcc_le":
+            u0, v0, u1, v1 = UV_ATLAS_REGIONS["rcc_le"]
+            return (u1 - 0.02 * (u1 - u0), v0 + 0.72 * (v1 - v0))
+        return _map_delta_end_rib_uv(py, pz, y_min, chord)
+
+    def _emit(indices: Sequence[int]) -> None:
+        seq = list(reversed(indices)) if flip else list(indices)
+        f = bm.faces.new([ring[idx] for idx in seq])
+        f.smooth = False
+        f.material_index = 0
+        for loop, idx in zip(f.loops, seq):
+            loop[uv_layer].uv = _uv_pt(*prof[idx])
+
+    te_flat = abs(prof[1][0] - prof[0][0]) < 1e-4
+    le_flat = abs(prof[n_upper - 1][0] - prof[n_upper - 2][0]) < 1e-4
+
+    if te_flat:
+        _emit((0, 1, 2))
+        _emit((0, 2, n_loop - 2))
+        _emit((0, n_loop - 2, n_loop - 1))
+        k_start = 2
+    else:
+        _emit((0, 1, n_loop - 1))
+        k_start = 1
+
+    k_end = (n_upper - 3) if le_flat else (n_upper - 2)
+    for k in range(k_start, k_end):
+        lo_k = n_loop - k
+        lo_kn = n_loop - (k + 1)
+        _emit((k, k + 1, lo_kn, lo_k))
+
+    if le_flat:
+        u_in = n_upper - 3
+        u_top = n_upper - 2
+        u_mid = n_upper - 1
+        u_bot = n_upper
+        l_in = n_loop - u_in
+        _emit((u_in, u_top, u_mid))
+        _emit((u_in, u_mid, l_in))
+        _emit((l_in, u_mid, u_bot))
+    else:
+        _emit((n_upper - 2, n_upper - 1, n_upper))
+
+
+def build_delta_mesh(
+    spec: DeltaWingPartSpec,
+    name: str,
+    edge_style: str,
+    tip_style: str,
+) -> Any:
+    """Build one flush-edge Right-Angle Big-S Delta Wing mesh in KSP-aligned Blender coordinates."""
+    stations = build_delta_stations(spec, edge_style, tip_style)
+    n_upper = len(stations[0].upper)
+    loops_yz = [full_closed_profile(st.upper) for st in stations]
+    n_loop = len(loops_yz[0])
+
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+
+    rings: list[list[Any]] = []
+    for st, prof in zip(stations, loops_yz):
+        rings.append([bm.verts.new(ksp_to_blender(st.x, y, z)) for y, z in prof])
+
+    u_rcc0, v_rcc0, u_rcc1, v_rcc1 = UV_ATLAS_REGIONS["rcc_le"]
+    u_te0, v_te0, u_te1, v_te1 = UV_ATLAS_REGIONS["te_trim"]
+
+    # Match exact full-chord skin UV span per edge style so FlushTE / FlatSlab never clamp or smear texels
+    y_skin_lo = (spec.y_min + 0.018) if edge_style in ("FlushTE", "FlatSlab") else spec.uv_skin_y0
+    y_skin_hi = (spec.y_max - 0.018) if edge_style == "FlatSlab" else spec.uv_skin_y1
+
+    for r_idx in range(len(rings) - 1):
+        st0 = stations[r_idx]
+        st1 = stations[r_idx + 1]
+        ring0 = rings[r_idx]
+        ring1 = rings[r_idx + 1]
+        prof0 = loops_yz[r_idx]
+        prof1 = loops_yz[r_idx + 1]
+
+        arc_te0 = profile_arc_lengths(st0.upper, 0, st0.te_end)
+        arc_te1 = profile_arc_lengths(st1.upper, 0, st1.te_end)
+        arc_le0 = profile_arc_lengths(st0.upper, st0.skin_end, n_upper - 1)
+        arc_le1 = profile_arc_lengths(st1.upper, st1.skin_end, n_upper - 1)
+
+        s_le0 = max(0.0, min(1.0, -st0.x / spec.span_m))
+        s_le1 = max(0.0, min(1.0, -st1.x / spec.span_m))
+        s_te0 = max(0.0, min(1.0, -st0.x / spec.uv_span_ref_m))
+        s_te1 = max(0.0, min(1.0, -st1.x / spec.uv_span_ref_m))
+
+        for i in range(n_loop):
+            inext = (i + 1) % n_loop
+            zone = _delta_segment_zone(i, inext, n_upper, st0)
+
+            f = bm.faces.new([ring0[i], ring1[i], ring1[inext], ring0[inext]])
+            f.smooth = (zone != "flat_face")
+            f.material_index = 0
+
+            if zone == "skin":
+                uvs = (
+                    _map_delta_skin_uv(st0.x, prof0[i][0], spec, y_skin_lo=y_skin_lo, y_skin_hi=y_skin_hi),
+                    _map_delta_skin_uv(st1.x, prof1[i][0], spec, y_skin_lo=y_skin_lo, y_skin_hi=y_skin_hi),
+                    _map_delta_skin_uv(st1.x, prof1[inext][0], spec, y_skin_lo=y_skin_lo, y_skin_hi=y_skin_hi),
+                    _map_delta_skin_uv(st0.x, prof0[inext][0], spec, y_skin_lo=y_skin_lo, y_skin_hi=y_skin_hi),
+                )
+            elif zone == "rcc_le":
+                u_i = i if i < n_upper else (2 * n_upper - 2 - i)
+                u_in = inext if inext < n_upper else (2 * n_upper - 2 - inext)
+                t0_i = arc_le0[u_i - st0.skin_end]
+                t1_i = arc_le1[u_i - st1.skin_end]
+                t1_in = arc_le1[u_in - st1.skin_end]
+                t0_in = arc_le0[u_in - st0.skin_end]
+                uvs = (
+                    (u_rcc0 + s_le0 * (u_rcc1 - u_rcc0), v_rcc0 + t0_i * (v_rcc1 - v_rcc0)),
+                    (u_rcc0 + s_le1 * (u_rcc1 - u_rcc0), v_rcc0 + t1_i * (v_rcc1 - v_rcc0)),
+                    (u_rcc0 + s_le1 * (u_rcc1 - u_rcc0), v_rcc0 + t1_in * (v_rcc1 - v_rcc0)),
+                    (u_rcc0 + s_le0 * (u_rcc1 - u_rcc0), v_rcc0 + t0_in * (v_rcc1 - v_rcc0)),
+                )
+            elif zone == "te_trim":
+                u_i = i if i < n_upper else (2 * n_upper - 2 - i)
+                u_in = inext if inext < n_upper else (2 * n_upper - 2 - inext)
+                t0_i = arc_te0[u_i]
+                t1_i = arc_te1[u_i]
+                t1_in = arc_te1[u_in]
+                t0_in = arc_te0[u_in]
+                uvs = (
+                    (u_te0 + s_te0 * (u_te1 - u_te0), v_te0 + t0_i * (v_te1 - v_te0)),
+                    (u_te0 + s_te1 * (u_te1 - u_te0), v_te0 + t1_i * (v_te1 - v_te0)),
+                    (u_te0 + s_te1 * (u_te1 - u_te0), v_te0 + t1_in * (v_te1 - v_te0)),
+                    (u_te0 + s_te0 * (u_te1 - u_te0), v_te0 + t0_in * (v_te1 - v_te0)),
+                )
+            else:
+                # flat_face: vertical rear/diagonal splice walls + 18 mm chamfer strips (zero dark RCC/TE bleed!)
+                is_bevel = abs(prof0[i][0] - prof0[inext][0]) >= 1e-4 or abs(prof1[i][0] - prof1[inext][0]) >= 1e-4
+                uvs = (
+                    _map_flat_face_uv(s_le0, prof0[i][1], is_bevel),
+                    _map_flat_face_uv(s_le1, prof1[i][1], is_bevel),
+                    _map_flat_face_uv(s_le1, prof1[inext][1], is_bevel),
+                    _map_flat_face_uv(s_le0, prof0[inext][1], is_bevel),
+                )
+
+            for loop, uv in zip(f.loops, uvs):
+                loop[uv_layer].uv = uv
+
+    # Tip end closure
+    tip_st = stations[0]
+    tip_prof = loops_yz[0]
+    tip_y0 = tip_st.upper[0][0]
+    tip_y1 = tip_st.upper[-1][0]
+    tip_chord = max(tip_y1 - tip_y0, 1e-4)
+    tip_ymid = 0.5 * (tip_y0 + tip_y1)
+
+    if tip_style == "ClippedTip":
+        # Chamfered lip + recessed anodized bulkhead pocket (ready for wingtip fins / pods)
+        chamf_prof = [(tip_ymid + (y - tip_ymid) * 0.96, z * 0.90) for y, z in tip_prof]
+        recess_prof = [(tip_ymid + (y - tip_ymid) * 0.90, z * 0.80) for y, z in tip_prof]
+        ring_tip_outer = rings[0]
+        ring_chamf = [bm.verts.new(ksp_to_blender(tip_st.x, y, z)) for y, z in chamf_prof]
+        ring_recess = [bm.verts.new(ksp_to_blender(tip_st.x + 0.018, y, z)) for y, z in recess_prof]
+
+        for i in range(n_loop):
+            inext = (i + 1) % n_loop
+            f_lip = bm.faces.new([ring_tip_outer[i], ring_tip_outer[inext], ring_chamf[inext], ring_chamf[i]])
+            f_lip.smooth = False
+            f_lip.material_index = 0
+            for loop, (py, pz) in zip(
+                f_lip.loops, (tip_prof[i], tip_prof[inext], chamf_prof[inext], chamf_prof[i])
+            ):
+                loop[uv_layer].uv = _map_delta_end_rib_uv(py, pz, tip_y0, tip_chord)
+
+            f_wall = bm.faces.new([ring_chamf[i], ring_chamf[inext], ring_recess[inext], ring_recess[i]])
+            f_wall.smooth = False
+            f_wall.material_index = 0
+            for loop, (py, pz) in zip(
+                f_wall.loops, (chamf_prof[i], chamf_prof[inext], recess_prof[inext], recess_prof[i])
+            ):
+                loop[uv_layer].uv = _map_delta_end_rib_uv(py, pz, tip_y0, tip_chord)
+
+        _cap_delta_ring(
+            bm, ring_recess, recess_prof, n_upper,
+            uv_layer=uv_layer, y_min=tip_y0, chord=tip_chord, zone="end_rib", flip=False,
+        )
+    else:
+        cap_zone = "end_rib" if edge_style == "FlatSlab" else "rcc_le"
+        _cap_delta_ring(
+            bm, rings[0], tip_prof, n_upper,
+            uv_layer=uv_layer, y_min=tip_y0, chord=tip_chord, zone=cap_zone, flip=False,
+        )
+
+    # Root tuck-in end-cap at X = +ROOT_TUCK_IN_M
+    _cap_delta_ring(
+        bm, rings[-1], loops_yz[-1], n_upper,
+        uv_layer=uv_layer, y_min=spec.y_min, chord=spec.chord_m, zone="end_rib", flip=True,
+    )
+
+    # Watertight outward normal recalc + explicit top/bottom outer-skin orientation guard
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.normal_update()
+    outer_faces = [f for f in bm.faces if f.calc_center_median().x > tip_st.x + 0.025]
+    bad_top = [f for f in outer_faces if f.calc_center_median().y < -0.02 and f.normal.y > 0.5]
+    bad_bot = [f for f in outer_faces if f.calc_center_median().y > +0.02 and f.normal.y < -0.5]
+    if bad_top or bad_bot:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        bm.normal_update()
+        still_bad = [
+            f for f in outer_faces
+            if (f.calc_center_median().y < -0.02 and f.normal.y > 0.5)
+            or (f.calc_center_median().y > +0.02 and f.normal.y < -0.5)
+        ]
+        if still_bad:
+            raise RuntimeError(f"{name}: {len(still_bad)} inverted top/bottom skin faces after flip")
+
+    sharp_edges = [
+        e for e in bm.edges
+        if not e.is_boundary and e.calc_face_angle(0.0) > math.radians(34.0)
+    ]
+    if sharp_edges:
+        bmesh.ops.split_edges(bm, edges=sharp_edges)
+
+    ngons = [f for f in bm.faces if len(f.verts) > 4]
+    if ngons:
+        bmesh.ops.triangulate(bm, faces=ngons, quad_method="BEAUTY", ngon_method="BEAUTY")
+
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.calc_loop_triangles()
+    mesh.update()
+    return mesh
+
+
+def build_delta_collider_mesh(
+    spec: DeltaWingPartSpec,
+    name: str,
+    edge_style: str,
+    tip_style: str,
+) -> Any:
+    """Build a strictly convex, watertight low-poly MeshCollider via `bmesh.ops.convex_hull`."""
+    verts_ksp = delta_collider_vertices_ksp(spec, edge_style, tip_style)
+    bm = bmesh.new()
+    for p in verts_ksp:
+        bm.verts.new(ksp_to_blender(*p))
+    bm.verts.ensure_lookup_table()
+    bmesh.ops.convex_hull(bm, input=bm.verts)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+    return mesh
+
+
+def _verify_wing_mu_winding(mu_path: Path) -> None:
+    """Parse exported `.mu` via `tools/mu_parser.py` and assert 100% outward top/bottom skin winding in Unity space."""
+    from tools.mu_parser import MAT4_IDENTITY, mat4_from_trs, mat4_mul, parse_mu_file
+
+    mu = parse_mu_file(mu_path)
+    total_skin = 0
+    inward_skin = 0
+    mesh_count = 0
+
+    def _walk(node: Any, parent_m: Any, is_root: bool) -> None:
+        nonlocal total_skin, inward_skin, mesh_count
+        eff_pos = (0.0, 0.0, 0.0) if is_root else node.local_pos
+        world_m = mat4_mul(parent_m, mat4_from_trs(eff_pos, node.local_rot, node.local_scale))
+        if node.mesh and node.has_renderer:
+            mesh_count += 1
+            v = node.mesh.verts
+            pts = []
+            for i in range(0, len(v), 3):
+                vx, vy, vz = v[i], v[i + 1], v[i + 2]
+                wx = world_m[0][0] * vx + world_m[0][1] * vy + world_m[0][2] * vz + world_m[0][3]
+                wy = world_m[1][0] * vx + world_m[1][1] * vy + world_m[1][2] * vz + world_m[1][3]
+                wz = world_m[2][0] * vx + world_m[2][1] * vy + world_m[2][2] * vz + world_m[2][3]
+                if not (math.isfinite(wx) and math.isfinite(wy) and math.isfinite(wz)):
+                    raise RuntimeError(f"{mu_path.name}: non-finite vertex in {node.name}")
+                pts.append((wx, wy, wz))
+            x_min_mesh = min(p[0] for p in pts)
+            for sm in node.mesh.submeshes:
+                for k in range(0, len(sm), 3):
+                    p0, p1, p2 = pts[sm[k]], pts[sm[k + 1]], pts[sm[k + 2]]
+                    e1 = (p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2])
+                    e2 = (p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2])
+                    nx = e1[1] * e2[2] - e1[2] * e2[1]
+                    ny = e1[2] * e2[0] - e1[0] * e2[2]
+                    nz = e1[0] * e2[1] - e1[1] * e2[0]
+                    nlen = math.sqrt(nx * nx + ny * ny + nz * nz)
+                    if nlen < 1e-10:
+                        continue
+                    mx = (p0[0] + p1[0] + p2[0]) / 3.0
+                    mz = (p0[2] + p1[2] + p2[2]) / 3.0
+                    # Outer top/bottom wing skins, slopes & chamfers (skip intentionally concave 22 mm tip-pocket inner walls)
+                    if mx > x_min_mesh + 0.025 and abs(mz) > 0.02 and abs(nz) / nlen > 0.5:
+                        total_skin += 1
+                        if nz * mz <= 0.0:
+                            inward_skin += 1
+        for ch in node.children:
+            _walk(ch, world_m, False)
+
+    _walk(mu.root, MAT4_IDENTITY, True)
+    if mesh_count == 0 or total_skin == 0 or inward_skin > 0:
+        raise RuntimeError(
+            f"{mu_path.name}: Unity skin winding audit failed "
+            f"({inward_skin}/{total_skin} skin tris inward across {mesh_count} meshes)"
+        )
+    print(f"[Winding] {mu_path.name}: {total_skin}/{total_skin} skin tris outward across {mesh_count} meshes (0 inward)")
 
 
 # ---------------------------------------------------------------------------
@@ -1085,10 +1506,74 @@ def export_all_parts() -> dict[tuple[str, str], Any]:
         )
         for level, msg in mu.messages:
             print(f"  [io_object_mu {level}] {msg}")
+        _verify_wing_mu_winding(mu_path)
 
         cfg_text = render_part_cfg(spec)
         validate_cfg_text(spec, cfg_text)
         cfg_path = PARTS_OUT_DIR / f"{spec.part_id}.cfg"
+        cfg_path.write_text(cfg_text, encoding="utf-8")
+        print(f"[CFG]    Wrote {cfg_path.name} ({len(cfg_text.splitlines())} lines)")
+
+    # Export all 3 Flush-Edge Right-Angle Big-S Delta Wings (each with nested Edge x Tip B9 transforms + colliders)
+    for dspec in DELTA_SPECS:
+        root = _make_empty(dspec.root_name, coll_exp, None)
+        root.muproperties.modelType = "PART"
+        model = _make_empty(dspec.model_name, coll_exp, root)
+
+        tri_summary = []
+        for edge_style in DELTA_EDGE_STYLES:
+            edge_node = _make_empty(f"Edge_{edge_style}", coll_exp, model)
+            for tip_style in DELTA_TIP_STYLES:
+                mesh_db_name = f"{dspec.part_id}_{edge_style}_{tip_style}_Mesh"
+                dmesh = build_delta_mesh(dspec, mesh_db_name, edge_style, tip_style)
+                dmesh.materials.clear()
+                dmesh.materials.append(ksp_mat)
+                if len(dmesh.polygons) > 0:
+                    dmesh.polygons.foreach_set("material_index", [0] * len(dmesh.polygons))
+                dmesh.calc_loop_triangles()
+                dmesh.update()
+
+                # Exact Unity transform names `Tip_Sharp` / `Tip_Clipped` (io_object_mu strips Blender's .NNN suffix)
+                tip_unity_name = "Tip_Sharp" if tip_style == "SharpCorner" else "Tip_Clipped"
+                tip_obj = bpy.data.objects.new(tip_unity_name, dmesh)
+                tip_obj.rotation_mode = "QUATERNION"
+                coll_exp.objects.link(tip_obj)
+                tip_obj.parent = edge_node
+
+                col_mesh = build_delta_collider_mesh(
+                    dspec, f"{dspec.part_id}_{edge_style}_{tip_style}_ColMesh", edge_style, tip_style
+                )
+                col_obj = bpy.data.objects.new(f"Collider_{edge_style}_{tip_style}", col_mesh)
+                col_obj.rotation_mode = "QUATERNION"
+                coll_exp.objects.link(col_obj)
+                col_obj.parent = tip_obj
+                bpy.context.view_layer.objects.active = col_obj
+                col_obj.muproperties.collider = "MU_COL_MESH"
+                col_obj.muproperties.isTrigger = False
+                col_obj.muproperties.separate = True
+
+                exported_meshes[(dspec.part_id, f"{edge_style}:{tip_style}")] = dmesh
+                tri_summary.append(
+                    f"{edge_style}/{tip_style[:4]}={len(dmesh.loop_triangles)}t/{len(col_mesh.polygons)}c"
+                )
+
+        bpy.context.view_layer.update()
+
+        mu_path = PARTS_OUT_DIR / f"{dspec.part_id}.mu"
+        t0 = time.monotonic()
+        mu = mu_export.export_object(root, str(mu_path))
+        mu_kb = mu_path.stat().st_size / 1024.0
+        print(
+            f"[Export] {dspec.part_id}.mu ({mu_kb:.1f} KB | {', '.join(tri_summary)}) "
+            f"mats={len(mu.materials)} tex={len(mu.textures)} in {time.monotonic() - t0:.2f}s"
+        )
+        for level, msg in mu.messages:
+            print(f"  [io_object_mu {level}] {msg}")
+        _verify_wing_mu_winding(mu_path)
+
+        cfg_text = render_delta_part_cfg(dspec)
+        validate_delta_cfg_text(dspec, cfg_text)
+        cfg_path = PARTS_OUT_DIR / f"{dspec.part_id}.cfg"
         cfg_path.write_text(cfg_text, encoding="utf-8")
         print(f"[CFG]    Wrote {cfg_path.name} ({len(cfg_text.splitlines())} lines)")
 
@@ -1487,6 +1972,11 @@ def render_showcases(
         PARTS_OUT_DIR / f"{DIFF_WHITE_STEM}.png",
         PARTS_OUT_DIR / f"{NRM_STEM}.png",
     )
+    mat_smooth_white = _make_cycles_baked_material(
+        "Cycles_StockWhiteSmooth",
+        PARTS_OUT_DIR / f"{DIFF_SMOOTH_WHITE_STEM}.png",
+        PARTS_OUT_DIR / f"{NRM_SMOOTH_STEM}.png",
+    )
     mat_dark = _make_cycles_baked_material(
         "Cycles_DarkThermal",
         PARTS_OUT_DIR / f"{DIFF_DARK_STEM}.png",
@@ -1494,13 +1984,18 @@ def render_showcases(
     )
     mat_ghost = _make_ghost_reference_material()
 
-    show_meshes: dict[tuple[str, str, bool], Any] = {}
+    finish_mats = {
+        "white": mat_white,
+        "smooth": mat_smooth_white,
+        "dark": mat_dark,
+    }
+    show_meshes: dict[tuple[str, str, str], Any] = {}
     for (pid, style), base_mesh in exported_meshes.items():
-        for dark in (False, True):
+        for fin_key, fmat in finish_mats.items():
             m = base_mesh.copy()
             m.materials.clear()
-            m.materials.append(mat_dark if dark else mat_white)
-            show_meshes[(pid, style, dark)] = m
+            m.materials.append(fmat)
+            show_meshes[(pid, style, fin_key)] = m
 
     bm_floor = bmesh.new()
     bmesh.ops.create_grid(bm_floor, x_segments=1, y_segments=1, size=35.0)
@@ -1526,11 +2021,12 @@ def render_showcases(
     def _spawn(
         pid: str,
         style: str,
-        dark: bool,
+        dark: bool | str,
         loc: tuple[float, float, float],
         extra_rot_deg: tuple[float, float, float] = (0.0, 0.0, 0.0),
     ) -> Any:
-        obj = bpy.data.objects.new(f"Show_{pid}_{style}", show_meshes[(pid, style, dark)])
+        fin_key = dark if isinstance(dark, str) else ("dark" if dark else "white")
+        obj = bpy.data.objects.new(f"Show_{pid}_{style}_{fin_key}", show_meshes[(pid, style, fin_key)])
         obj.location = Vector(loc)
         q_base = Quaternion((1.0, 0.0, 0.0), math.radians(-90.0))
         q_extra = Euler([math.radians(a) for a in extra_rot_deg], "XYZ").to_quaternion()
@@ -1542,6 +2038,345 @@ def render_showcases(
     def _clear(objs: list[Any]) -> None:
         for o in objs:
             bpy.data.objects.remove(o, do_unlink=True)
+
+    # -------------------------------------------------------------------------
+    # SHEET D: Right-Angle Delta + Smooth White Verification (`scratch/bigs_delta_renders/`)
+    # -------------------------------------------------------------------------
+    if render_mode in ("delta_verify", "all"):
+        SCRATCH_DELTA_RENDERS_DIR.mkdir(parents=True, exist_ok=True)
+        dv_dir = SCRATCH_DELTA_RENDERS_DIR / "panels"
+        dv_dir.mkdir(parents=True, exist_ok=True)
+
+        # Load stock Big-S Delta Wing & OOPS Straight Big-S Elevon 2 for true-to-game seam verification
+        stock_uv_mesh = _load_stock_delta_wing_mesh_uv()
+        mat_stock_white = _make_cycles_baked_material(
+            "Cycles_DV_StockWhite", STOCK_WHITE_TEX, nrm_path=None, flip_v=True
+        )
+        mat_stock_dark = _make_cycles_baked_material(
+            "Cycles_DV_StockDark", STOCK_DARK_TEX, nrm_path=None, flip_v=False
+        )
+        stock_white_m = stock_uv_mesh.copy() if stock_uv_mesh else None
+        if stock_white_m:
+            stock_white_m.materials.clear()
+            stock_white_m.materials.append(mat_stock_white)
+        stock_dark_m = stock_uv_mesh.copy() if stock_uv_mesh else None
+        if stock_dark_m:
+            stock_dark_m.materials.clear()
+            stock_dark_m.materials.append(mat_stock_dark)
+
+        def _spawn_stock_dv(dark: bool, loc: tuple[float, float, float]) -> Any:
+            m = stock_dark_m if dark else stock_white_m
+            assert m is not None
+            obj = bpy.data.objects.new(f"DV_Stock_{'Dark' if dark else 'White'}", m)
+            obj.location = Vector(loc)
+            obj.rotation_mode = "QUATERNION"
+            obj.rotation_quaternion = Quaternion((1.0, 0.0, 0.0), math.radians(-90.0))
+            coll.objects.link(obj)
+            return obj
+
+        def _load_elevon_mesh(mu_path: Path, mat: Any) -> Any | None:
+            if not mu_path.exists():
+                return None
+            addon_utils.enable("io_object_mu", default_set=False, persistent=False)
+            from io_object_mu.mu import Mu  # type: ignore[import-not-found]
+            mu = Mu()
+            if not mu.read(str(mu_path)):
+                return None
+            v_out: list[tuple[float, float, float]] = []
+            uv_out: list[tuple[float, float]] = []
+            f_out: list[tuple[int, int, int]] = []
+
+            def _walk_e(obj: Any, pm: Matrix, is_root: bool) -> None:
+                t = obj.transform
+                pos = (0.0, 0.0, 0.0) if is_root else t.localPosition
+                m = pm @ Matrix.LocRotScale(Vector(pos), Quaternion(t.localRotation), Vector(t.localScale))
+                sm = getattr(obj, "shared_mesh", None)
+                if sm is not None and getattr(obj, "renderer", None) is not None and sm.verts:
+                    base = len(v_out)
+                    for vv in sm.verts:
+                        wv = m @ Vector(vv)
+                        v_out.append((wv.x, wv.y, wv.z))
+                    for uv in sm.uvs:
+                        uv_out.append((uv[0], uv[1]))
+                    for sub in sm.submeshes:
+                        for tri in sub:
+                            f_out.append((base + tri[0], base + tri[1], base + tri[2]))
+                for ch in obj.children:
+                    _walk_e(ch, m, False)
+
+            _walk_e(mu.obj, Matrix.Identity(4), True)
+            em = bpy.data.meshes.new(f"DV_{mu_path.stem}")
+            em.from_pydata(v_out, [], f_out)
+            uvl = em.uv_layers.new(name="UVMap")
+            for poly in em.polygons:
+                poly.use_smooth = False
+                for li in poly.loop_indices:
+                    uvl.data[li].uv = uv_out[em.loops[li].vertex_index]
+            em.materials.append(mat)
+            em.update()
+            return em
+
+        mat_elev_w = _make_cycles_baked_material(
+            "Cycles_DV_ElevWhite", ELEVONS_OUT_DIR / "bigs_elevons_white_DIFF.png", nrm_path=None
+        )
+        mat_elev_d = _make_cycles_baked_material(
+            "Cycles_DV_ElevDark", ELEVONS_OUT_DIR / "bigs_elevons_dark_DIFF.png", nrm_path=None
+        )
+        elev_w_mesh = _load_elevon_mesh(ELEVONS_OUT_DIR / "oopsBigSElevonLarge.mu", mat_elev_w)
+        elev_d_mesh = _load_elevon_mesh(ELEVONS_OUT_DIR / "oopsBigSElevonLarge.mu", mat_elev_d)
+
+        def _spawn_elevon(dark: bool, loc: tuple[float, float, float]) -> Any | None:
+            em = elev_d_mesh if dark else elev_w_mesh
+            if em is None:
+                return None
+            obj = bpy.data.objects.new(f"DV_Elev_{'D' if dark else 'W'}", em)
+            obj.location = Vector(loc)
+            obj.rotation_mode = "QUATERNION"
+            obj.rotation_quaternion = Quaternion((1.0, 0.0, 0.0), math.radians(-90.0))
+            coll.objects.link(obj)
+            return obj
+
+        def _render_ortho_top(objs: list[Any], center: tuple[float, float], ortho_scale: float, out_p: Path) -> None:
+            cam_data.type = "ORTHO"
+            cam_data.ortho_scale = ortho_scale
+            cam_obj.location = Vector((center[0], center[1], 18.0))
+            cam_obj.rotation_euler = Euler((0.0, 0.0, 0.0), "XYZ")
+            bpy.context.scene.render.filepath = str(out_p)
+            bpy.ops.render.render(write_still=True)
+            cam_data.type = "PERSP"
+            _clear(objs)
+
+        # --- SHEET 1: 01_top_ortho_family.png (Top Ortho of all 3 Delta parts x Finishes & Tips) ---
+        # Panel 1A: All 3 Right-Angle Deltas (SharpCorner) in Shuttle White (Tiled)
+        s1a = [
+            _spawn("oopsBigSDelta6x6", "CurvedTE:SharpCorner", "white", (7.6, 0.0, 0.0)),
+            _spawn("oopsBigSDelta3x6", "CurvedTE:SharpCorner", "white", (0.8, 0.0, 0.0)),
+            _spawn("oopsBigSDelta375", "CurvedTE:SharpCorner", "white", (-3.2, -0.3117, 0.0)),
+        ]
+        p_s1a = dv_dir / "s1a_top_tiled.png"
+        _render_ortho_top(s1a, (0.3, 0.65), 16.5, p_s1a)
+
+        # Panel 1B: All 3 Right-Angle Deltas (SharpCorner) in Stock White (Smooth)
+        s1b = [
+            _spawn("oopsBigSDelta6x6", "CurvedTE:SharpCorner", "smooth", (7.6, 0.0, 0.0)),
+            _spawn("oopsBigSDelta3x6", "CurvedTE:SharpCorner", "smooth", (0.8, 0.0, 0.0)),
+            _spawn("oopsBigSDelta375", "CurvedTE:SharpCorner", "smooth", (-3.2, -0.3117, 0.0)),
+        ]
+        p_s1b = dv_dir / "s1b_top_smooth.png"
+        _render_ortho_top(s1b, (0.3, 0.65), 16.5, p_s1b)
+
+        # Panel 1C: All 3 Right-Angle Deltas (ClippedTip) in Dark Thermal
+        s1c = [
+            _spawn("oopsBigSDelta6x6", "CurvedTE:ClippedTip", "dark", (7.6, 0.0, 0.0)),
+            _spawn("oopsBigSDelta3x6", "CurvedTE:ClippedTip", "dark", (0.8, 0.0, 0.0)),
+            _spawn("oopsBigSDelta375", "CurvedTE:ClippedTip", "dark", (-3.2, -0.3117, 0.0)),
+        ]
+        p_s1c = dv_dir / "s1c_top_dark_clipped.png"
+        _render_ortho_top(s1c, (0.3, 0.65), 16.5, p_s1c)
+
+        # Panel 1D: Perspective Hero of all 3 Deltas (Tiled, Smooth, Dark)
+        s1d = [
+            _spawn("oopsBigSDelta6x6", "CurvedTE:SharpCorner", "white", (7.4, 0.0, 0.0)),
+            _spawn("oopsBigSDelta3x6", "CurvedTE:SharpCorner", "smooth", (0.6, 0.0, 0.0)),
+            _spawn("oopsBigSDelta375", "CurvedTE:ClippedTip", "dark", (-3.4, -0.3117, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-2.8, 13.8, 8.8), (0.6, 0.5, 0.0), lens=40.0)
+        p_s1d = dv_dir / "s1d_persp_trio.png"
+        bpy.context.scene.render.filepath = str(p_s1d)
+        bpy.ops.render.render(write_still=True)
+        _clear(s1d)
+
+        _composite_2x2_sheet(
+            [p_s1a, p_s1b, p_s1c, p_s1d],
+            [
+                "TOP ORTHO - SHUTTLE WHITE (TILED) | 3.75m (L) | 3x6m (C) | 6x6m (R)",
+                "TOP ORTHO - STOCK WHITE (SMOOTH) | 3.75m (L) | 3x6m (C) | 6x6m (R)",
+                "TOP ORTHO - DARK THERMAL (CLIPPED TIP) | 3.75m (L) | 3x6m (C) | 6x6m (R)",
+                "PERSPECTIVE HERO - TILED WHITE (L) | SMOOTH WHITE (C) | DARK THERMAL (R)",
+            ],
+            "OOPS AEROSPACE - FLUSH-EDGE RIGHT-ANGLE BIG-S DELTA WING FAMILY (TOP ORTHO & FINISHES)",
+            "oopsBigSDelta6x6 (45 deg, 17.7 m2, 300 LF) | oopsBigSDelta3x6 (63.4 deg, 8.8 m2, 150 LF) | oopsBigSDelta375 (45 deg, 7.0 m2, 120 LF)",
+            SCRATCH_DELTA_RENDERS_DIR / "01_top_ortho_family.png",
+        )
+
+        # --- SHEET 2: 02_bottom_and_variants.png (Underside Normals + Edge x Tip Matrix) ---
+        # Panel 2A: Explicit Underside Verification (180 deg X-flip) — verify zero inverted normals / backface holes!
+        floor_obj.hide_render = True
+        s2a = [
+            _spawn("oopsBigSDelta6x6", "CurvedTE:SharpCorner", "white", (7.4, 0.0, 0.0), extra_rot_deg=(180.0, 0.0, 0.0)),
+            _spawn("oopsBigSDelta6x6", "FlushTE:ClippedTip", "smooth", (0.2, 0.0, 0.0), extra_rot_deg=(180.0, 0.0, 0.0)),
+            _spawn("oopsBigSDelta375", "FlatSlab:SharpCorner", "dark", (-6.2, 0.0, 0.0), extra_rot_deg=(180.0, 0.0, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-1.8, -16.2, 10.6), (-0.8, -0.4, 0.0), lens=36.0)
+        p_s2a = dv_dir / "s2a_bottom_normals.png"
+        bpy.context.scene.render.filepath = str(p_s2a)
+        bpy.ops.render.render(write_still=True)
+        _clear(s2a)
+        floor_obj.hide_render = False
+
+        # Panel 2B: Edge Style Trio (FlatSlab L | FlushTE C | CurvedTE R from aft -Y camera, SharpCorner, Tiled White)
+        s2b = [
+            _spawn("oopsBigSDelta375", "CurvedTE:SharpCorner", "white", (6.0, 0.0, 0.0)),
+            _spawn("oopsBigSDelta375", "FlushTE:SharpCorner", "white", (1.6, 0.0, 0.0)),
+            _spawn("oopsBigSDelta375", "FlatSlab:SharpCorner", "white", (-2.8, 0.0, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-0.4, -12.6, 6.0), (-0.3, -0.2, 0.0), lens=36.0)
+        p_s2b = dv_dir / "s2b_edge_trio_aft.png"
+        bpy.context.scene.render.filepath = str(p_s2b)
+        bpy.ops.render.render(write_still=True)
+        _clear(s2b)
+
+        # Panel 2C: Wingtip Comparison Macro (SharpCorner vs ClippedTip anodized end-rib, framed cleanly)
+        s2c = [
+            _spawn("oopsBigSDelta6x6", "CurvedTE:SharpCorner", "white", (5.95, 2.2, 0.0)),
+            _spawn("oopsBigSDelta6x6", "CurvedTE:ClippedTip", "white", (5.95, -2.0, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-3.8, -4.6, 2.5), (1.1, -1.6, 0.0), lens=42.0)
+        p_s2c = dv_dir / "s2c_tip_macro.png"
+        bpy.context.scene.render.filepath = str(p_s2c)
+        bpy.ops.render.render(write_still=True)
+        _clear(s2c)
+
+        # Panel 2D: Edge Style Trio (CurvedTE L | FlushTE C | FlatSlab R from fwd +Y camera, ClippedTip, Dark Thermal)
+        s2d = [
+            _spawn("oopsBigSDelta375", "CurvedTE:ClippedTip", "dark", (6.0, 0.0, 0.0)),
+            _spawn("oopsBigSDelta375", "FlushTE:ClippedTip", "dark", (1.6, 0.0, 0.0)),
+            _spawn("oopsBigSDelta375", "FlatSlab:ClippedTip", "dark", (-2.8, 0.0, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-0.4, 12.6, 6.0), (-0.3, 0.2, 0.0), lens=36.0)
+        p_s2d = dv_dir / "s2d_edge_trio_dark.png"
+        bpy.context.scene.render.filepath = str(p_s2d)
+        bpy.ops.render.render(write_still=True)
+        _clear(s2d)
+
+        _composite_2x2_sheet(
+            [p_s2a, p_s2b, p_s2c, p_s2d],
+            [
+                "UNDERSIDE 180-DEG FLIP - BOTTOM SKIN NORMAL & WINDING VERIFICATION",
+                "AFT VIEW - FLAT SLAB (L) | FLUSH TE (C) | CURVED TE (R) [SHARP CORNER]",
+                "WINGTIP MACRO - CRISP 45-DEG SHARP CORNER (BACK) vs CLIPPED TIP RIB (FRONT)",
+                "FWD VIEW - CURVED TE (L) | FLUSH TE (C) | FLAT SLAB (R) [CLIPPED, DARK]",
+            ],
+            "OOPS BIG-S RIGHT-ANGLE DELTA - UNDERSIDE AUDIT, EDGE STYLES & WINGTIP VARIANTS",
+            "Orthogonal B9PartSwitch - edgeSwitch (CurvedTE / FlushTE / FlatSlab) x tipSwitch (SharpCorner / ClippedTip) x finishSwitch",
+            SCRATCH_DELTA_RENDERS_DIR / "02_bottom_and_variants.png",
+        )
+
+        # --- SHEET 3: 03_seam_closeup_assembly.png (Square + Delta + FlushTE + Straight Elevon) ---
+        def _build_wing_assembly(fin: str) -> list[Any]:
+            is_dark = fin == "dark"
+            items = [
+                # Aft inboard: 6x6 Square Connector (FlatLE) spanning X in [0, 5.95], Y in [-2.1867, +3.7602]
+                _spawn("oopsBigSWingSquare", "FlatLE", fin, (5.95, 0.0, 0.0)),
+                # Fwd inboard: 6x6 Right-Angle Delta (FlushTE) mated flush at Y = +3.7602!
+                _spawn("oopsBigSDelta6x6", "FlushTE:SharpCorner", fin, (5.95, 5.9469, 0.0)),
+                # Outboard: 6x6 Right-Angle Delta (CurvedTE) mated flush at X = 0.0!
+                _spawn("oopsBigSDelta6x6", "CurvedTE:SharpCorner", fin, (0.0, 0.0, 0.0)),
+            ]
+            # Two Big-S Straight Elevons mounted flush along the continuous 11.9 m trailing edge (Y = -2.1867)
+            e1 = _spawn_elevon(is_dark, (3.0, -2.1867, 0.0))
+            e2 = _spawn_elevon(is_dark, (-1.6, -2.1867, 0.0))
+            if e1:
+                items.append(e1)
+            if e2:
+                items.append(e2)
+            return items
+
+        # Panel 3A: Full Seamless Spaceplane Wingbox — Shuttle White (Tiled)
+        s3a = _build_wing_assembly("white")
+        _aim_camera(cam_obj, (-5.5, 16.5, 12.5), (0.6, 2.0, 0.0), lens=38.0)
+        p_s3a = dv_dir / "s3a_assembly_tiled.png"
+        bpy.context.scene.render.filepath = str(p_s3a)
+        bpy.ops.render.render(write_still=True)
+        _clear(s3a)
+
+        # Panel 3B: Full Seamless Spaceplane Wingbox — Stock White (Smooth)
+        s3b = _build_wing_assembly("smooth")
+        _aim_camera(cam_obj, (-5.5, 16.5, 12.5), (0.6, 2.0, 0.0), lens=38.0)
+        p_s3b = dv_dir / "s3b_assembly_smooth.png"
+        bpy.context.scene.render.filepath = str(p_s3b)
+        bpy.ops.render.render(write_still=True)
+        _clear(s3b)
+
+        # Panel 3C: Seam Closeup — Square (FlatLE) + Delta (FlushTE) + Delta (CurvedTE) Triple Junction (Tiled)
+        s3c = _build_wing_assembly("white")
+        _aim_camera(cam_obj, (-3.6, 8.8, 3.8), (0.4, 3.4, 0.05), lens=50.0)
+        p_s3c = dv_dir / "s3c_seam_junction_tiled.png"
+        bpy.context.scene.render.filepath = str(p_s3c)
+        bpy.ops.render.render(write_still=True)
+        _clear(s3c)
+
+        # Panel 3D: Seam Closeup — Square + Delta + Straight Elevon Trailing Edge Mate (Smooth White)
+        s3d = _build_wing_assembly("smooth")
+        _aim_camera(cam_obj, (-3.8, -7.8, 3.1), (0.5, -2.1, 0.0), lens=50.0)
+        p_s3d = dv_dir / "s3d_seam_elevon_smooth.png"
+        bpy.context.scene.render.filepath = str(p_s3d)
+        bpy.ops.render.render(write_still=True)
+        _clear(s3d)
+
+        _composite_2x2_sheet(
+            [p_s3a, p_s3b, p_s3c, p_s3d],
+            [
+                "FULL 12m COMPOUND DELTA ASSEMBLY - SHUTTLE WHITE (TILED)",
+                "FULL 12m COMPOUND DELTA ASSEMBLY - STOCK WHITE (SMOOTH)",
+                "SEAM CLOSEUP - SQUARE (FlatLE) + DELTA (FlushTE) + DELTA (CurvedTE) [TILED]",
+                "SEAM CLOSEUP - SQUARE + DELTA + STRAIGHT ELEVON TRAILING EDGE [SMOOTH]",
+            ],
+            "OOPS BIG-S MODULAR WINGBOX SEAM VERIFICATION (SQUARE + RIGHT-ANGLE DELTAS + ELEVONS)",
+            "Zero Z-Fighting | Flush 0.648m Fore-Aft & Spanwise Seams | Aligned 1x1 Panel Grid | Seamless Straight Elevon Trailing Edge",
+            SCRATCH_DELTA_RENDERS_DIR / "03_seam_closeup_assembly.png",
+        )
+
+        # --- SHEET 4: 04_finish_comparison.png (Stock White Match + Cross-Matched Finishes) ---
+        # Panel 4A: Stock Delta (R) mated flush to OOPS Rect (C, Stock White Smooth) + OOPS Delta 6x6 (L, Stock White Smooth)
+        s4a = [
+            _spawn("oopsBigSDelta6x6", "CurvedTE:SharpCorner", "smooth", (8.925, 0.0, 0.0)),
+            _spawn("oopsBigSWingRect", "CurvedLE", "smooth", (2.975, 0.0, 0.0)),
+            _spawn_stock_dv(False, (0.0, 0.0, 0.0)),
+        ]
+        _aim_camera(cam_obj, (0.5, 14.5, 9.2), (1.8, 0.6, 0.0), lens=38.0)
+        p_s4a = dv_dir / "s4a_stock_smooth_match.png"
+        bpy.context.scene.render.filepath = str(p_s4a)
+        bpy.ops.render.render(write_still=True)
+        _clear(s4a)
+
+        # Panel 4B: OOPS Square (L) + OOPS Delta 6x6 (R) in Tiled Shuttle White vs Dark Thermal
+        s4b = [
+            _spawn("oopsBigSWingRect", "CurvedLE", "white", (6.2, 0.0, 0.0)),
+            _spawn("oopsBigSDelta6x6", "CurvedTE:SharpCorner", "white", (3.225, 0.0, 0.0)),
+            _spawn("oopsBigSWingRect", "CurvedLE", "dark", (-3.8, 0.0, 0.0)),
+            _spawn("oopsBigSDelta6x6", "CurvedTE:SharpCorner", "dark", (-6.775, 0.0, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-2.8, 17.2, 11.2), (-2.2, 0.5, 0.0), lens=38.0)
+        p_s4b = dv_dir / "s4b_tiled_and_dark.png"
+        bpy.context.scene.render.filepath = str(p_s4b)
+        bpy.ops.render.render(write_still=True)
+        _clear(s4b)
+
+        # Panel 4C & 4D: Unlit 1:1 sRGB Albedo Swatch Comparisons (Stock White vs OOPS Smooth White & OOPS Tiled White)
+        sw_arr = _load_image_raw_rgba(STOCK_WHITE_TEX, flip_v=True)
+        sm_arr = _load_image_raw_rgba(PARTS_OUT_DIR / f"{DIFF_SMOOTH_WHITE_STEM}.png", flip_v=False)
+        tw_arr = _load_image_raw_rgba(PARTS_OUT_DIR / f"{DIFF_WHITE_STEM}.png", flip_v=False)
+
+        p_s4c = dv_dir / "s4c_swatch_smooth.png"
+        _build_unlit_swatch_panel(sw_arr, sm_arr, is_dark=False, out_path=p_s4c)
+
+        p_s4d = dv_dir / "s4d_swatch_tiled.png"
+        _build_unlit_swatch_panel(sw_arr, tw_arr, is_dark=False, out_path=p_s4d)
+
+        _composite_2x2_sheet(
+            [p_s4a, p_s4b, p_s4c, p_s4d],
+            [
+                "SMOOTH WHITE MATCH - OOPS DELTA (L) + OOPS RECT (C) + STOCK DELTA (R)",
+                "CROSS-MATCHED FINISHES - TILED WHITE PAIR (L) vs DARK THERMAL PAIR (R)",
+                "UNLIT 1x1 SWATCH - STOCK ShuttleWings.dds vs OOPS STOCK WHITE (SMOOTH)",
+                "UNLIT 1x1 SWATCH - STOCK ShuttleWings.dds vs OOPS SHUTTLE WHITE (TILED)",
+            ],
+            "OOPS BIG-S WING FAMILY - CROSS-MATCHED B9 FINISH CALIBRATION (SMOOTH / TILED / DARK)",
+            "All 7 OOPS Big-S Wings share 5 colocated 2048x2048 textures (_DIFF + _NRM) with independent Smooth vs Tiled normal maps",
+            SCRATCH_DELTA_RENDERS_DIR / "04_finish_comparison.png",
+        )
+        print(f"[DeltaVerify] Rendered 4 verification sheets to {SCRATCH_DELTA_RENDERS_DIR} in {time.monotonic() - t0:.1f}s")
 
     # -------------------------------------------------------------------------
     # SHEET C: Stock Big-S Side-by-Side Comparison (`bigs_wings_stock_comparison.png`)
@@ -1795,7 +2630,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--threads", type=int, default=8, help="Cycles CPU thread count.")
     parser.add_argument(
         "--render-mode",
-        choices=("variants", "showcase", "comparison", "all", "none"),
+        choices=("variants", "showcase", "comparison", "delta_verify", "all", "none"),
         default="variants",
         help="Which Cycles PBR showcase sheet(s) to render.",
     )
@@ -1815,7 +2650,7 @@ def main() -> int:
 
     textures_exist = all(
         (PARTS_OUT_DIR / f"{stem}.png").exists()
-        for stem in (DIFF_WHITE_STEM, DIFF_DARK_STEM, NRM_STEM)
+        for stem in (DIFF_WHITE_STEM, DIFF_SMOOTH_WHITE_STEM, DIFF_DARK_STEM, NRM_STEM, NRM_SMOOTH_STEM)
     )
     if not (args.skip_bake and textures_exist):
         master_spec = WING_SPECS_BY_ID["oopsBigSWingSquare"]

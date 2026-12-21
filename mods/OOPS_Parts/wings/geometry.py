@@ -193,8 +193,10 @@ UV_ATLAS_REGIONS: dict[str, tuple[float, float, float, float]] = {
 
 TEX_SIZE: int = 2048
 DIFF_WHITE_STEM: str = "bigs_wings_white_DIFF"
+DIFF_SMOOTH_WHITE_STEM: str = "bigs_wings_smooth_white_DIFF"
 DIFF_DARK_STEM: str = "bigs_wings_dark_DIFF"
 NRM_STEM: str = "bigs_wings_NRM"
+NRM_SMOOTH_STEM: str = "bigs_wings_smooth_NRM"
 PARTS_SUBDIR: str = "OOPS_Parts/Parts/bigs_wings"
 
 
@@ -601,10 +603,10 @@ PART
         SUBTYPE
         {{
             name = ShuttleWhite
-            title = Shuttle White
+            title = Shuttle White (Tiled)
             defaultSubtypePriority = 10
-            descriptionSummary = Stock Big-S off-white TPS with charcoal RCC leading edge
-            descriptionDetail = Reentry-rated quilted white AFRSI thermal skin with segmented dark charcoal RCC leading-edge tiles and trailing-edge trim, matched to stock Big-S wings in 2x SPH mirror symmetry.
+            descriptionSummary = Quilted paneled white AFRSI TPS with charcoal RCC leading edge
+            descriptionDetail = Reentry-rated quilted white AFRSI thermal skin with panel seams, access hatches, segmented dark charcoal RCC leading-edge tiles, and trailing-edge trim.
             primaryColor = #d2d5d8
             secondaryColor = #2b2e33
             TEXTURE
@@ -613,6 +615,38 @@ PART
                 currentTexture = {DIFF_WHITE_STEM}
                 baseTransform = {spec.model_name}
                 shaderProperty = _MainTex
+            }}
+            TEXTURE
+            {{
+                texture = {PARTS_SUBDIR}/{NRM_STEM}
+                currentTexture = {NRM_STEM}
+                baseTransform = {spec.model_name}
+                isNormalMap = true
+                shaderProperty = _BumpMap
+            }}
+        }}
+        SUBTYPE
+        {{
+            name = StockWhite
+            title = Stock White (Smooth)
+            descriptionSummary = Smooth off-white TPS matching stock Big-S Delta Wing
+            descriptionDetail = Clean, smooth off-white thermal skin calibrated directly to stock C7 Aerospace Big-S wings with subtle weathering grain, dark charcoal RCC leading edge, and zero heavy panel grid lines.
+            primaryColor = #d8dadc
+            secondaryColor = #34383e
+            TEXTURE
+            {{
+                texture = {PARTS_SUBDIR}/{DIFF_SMOOTH_WHITE_STEM}
+                currentTexture = {DIFF_WHITE_STEM}
+                baseTransform = {spec.model_name}
+                shaderProperty = _MainTex
+            }}
+            TEXTURE
+            {{
+                texture = {PARTS_SUBDIR}/{NRM_SMOOTH_STEM}
+                currentTexture = {NRM_STEM}
+                baseTransform = {spec.model_name}
+                isNormalMap = true
+                shaderProperty = _BumpMap
             }}
         }}
         SUBTYPE
@@ -629,6 +663,14 @@ PART
                 currentTexture = {DIFF_WHITE_STEM}
                 baseTransform = {spec.model_name}
                 shaderProperty = _MainTex
+            }}
+            TEXTURE
+            {{
+                texture = {PARTS_SUBDIR}/{NRM_STEM}
+                currentTexture = {NRM_STEM}
+                baseTransform = {spec.model_name}
+                isNormalMap = true
+                shaderProperty = _BumpMap
             }}
         }}
     }}
@@ -675,8 +717,16 @@ def validate_cfg_text(spec: WingPartSpec, text: str) -> None:
         f"baseTransform = {spec.model_name}",
         f"currentTexture = {DIFF_WHITE_STEM}",
         f"texture = {PARTS_SUBDIR}/{DIFF_WHITE_STEM}",
+        f"texture = {PARTS_SUBDIR}/{DIFF_SMOOTH_WHITE_STEM}",
         f"texture = {PARTS_SUBDIR}/{DIFF_DARK_STEM}",
+        f"currentTexture = {NRM_STEM}",
+        f"texture = {PARTS_SUBDIR}/{NRM_STEM}",
+        f"texture = {PARTS_SUBDIR}/{NRM_SMOOTH_STEM}",
+        "isNormalMap = true",
         "shaderProperty = _MainTex",
+        "shaderProperty = _BumpMap",
+        "name = StockWhite",
+        "title = Stock White (Smooth)",
     )
     for needle in required:
         assert needle in text, f"{spec.part_id}: missing {needle!r}"

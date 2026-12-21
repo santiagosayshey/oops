@@ -1,8 +1,13 @@
 # OOPS Workspace Rules
 
+## Hardcore Career Save
+- **No Reverts / No Quicksave Reloads:** Every launch, hull loss, and crew death is permanent (`enableGroundStations = False`, `requireSignalForControl = True`, `plasmaBlackout = True`). Never suggest reverting; prove new vehicles with incremental uncrewed flight tests (`FT-1`/`FT-2`) before risking crew.
+- **No hardcore overengineering:** Permanent consequences are NOT a license to handle every edge case or build speculative recovery trees. Protect vehicles through verified hardware & pre-flight checks, honest physical margins (fuel, Δv, stall speed), leaving fiddly tasks to the operator (docking, undocking, manual takeover), and thin linear scripts (Rule 2).
+
 ## Communication & Prompt Brevity
 - **Tone — calm peer engineer / CapCom:** Plain, direct, grounded, dry-humored when warranted. Zero exclamation marks (`!`), zero hype/sycophancy ("Awesome", "Great question", "100% golden"), zero cheerleader sign-offs ("ping me when ready", "let me know how it goes").
 - **Chat replies:** Default `<= 5` short lines, bottom line first. Answer only what was asked — zero unrequested tables, headers, recaps, or future-step notes. Expand only on explicit request or compact Stage 5 rollout cards. Never explain basic KSP UI/controls the operator knows.
+- **Plain English, no aviation jargon:** Avoid shorthand/abbreviations like `Vrot`, `Vapp`, `Vtd`, `Vstall`, `MTOW`, `IAF`, `SM`, or `AGL` in chat and prompts — write out plain terms (`takeoff rotation speed`, `approach speed`, `touchdown speed`, `stall speed`, `full takeoff weight`, `height above ground`).
 - **No spin after failures:** Open with the plain cost (Δv wasted, time lost, root cause) — never "good news" or "worked out well". Check `logs/latest.log` or live telemetry before contradicting what the user sees on screen. When any command or tool fails unexpectedly, explicitly state what failed and why before moving on.
 - **Mission `wait_for_player()` / `hand_over()` prompts:** `<= 2` short lines (`<= 200` chars). State only the action and when to press Continue — zero keybinds (`'['`/`']'`), part IDs, or mission summaries. Pair navball/MechJeb shorthand (`TGT+`, `RVEL-`) with plain-English equivalents.
 - **Mission comments & docstrings:** 1-line module docstring; comments only for non-obvious *why*.
@@ -27,7 +32,7 @@
 ## Session Cadence, Paths & Tools
 - **Context & compaction:** `.agents/hooks/compaction_alert.py` alerts automatically (`300k/400k/450k/500k` + compaction). Never start new missions past `500k` or ride `>= 2` compactions — update `HANDOFF.md`, commit, and start fresh.
 - **Session start:** `.agents/hooks/session_start.py` auto-injects `tools/session_brief.py`. Load `ksp-reference` for rocket design/KSP gotchas and [docs/reference/fleet.md](file:///home/schau/code/ksp/docs/reference/fleet.md) for LV/craft specs.
-- **Mission Control V5 (`make mc`):** FastAPI + SvelteKit cockpit on `http://127.0.0.1:8765` (`/`, `/studio`, `/flights`), exposing `GET /api/telemetry`, `/api/runs`, `/api/runs/{id}/logs`, `/api/career`; writes `logs/runs/*.log` + `logs/latest.log`.
+- **Mission Control V5 (`make mc`):** Primary mission launcher & cockpit on `http://127.0.0.1:8765` (`/`, `/studio`, `/flights`); always tell the operator to launch missions from Mission Control (not raw CLI commands). Exposes `GET /api/telemetry`, `/api/runs`, `/api/runs/{id}/logs`, `/api/career`; writes `logs/runs/*.log` + `logs/latest.log`.
 - **Paths:** venv `.venv/bin/python` | KSP `/mnt/c/Program Files (x86)/Steam/steamapps/common/Kerbal Space Program` (`saves/OOPS/`, `GameData/kRPC/`) | Custom mods `mods/` (`OOPS_Parts/`, `OOPS_Patches/`) | Screenshots `/mnt/c/Program Files (x86)/Steam/userdata/1097649422/760/remote/220200/screenshots/`.
 - **Tool-first rule (`.agents/hooks.json`):** No inline `python -c` for kRPC/`.sfs`/`.craft`/`GameData/kRPC`, no shelling out to read `logs/latest.log` (use `tools/status.py --log`/`--events` or `read_file`), and no command chaining (`&&`/`;`) with `BypassSandbox=True`.
 

@@ -1824,12 +1824,19 @@ class PartConfigIndex:
     def load(cls, force_rebuild: bool = False) -> PartConfigIndex:
         mm_exists = MM_CACHE.exists()
         mm_mtime = MM_CACHE.stat().st_mtime if mm_exists else None
+        pdb_exists = PART_DATABASE.exists()
+        pdb_mtime = PART_DATABASE.stat().st_mtime if pdb_exists else None
 
         if not force_rebuild and STUDIO_INDEX_CACHE.exists():
             try:
                 cached = json.loads(STUDIO_INDEX_CACHE.read_text(encoding="utf-8"))
                 if cached.get("schema") == STUDIO_INDEX_SCHEMA and cached.get("parts"):
-                    if mm_mtime is None or abs(cached.get("mtime", 0.0) - mm_mtime) < 1.0:
+                    mm_ok = mm_mtime is None or abs(float(cached.get("mtime", 0.0)) - mm_mtime) < 0.01
+                    cached_pdb = cached.get("pdb_mtime")
+                    pdb_ok = pdb_mtime is None or (
+                        cached_pdb is not None and abs(float(cached_pdb) - pdb_mtime) < 0.01
+                    )
+                    if mm_ok and pdb_ok:
                         return cls(cached["parts"])
             except Exception:
                 pass
@@ -1852,7 +1859,15 @@ class PartConfigIndex:
                 delete=False,
             ) as tf:
                 tmp_path = Path(tf.name)
-                json.dump({"schema": STUDIO_INDEX_SCHEMA, "mtime": mm_mtime, "parts": parts}, tf)
+                json.dump(
+                    {
+                        "schema": STUDIO_INDEX_SCHEMA,
+                        "mtime": mm_mtime,
+                        "pdb_mtime": pdb_mtime,
+                        "parts": parts,
+                    },
+                    tf,
+                )
             os.replace(tmp_path, STUDIO_INDEX_CACHE)
         except OSError:
             if tmp_path is not None:
@@ -1958,6 +1973,11 @@ def _resolve_part_models(spec: dict[str, Any]) -> list[tuple[Path, Vec3, Vec3, V
     if p is not None:
         resolved.append((p, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (rf, rf, rf)))
     return resolved
+
+
+def resolve_part_mu_paths(spec: dict[str, Any]) -> list[Path]:
+    """Return resolved .mu file paths referenced by a PartSpec."""
+    return [p for p, _, _, _ in _resolve_part_models(spec)]
 
 
 def _compute_smooth_normals(positions: list[float], indices: list[int]) -> list[float]:

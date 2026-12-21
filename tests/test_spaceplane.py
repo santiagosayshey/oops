@@ -285,12 +285,29 @@ class TestReentrySpaceplaneProfile(unittest.TestCase):
         self.assertIsInstance(res, Ok)
         self.assertEqual(
             (dp.entry.angle, dp.high_altitude.angle, dp.low_altitude.angle, dp.final_approach.angle),
-            (30.0, 25.0, 15.0, 5.0),
+            reentry.SPACEPLANE_DESCENT_ANGLES,
         )
+        self.assertEqual(reentry.SPACEPLANE_DESCENT_ANGLES, (30.0, 20.0, 15.0, 5.0))
         for node in (dp.entry, dp.high_altitude, dp.low_altitude, dp.final_approach):
             self.assertEqual(node.mode, "aoa_enum")
         # Default sm_sep_bias_deg for spaceplane is 0.0 -> aims directly at target_lon (-73.8)
         body.surface_position.assert_called_once_with(-0.05, -73.8, "srf")
+
+        # Spaceplane profile defaults (when pe_km & target_lon omitted): Pe 40 km, lon -79.0, bias 0.0
+        body.surface_position.reset_mock()
+        tr.impact_position.return_value = (-79.0, -0.05, 0.0)
+        pe_radii_seen: list[float] = []
+
+        def _rec_sp_dv(_r, _v, target_pe_r, _mu):
+            pe_radii_seen.append(target_pe_r)
+            return 70.0
+
+        with patch("fsw.reentry._retrograde_dv_for_pe", side_effect=_rec_sp_dv):
+            res_def = reentry.deorbit_to_ksc(ctx, profile="spaceplane", autowarp=False, wait_comms=False)
+
+        self.assertIsInstance(res_def, Ok)
+        self.assertAlmostEqual(pe_radii_seen[0], 640_000.0, places=1)
+        body.surface_position.assert_called_once_with(-0.05, -79.0, "srf")
 
         # Invalid profile returns Failed cleanly
         bad = reentry.deorbit_to_ksc(ctx, profile="glider", autowarp=False, wait_comms=False)
@@ -538,10 +555,16 @@ class TestSpaceplaneHelpersAndFlights(unittest.TestCase):
         ):
             res = spaceplane.land_spaceplane_at_ksc(ctx)
 
+        # Verify 4-band AoA matches Trajectories altitude bands exactly
+        self.assertEqual(spaceplane._reentry_target_aoa(40.0), 30.0)
+        self.assertEqual(spaceplane._reentry_target_aoa(24.0), 20.0)
+        self.assertEqual(spaceplane._reentry_target_aoa(13.0), 15.0)
+        self.assertEqual(spaceplane._reentry_target_aoa(2.0), 5.0)
+
         self.assertIsInstance(res, Ok)
         mock_warp_alt.assert_called_once_with(ctx, 72.0, falling=True, lead_s=10.0)
-        # AoA stepped 30 -> 15 -> 5
-        self.assertEqual(aoas_seen, [30.0, 15.0, 5.0])
+        # AoA stepped across synced Trajectories bands: 65km -> 30, 24km -> 20, 13km -> 15
+        self.assertEqual(aoas_seen, [30.0, 20.0, 15.0])
         # Uncrewed blackout engaged SAS stability_assist then released it
         self.assertIn(True, sas_history)
         self.assertEqual(ctx.vessel.control.sas_mode, "stability_assist")
@@ -558,6 +581,388 @@ class TestSpaceplaneHelpersAndFlights(unittest.TestCase):
         mock_autoland.assert_called_once()
         self.assertEqual(mock_autoland.call_args.args[1], "KSC")
         self.assertEqual(mock_autoland.call_args.kwargs["prefer_end"], "09")
+
+
+class TestSpaceplaneControlsAndFleet(unittest.TestCase):
+    def test_apply_aircraft_pid_clamps_zero_ki_against_nan(self) -> None:
+        ap = SimpleNamespace()
+        ctx = SimpleNamespace(mj=SimpleNamespace(aircraft_autopilot=ap))
+        pid = aircraft.AircraftPidConfig(
+            pit_kp=1.1, pit_ki=0.0, pit_kd=0.8,
+            rol_kp=0.35, rol_ki=-0.5, rol_kd=0.6,
+            yaw_kp=0.6, yaw_ki=0.05, yaw_kd=0.15,
+            acc_kp=0.25, acc_ki=0.0, acc_kd=0.05,
+        )
+        aircraft.apply_aircraft_pid(ctx, pid)
+        self.assertEqual(ap.pit_kp, 1.1)
+        self.assertAlmostEqual(ap.pit_ki, 1e-4)
+        self.assertAlmostEqual(ap.rol_ki, 1e-4)
+        self.assertAlmostEqual(ap.yaw_ki, 0.05)
+        self.assertAlmostEqual(ap.acc_ki, 1e-4)
+
+    def test_authority_schedule_and_scheduler_rate_limit_deadband_and_airbrake_skip(self) -> None:
+        sched = aircraft.AuthoritySchedule()
+        # Pitch: q_ref=5, max=100, min=12
+        self.assertAlmostEqual(sched.target_pct(5.0, pitch=True, roll=False, yaw=False), 100.0)
+        self.assertAlmostEqual(sched.target_pct(20.0, pitch=True, roll=False, yaw=False), 25.0)
+        self.assertAlmostEqual(sched.target_pct(100.0, pitch=True, roll=False, yaw=False), 12.0)
+        # Mixed pitch+roll takes min(auth_pitch, auth_roll): at q=10 kPa -> pitch=50, roll=32 -> 32
+        self.assertAlmostEqual(sched.target_pct(10.0, pitch=True, roll=True, yaw=False), 32.0)
+
+        airbrake = SimpleNamespace(
+            part=SimpleNamespace(name="airbrake1"),
+            pitch_enabled=True, roll_enabled=False, yaw_enabled=False,
+            authority_limiter=100.0,
+        )
+        elevon = SimpleNamespace(
+            part=SimpleNamespace(name="elevon"),
+            pitch_enabled=True, roll_enabled=True, yaw_enabled=False,
+            authority_limiter=100.0,
+        )
+        disabled_cs = SimpleNamespace(
+            part=SimpleNamespace(name="inactive"),
+            pitch_enabled=False, roll_enabled=False, yaw_enabled=False,
+            authority_limiter=100.0,
+        )
+        vessel = SimpleNamespace(
+            situation=SimpleNamespace(name="flying"),
+            parts=SimpleNamespace(
+                all=[airbrake, elevon, disabled_cs],
+                control_surfaces=[airbrake, elevon, disabled_cs],
+            ),
+        )
+
+        dyn = aircraft.DynamicAuthorityScheduler(sched)
+        # First tick at q=10 kPa -> elevon=32.0, airbrake/disabled untouched
+        self.assertEqual(dyn.update(vessel, q_kpa=10.0, now=1.0), 1)
+        self.assertAlmostEqual(elevon.authority_limiter, 32.0)
+        self.assertAlmostEqual(airbrake.authority_limiter, 100.0)
+        self.assertAlmostEqual(disabled_cs.authority_limiter, 100.0)
+        # Rate-limited (< 0.5 s)
+        self.assertEqual(dyn.update(vessel, q_kpa=20.0, now=1.2), 0)
+        # Deadband (< 1.0% change)
+        self.assertEqual(dyn.update(vessel, q_kpa=10.1, now=2.0), 0)
+        # Significant change after 0.5 s -> q=20 kPa -> roll=16.0
+        self.assertEqual(dyn.update(vessel, q_kpa=20.0, now=2.6), 1)
+        self.assertAlmostEqual(elevon.authority_limiter, 16.0)
+        # restore(only_if_landed=True) refuses while flying, restores when landed
+        self.assertEqual(dyn.restore(vessel, only_if_landed=True), 0)
+        self.assertAlmostEqual(elevon.authority_limiter, 16.0)
+        vessel.situation.name = "landed"
+        self.assertEqual(dyn.restore(vessel, only_if_landed=True), 1)
+        self.assertAlmostEqual(elevon.authority_limiter, 100.0)
+
+    def test_autoland_part_loss_guard_and_pid_clamp_application(self) -> None:
+        from fsw.outcomes import Failed
+
+        ap = SimpleNamespace(
+            enabled=False,
+            pitch_up_limit=15.0,
+            pitch_down_limit=10.0,
+            roll_limit=25.0,
+            bank_angle=25.0,
+        )
+        approach = MagicMock()
+        approach.runways = ["KSC Runway 27"]
+        approach.distance_to_runway = 3000.0
+        approach.state = "Proceeding"
+        approach.enabled = True
+
+        parts_list = [object() for _ in range(100)]
+        vessel = MagicMock()
+        vessel.name = "Helios 2"
+        vessel.situation = SimpleNamespace(name="flying")
+        vessel.orbit.body = SimpleNamespace(name="Kerbin", reference_frame="srf")
+        vessel.control = SimpleNamespace(
+            sas=False, abort=False, gear=False, brakes=False, thrust_reversers=False, throttle=0.5,
+        )
+        vessel.parts = SimpleNamespace(all=parts_list, control_surfaces=[])
+        vessel.flight.return_value = SimpleNamespace(
+            heading=270.0, pitch=2.0, roll=0.0, speed=95.0, horizontal_speed=94.0,
+            vertical_speed=-3.0, surface_altitude=250.0, mean_altitude=320.0,
+            latitude=-0.05, longitude=-74.5, dynamic_pressure=5000.0,
+        )
+
+        ctx = MagicMock()
+        ctx.vessel = vessel
+        ctx.autowarp = False
+        ctx.mj.aircraft_autopilot = ap
+        ctx.mj.aircraft_approach = approach
+        ctx.mj.utilities.thrust = SimpleNamespace()
+        ctx.recorder = None
+
+        # Drop 2 parts on the first poll after _engage_approach()
+        def _drop_parts():
+            parts_list.pop()
+            parts_list.pop()
+
+        approach.autoland.side_effect = _drop_parts
+        from fsw.fleet import HELIOS2_PID
+
+        with patch("fsw.aircraft.time.sleep", return_value=None):
+            res = aircraft.autoland_runway(
+                ctx,
+                "KSC",
+                prefer_end="27",
+                pid_config=HELIOS2_PID,
+                pitch_up_limit=12.0,
+                pitch_down_limit=8.0,
+                roll_limit=20.0,
+            )
+
+        self.assertIsInstance(res, Failed)
+        self.assertIn("100 -> 98 parts", res.reason)
+        self.assertEqual(ap.pitch_up_limit, 12.0)
+        self.assertEqual(ap.pitch_down_limit, 8.0)
+        self.assertEqual(ap.roll_limit, 20.0)
+        self.assertEqual(ap.pit_kp, HELIOS2_PID.pit_kp)
+        self.assertTrue(vessel.control.brakes)
+
+    def test_aero_warp_governor_user_warp_mode_never_ramps_and_enforces_safety(self) -> None:
+        ctx = _make_ctx()
+        ctx.autowarp = True
+        ctx.sc.physics_warp_factor = 0
+        gov = aircraft.AeroWarpGovernor(
+            max_warp=4,
+            step_up_s=1.0,
+            min_agl_m=1000.0,
+            max_roll_deg=6.0,
+            max_hdg_err_deg=6.0,
+            max_pitch_deg=15.0,
+            max_vs_ms=15.0,
+            tiered=True,
+            auto_ramp=False,
+            label="test_user_warp",
+        )
+
+        # Calm flight at 1x -> never ramps up even well past step_up_s
+        self.assertEqual(
+            gov.update(ctx, roll_deg=0.0, pitch_deg=1.0, vs_ms=0.0, agl_m=1800.0, hdg_err_deg=0.5, now=1.0),
+            1,
+        )
+        self.assertEqual(
+            gov.update(ctx, roll_deg=0.0, pitch_deg=1.0, vs_ms=0.0, agl_m=1800.0, hdg_err_deg=0.5, now=10.0),
+            1,
+        )
+        self.assertEqual(ctx.sc.physics_warp_factor, 0)
+
+        # User manually presses Alt+. twice -> 3x (physics_warp_factor=2); calm flight keeps 3x untouched
+        ctx.sc.physics_warp_factor = 2
+        self.assertEqual(
+            gov.update(ctx, roll_deg=1.0, pitch_deg=1.0, vs_ms=0.0, agl_m=1800.0, hdg_err_deg=1.0, now=12.0),
+            3,
+        )
+        self.assertEqual(ctx.sc.physics_warp_factor, 2)
+
+        # Turn (|roll| > max_roll_deg) -> immediately snaps user's warp to 1x
+        self.assertEqual(
+            gov.update(ctx, roll_deg=12.0, pitch_deg=1.0, vs_ms=0.0, agl_m=1800.0, hdg_err_deg=1.0, now=12.5),
+            1,
+        )
+        self.assertEqual(ctx.sc.physics_warp_factor, 0)
+
+        # Low AGL (< min_agl_m) -> immediately snaps user's warp to 1x
+        ctx.sc.physics_warp_factor = 1
+        self.assertEqual(
+            gov.update(ctx, roll_deg=0.0, pitch_deg=1.0, vs_ms=0.0, agl_m=600.0, hdg_err_deg=0.0, now=13.0),
+            1,
+        )
+        self.assertEqual(ctx.sc.physics_warp_factor, 0)
+
+        # Phase lock (allow_warp=False) -> immediately snaps user's warp to 1x
+        ctx.sc.physics_warp_factor = 2
+        self.assertEqual(
+            gov.update(
+                ctx,
+                roll_deg=0.0,
+                pitch_deg=1.0,
+                vs_ms=0.0,
+                agl_m=1800.0,
+                allow_warp=False,
+                phase_lock_reason="gear deploy",
+                now=13.5,
+            ),
+            1,
+        )
+        self.assertEqual(ctx.sc.physics_warp_factor, 0)
+
+        # Oscillation rate spike -> immediately snaps user's warp to 1x
+        ctx.sc.physics_warp_factor = 1  # 2x
+        self.assertEqual(
+            gov.update(ctx, roll_deg=0.0, pitch_deg=0.0, vs_ms=0.0, agl_m=1800.0, now=20.0),
+            2,
+        )
+        # +4 deg pitch in 0.2 s real-time (0.4 s sim-time -> 10 deg/s > 5 deg/s limit)
+        self.assertEqual(
+            gov.update(ctx, roll_deg=0.0, pitch_deg=4.0, vs_ms=0.0, agl_m=1800.0, now=20.2),
+            1,
+        )
+        self.assertEqual(ctx.sc.physics_warp_factor, 0)
+
+        # force_drop detects user's live physics_warp_factor and drops to 1x
+        ctx.sc.physics_warp_factor = 2
+        gov.force_drop(ctx, reason="touchdown", now=25.0)
+        self.assertEqual(ctx.sc.physics_warp_factor, 0)
+        self.assertEqual(gov.current_warp, 1)
+
+    def test_deploy_drag_chutes_only_deploys_drag_and_drogue_chutes(self) -> None:
+        stock_drogue = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
+        stock_drogue.part = SimpleNamespace(name="radialDrogue", title="Mk12-R Radial-Mount Drogue Chute", modules=[])
+
+        stock_main = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
+        stock_main.part = SimpleNamespace(name="parachuteSingle", title="Mk16 Parachute", modules=[])
+
+        rc_drag = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
+        rc_drag.part = SimpleNamespace(
+            name="RC_radial",
+            title="RealChute Radial Chute",
+            modules=[
+                SimpleNamespace(
+                    name="RealChuteModule",
+                    field_list=[SimpleNamespace(name="caseName", gui_name="Case", value="Drag", bool_value=False)],
+                    config="deployOnGround = True",
+                    event_list=[],
+                    action_list=[],
+                )
+            ],
+        )
+
+        rc_main = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
+        rc_main.part = SimpleNamespace(
+            name="RC_cone",
+            title="RealChute Cone Chute",
+            modules=[
+                SimpleNamespace(
+                    name="RealChuteModule",
+                    field_list=[SimpleNamespace(name="caseName", gui_name="Case", value="Main", bool_value=False)],
+                    config="deployOnGround = False\ncaseName = Main",
+                    event_list=[],
+                    action_list=[],
+                )
+            ],
+        )
+
+        rc_dual = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
+        rc_dual.part = SimpleNamespace(
+            name="RC_cone_double",
+            title="RealChute Cone Double Chute",
+            modules=[
+                SimpleNamespace(
+                    name="RealChuteModule",
+                    field_list=[SimpleNamespace(name="caseName", gui_name="Case", value="Dual", bool_value=False)],
+                    config="deployOnGround = False\ntypeID = 0\ntypeID = 1",
+                    event_list=[],
+                    action_list=[],
+                )
+            ],
+        )
+
+        cut_drogue = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="cut"))
+        cut_drogue.part = SimpleNamespace(name="parachuteDrogue", title="Mk25 Parachute", modules=[])
+
+        vessel = SimpleNamespace(
+            parts=SimpleNamespace(parachutes=[stock_drogue, stock_main, rc_drag, rc_main, rc_dual, cut_drogue])
+        )
+        deployed = aircraft._deploy_drag_chutes(vessel)
+
+        self.assertEqual(deployed, 2)
+        stock_drogue.deploy.assert_called_once()
+        rc_drag.deploy.assert_called_once()
+        stock_main.deploy.assert_not_called()
+        rc_main.deploy.assert_not_called()
+        rc_dual.deploy.assert_not_called()
+        cut_drogue.deploy.assert_not_called()
+
+    def test_helios2_satisfies_spaceplane_protocol_and_mass_routing(self) -> None:
+        from fsw import Helios2, Spaceplane
+
+        craft = MagicMock()
+        craft.vessel.mass = 235_000.0
+        craft.vessel.crew = []
+        craft.vessel.reference_frame = "vref"
+        craft.vessel.parts.with_name.return_value = []
+        craft.vessel.parts.control_surfaces = []
+        front_wheel = SimpleNamespace(
+            has_brakes=True,
+            brakes=100.0,
+            part=SimpleNamespace(position=lambda _ref: (0.0, 12.0, 0.0)),
+        )
+        rear_wheel = SimpleNamespace(
+            has_brakes=True,
+            brakes=70.0,
+            part=SimpleNamespace(position=lambda _ref: (0.0, -4.0, 0.0)),
+        )
+        craft.vessel.parts.wheels = [front_wheel, rear_wheel]
+        craft.vessel.parts.all = [front_wheel.part, rear_wheel.part]
+        craft.vessel.resources.amount.return_value = 5000.0
+        craft.set_engine_mode.return_value = 4
+        craft.start_fuel_cells.return_value = 1
+        craft.mission.dry_run = False
+        craft.takeoff_runway.return_value = Ok()
+        craft.ssto_to_orbit.return_value = Ok()
+        craft.autoland_runway.return_value = Ok()
+        craft.align_approach_gate.return_value = Ok()
+        craft.cruise_to_coords.return_value = Ok()
+        craft.land_spaceplane_at_ksc.return_value = Ok()
+
+        ship = Helios2(craft)
+        self.assertIsInstance(ship, Spaceplane)
+
+        # Preflight sets 0% front nose brakes and 150% rear main brakes
+        ship.preflight(max_crew=0)
+        self.assertEqual(front_wheel.brakes, 0.0)
+        self.assertEqual(rear_wheel.brakes, 150.0)
+
+        # Heavy auto-detection (>= 160 t) + user_warp=True default on all atmospheric methods
+        ship.takeoff()
+        self.assertTrue(craft.takeoff_runway.call_args.kwargs["user_warp"])
+
+        ship.to_orbit()
+        self.assertTrue(craft.ssto_to_orbit.call_args.kwargs["user_warp"])
+
+        ship.cruise_to(-1.5, -71.9)
+        self.assertTrue(craft.cruise_to_coords.call_args.kwargs["user_warp"])
+
+        ship.return_to_ksc()
+        self.assertTrue(craft.land_spaceplane_at_ksc.call_args.kwargs["user_warp"])
+        self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["runway_end"], "auto")
+
+        ship.land_at_runway("KSC", prefer_end="27")
+        kw = craft.autoland_runway.call_args.kwargs
+        self.assertEqual(kw["approach_speed_ms"], 108.0)
+        self.assertEqual(kw["touchdown_speed_ms"], 92.0)
+        self.assertEqual(kw["pitch_up_limit"], 12.0)
+        self.assertEqual(kw["pitch_down_limit"], 8.0)
+        self.assertEqual(kw["roll_limit"], 12.0)
+        self.assertFalse(kw["reverse_thrust"])
+        self.assertTrue(kw["user_warp"])
+
+        ship.align_gate("ksc_27")
+        self.assertEqual(craft.align_approach_gate.call_args.kwargs["gate_speed_ms"], 125.0)
+        self.assertTrue(craft.align_approach_gate.call_args.kwargs["user_warp"])
+
+        # Light auto-detection (< 160 t)
+        craft.vessel.mass = 105_000.0
+        ship.land_at_runway("KSC", prefer_end="27")
+        kw_light = craft.autoland_runway.call_args.kwargs
+        self.assertEqual(kw_light["approach_speed_ms"], 78.0)
+        self.assertEqual(kw_light["touchdown_speed_ms"], 64.0)
+
+        ship.align_gate("ksc_27")
+        self.assertIsNone(craft.align_approach_gate.call_args.kwargs["gate_speed_ms"])
+
+    def test_start_fuel_cells_filters_by_fuel_input(self) -> None:
+        from fsw.payload import start_fuel_cells
+
+        rc = MagicMock()
+        rc.count = 2
+        rc.inputs.side_effect = lambda idx: ["LiquidFuel", "Oxidizer"] if idx == 0 else ["MonoPropellant"]
+        rc.active.side_effect = lambda idx: False
+        vessel = SimpleNamespace(name="Helios 2", parts=SimpleNamespace(resource_converters=[rc]))
+
+        started = start_fuel_cells(vessel, fuel="LiquidFuel")
+        self.assertEqual(started, 1)
+        rc.start.assert_called_once_with(0)
 
 
 if __name__ == "__main__":

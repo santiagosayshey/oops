@@ -41,6 +41,7 @@ from tools.aero_sim import build_aero_model, evaluate_aero, get_bodies_payload, 
 from tools.blueprint import compute_metrics as compute_blueprint_metrics, render_html as render_blueprint_html
 from tools.inspect_craft import _parse_craft_parts, _simulate_stages
 from tools.mu_parser import (
+    PART_DATABASE,
     PartConfigIndex,
     build_part_mesh,
     build_procedural_fairing,
@@ -50,11 +51,13 @@ from tools.mu_parser import (
     quat_mul,
     quat_normalize,
     quat_rotate_vec,
+    resolve_part_mu_paths,
     unity_euler_to_three_quat,
     unity_pos_to_three,
     unity_rot_to_three,
 )
 from tools.parts import (
+    MM_CACHE,
     RESOURCE_DENSITY,
     SAVE_DIR,
     _extract_subblocks,
@@ -1829,42 +1832,91 @@ def parse_flight_jsonl(flight_path: Path, *, include_series: bool = True) -> dic
 # ---------------------------------------------------------------------------
 
 
+def _safe_mtime(path: Path) -> float | None:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return None
+
+
 class StudioState:
     """Shared thread-safe backend state for OOPS Craft Studio."""
 
     def __init__(self, dist_dir: Path = DEFAULT_DIST_DIR) -> None:
         self.dist_dir = dist_dir
+        self._reload_lock = threading.RLock()
+        self._mm_mtime: float | None = _safe_mtime(MM_CACHE)
+        self._pdb_mtime: float | None = _safe_mtime(PART_DATABASE)
         self.index = PartConfigIndex.load()
         self.catalog = load_part_catalog()
         self._mesh_lock = threading.Lock()
         self._mesh_key_locks: dict[str, threading.Lock] = {}
-        self._mesh_cache: dict[str, dict[str, Any]] = {}
+        self._mesh_cache: dict[str, tuple[tuple[tuple[str, float | None], ...], dict[str, Any]]] = {}
         self._svg_lock = threading.Lock()
         self._flight_lock = threading.Lock()
         self._flight_summary_cache: dict[Path, tuple[float, int, dict[str, Any]]] = {}
 
+    def refresh_if_stale(self) -> bool:
+        """Reload part index, catalog, and clear mesh cache if KSP caches changed on disk."""
+        mm_mtime = _safe_mtime(MM_CACHE)
+        pdb_mtime = _safe_mtime(PART_DATABASE)
+        if mm_mtime == self._mm_mtime and pdb_mtime == self._pdb_mtime:
+            return False
+
+        with self._reload_lock:
+            mm_mtime = _safe_mtime(MM_CACHE)
+            pdb_mtime = _safe_mtime(PART_DATABASE)
+            if mm_mtime == self._mm_mtime and pdb_mtime == self._pdb_mtime:
+                return False
+            mm_changed = mm_mtime != self._mm_mtime
+            force_catalog = (
+                mm_changed
+                and mm_mtime is not None
+                and self._mm_mtime is not None
+                and abs(mm_mtime - self._mm_mtime) < 1.0
+            )
+            new_index = PartConfigIndex.load()
+            new_catalog = load_part_catalog(force_rebuild=force_catalog)
+            self.index = new_index
+            self.catalog = new_catalog
+            self._mm_mtime = mm_mtime
+            self._pdb_mtime = pdb_mtime
+            with self._mesh_lock:
+                self._mesh_cache.clear()
+            return True
+
+    @staticmethod
+    def _part_mu_mtimes(spec: dict[str, Any]) -> tuple[tuple[str, float | None], ...]:
+        paths = resolve_part_mu_paths(spec)
+        return tuple((str(p), _safe_mtime(p)) for p in paths)
+
     def get_mesh(self, part_name_or_title: str) -> dict[str, Any] | None:
-        spec = self.index.resolve(part_name_or_title)
+        self.refresh_if_stale()
+        index = self.index
+        spec = index.resolve(part_name_or_title)
         if spec is None:
             return None
         key = norm_name(part_name_or_title)
         canon = norm_name(spec["name"])
+        mu_mtimes = self._part_mu_mtimes(spec)
         with self._mesh_lock:
-            cached = self._mesh_cache.get(canon) or self._mesh_cache.get(key)
-            if cached is not None:
-                return cached
+            entry = self._mesh_cache.get(canon) or self._mesh_cache.get(key)
+            if entry is not None and entry[0] == mu_mtimes:
+                return entry[1]
             key_lock = self._mesh_key_locks.setdefault(canon, threading.Lock())
 
         with key_lock:
             with self._mesh_lock:
-                cached = self._mesh_cache.get(canon) or self._mesh_cache.get(key)
-            if cached is not None:
-                return cached
-            mesh = build_part_mesh(spec["name"], self.index)
+                entry = self._mesh_cache.get(canon) or self._mesh_cache.get(key)
+            if entry is not None and entry[0] == mu_mtimes:
+                return entry[1]
+            mu_mtimes = self._part_mu_mtimes(spec)
+            mesh = build_part_mesh(spec["name"], index)
             if not mesh.get("fallback", False):
                 with self._mesh_lock:
-                    self._mesh_cache[canon] = mesh
-                    self._mesh_cache[key] = mesh
+                    if self.index is index:
+                        self._mesh_cache[canon] = (mu_mtimes, mesh)
+                        self._mesh_cache[key] = (mu_mtimes, mesh)
             return mesh
 
     def list_drafts(self) -> list[dict[str, Any]]:
@@ -1903,10 +1955,12 @@ class StudioState:
             jf = BLUEPRINTS_DIR / "archive" / f"{safe_id}.json"
         if not jf.is_file():
             return None
+        self.refresh_if_stale()
+        index = self.index
         spec = json.loads(jf.read_text(encoding="utf-8"))
         mode = str(spec.get("mode", "sph")).lower()
-        parts_3d, metrics = _assemble_draft_3d(spec, self.index, self.get_mesh)
-        aero_model = build_aero_model(parts_3d, self.index, mode=mode)
+        parts_3d, metrics = _assemble_draft_3d(spec, index, self.get_mesh)
+        aero_model = build_aero_model(parts_3d, index, mode=mode)
         return {
             "id": spec.get("id") or safe_id,
             "name": spec.get("name") or safe_id,
@@ -2010,6 +2064,7 @@ class StudioState:
                 return None
         except OSError:
             return None
+        self.refresh_if_stale()
         return parse_saved_craft(target, ed, self.index, self.catalog)
 
     def list_flights(self) -> list[dict[str, Any]]:
@@ -2068,6 +2123,7 @@ class StudioState:
         return parse_flight_jsonl(target, include_series=True)
 
     def health(self) -> dict[str, Any]:
+        self.refresh_if_stale()
         with self._mesh_lock:
             n_cached = len(self._mesh_cache)
         return {

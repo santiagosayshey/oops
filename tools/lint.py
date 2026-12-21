@@ -153,10 +153,17 @@ def _load_krpc_enums() -> dict[str, frozenset[str]]:
             data = json.loads(fpath.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
-        for svc_data in data.values():
+        services = data if isinstance(data, list) else list(data.values())
+        for svc_data in services:
             if not isinstance(svc_data, dict):
                 continue
-            for ename, edata in svc_data.get("enumerations", {}).items():
+            raw_enums = svc_data.get("enumerations") or {}
+            enum_items = (
+                [(e["name"], e) for e in raw_enums if isinstance(e, dict) and "name" in e]
+                if isinstance(raw_enums, list)
+                else list(raw_enums.items())
+            )
+            for ename, edata in enum_items:
                 if ename in _CHECKED_ENUMS:
                     vals = frozenset(_krpc_snake_case(v["name"]) for v in edata.get("values", []))
                     enums[ename] = vals
@@ -243,7 +250,16 @@ def _collect_files() -> list[Path]:
     files: list[Path] = []
     for folder in ("fsw", "missions", "tools", "mc/server", "tests"):
         d = ROOT / folder
-        if d.exists():
+        if not d.exists():
+            continue
+        if folder == "fsw":
+            files.extend(
+                sorted(
+                    p for p in d.rglob("*.py")
+                    if p.is_file() and "__pycache__" not in p.parts
+                )
+            )
+        else:
             files.extend(sorted(p for p in d.glob("*.py") if p.is_file()))
     return files
 
@@ -272,7 +288,7 @@ def _fsw_import_maps(
         if isinstance(node, ast.ImportFrom):
             mod = node.module or ""
             is_fsw_abs = mod == "fsw" or mod.startswith("fsw.")
-            is_fsw_rel = is_fsw and node.level == 1
+            is_fsw_rel = is_fsw and node.level >= 1
             if not (is_fsw_abs or is_fsw_rel):
                 continue
             for alias in node.names:

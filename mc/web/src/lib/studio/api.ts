@@ -127,6 +127,10 @@ export function fetchTerrain(body: string): Promise<TerrainPayload> {
 const MESH_SCHEMA_VERSION = 9;
 const meshCache = new Map<string, Promise<MeshData>>();
 
+export function clearMeshCache(): void {
+  meshCache.clear();
+}
+
 export function fetchMesh(partName: string): Promise<MeshData> {
   const existing = meshCache.get(partName);
   if (existing) return existing;
@@ -162,8 +166,11 @@ export async function fetchMeshesBatch(
         const mesh = await fetchMesh(name);
         if (isCancelled?.()) break;
         results.set(name, mesh);
-      } catch {
-        // Keep moving if a single part mesh request fails
+      } catch (err: unknown) {
+        if (!isCancelled?.()) {
+          const detail = err instanceof Error ? err.message : String(err);
+          console.warn(`[studio] Failed to fetch mesh for "${name}": ${detail}`);
+        }
       } finally {
         loaded++;
         if (!isCancelled?.()) {
