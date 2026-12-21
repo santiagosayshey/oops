@@ -14,6 +14,53 @@
 
 Every hull loss and crew fatality is permanent. Vehicles prove themselves on uncrewed flight tests (`FT-1` / `FT-2`) before Kerbals strap in.
 
+## Career Highlight Reel
+
+Browse all 30 curated mission, orbital, surface, spaceplane, and custom-hardware frames from the career save in **[HIGHLIGHTS.md](HIGHLIGHTS.md)**.
+
+<table>
+  <tr>
+    <td width="50%">
+      <a href="HIGHLIGHTS.md#2-hestia-1-space-station--zero-debris-logistics">
+        <img src="docs/highlights/06_hestia_1_station_complete.webp" alt="Hestia 1 Space Station with Athena 2 docked in 150 km LKO" />
+      </a>
+      <br />
+      <sub><strong>Hestia 1 Space Station</strong> — 150 km LKO complex with <code>Coriolis</code> centrifuge, science lab, depot, and docked <code>Athena 2</code> on Expedition 5.</sub>
+    </td>
+    <td width="50%">
+      <a href="HIGHLIGHTS.md#4-orion--artemis-3--apollo-style-lor--hopper-campaigns">
+        <img src="docs/highlights/16_orion_3_minmus_grand_tour.webp" alt="Orion 3 crew with Phoebe 3 on Minmus Flats during the 9/9 Grand Tour" />
+      </a>
+      <br />
+      <sub><strong>Orion 3 Minmus Grand Tour</strong> — 346 km across 7 autonomous ZEM/ZEV ballistic hops closing 9/9 Minmus biomes (124/124 experiments).</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <a href="HIGHLIGHTS.md#5-ares-duna-program--sisyphus-asteroid-capture">
+        <img src="docs/highlights/18_ares_1_duna_low_orbit.webp" alt="Ares 1 orbiter and lander stack in low Duna orbit" />
+      </a>
+      <br />
+      <sub><strong>Ares 1 at Duna</strong> — Low Duna orbit prior to its dust-storm landing and 25-experiment telemetry return (+587.3 net science).</sub>
+    </td>
+    <td width="50%">
+      <a href="HIGHLIGHTS.md#7-atmospheric-aviation--ssto-spaceplanes--daedalus--helios">
+        <img src="docs/highlights/27_helios_2_hypersonic_ascent.webp" alt="Helios 2 heavy cargo SSTO climbing hypersonically into orbit" />
+      </a>
+      <br />
+      <sub><strong>Helios 2 Cargo SSTO</strong> — 214 t Mk4 heavy spaceplane (40+ t LKO cargo) climbing on <code>4× C.U.T.L.A.S.S.</code> engines; $10.3k net orbital round-trip.</sub>
+    </td>
+  </tr>
+</table>
+
+## Mission Control V5 & Craft Studio
+
+`make mc` launches the unified **FastAPI + SvelteKit** web application on `http://127.0.0.1:8765`, combining three monochrome dark-mode workspaces:
+
+- **Live Cockpit (`/`)** — Real-time kRPC orbital/surface telemetry, multi-tab mission runner with semantic log badges (`SAFE` / `PROMPT` / `ABORT`), live maneuver & warp status, career economy/contract tracker, and an embedded CapCom terminal.
+- **Craft Studio (`/studio`)** — Offline 3D `.mu` vehicle viewer and five-body wind-tunnel auditor inspecting center of mass/lift shift, static margin, landing-gear stance, tail-strike clearance, staging, and blueprint JSON drafts (`docs/blueprints/`).
+- **Flight Replay (`/flights`)** — Multi-phase 3D orbital and surface trajectory playback over real SCANsat planet terrain with UT-synced multi-craft overlays and time-series telemetry plots from `logs/flights/*.jsonl`.
+
 ## Flight Software Philosophy
 
 > **MechJeb flies, kRPC reads/triggers, Missions decide.**
