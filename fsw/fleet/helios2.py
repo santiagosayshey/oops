@@ -7,7 +7,7 @@ import time
 from ..aircraft import AircraftPidConfig, AuthoritySchedule
 from ..craft import Craft
 from ..log import get_logger
-from ..outcomes import Outcome
+from ..outcomes import Ok, Outcome
 from ..spaceplane import _disable_auto_mode_switch
 
 log = get_logger("fleet.helios2")
@@ -126,8 +126,15 @@ def _set_solar_panels(vessel, part_name: str, *, deployed: bool) -> int:
     changed = 0
     for part in vessel.parts.with_name(part_name):
         sp = getattr(part, "solar_panel", None)
-        if sp is not None and sp.deployable and bool(sp.deployed) != deployed:
-            sp.deployed = deployed
+        if sp is None or not sp.deployable:
+            continue
+        state_name = str(getattr(getattr(sp, "state", None), "name", "") or "").lower()
+        if deployed:
+            if not bool(sp.deployed) and state_name != "extending":
+                sp.deployed = True
+                changed += 1
+        elif bool(sp.deployed) or state_name in ("extended", "extending"):
+            sp.deployed = False
             changed += 1
     return changed
 
@@ -252,7 +259,7 @@ class Helios2:
             log.info("Closed %s docking nose shield.", self.DOCKING_NOSE_PART)
 
     def prepare_for_docking(self) -> None:
-        """Open the `mk4nose-docking` shield and switch control point to the docking nose."""
+        """Open the `mk4nose-docking` shield, switch control point to the docking nose, and shut down active engines."""
         v = self.craft.vessel
         if _set_nose_shield(v, self.DOCKING_NOSE_PART, open_shield=True):
             log.info("Opened %s docking nose shield.", self.DOCKING_NOSE_PART)
@@ -262,12 +269,21 @@ class Helios2:
             self.craft.set_control_from(self.DOCKING_NOSE_PART)
         else:
             log.warning("%s missing ModuleDockingNode — keeping current control point.", self.DOCKING_NOSE_PART)
+        if not self.craft.mission.dry_run:
+            shutdown = 0
+            for eng in v.parts.engines:
+                if eng.active:
+                    eng.active = False
+                    shutdown += 1
+            if shutdown:
+                log.info("Shut down %d active engine(s) for docking safety.", shutdown)
 
     def prepare_for_reentry(self) -> None:
-        """Stow dish/bay/nose-shield, restore flight control point, and lock CUTLASS engines active in ClosedCycle."""
+        """Stow dish/bay/nose-shield, restore flight control point, disable RCS, and lock CUTLASS engines active in ClosedCycle."""
         self.stow_payload()
         self.craft.set_control_from(self._flight_control_part())
         if not self.craft.mission.dry_run:
+            self.craft.vessel.control.rcs = False
             self.craft.set_engine_mode("ClosedCycle", auto_switch=False)
             self.craft.activate_engines()
         disabled = _disable_auto_mode_switch(self.craft.vessel)
@@ -312,17 +328,39 @@ class Helios2:
         user_warp: bool = True,
     ) -> Outcome:
         """Fly Helios 2 SSTO ascent to circular Kerbin orbit."""
-        return self.craft.ssto_to_orbit(
+        res = self.craft.ssto_to_orbit(
             alt_km=alt_km,
             inc_deg=inc_deg,
             rotate_speed_ms=92.0,
             rotate_pitch_deg=7.0,
             pitch_up_limit=12.0,
+            climb_pitch_deg=18.0,
+            speedrun_alt_km=15.0,
             max_skin_temp_k=1850.0,
             pid_config=self.PID,
             authority_schedule=self.AUTH,
             max_warp=max_warp,
             user_warp=user_warp,
+        )
+        if isinstance(res, Ok) and not self.craft.mission.dry_run:
+            self.craft.vessel.control.rcs = True
+            log.info("Helios 2 orbital RCS enabled.")
+        return res
+
+    def rendezvous(
+        self,
+        target_name: str,
+        *,
+        body: str | None = None,
+        max_phasing_orbits: int | None = None,
+        early_standoff_m: float | None = 600.0,
+    ) -> Outcome:
+        """Rendezvous Helios 2 with `target_name`, stopping early at `early_standoff_m` to avoid heavy close-in flips."""
+        return self.craft.rendezvous(
+            target_name,
+            body=body,
+            max_phasing_orbits=max_phasing_orbits,
+            early_standoff_m=early_standoff_m,
         )
 
     def align_gate(

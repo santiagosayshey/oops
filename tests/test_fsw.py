@@ -33,6 +33,7 @@ def _make_ctx() -> MagicMock:
     ctx.vessel.parts.parachutes = []
     ctx.vessel.parts.all = []
     ctx.vessel.crew = []
+    ctx.vessel.crew_count = 0
     ctx.vessel.type.name = "ship"
     return ctx
 
@@ -857,6 +858,98 @@ class TestRendezvous(unittest.TestCase):
         self.assertIsInstance(res_ok, Ok)
         p1.undock.assert_not_called()
         p2.undock.assert_called_once()
+
+    @patch("fsw.rendezvous.time.sleep", return_value=None)
+    def test_rendezvous_with_target_early_standoff_exits_cleanly_at_560m(self, _mock_sleep: MagicMock) -> None:
+        ctx = _make_ctx()
+        target = MagicMock()
+        target.name = "Hestia 1"
+        target.orbit.body = ctx.vessel.orbit.body
+        ctx.mj.target_controller.normal_target_exists = True
+        ctx.mj.rendezvous_autopilot.enabled = True
+        ctx.mj.rendezvous_autopilot.status = "Close to target, plotting intercept"
+        stray_node = MagicMock()
+        ctx.vessel.control.nodes = [stray_node]
+        ctx.vessel.control.throttle = 0.5
+
+        with patch("fsw.rendezvous.relative_state", return_value=(560.0, 0.4)):
+            res = rendezvous.rendezvous_with_target(
+                ctx,
+                target,
+                desired_distance=100.0,
+                wait_comms=False,
+                early_standoff_m=600.0,
+            )
+
+        self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
+        self.assertEqual(res.detail, "early standoff 560.0 m, 0.40 m/s")
+        self.assertFalse(ctx.mj.rendezvous_autopilot.enabled)
+        ctx.mj.maneuver_planner.abort_node_execution.assert_called_once()
+        self.assertEqual(ctx.vessel.control.throttle, 0.0)
+        stray_node.remove.assert_called_once()
+
+        # Consecutive-tick trigger (status not matching keywords, 2 ticks inside early_standoff_m with rel_v <= 1.5)
+        ctx2 = _make_ctx()
+        target2 = MagicMock()
+        target2.name = "Hestia 1"
+        target2.orbit.body = ctx2.vessel.orbit.body
+        ctx2.mj.target_controller.normal_target_exists = True
+        ctx2.mj.rendezvous_autopilot.enabled = True
+        ctx2.mj.rendezvous_autopilot.status = "Getting closer"
+
+        states = [(560.0, 2.5), (560.0, 0.4), (560.0, 0.4), (560.0, 0.4)]
+        call_i = {"i": 0}
+
+        def _rel(_v, _t):
+            val = states[min(call_i["i"], len(states) - 1)]
+            call_i["i"] += 1
+            return val
+
+        with patch("fsw.rendezvous.relative_state", side_effect=_rel):
+            res2 = rendezvous.rendezvous_with_target(
+                ctx2,
+                target2,
+                desired_distance=100.0,
+                wait_comms=False,
+                early_standoff_m=600.0,
+            )
+
+        self.assertIsInstance(res2, Ok)
+        assert isinstance(res2, Ok)
+        self.assertIn("early standoff 560.0 m, 0.40 m/s", res2.detail)
+        self.assertFalse(ctx2.mj.rendezvous_autopilot.enabled)
+
+        # Default early_standoff_m=None keeps MechJeb running at 560 m until MechJeb finishes at 100 m
+        ctx3 = _make_ctx()
+        target3 = MagicMock()
+        target3.name = "Hestia 1"
+        target3.orbit.body = ctx3.vessel.orbit.body
+        ctx3.mj.target_controller.normal_target_exists = True
+        ctx3.mj.rendezvous_autopilot.enabled = True
+        ctx3.mj.rendezvous_autopilot.status = "Close to target, plotting intercept"
+        seq3 = [(560.0, 0.4), (560.0, 0.4), (98.0, 0.2), (98.0, 0.2)]
+        idx3 = {"i": 0}
+
+        def _rel3(_v, _t):
+            val = seq3[min(idx3["i"], len(seq3) - 1)]
+            idx3["i"] += 1
+            if idx3["i"] >= 3:
+                ctx3.mj.rendezvous_autopilot.enabled = False
+            return val
+
+        with patch("fsw.rendezvous.relative_state", side_effect=_rel3):
+            res3 = rendezvous.rendezvous_with_target(
+                ctx3,
+                target3,
+                desired_distance=100.0,
+                wait_comms=False,
+            )
+
+        self.assertIsInstance(res3, Ok)
+        assert isinstance(res3, Ok)
+        self.assertEqual(res3.detail, "98.0 m, 0.20 m/s")
+        ctx3.mj.maneuver_planner.abort_node_execution.assert_not_called()
 
 
 class TestPayload(unittest.TestCase):

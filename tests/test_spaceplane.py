@@ -31,7 +31,10 @@ def _make_ctx() -> MagicMock:
     ctx.mj.SmartASSAutopilotMode.off = "off"
     ctx.vessel.name = "Helios 2"
     ctx.vessel.crew_count = 0
+    ctx.vessel.comms.can_communicate = True
+    ctx.vessel.control.state = SimpleNamespace(name="full")
     ctx.vessel.control.sas = False
+    ctx.vessel.control.rcs = False
     ctx.vessel.control.abort = False
     ctx.vessel.control.brakes = False
     ctx.vessel.control.gear = False
@@ -501,22 +504,22 @@ class TestSpaceplaneHelpersAndFlights(unittest.TestCase):
         ctx.vessel.situation.name = "sub_orbital"
         ctx.vessel.orbit.periapsis_altitude = 32_000.0
 
-        # Frames: (alt_m, spd_ms, mach, skin_k, lon_deg)
+        # Frames: (alt_m, spd_ms, mach, skin_k, lon_deg, can_comm)
         # 0: initial 80 km -> triggers warp_to_altitude(72.0)
         # 1: 65 km, 2100 m/s -> AoA 30 deg, Smart A.S.S. active, airbrakes off
-        # 2: 50 km, 1950 m/s, M6.0, 1400 K -> uncrewed blackout SAS handoff (stability_assist), brakes off
-        # 3: 24 km, 1100 m/s, M3.5, 950 K -> blackout cleared -> Smart A.S.S. AoA 15 deg, brakes still off (M>=1.8 & skin>=900)
-        # 4: 13 km, 420 m/s, M1.4, 700 K -> AoA 5 deg, airbrakes DEPLOYED (M<1.8 & skin<900)
+        # 2: 50 km, 1950 m/s, M6.0, 1400 K, can_comm=False -> uncrewed blackout SAS handoff (stability_assist), brakes off
+        # 3: 24 km, 1100 m/s, M3.5, 950 K, can_comm=True -> blackout cleared -> Smart A.S.S. AoA 20 deg, brakes still off (M>=1.8 & skin>=900)
+        # 4: 13 km, 420 m/s, M1.4, 700 K, lon=-82.0 (7.4 deg W of KSC) -> AoA 15 deg, airbrakes DEPLOYED (M<1.8 & skin<900)
         # 5: 12 km, 410 m/s, M1.4, 950 K -> skin spike >= 900 K -> airbrakes RETRACTED
         # 6: 9 km, 260 m/s, M0.8, 400 K, lon=-80.0 -> AirBreathing switch + ksc_09 gate + autoland
         frames = [
-            (80_000.0, 2200.0, 7.0, 400.0, -110.0),
-            (65_000.0, 2100.0, 6.8, 500.0, -100.0),
-            (50_000.0, 1950.0, 6.0, 1400.0, -92.0),
-            (24_000.0, 1100.0, 3.5, 950.0, -86.0),
-            (13_000.0, 420.0, 1.4, 700.0, -82.0),
-            (12_000.0, 410.0, 1.4, 950.0, -81.0),
-            (9_000.0, 260.0, 0.8, 400.0, -80.0),
+            (80_000.0, 2200.0, 7.0, 400.0, -110.0, True),
+            (65_000.0, 2100.0, 6.8, 500.0, -100.0, True),
+            (50_000.0, 1950.0, 6.0, 1400.0, -92.0, False),
+            (24_000.0, 1100.0, 3.5, 950.0, -86.0, True),
+            (13_000.0, 420.0, 1.4, 700.0, -82.0, True),
+            (12_000.0, 410.0, 1.4, 950.0, -81.0, True),
+            (9_000.0, 260.0, 0.8, 400.0, -80.0, True),
         ]
         idx = {"i": 0}
         aoas_seen: list[float] = []
@@ -530,8 +533,9 @@ class TestSpaceplaneHelpersAndFlights(unittest.TestCase):
             orig_aoa(c, aoa, roll)
 
         def _flight(_rf=None):
-            alt_m, spd, mach, skin, lon = frames[min(idx["i"], len(frames) - 1)]
+            alt_m, spd, mach, skin, lon, can_comm = frames[min(idx["i"], len(frames) - 1)]
             skin_part.skin_temperature = skin
+            ctx.vessel.comms.can_communicate = can_comm
             return SimpleNamespace(
                 latitude=-0.05,
                 longitude=lon,
@@ -590,6 +594,73 @@ class TestSpaceplaneHelpersAndFlights(unittest.TestCase):
         self.assertEqual(mock_autoland.call_args.args[1], "KSC")
         self.assertEqual(mock_autoland.call_args.kwargs["prefer_end"], "09")
         self.assertEqual(mock_autoland.call_args.kwargs["drag_chute_parts"], ("RC.radial",))
+
+    @patch("fsw.spaceplane.autoland_runway", return_value=Ok(detail="Stopped on KSC Runway 09"))
+    @patch("fsw.spaceplane.align_approach_gate", return_value=Ok(detail="Gate ksc_09"))
+    def test_land_spaceplane_signal_gated_blackout_and_distance_gated_airbrakes(
+        self,
+        _mock_gate: MagicMock,
+        _mock_autoland: MagicMock,
+    ) -> None:
+        ctx = _make_ctx()
+        ctx.vessel.crew_count = 0
+        skin_part = SimpleNamespace(skin_temperature=600.0)
+        ctx.vessel.parts.all = [skin_part]
+        ctx.vessel.situation.name = "flying"
+        ctx.vessel.orbit.periapsis_altitude = 32_000.0
+
+        # (alt_m, spd_ms, mach, skin_k, lon_deg, can_comm, ctrl_state)
+        # 0: 50 km, 1950 m/s, CommNet GREEN -> stays on Smart A.S.S. (SAS False!)
+        # 1: 45 km, 1800 m/s, CommNet LOST -> drops to SAS stability_assist (SAS True!)
+        # 2: 40 km, 1650 m/s, CommNet RESTORED -> immediately resumes Smart A.S.S. (SAS False!)
+        # 3: 22 km, 420 m/s, M1.4, 600 K, lon=-119.0 (44.4 deg W of KSC) -> airbrakes RETRACTED (too far west!)
+        # 4: 18 km, 410 m/s, M1.4, 600 K, lon=-78.0 (3.4 deg W of KSC) -> airbrakes DEPLOYED (within 8 deg west!)
+        # 5: 9 km, 250 m/s, M0.8, 400 K, lon=-76.0 -> exits reentry loop to KSC approach
+        frames = [
+            (50_000.0, 1950.0, 6.0, 1200.0, -135.0, True, "full"),
+            (45_000.0, 1800.0, 5.5, 1300.0, -130.0, False, "none"),
+            (40_000.0, 1650.0, 5.0, 1100.0, -125.0, True, "full"),
+            (22_000.0, 420.0, 1.4, 600.0, -119.0, True, "full"),
+            (18_000.0, 410.0, 1.4, 600.0, -78.0, True, "full"),
+            (9_000.0, 250.0, 0.8, 400.0, -76.0, True, "full"),
+        ]
+        idx = {"i": 0}
+        sas_trace: list[bool] = []
+        brakes_trace: list[bool] = []
+
+        def _flight(_rf=None):
+            alt_m, spd, mach, skin, lon, can_comm, st = frames[min(idx["i"], len(frames) - 1)]
+            skin_part.skin_temperature = skin
+            ctx.vessel.comms.can_communicate = can_comm
+            ctx.vessel.control.state = SimpleNamespace(name=st)
+            return SimpleNamespace(
+                latitude=-0.05,
+                longitude=lon,
+                mean_altitude=alt_m,
+                surface_altitude=alt_m,
+                speed=spd,
+                mach=mach,
+                vertical_speed=-35.0,
+                pitch=15.0,
+                roll=0.0,
+                heading=90.0,
+            )
+
+        ctx.vessel.flight.side_effect = _flight
+
+        def _advance(_dt: float) -> None:
+            sas_trace.append(bool(ctx.vessel.control.sas))
+            brakes_trace.append(bool(ctx.vessel.control.brakes))
+            idx["i"] += 1
+
+        with patch("fsw.spaceplane.time.sleep", side_effect=_advance):
+            res = spaceplane.land_spaceplane_at_ksc(ctx)
+
+        self.assertIsInstance(res, Ok)
+        # SAS stayed False at 50 km with green CommNet, engaged only on frame 1 blackout, resumed on frame 2 link restore
+        self.assertEqual(sas_trace, [False, True, False, False, False])
+        # Airbrakes stayed False at lon=-119 (frame 3) despite M1.4 & 600 K, then deployed at lon=-78 (frame 4)
+        self.assertEqual(brakes_trace, [False, False, False, False, True])
 
 
 class TestSpaceplaneControlsAndFleet(unittest.TestCase):
@@ -1092,8 +1163,15 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         ship.to_orbit()
         self.assertEqual(craft.ssto_to_orbit.call_args.kwargs["rotate_pitch_deg"], 7.0)
         self.assertEqual(craft.ssto_to_orbit.call_args.kwargs["pitch_up_limit"], 12.0)
+        self.assertEqual(craft.ssto_to_orbit.call_args.kwargs["climb_pitch_deg"], 18.0)
+        self.assertEqual(craft.ssto_to_orbit.call_args.kwargs["speedrun_alt_km"], 15.0)
         self.assertTrue(craft.ssto_to_orbit.call_args.kwargs["user_warp"])
         self.assertEqual(craft.ssto_to_orbit.call_args.kwargs["max_warp"], 4)
+        self.assertTrue(craft.vessel.control.rcs)
+
+        craft.rendezvous.return_value = Ok()
+        ship.rendezvous("Hestia 1")
+        self.assertEqual(craft.rendezvous.call_args.kwargs["early_standoff_m"], 600.0)
 
         ship.cruise_to(-1.5, -71.9)
         self.assertTrue(craft.cruise_to_coords.call_args.kwargs["user_warp"])
@@ -1237,6 +1315,59 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
                 retract_antennas=True,
                 close_bays=True,
             )
+
+            # _set_solar_panels retracts panels that are mid-extension (deployed=False, state.name="extending")
+            sp_extending = SimpleNamespace(
+                solar_panel=SimpleNamespace(
+                    deployable=True,
+                    deployed=False,
+                    state=SimpleNamespace(name="extending"),
+                )
+            )
+            parts_map["solarPanelSP10L"] = [sp_extending]
+            service_bay.cargo_bay.open = True
+            mock_sleep.reset_mock()
+            ship.stow_solar()
+            self.assertFalse(sp_extending.solar_panel.deployed)
+            self.assertFalse(service_bay.cargo_bay.open)
+            mock_sleep.assert_called_once_with(2.0)
+
+    def test_helios2_docking_engine_shutdown_and_reentry_rcs_disable(self) -> None:
+        from fsw import Helios2
+
+        nose = SimpleNamespace(
+            docking_port=SimpleNamespace(has_shield=True, shielded=True),
+            modules=[SimpleNamespace(name="ModuleDockingNode")],
+        )
+        eng_active_1 = SimpleNamespace(active=True, has_modes=True, auto_mode_switch=False)
+        eng_active_2 = SimpleNamespace(active=True, has_modes=True, auto_mode_switch=False)
+        eng_inactive = SimpleNamespace(active=False, has_modes=True, auto_mode_switch=False)
+
+        craft = MagicMock()
+        craft.mission.dry_run = False
+        craft.vessel.crew = []
+        craft.vessel.control.rcs = True
+        craft.vessel.parts.engines = [eng_active_1, eng_active_2, eng_inactive]
+        craft.vessel.parts.with_name.side_effect = lambda name: [nose] if name == "mk4nose-docking" else []
+
+        ship = Helios2(craft)
+        with patch("fsw.fleet.helios2.time.sleep", return_value=None):
+            ship.prepare_for_docking()
+
+        self.assertFalse(nose.docking_port.shielded)
+        craft.set_control_from.assert_called_with("mk4nose-docking")
+        self.assertFalse(eng_active_1.active)
+        self.assertFalse(eng_active_2.active)
+        self.assertFalse(eng_inactive.active)
+
+        # prepare_for_reentry disables RCS and re-activates engines in ClosedCycle
+        craft.vessel.control.rcs = True
+        with patch("fsw.fleet.helios2.time.sleep", return_value=None):
+            ship.prepare_for_reentry()
+
+        self.assertFalse(craft.vessel.control.rcs)
+        craft.set_engine_mode.assert_called_once_with("ClosedCycle", auto_switch=False)
+        craft.activate_engines.assert_called_once()
 
     def test_start_fuel_cells_filters_by_fuel_input(self) -> None:
         from fsw.payload import start_fuel_cells

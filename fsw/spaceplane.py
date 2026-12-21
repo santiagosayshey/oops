@@ -31,7 +31,23 @@ from . import warp
 log = get_logger("spaceplane")
 
 _KSC_CENTER_LON_DEG = -74.61
+_REENTRY_AIRBRAKE_WEST_LIMIT_DEG = -8.0
 _SPACE_ALT_KM = 70.5
+
+
+def _has_control_link(vessel) -> bool:
+    """Return True if the vessel has an active CommNet link and full control state."""
+    try:
+        comms = getattr(vessel, "comms", None)
+        if comms is not None and not bool(getattr(comms, "can_communicate", True)):
+            return False
+        ctrl_state = getattr(getattr(vessel, "control", None), "state", None)
+        state_name = getattr(ctrl_state, "name", None)
+        if isinstance(state_name, str) and state_name != "full":
+            return False
+    except Exception:
+        return True
+    return True
 
 
 def _launch_azimuth_deg(inc_deg: float, lat_deg: float = 0.0) -> float:
@@ -578,8 +594,15 @@ def land_spaceplane_at_ksc(
                 break
 
             target_aoa = _reentry_target_aoa(alt_km_now, entry_aoa_deg, high_aoa_deg, low_aoa_deg, final_aoa_deg)
+            has_link = _has_control_link(v)
 
-            if v.crew_count == 0 and not in_blackout_sas and 25.0 <= alt_km_now <= 56.0 and spd > 1300.0:
+            if (
+                v.crew_count == 0
+                and not in_blackout_sas
+                and not has_link
+                and 25.0 <= alt_km_now <= 56.0
+                and spd > 1300.0
+            ):
                 warp_gov.force_drop(ctx, reason="plasma blackout SAS handoff", now=now)
                 set_smart_ass(ctx, "off")
                 v.control.sas = True
@@ -591,11 +614,11 @@ def land_spaceplane_at_ksc(
                 last_aoa = None
                 record_event(ctx, "reentry", "Blackout SAS Hold", kind="aircraft", srf_frame=srf_frame)
                 log.info(
-                    "Uncrewed plasma blackout guard (Alt %.1f km, %.0f m/s) — holding stock SAS stability_assist.",
+                    "Uncrewed plasma blackout guard (Alt %.1f km, %.0f m/s, CommNet lost) — holding stock SAS stability_assist.",
                     alt_km_now,
                     spd,
                 )
-            elif in_blackout_sas and (alt_km_now < 25.0 or spd < 1200.0):
+            elif in_blackout_sas and (has_link or alt_km_now < 25.0 or spd < 1200.0):
                 v.control.sas = False
                 in_blackout_sas = False
                 last_aoa = None
@@ -607,17 +630,20 @@ def land_spaceplane_at_ksc(
                 last_aoa = target_aoa
                 log.info("Reentry AoA -> %.0f deg (Alt %.1f km, M%.2f, %.0f m/s).", target_aoa, alt_km_now, mach, spd)
 
+            lon_diff = wrap_deg(fl.longitude - _KSC_CENTER_LON_DEG)
             safe_brakes = (mach < airbrake_max_mach) and (peak_skin < airbrake_max_skin_k)
-            want_brakes = (alt_km_now <= 35.0) and safe_brakes
+            in_brake_zone = _REENTRY_AIRBRAKE_WEST_LIMIT_DEG <= lon_diff <= 180.0
+            want_brakes = (alt_km_now <= 35.0) and safe_brakes and in_brake_zone
             if want_brakes != brakes_on:
                 v.control.brakes = want_brakes
                 brakes_on = want_brakes
                 log.info(
-                    "Airbrakes %s (Alt %.1f km, M%.2f, Skin %.0f K).",
+                    "Airbrakes %s (Alt %.1f km, M%.2f, Skin %.0f K, dLon %+.1f deg).",
                     "DEPLOYED" if brakes_on else "RETRACTED",
                     alt_km_now,
                     mach,
                     peak_skin,
+                    lon_diff,
                 )
 
             record_sample(ctx, "reentry", kind="aircraft", srf_frame=srf_frame)

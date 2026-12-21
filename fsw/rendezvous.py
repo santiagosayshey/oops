@@ -72,6 +72,7 @@ def rendezvous_with_target(
     max_closing_speed: float = 50.0,
     autowarp: bool = True,
     wait_comms: bool = True,
+    early_standoff_m: float | None = None,
 ) -> Outcome:
     """Use MechJeb Rendezvous Autopilot (with native MechJeb autowarp) to pull up near target."""
     if wait_comms:
@@ -111,11 +112,13 @@ def rendezvous_with_target(
 
     last_status = ""
     last_debug = 0.0
+    standoff_ticks = 0
     try:
         while ra.enabled:
             v = ctx.vessel
             dist, rspd = relative_state(v, target)
             status = ra.status
+            status_l = str(status or "").lower()
             now = time.monotonic()
 
             record_sample(ctx, "rendezvous")
@@ -127,6 +130,32 @@ def rendezvous_with_target(
             elif (now - last_debug) >= 2.5:
                 log.debug("Dist %.1f m | RelV %.1f m/s | %s", dist, rspd, ctx.status_line(status))
                 last_debug = now
+
+            if early_standoff_m is not None and dist <= early_standoff_m and rspd <= 1.5:
+                standoff_ticks += 1
+                hop_status = ("close to target" in status_l) or ("plotting intercept" in status_l)
+                if hop_status or standoff_ticks >= 2:
+                    log.info(
+                        "Early standoff reached (%.1f m <= %.0f m, RelV %.2f m/s, status='%s') — stopping Rendezvous Autopilot.",
+                        dist,
+                        early_standoff_m,
+                        rspd,
+                        status,
+                    )
+                    try:
+                        ra.enabled = False
+                        ctx.mj.maneuver_planner.abort_node_execution()
+                        v.control.throttle = 0.0
+                        for node in list(v.control.nodes):
+                            node.remove()
+                    except Exception:
+                        pass
+                    record_sample(ctx, "rendezvous", force=True)
+                    record_event(ctx, "rendezvous", f"Rendezvous Early Standoff: {target.name}")
+                    return Ok(detail=f"early standoff {dist:.1f} m, {rspd:.2f} m/s")
+            else:
+                standoff_ticks = 0
+
             time.sleep(0.5)
     except KeyboardInterrupt:
         log.warning("KeyboardInterrupt — disarming MechJeb Rendezvous Autopilot and cutting throttle.")

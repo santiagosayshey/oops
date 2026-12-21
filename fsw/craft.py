@@ -629,6 +629,7 @@ class Craft:
         body: str | None = None,
         distance_m: float = 100.0,
         max_phasing_orbits: int | None = None,
+        early_standoff_m: float | None = None,
     ) -> Outcome:
         """Rendezvous to `distance_m` (default 100 m) off `target_name` via MechJeb (auto Snacks-aware phasing cap when None)."""
         target = find_vessel_in_soi(self.ctx, target_name, body_name=body or self.body_name)
@@ -637,6 +638,7 @@ class Craft:
             target,
             desired_distance=distance_m,
             max_phasing_orbits=max_phasing_orbits,
+            early_standoff_m=early_standoff_m,
         )
 
     def dock_with(
