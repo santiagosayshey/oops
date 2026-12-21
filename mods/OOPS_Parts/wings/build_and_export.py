@@ -61,7 +61,7 @@ from mods.OOPS_Parts.wings.geometry import (  # noqa: E402
 import addon_utils  # type: ignore[import-not-found]
 import bmesh  # type: ignore[import-not-found]
 import bpy  # type: ignore[import-not-found]
-from mathutils import Euler, Quaternion, Vector  # type: ignore[import-not-found]
+from mathutils import Euler, Matrix, Quaternion, Vector  # type: ignore[import-not-found]
 import numpy as np
 
 KSP_GAMEDATA = Path(
@@ -69,10 +69,13 @@ KSP_GAMEDATA = Path(
 )
 PARTS_OUT_DIR = KSP_GAMEDATA / "OOPS_Parts" / "Parts" / "bigs_wings"
 STOCK_DELTA_MU = KSP_GAMEDATA / "Squad" / "Parts" / "Aero" / "shuttleWings" / "ShuttleDeltaWing.mu"
+STOCK_WHITE_TEX = KSP_GAMEDATA / "Squad" / "Parts" / "Aero" / "shuttleWings" / "ShuttleWings.dds"
+STOCK_DARK_TEX = KSP_GAMEDATA / "OOPS_Patches" / "Textures" / "ShuttleWings_Dark.png"
 RENDERS_DIR = _ROOT / "mods" / "OOPS_Parts" / "renders"
 DEBUG_OUT_DIR = _ROOT / "mods" / "OOPS_Parts" / "wings" / "out"
 SHOWCASE_PATH = RENDERS_DIR / "bigs_wings_pbr_showcase.png"
 VARIANTS_SHOWCASE_PATH = RENDERS_DIR / "bigs_wings_edge_variants.png"
+COMPARISON_SHOWCASE_PATH = RENDERS_DIR / "bigs_wings_stock_comparison.png"
 
 BAKE_MARGIN = 16
 
@@ -677,10 +680,10 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
     v_lin = (np.arange(H, dtype=np.float32) + 0.5) / H
     U, V = np.meshgrid(u_lin, v_lin)
 
-    white_rgb = np.full((H, W, 3), 0.78, dtype=np.float32)
-    white_sm = np.full((H, W), 0.24, dtype=np.float32)
-    dark_rgb = np.full((H, W, 3), 0.17, dtype=np.float32)
-    dark_sm = np.full((H, W), 0.26, dtype=np.float32)
+    white_rgb = np.full((H, W, 3), 0.655, dtype=np.float32)
+    white_sm = np.full((H, W), 0.00, dtype=np.float32)
+    dark_rgb = np.full((H, W, 3), 0.180, dtype=np.float32)
+    dark_sm = np.full((H, W), 0.265, dtype=np.float32)
     height = np.full((H, W), 0.5, dtype=np.float32)
 
     def _region_coords(key: str, pad: float = 0.014) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -754,51 +757,55 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
     sub_tone = _hash2d(sbu, sbv, seed=39) - 0.5
     tile_tone = _hash2d(tu_idx, tv_idx, seed=53) - 0.5
 
+    # Calibrated to stock ShuttleWings.dds white delta deck:
+    #   Stock flat panels: RGB (0.663, 0.664, 0.663) [169,169,169], seams ~0.55 [141], Alpha = 0.000 (dead matte).
     w_base = (
-        0.815
-        + 0.055 * panel_tone
-        + 0.028 * sub_tone
-        + 0.016 * (tile_tone * 0.5)
-        - 0.042 * np.clip(streak - 0.45, 0.0, 1.0)
-        + 0.018 * (grain - 0.5)
+        0.678
+        + 0.022 * panel_tone
+        + 0.012 * sub_tone
+        + 0.007 * (tile_tone * 0.5)
+        - 0.026 * np.clip(streak - 0.45, 0.0, 1.0)
+        + 0.012 * (grain - 0.5)
     )
-    w_r = np.where(in_hatch, w_base * 1.006 * 0.96, w_base * 1.006)
-    w_g = np.where(in_hatch, w_base * 1.000 * 0.962, w_base * 1.000)
-    w_b = np.where(in_hatch, w_base * 0.988 * 0.968, w_base * 0.988)
-    seam_dark_w = np.clip(0.56 * major_groove + 0.22 * sub_groove + 0.09 * tile_edge, 0.0, 0.70)
-    seam_dark_w = np.where(hatch_rim, np.maximum(seam_dark_w, 0.44), seam_dark_w)
-    seam_dark_w = np.where(rivets, np.maximum(seam_dark_w, 0.30), seam_dark_w)
+    w_r = np.where(in_hatch, w_base * 1.000 * 0.975, w_base * 1.000)
+    w_g = np.where(in_hatch, w_base * 1.002 * 0.975, w_base * 1.002)
+    w_b = np.where(in_hatch, w_base * 1.000 * 0.975, w_base * 1.000)
+    seam_dark_w = np.clip(0.22 * major_groove + 0.10 * sub_groove + 0.035 * tile_edge, 0.0, 0.30)
+    seam_dark_w = np.where(hatch_rim, np.maximum(seam_dark_w, 0.20), seam_dark_w)
+    seam_dark_w = np.where(rivets, np.maximum(seam_dark_w, 0.16), seam_dark_w)
     w_r *= 1.0 - seam_dark_w
     w_g *= 1.0 - seam_dark_w
     w_b *= 1.0 - seam_dark_w
-    w_sm = np.where(in_hatch, 0.30, 0.235 + 0.035 * (0.5 - grain) + 0.025 * panel_tone)
-    w_sm *= 1.0 - 0.68 * np.maximum(major_groove, tile_edge * 0.5)
+    # Dead-matte AFRSI blanket matching stock ShuttleWings.dds (3/255 avoids PNG A=0 RGB-stripping while staying matte)
+    w_sm = np.where(in_hatch, 0.020, 0.012)
 
+    # Calibrated to ShuttleWings_Dark.png HRSI tile deck:
+    #   Stock dark deck: RGB (0.178, 0.182, 0.190) [45,46,48], tiles ~0.194, grooves ~0.085, Alpha = 0.267 (68/255).
     d_base = (
-        0.195
-        + 0.052 * tile_tone
-        + 0.024 * panel_tone
-        - 0.025 * np.clip(streak - 0.45, 0.0, 1.0)
-        + 0.020 * (grain - 0.5)
+        0.203
+        + 0.042 * tile_tone
+        + 0.014 * panel_tone
+        - 0.018 * np.clip(streak - 0.45, 0.0, 1.0)
+        + 0.015 * (grain - 0.5)
     )
-    d_r = d_base * 0.98
-    d_g = d_base * 1.00
-    d_b = d_base * 1.04
+    d_r = d_base * 0.975
+    d_g = d_base * 0.995
+    d_b = d_base * 1.038
     ti_line = (major_groove > 0.25) & (major_groove < 0.75)
-    d_r = np.where(ti_line, d_r + 0.07, d_r)
-    d_g = np.where(ti_line, d_g + 0.075, d_g)
-    d_b = np.where(ti_line, d_b + 0.085, d_b)
-    d_r = np.where(in_hatch, d_r * 1.07, d_r)
-    d_g = np.where(in_hatch, d_g * 1.08, d_g)
-    d_b = np.where(in_hatch, d_b * 1.10, d_b)
-    tile_gap_d = np.clip(0.68 * tile_edge + 0.55 * np.clip((major_groove - 0.55) / 0.45, 0.0, 1.0), 0.0, 0.78)
-    tile_gap_d = np.where(hatch_rim, np.maximum(tile_gap_d, 0.62), tile_gap_d)
+    d_r = np.where(ti_line, d_r + 0.010, d_r)
+    d_g = np.where(ti_line, d_g + 0.011, d_g)
+    d_b = np.where(ti_line, d_b + 0.013, d_b)
+    d_r = np.where(in_hatch, d_r * 1.025, d_r)
+    d_g = np.where(in_hatch, d_g * 1.025, d_g)
+    d_b = np.where(in_hatch, d_b * 1.035, d_b)
+    tile_gap_d = np.clip(0.56 * tile_edge + 0.46 * np.clip((major_groove - 0.55) / 0.45, 0.0, 1.0), 0.0, 0.66)
+    tile_gap_d = np.where(hatch_rim, np.maximum(tile_gap_d, 0.50), tile_gap_d)
     d_r *= 1.0 - tile_gap_d
     d_g *= 1.0 - tile_gap_d
     d_b *= 1.0 - tile_gap_d
-    d_sm = np.where(in_hatch, 0.35, 0.28 + 0.06 * tile_tone + 0.03 * (0.5 - grain))
-    d_sm = np.where(ti_line, 0.46, d_sm)
-    d_sm *= 1.0 - 0.75 * tile_edge
+    d_sm = np.where(in_hatch, 0.290, 0.286 + 0.030 * tile_tone + 0.018 * (0.5 - grain))
+    d_sm = np.where(ti_line, 0.260, d_sm)
+    d_sm *= 1.0 - 0.60 * tile_edge
 
     h_skin = (
         0.52
@@ -822,33 +829,46 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
     dark_sm[m_skin] = d_sm[m_skin]
     height[m_skin] = h_skin[m_skin]
 
-    # 2. RCC LEADING EDGE
+    # 2. RCC LEADING EDGE (calibrated to stock ShuttleDeltaWing jet-black collar + charcoal-slate RCC nose)
+    #   Stock black collar: RGB (0.102, 0.103, 0.102) [26,26,26], Alpha = 0.305 (78/255).
+    #   Stock RCC nose tiles (White): RGB ~0.27-0.32 [69-82], Alpha ~0.24-0.29 (61-74/255).
+    #   Stock RCC nose tiles (Dark):  RGB ~0.25-0.30 [64-76], Alpha ~0.25-0.29 (64-74/255).
     m_le, lu, lv = _region_coords("rcc_le", pad=0.012)
     n_rcc = 12.0
     rcc_idx = np.floor(lu * n_rcc)
     rcc_fu = (lu * n_rcc) - rcc_idx
     rcc_gap = np.clip(1.0 - np.minimum(rcc_fu, 1.0 - rcc_fu) / 0.038, 0.0, 1.0)
-    collar_band = np.clip(1.0 - lv / 0.16, 0.0, 1.0)
-    collar_seam = np.clip(1.0 - np.abs(lv - 0.16) / 0.035, 0.0, 1.0)
-    nose_heat = np.clip((lv - 0.65) / 0.35, 0.0, 1.0)
+    in_collar = lv < 0.30
+    collar_blend = np.clip((lv - 0.27) / 0.06, 0.0, 1.0)
+    collar_seam = np.clip(1.0 - np.abs(lv - 0.30) / 0.035, 0.0, 1.0)
+    nose_heat = np.clip((lv - 0.55) / 0.45, 0.0, 1.0)
     rcc_tone = _hash2d(rcc_idx, np.zeros_like(rcc_idx), seed=83) - 0.5
     rcc_grain = _fbm_2d(lu, lv, base_u=72.0, base_v=24.0, seed=131, octaves=3)
 
-    le_w = 0.235 + 0.038 * rcc_tone + 0.042 * nose_heat - 0.065 * collar_band + 0.022 * (rcc_grain - 0.5)
-    le_w_gap = np.clip(0.68 * rcc_gap + 0.52 * collar_seam, 0.0, 0.75)
-    white_rgb[m_le, 0] = (le_w * (1.0 - le_w_gap) * 1.02)[m_le]
-    white_rgb[m_le, 1] = (le_w * (1.0 - le_w_gap) * 1.00)[m_le]
-    white_rgb[m_le, 2] = (le_w * (1.0 - le_w_gap) * 0.99)[m_le]
-    white_sm[m_le] = ((0.27 + 0.05 * nose_heat) * (1.0 - 0.72 * rcc_gap))[m_le]
+    le_collar_w = 0.102 + 0.010 * (rcc_grain - 0.5)
+    rcc_edge_hl = np.clip(1.0 - np.abs(np.minimum(rcc_fu, 1.0 - rcc_fu) - 0.075) / 0.055, 0.0, 1.0)
+    le_nose_w = 0.275 + 0.030 * rcc_tone + 0.070 * nose_heat + 0.025 * rcc_edge_hl + 0.022 * (rcc_grain - 0.5)
+    le_w = le_collar_w * (1.0 - collar_blend) + le_nose_w * collar_blend
+    le_gap_mask = np.clip(0.58 * rcc_gap * collar_blend + 0.50 * collar_seam, 0.0, 0.68)
+    white_rgb[m_le, 0] = (le_w * (1.0 - le_gap_mask) * 1.00)[m_le]
+    white_rgb[m_le, 1] = (le_w * (1.0 - le_gap_mask) * 1.00)[m_le]
+    white_rgb[m_le, 2] = (le_w * (1.0 - le_gap_mask) * 1.00)[m_le]
+    le_sm_w = (0.305 * (1.0 - collar_blend) + (0.245 + 0.045 * nose_heat) * collar_blend) * (1.0 - 0.65 * le_gap_mask)
+    white_sm[m_le] = le_sm_w[m_le]
 
-    le_d = 0.275 + 0.035 * rcc_tone + 0.050 * nose_heat - 0.045 * collar_band + 0.022 * (rcc_grain - 0.5)
-    dark_rgb[m_le, 0] = (le_d * (1.0 - le_w_gap) * 0.98)[m_le]
-    dark_rgb[m_le, 1] = (le_d * (1.0 - le_w_gap) * 1.00)[m_le]
-    dark_rgb[m_le, 2] = (le_d * (1.0 - le_w_gap) * 1.05)[m_le]
-    dark_sm[m_le] = ((0.36 + 0.06 * nose_heat) * (1.0 - 0.72 * rcc_gap))[m_le]
-    height[m_le] = (0.55 - 0.34 * rcc_gap - 0.22 * collar_seam - 0.05 * collar_band + 0.025 * (rcc_grain - 0.5))[m_le]
+    le_collar_d = 0.098 + 0.010 * (rcc_grain - 0.5)
+    le_nose_d = 0.258 + 0.028 * rcc_tone + 0.068 * nose_heat + 0.022 * rcc_edge_hl + 0.020 * (rcc_grain - 0.5)
+    le_d = le_collar_d * (1.0 - collar_blend) + le_nose_d * collar_blend
+    dark_rgb[m_le, 0] = (le_d * (1.0 - le_gap_mask) * (1.00 - 0.03 * collar_blend))[m_le]
+    dark_rgb[m_le, 1] = (le_d * (1.0 - le_gap_mask) * (1.00 - 0.01 * collar_blend))[m_le]
+    dark_rgb[m_le, 2] = (le_d * (1.0 - le_gap_mask) * (1.00 + 0.05 * collar_blend))[m_le]
+    le_sm_d = (0.305 * (1.0 - collar_blend) + (0.255 + 0.035 * nose_heat) * collar_blend) * (1.0 - 0.65 * le_gap_mask)
+    dark_sm[m_le] = le_sm_d[m_le]
+    height[m_le] = (
+        0.55 - 0.32 * rcc_gap * collar_blend - 0.22 * collar_seam - 0.04 * in_collar.astype(np.float32) + 0.025 * (rcc_grain - 0.5)
+    )[m_le]
 
-    # 3. TRAILING EDGE TRIM
+    # 3. TRAILING EDGE TRIM (calibrated to stock ShuttleDeltaWing jet-black TE: RGB ~0.100 [25-26], Alpha ~0.35)
     m_te, lu, lv = _region_coords("te_trim", pad=0.012)
     te_idx = np.floor(lu * 6.0)
     te_fu = (lu * 6.0) - te_idx
@@ -858,19 +878,19 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
     te_grain = _fbm_2d(lu, lv, base_u=64.0, base_v=16.0, seed=173, octaves=3)
     te_tone = _hash2d(te_idx, np.ones_like(te_idx), seed=97) - 0.5
 
-    te_val = 0.185 + 0.025 * te_tone + 0.035 * lv + 0.018 * (te_grain - 0.5)
-    te_dark = np.clip(0.55 * te_gap + 0.48 * cove_groove + 0.52 * shoulder_seam, 0.0, 0.72)
+    te_val = 0.104 + 0.014 * te_tone + 0.012 * lv + 0.010 * (te_grain - 0.5)
+    te_dark = np.clip(0.45 * te_gap + 0.40 * cove_groove + 0.42 * shoulder_seam, 0.0, 0.58)
     for target_rgb, target_sm, tint in (
-        (white_rgb, white_sm, (1.00, 1.00, 1.02)),
-        (dark_rgb, dark_sm, (0.96, 0.99, 1.05)),
+        (white_rgb, white_sm, (1.00, 1.00, 1.00)),
+        (dark_rgb, dark_sm, (0.98, 1.00, 1.01)),
     ):
         target_rgb[m_te, 0] = (te_val * (1.0 - te_dark) * tint[0])[m_te]
         target_rgb[m_te, 1] = (te_val * (1.0 - te_dark) * tint[1])[m_te]
         target_rgb[m_te, 2] = (te_val * (1.0 - te_dark) * tint[2])[m_te]
-        target_sm[m_te] = ((0.30 + 0.06 * lv) * (1.0 - 0.65 * te_dark))[m_te]
+        target_sm[m_te] = ((0.34 + 0.03 * lv) * (1.0 - 0.55 * te_dark))[m_te]
     height[m_te] = (0.50 - 0.24 * te_gap - 0.22 * cove_groove - 0.20 * shoulder_seam + 0.02 * (te_grain - 0.5))[m_te]
 
-    # 4. END-RIB BULKHEAD & STRUCTURAL SPLICE FACES
+    # 4. END-RIB BULKHEAD & STRUCTURAL SPLICE FACES (calibrated to stock root_cap: median ~0.20, Alpha ~0.09)
     m_rib, lu, lv = _region_coords("end_rib", pad=0.012)
     rib_grain = _fbm_2d(lu, lv, base_u=28.0, base_v=84.0, seed=241, octaves=3)
     on_pad1 = (np.abs(lv - 0.30) < 0.072) & (np.abs(lu - 0.50) < 0.32)
@@ -884,18 +904,18 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
             for du in (-0.21, +0.21):
                 bolts |= (((lu - (0.50 + du)) / 0.042) ** 2 + ((lv - (pv + dv)) / 0.014) ** 2) < 1.0
 
-    rib_w = np.where(bolts, 0.14, np.where(on_hardware, 0.50, 0.30) + 0.03 * (rib_grain - 0.5))
-    rib_d = np.where(bolts, 0.10, np.where(on_hardware, 0.38, 0.20) + 0.025 * (rib_grain - 0.5))
+    rib_w = np.where(bolts, 0.10, np.where(on_hardware, 0.35, 0.22) + 0.025 * (rib_grain - 0.5))
+    rib_d = np.where(bolts, 0.08, np.where(on_hardware, 0.27, 0.16) + 0.020 * (rib_grain - 0.5))
 
-    white_rgb[m_rib, 0] = (rib_w * 0.98)[m_rib]
+    white_rgb[m_rib, 0] = (rib_w * 0.99)[m_rib]
     white_rgb[m_rib, 1] = (rib_w * 1.00)[m_rib]
-    white_rgb[m_rib, 2] = (rib_w * 1.04)[m_rib]
-    white_sm[m_rib] = np.where(on_hardware, 0.54, 0.36)[m_rib]
+    white_rgb[m_rib, 2] = (rib_w * 1.01)[m_rib]
+    white_sm[m_rib] = np.where(on_hardware, 0.18, 0.09)[m_rib]
 
-    dark_rgb[m_rib, 0] = (rib_d * 0.96)[m_rib]
+    dark_rgb[m_rib, 0] = (rib_d * 0.97)[m_rib]
     dark_rgb[m_rib, 1] = (rib_d * 0.99)[m_rib]
-    dark_rgb[m_rib, 2] = (rib_d * 1.05)[m_rib]
-    dark_sm[m_rib] = np.where(on_hardware, 0.50, 0.32)[m_rib]
+    dark_rgb[m_rib, 2] = (rib_d * 1.04)[m_rib]
+    dark_sm[m_rib] = np.where(on_hardware, 0.16, 0.09)[m_rib]
     height[m_rib] = (np.where(on_hardware, 0.58, 0.46) - np.where(bolts, 0.24, 0.0) + 0.02 * (rib_grain - 0.5))[m_rib]
 
     # 5. BLEND 3D CYCLES AO/NORMAL & SAVE
@@ -908,11 +928,11 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
 
     white_rgba = np.empty((H, W, 4), dtype=np.float32)
     white_rgba[:, :, :3] = np.clip(white_final, 0.0, 1.0)
-    white_rgba[:, :, 3] = np.clip(white_sm, 0.07, 0.85)
+    white_rgba[:, :, 3] = np.clip(white_sm, 0.0, 0.85)
 
     dark_rgba = np.empty((H, W, 4), dtype=np.float32)
     dark_rgba[:, :, :3] = np.clip(dark_final, 0.0, 1.0)
-    dark_rgba[:, :, 3] = np.clip(dark_sm, 0.07, 0.85)
+    dark_rgba[:, :, 3] = np.clip(dark_sm, 0.0, 0.85)
 
     nrm_rgba = np.ones((H, W, 4), dtype=np.float32)
     nrm_rgba[:, :, :3] = combined_nrm
@@ -965,13 +985,15 @@ def _create_ksp_wing_material() -> Any:
     c_main.name = "_Color"
     c_main.value = (1.0, 1.0, 1.0, 1.0)
 
+    # Matched directly to stock ShuttleDeltaWing.mu (KSP/Specular: _SpecColor=0.50, _Shininess=0.40)
+    # while keeping KSP/Bumped Specular so subtle baked panel/tile normals stay crisp under Deferred.
     c_spec = mp.color.properties.add()
     c_spec.name = "_SpecColor"
-    c_spec.value = (0.72, 0.72, 0.72, 1.0)
+    c_spec.value = (0.50, 0.50, 0.50, 1.0)
 
     f_shin = mp.float3.properties.add()
     f_shin.name = "_Shininess"
-    f_shin.value = 0.50
+    f_shin.value = 0.40
 
     f_opac = mp.float3.properties.add()
     f_opac.name = "_Opacity"
@@ -1079,7 +1101,26 @@ def export_all_parts() -> dict[tuple[str, str], Any]:
 # ---------------------------------------------------------------------------
 
 
-def _make_cycles_baked_material(name: str, diff_path: Path, nrm_path: Path) -> Any:
+def _load_image_raw_rgba(path: Path, *, flip_v: bool = False) -> np.ndarray:
+    """Load an image file into a float32 `(H, W, 4)` array in raw stored 0..1 sRGB + linear Alpha."""
+    img = bpy.data.images.load(str(path), check_existing=False)
+    img.colorspace_settings.name = "Non-Color"
+    w, h = img.size
+    buf = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(buf)
+    bpy.data.images.remove(img)
+    arr = buf.reshape((h, w, 4))
+    return arr[::-1, :, :].copy() if flip_v else arr
+
+
+def _make_cycles_baked_material(
+    name: str,
+    diff_path: Path,
+    nrm_path: Path | None = None,
+    *,
+    flip_v: bool = False,
+) -> Any:
+    """Create a Cycles PBR material matching KSP Deferred (`KSP/Specular` & `KSP/Bumped Specular`, _SpecColor=0.50)."""
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -1089,13 +1130,23 @@ def _make_cycles_baked_material(name: str, diff_path: Path, nrm_path: Path) -> A
 
     out = nodes.new("ShaderNodeOutputMaterial")
     bsdf = nodes.new("ShaderNodeBsdfPrincipled")
-    bsdf.inputs["Metallic"].default_value = 0.08
-    bsdf.inputs["Specular IOR Level"].default_value = 0.45
+    bsdf.inputs["Metallic"].default_value = 0.0
+    bsdf.inputs["Specular IOR Level"].default_value = 0.35
 
     tex_diff = nodes.new("ShaderNodeTexImage")
-    img_diff = bpy.data.images.load(str(diff_path), check_existing=True)
-    img_diff.colorspace_settings.name = "sRGB"
-    img_diff.alpha_mode = "STRAIGHT"
+    if flip_v:
+        # KSP flips DDS vertically on load whereas Blender does not; create an in-memory V-flipped copy.
+        raw = _load_image_raw_rgba(diff_path, flip_v=True)
+        h, w, _ = raw.shape
+        img_diff = bpy.data.images.new(name=f"{name}_DiffFlipped", width=w, height=h, alpha=True, float_buffer=False)
+        img_diff.colorspace_settings.name = "sRGB"
+        img_diff.alpha_mode = "CHANNEL_PACKED"
+        img_diff.pixels.foreach_set(raw.ravel())
+        img_diff.pack()
+    else:
+        img_diff = bpy.data.images.load(str(diff_path), check_existing=True)
+        img_diff.colorspace_settings.name = "sRGB"
+        img_diff.alpha_mode = "CHANNEL_PACKED"
     tex_diff.image = img_diff
 
     inv_rough = nodes.new("ShaderNodeMath")
@@ -1103,19 +1154,21 @@ def _make_cycles_baked_material(name: str, diff_path: Path, nrm_path: Path) -> A
     inv_rough.inputs[0].default_value = 1.0
     inv_rough.use_clamp = True
 
-    tex_nrm = nodes.new("ShaderNodeTexImage")
-    img_nrm = bpy.data.images.load(str(nrm_path), check_existing=True)
-    img_nrm.colorspace_settings.name = "Non-Color"
-    tex_nrm.image = img_nrm
-
-    nrm_map = nodes.new("ShaderNodeNormalMap")
-    nrm_map.inputs["Strength"].default_value = 1.0
-
     links.new(tex_diff.outputs["Color"], bsdf.inputs["Base Color"])
     links.new(tex_diff.outputs["Alpha"], inv_rough.inputs[1])
     links.new(inv_rough.outputs["Value"], bsdf.inputs["Roughness"])
-    links.new(tex_nrm.outputs["Color"], nrm_map.inputs["Color"])
-    links.new(nrm_map.outputs["Normal"], bsdf.inputs["Normal"])
+
+    if nrm_path is not None:
+        tex_nrm = nodes.new("ShaderNodeTexImage")
+        img_nrm = bpy.data.images.load(str(nrm_path), check_existing=True)
+        img_nrm.colorspace_settings.name = "Non-Color"
+        tex_nrm.image = img_nrm
+
+        nrm_map = nodes.new("ShaderNodeNormalMap")
+        nrm_map.inputs["Strength"].default_value = 1.0
+        links.new(tex_nrm.outputs["Color"], nrm_map.inputs["Color"])
+        links.new(nrm_map.outputs["Normal"], bsdf.inputs["Normal"])
+
     links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     return mat
 
@@ -1136,6 +1189,141 @@ def _make_ghost_reference_material() -> Any:
     bsdf.inputs["Emission Strength"].default_value = 0.35
     links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     return mat
+
+
+def _load_stock_delta_wing_mesh_uv() -> Any | None:
+    """Load stock `ShuttleDeltaWing.mu` with exact transforms and UVs in Blender export space."""
+    if not STOCK_DELTA_MU.exists():
+        return None
+    addon_utils.enable("io_object_mu", default_set=False, persistent=False)
+    from io_object_mu.mu import Mu  # type: ignore[import-not-found]
+
+    mu = Mu()
+    if not mu.read(str(STOCK_DELTA_MU)):
+        return None
+
+    verts_out: list[tuple[float, float, float]] = []
+    uvs_out: list[tuple[float, float]] = []
+    faces_out: list[tuple[int, int, int]] = []
+
+    def walk(obj: Any, parent_m: Matrix, is_root: bool) -> None:
+        t = obj.transform
+        pos = (0.0, 0.0, 0.0) if is_root else t.localPosition
+        m = parent_m @ Matrix.LocRotScale(Vector(pos), Quaternion(t.localRotation), Vector(t.localScale))
+        sm = getattr(obj, "shared_mesh", None)
+        has_rend = getattr(obj, "renderer", None) is not None
+        if sm is not None and has_rend and sm.verts:
+            base = len(verts_out)
+            for v in sm.verts:
+                wv = m @ Vector(v)
+                verts_out.append((wv.x, wv.y, wv.z))
+            for uv in sm.uvs:
+                uvs_out.append((uv[0], uv[1]))
+            for sub in sm.submeshes:
+                for tri in sub:
+                    faces_out.append((base + tri[0], base + tri[1], base + tri[2]))
+        for ch in obj.children:
+            walk(ch, m, False)
+
+    walk(mu.obj, Matrix.Identity(4), True)
+    mesh = bpy.data.meshes.new("Stock_BigS_Delta_UV")
+    mesh.from_pydata(verts_out, [], faces_out)
+    uv_layer = mesh.uv_layers.new(name="UVMap")
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+        for loop_idx in poly.loop_indices:
+            v_idx = mesh.loops[loop_idx].vertex_index
+            uv_layer.data[loop_idx].uv = uvs_out[v_idx]
+    mesh.update()
+    return mesh
+
+
+def _build_unlit_swatch_panel(
+    stock_tex: np.ndarray,
+    oops_tex: np.ndarray,
+    *,
+    is_dark: bool,
+    out_path: Path,
+) -> None:
+    """Build a 1200x760 unlit 1:1 sRGB albedo swatch panel comparing Stock vs Updated OOPS textures."""
+    W_out, H_out = 1200, 760
+    canvas = np.full((H_out, W_out, 4), 0.075, dtype=np.float32)
+    canvas[:, :, 3] = 1.0
+
+    # Note: Blender image arrays have row 0 at bottom (v=0) and row H-1 at top (v=1).
+    # We compose in top-down display coordinates (row 0 = top), then flip vertically before _save_png_array.
+    disp = np.full((H_out, W_out, 3), 0.075, dtype=np.float32)
+    st_top = stock_tex[::-1, :, :]  # row 0 = top of texture (v=1)
+    oo_top = oops_tex[::-1, :, :]
+    H_s, W_s, _ = st_top.shape
+    H_o, W_o, _ = oo_top.shape
+
+    def _crop_topdown(arr: np.ndarray, u0: float, v_top: float, w_px: int, h_px: int) -> np.ndarray:
+        """Crop `(h_px, w_px)` 1:1 pixel patch starting at `(u0, v_top)` where v_top=1 is top edge."""
+        H_a, W_a, _ = arr.shape
+        x0 = int(np.clip(round(u0 * W_a), 0, W_a - w_px))
+        y0 = int(np.clip(round((1.0 - v_top) * H_a), 0, H_a - h_px))
+        return arr[y0 : y0 + h_px, x0 : x0 + w_px, :]
+
+    def _fmt_stats(patch: np.ndarray) -> str:
+        rgb = patch[:, :, :3]
+        a = patch[:, :, 3]
+        return (
+            f"RGB {rgb[:,:,0].mean()*255:.0f}/{rgb[:,:,1].mean()*255:.0f}/{rgb[:,:,2].mean()*255:.0f} "
+            f"A={a.mean()*255:.0f}"
+        )
+
+    # Top row: Deck / Skin (1:1 560x310 crops side by side)
+    w_box, h_deck = 560, 310
+    p_st_deck = _crop_topdown(st_top, u0=0.06, v_top=0.90, w_px=w_box, h_px=h_deck)
+    p_oo_deck = _crop_topdown(oo_top, u0=0.14, v_top=0.84, w_px=w_box, h_px=h_deck)
+
+    disp[92 : 92 + h_deck, 24 : 24 + w_box] = p_st_deck[:, :, :3]
+    disp[92 : 92 + h_deck, 616 : 616 + w_box] = p_oo_deck[:, :, :3]
+
+    # Bottom row: Leading Edge Collar + RCC + TE Trim (1:1 560x250 crops)
+    h_le = 250
+    # Stock bottom strip has dark black collar at top (v=0.14..0.175) and RCC blocks below (v=0.05..0.14)
+    p_st_le = _crop_topdown(st_top, u0=0.06, v_top=0.175, w_px=w_box, h_px=h_le)
+    # OOPS rcc_le sits at v=[0.015..0.175] with black collar at bottom (v=0.015..0.063) and RCC blocks above;
+    # flip vertically in the swatch so Collar is on top & RCC blocks below, matching stock's visual orientation!
+    p_oo_le = _crop_topdown(oo_top, u0=0.14, v_top=0.145, w_px=w_box, h_px=h_le)[::-1, :, :]
+
+    disp[478 : 478 + h_le, 24 : 24 + w_box] = p_st_le[:, :, :3]
+    disp[478 : 478 + h_le, 616 : 616 + w_box] = p_oo_le[:, :, :3]
+
+    # Crisp 2px borders around swatch boxes
+    for (y0, hh) in ((92, h_deck), (478, h_le)):
+        for x0 in (24, 616):
+            disp[y0 - 2 : y0, x0 - 2 : x0 + w_box + 2] = 0.25
+            disp[y0 + hh : y0 + hh + 2, x0 - 2 : x0 + w_box + 2] = 0.25
+            disp[y0 - 2 : y0 + hh + 2, x0 - 2 : x0] = 0.25
+            disp[y0 - 2 : y0 + hh + 2, x0 + w_box : x0 + w_box + 2] = 0.25
+
+    canvas[:, :, :3] = disp[::-1, :, :]
+    raw_path = out_path.with_suffix(".raw.png")
+    _save_png_array(canvas, raw_path, has_alpha=False)
+
+    font = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    if not Path(font).exists():
+        font = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+
+    deck_st_lbl = f"STOCK {'ShuttleWings_Dark' if is_dark else 'ShuttleWings.dds'} DECK  ({_fmt_stats(p_st_deck)})"
+    deck_oo_lbl = f"OOPS {'Dark' if is_dark else 'White'} SKIN  ({_fmt_stats(p_oo_deck)})"
+    le_st_lbl = f"STOCK COLLAR + RCC  ({_fmt_stats(p_st_le)})"
+    le_oo_lbl = f"OOPS COLLAR + RCC  ({_fmt_stats(p_oo_le)})"
+
+    vf = (
+        f"drawtext=fontfile={font}:text='{deck_st_lbl}':expansion=none:fontcolor=0xd0d7de:fontsize=16:x=24:y=64,"
+        f"drawtext=fontfile={font}:text='{deck_oo_lbl}':expansion=none:fontcolor=0x7ee787:fontsize=16:x=616:y=64,"
+        f"drawtext=fontfile={font}:text='{le_st_lbl}':expansion=none:fontcolor=0xd0d7de:fontsize=16:x=24:y=450,"
+        f"drawtext=fontfile={font}:text='{le_oo_lbl}':expansion=none:fontcolor=0x7ee787:fontsize=16:x=616:y=450"
+    )
+    subprocess.run(
+        ["/usr/bin/ffmpeg", "-y", "-v", "error", "-i", str(raw_path), "-vf", vf, str(out_path)],
+        check=True,
+    )
+    raw_path.unlink(missing_ok=True)
 
 
 def _load_stock_delta_wing_mesh() -> Any | None:
@@ -1356,6 +1544,100 @@ def render_showcases(
             bpy.data.objects.remove(o, do_unlink=True)
 
     # -------------------------------------------------------------------------
+    # SHEET C: Stock Big-S Side-by-Side Comparison (`bigs_wings_stock_comparison.png`)
+    # -------------------------------------------------------------------------
+    if render_mode in ("comparison", "all"):
+        stock_uv_mesh = _load_stock_delta_wing_mesh_uv()
+        if stock_uv_mesh is None:
+            raise RuntimeError(f"Stock Big-S Delta Wing not found at {STOCK_DELTA_MU}")
+
+        mat_stock_white = _make_cycles_baked_material(
+            "Cycles_StockBigS_White",
+            STOCK_WHITE_TEX,
+            nrm_path=None,
+            flip_v=True,
+        )
+        mat_stock_dark = _make_cycles_baked_material(
+            "Cycles_StockBigS_Dark",
+            STOCK_DARK_TEX,
+            nrm_path=None,
+            flip_v=False,
+        )
+
+        stock_white_mesh = stock_uv_mesh.copy()
+        stock_white_mesh.materials.clear()
+        stock_white_mesh.materials.append(mat_stock_white)
+
+        stock_dark_mesh = stock_uv_mesh.copy()
+        stock_dark_mesh.materials.clear()
+        stock_dark_mesh.materials.append(mat_stock_dark)
+
+        def _spawn_stock(dark: bool, loc: tuple[float, float, float]) -> Any:
+            obj = bpy.data.objects.new(
+                f"Show_StockDelta_{'Dark' if dark else 'White'}",
+                stock_dark_mesh if dark else stock_white_mesh,
+            )
+            obj.location = Vector(loc)
+            obj.rotation_mode = "QUATERNION"
+            obj.rotation_quaternion = Quaternion((1.0, 0.0, 0.0), math.radians(-90.0))
+            coll.objects.link(obj)
+            return obj
+
+        # Flush spaceplane wingbox assembly:
+        #   Left  (+X): oopsBigSWingSquare375 (FlatLE)  X in [2.975, 6.822], TE aligned at Y=-2.1867
+        #   Mid   (+X): oopsBigSWingRect      (CurvedLE) X in [0.000, 3.072], Y in [-2.1867, +3.7602]
+        #   Right (-X): Stock ShuttleDeltaWing           X in [-4.973, +0.097], Y in [-2.1867, +3.788]
+        # Panel 1: Shuttle White 3D Side-by-Side
+        c1 = [
+            _spawn("oopsBigSWingSquare375", "FlatLE", False, (2.975 + 3.75, -0.3117, 0.0)),
+            _spawn("oopsBigSWingRect", "CurvedLE", False, (2.975, 0.0, 0.0)),
+            _spawn_stock(False, (0.0, 0.0, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-0.6, 12.6, 8.2), (0.85, 0.65, -0.05), lens=38.0)
+        p_c1 = panel_dir / "comp_1_white_3d.png"
+        bpy.context.scene.render.filepath = str(p_c1)
+        bpy.ops.render.render(write_still=True)
+        _clear(c1)
+
+        # Panel 2: Dark Thermal 3D Side-by-Side
+        c2 = [
+            _spawn("oopsBigSWingSquare375", "FlatLE", True, (2.975 + 3.75, -0.3117, 0.0)),
+            _spawn("oopsBigSWingRect", "CurvedLE", True, (2.975, 0.0, 0.0)),
+            _spawn_stock(True, (0.0, 0.0, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-0.6, 12.6, 8.2), (0.85, 0.65, -0.05), lens=38.0)
+        p_c2 = panel_dir / "comp_2_dark_3d.png"
+        bpy.context.scene.render.filepath = str(p_c2)
+        bpy.ops.render.render(write_still=True)
+        _clear(c2)
+
+        # Panel 3 & 4: Direct Unlit 1:1 sRGB Albedo Swatch Comparisons
+        sw_arr = _load_image_raw_rgba(STOCK_WHITE_TEX, flip_v=True)
+        sd_arr = _load_image_raw_rgba(STOCK_DARK_TEX, flip_v=False)
+        ow_arr = _load_image_raw_rgba(PARTS_OUT_DIR / f"{DIFF_WHITE_STEM}.png", flip_v=False)
+        od_arr = _load_image_raw_rgba(PARTS_OUT_DIR / f"{DIFF_DARK_STEM}.png", flip_v=False)
+
+        p_c3 = panel_dir / "comp_3_white_swatches.png"
+        _build_unlit_swatch_panel(sw_arr, ow_arr, is_dark=False, out_path=p_c3)
+
+        p_c4 = panel_dir / "comp_4_dark_swatches.png"
+        _build_unlit_swatch_panel(sd_arr, od_arr, is_dark=True, out_path=p_c4)
+
+        _composite_2x2_sheet(
+            [p_c1, p_c2, p_c3, p_c4],
+            [
+                "SHUTTLE WHITE 3D - OOPS FlatLE (L) + CurvedLE (C) MATED FLUSH TO STOCK DELTA (R)",
+                "DARK THERMAL 3D - OOPS FlatLE (L) + CurvedLE (C) MATED FLUSH TO STOCK DELTA (R)",
+                "UNLIT 1x1 ALBEDO SWATCHES - SHUTTLE WHITE DECK & BLACK COLLAR / RCC",
+                "UNLIT 1x1 ALBEDO SWATCHES - DARK THERMAL HRSI TILES & BLACK COLLAR / RCC",
+            ],
+            "OOPS BIG-S WING CONNECTORS vs STOCK BIG-S DELTA WING - COLOR & MATERIAL CALIBRATION",
+            "Matched KSP Deferred Specular (_SpecColor=0.50, _Shininess=0.40) | Matte White Deck (A=3) | Deep Black Collar/TE & HRSI Dark Tiles",
+            COMPARISON_SHOWCASE_PATH,
+        )
+        print(f"[Showcase] Rendered {COMPARISON_SHOWCASE_PATH} in {time.monotonic() - t0:.1f}s")
+
+    # -------------------------------------------------------------------------
     # SHEET A: Edge Style Variants Showcase (`bigs_wings_edge_variants.png`)
     # -------------------------------------------------------------------------
     if render_mode in ("variants", "all"):
@@ -1513,7 +1795,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--threads", type=int, default=8, help="Cycles CPU thread count.")
     parser.add_argument(
         "--render-mode",
-        choices=("variants", "showcase", "all", "none"),
+        choices=("variants", "showcase", "comparison", "all", "none"),
         default="variants",
         help="Which Cycles PBR showcase sheet(s) to render.",
     )
