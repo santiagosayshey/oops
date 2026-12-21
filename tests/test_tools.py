@@ -233,6 +233,25 @@ class TestLint(unittest.TestCase):
             self.assertTrue(any("invalid ControlState member 'bogus_ctrl'" in e for e in errs_e), errs_e)
             self.assertTrue(any("invalid VesselSituation member 'bogus_sit'" in e for e in errs_e), errs_e)
 
+    def test_standard_rendezvous_distance_rule(self) -> None:
+        ok_src = (
+            '"""Standard 100 m standoff."""\n'
+            "def f(craft):\n"
+            '    craft.require(craft.rendezvous("Hestia 1"), "rdv1")\n'
+            '    craft.require(craft.rendezvous("Hestia 1", distance_m=100), "rdv2")\n'
+            '    craft.require(craft.rendezvous("Hestia 1", distance_m=50), "rdv3")  # lint: ignore rendezvous-distance\n'
+        )
+        errs_ok, _ = self._lint_mission_source(ok_src)
+        self.assertEqual(errs_ok, [])
+
+        bad_src = (
+            '"""Non-standard standoff without ignore."""\n'
+            "def f(craft):\n"
+            '    craft.require(craft.rendezvous("Hestia 1", distance_m=50), "rdv")\n'
+        )
+        errs_bad, _ = self._lint_mission_source(bad_src)
+        self.assertTrue(any("standoff must be 100 m" in e for e in errs_bad), errs_bad)
+
 
 class TestTransferWindowPreview(unittest.TestCase):
     def test_fmt_kerbin_ut_and_refuses_existing_nodes(self) -> None:

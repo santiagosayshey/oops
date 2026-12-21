@@ -17,6 +17,8 @@ MAX_MISSION_HELPERS = 3
 MAX_MISSION_LINES = 350
 MAX_PROMPT_LINES = 2
 MAX_PROMPT_CHARS = 220
+STANDARD_RENDEZVOUS_DISTANCE_M = 100.0
+_RENDEZVOUS_IGNORE_MARKER = "lint: ignore rendezvous-distance"
 
 # Functions whose `at=` / `time_ref=` string argument must match MechJeb TimeReference.
 _TIME_REF_FUNCS = frozenset({
@@ -407,7 +409,8 @@ def lint_file(
 
     # 2. Thin-Mission, vessel-safety, and prompt-brevity rules (active missions/*.py only)
     if is_mission:
-        line_count = len(src.splitlines())
+        src_lines = src.splitlines()
+        line_count = len(src_lines)
         if line_count > MAX_MISSION_LINES:
             warnings.append(
                 f"{rel}: {line_count} lines exceeds thin-mission limit ({MAX_MISSION_LINES}) — move reusable logic to fsw/"
@@ -489,6 +492,47 @@ def lint_file(
                                     f"{rel}:{node.lineno}: {call_name}() prompt too long "
                                     f"({nl_count + 1} line(s), {char_len} chars; limit <= {MAX_PROMPT_LINES} lines, <= {MAX_PROMPT_CHARS} chars)"
                                 )
+
+            # 2f. Standard 100 m rendezvous standoff distance unless explicitly ignored & justified
+            if isinstance(node, ast.Call):
+                rdv_param: str | None = None
+                rdv_sig: FuncSig | None = None
+                rdv_label: str | None = None
+                if (
+                    isinstance(node.func, ast.Attribute)
+                    and isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "craft"
+                    and node.func.attr == "rendezvous"
+                    and "rendezvous" in craft_methods
+                ):
+                    rdv_param, rdv_sig, rdv_label = "distance_m", craft_methods["rendezvous"], "craft.rendezvous"
+                elif (
+                    isinstance(node.func, ast.Name)
+                    and imported_fsw.get(node.func.id) == "rendezvous_with_target"
+                    and "rendezvous_with_target" in fsw_funcs
+                ):
+                    rdv_param, rdv_sig, rdv_label = (
+                        "desired_distance",
+                        fsw_funcs["rendezvous_with_target"],
+                        "rendezvous_with_target",
+                    )
+                if rdv_param is not None and rdv_sig is not None and rdv_label is not None:
+                    dist_node = _extract_arg_node(node, rdv_sig, rdv_param)
+                    if dist_node is not None:
+                        is_standard = (
+                            isinstance(dist_node, ast.Constant)
+                            and isinstance(dist_node.value, (int, float))
+                            and not isinstance(dist_node.value, bool)
+                            and abs(float(dist_node.value) - STANDARD_RENDEZVOUS_DISTANCE_M) < 1e-6
+                        )
+                        end_line = getattr(node, "end_lineno", node.lineno) or node.lineno
+                        call_text = "\n".join(src_lines[node.lineno - 1 : end_line])
+                        has_ignore = _RENDEZVOUS_IGNORE_MARKER in call_text.lower()
+                        if not is_standard and not has_ignore:
+                            errors.append(
+                                f"{rel}:{node.lineno}: {rdv_label}() standoff must be {STANDARD_RENDEZVOUS_DISTANCE_M:.0f} m "
+                                f"(omit {rdv_param} or pass 100, or add '# {_RENDEZVOUS_IGNORE_MARKER}' justified in chat)"
+                            )
 
         helper_defs = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
         if len(helper_defs) > MAX_MISSION_HELPERS:

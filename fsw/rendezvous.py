@@ -67,7 +67,7 @@ def _auto_phasing_orbits(vessel) -> int:
 def rendezvous_with_target(
     ctx: FlightContext,
     target,
-    desired_distance: float = 50.0,
+    desired_distance: float = 100.0,
     max_phasing_orbits: int | None = None,
     max_closing_speed: float = 50.0,
     autowarp: bool = True,

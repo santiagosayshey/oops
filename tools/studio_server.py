@@ -2951,12 +2951,12 @@ def main() -> int:
             for uid, gx, gy, gz in gear_tires:
                 print(f"  {uid:<24s} X={gx:+6.2f} m | TireMinY={gy:+6.3f} m | AxleZ={gz:+6.2f} m")
             if len(gear_tires) >= 2 and aft_tail_z is not None and aft_tail_y is not None:
-                nose_y = gear_tires[0][2]
-                nose_z = gear_tires[0][3]
-                main_ys = [t[2] for t in gear_tires[1:]]
-                main_zs = [t[3] for t in gear_tires[1:]]
-                main_y = sum(main_ys) / len(main_ys)
-                main_z = sum(main_zs) / len(main_zs)
+                nose_group = [t for t in gear_tires if abs(t[3] - gear_tires[0][3]) < 1.5]
+                main_group = [t for t in gear_tires if abs(t[3] - gear_tires[0][3]) >= 1.5] or gear_tires[1:]
+                nose_y = sum(t[2] for t in nose_group) / len(nose_group)
+                nose_z = sum(t[3] for t in nose_group) / len(nose_group)
+                main_y = sum(t[2] for t in main_group) / len(main_group)
+                main_z = sum(t[3] for t in main_group) / len(main_group)
                 wb = main_z - nose_z
                 stance_deg = math.degrees(math.atan2(main_y - nose_y, wb)) if wb > 0.1 else 0.0
                 dz_tail = aft_tail_z - main_z

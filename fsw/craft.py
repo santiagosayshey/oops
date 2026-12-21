@@ -606,10 +606,10 @@ class Craft:
         self,
         target_name: str,
         body: str | None = None,
-        distance_m: float = 90.0,
+        distance_m: float = 100.0,
         max_phasing_orbits: int | None = None,
     ) -> Outcome:
-        """Rendezvous to `distance_m` (default 90 m) off `target_name` via MechJeb (auto Snacks-aware phasing cap when None)."""
+        """Rendezvous to `distance_m` (default 100 m) off `target_name` via MechJeb (auto Snacks-aware phasing cap when None)."""
         target = find_vessel_in_soi(self.ctx, target_name, body_name=body or self.body_name)
         return rendezvous_with_target(
             self.ctx,
