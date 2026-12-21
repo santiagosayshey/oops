@@ -561,7 +561,7 @@ class TestSpaceplaneHelpersAndFlights(unittest.TestCase):
             patch("fsw.spaceplane._set_smart_ass_aoa", side_effect=_rec_aoa),
             patch("fsw.spaceplane.time.sleep", side_effect=_advance),
         ):
-            res = spaceplane.land_spaceplane_at_ksc(ctx)
+            res = spaceplane.land_spaceplane_at_ksc(ctx, drag_chute_parts=("RC.radial",))
 
         # Verify 4-band AoA matches Trajectories altitude bands exactly
         self.assertEqual(spaceplane._reentry_target_aoa(40.0), 30.0)
@@ -589,6 +589,7 @@ class TestSpaceplaneHelpersAndFlights(unittest.TestCase):
         mock_autoland.assert_called_once()
         self.assertEqual(mock_autoland.call_args.args[1], "KSC")
         self.assertEqual(mock_autoland.call_args.kwargs["prefer_end"], "09")
+        self.assertEqual(mock_autoland.call_args.kwargs["drag_chute_parts"], ("RC.radial",))
 
 
 class TestSpaceplaneControlsAndFleet(unittest.TestCase):
@@ -884,6 +885,146 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         rc_dual.deploy.assert_not_called()
         cut_drogue.deploy.assert_not_called()
 
+    def test_deploy_drag_chutes_explicit_part_names_bypasses_heuristic_and_logs_miss(self) -> None:
+        # RealChute radial chute with NO deployOnGround / caseName exposed via kRPC (matches FT-1/FT-1B telemetry)
+        rc_dot = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
+        rc_dot.part = SimpleNamespace(
+            name="RC.radial",
+            title="RealChute Radial Chute",
+            modules=[SimpleNamespace(name="RealChuteModule", field_list=[], config="", event_list=[], action_list=[])],
+        )
+        rc_underscore = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
+        rc_underscore.part = SimpleNamespace(
+            name="rc_radial",
+            title="RealChute Radial Chute",
+            modules=[SimpleNamespace(name="RealChuteModule", field_list=[], config="", event_list=[], action_list=[])],
+        )
+        other_chute = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
+        other_chute.part = SimpleNamespace(name="RC.cone", title="RealChute Cone Chute", modules=[])
+
+        vessel = SimpleNamespace(parts=SimpleNamespace(parachutes=[rc_dot, rc_underscore, other_chute]))
+
+        # Heuristic mode (part_names=None) misses RC.radial without deployOnGround and logs DEBUG
+        with self.assertLogs(aircraft.log, level="DEBUG") as cm:
+            self.assertEqual(aircraft._deploy_drag_chutes(vessel), 0)
+        self.assertTrue(any("Drag chute check: 0/3 chute(s) deployed" in line for line in cm.output))
+
+        # Explicit part_names=("RC.radial",) matches both "RC.radial" and "rc_radial" and skips "RC.cone"
+        deployed = aircraft._deploy_drag_chutes(vessel, part_names=("RC.radial",))
+        self.assertEqual(deployed, 2)
+        rc_dot.deploy.assert_called_once()
+        rc_underscore.deploy.assert_called_once()
+        other_chute.deploy.assert_not_called()
+
+    def test_takeoff_runway_smart_ass_handoff_holds_pitch_down_and_ramps_vs(self) -> None:
+        ctx = _make_ctx()
+        ctx.vessel.situation.name = "landed"
+        ctx.vessel.control.gear = True
+        ap = SimpleNamespace(
+            enabled=False,
+            heading_target=90.0,
+            heading_hold_enabled=False,
+            speed_target=0.0,
+            speed_hold_enabled=False,
+            vert_speed_target=0.0,
+            altitude_target=0.0,
+            altitude_hold_enabled=False,
+            vert_speed_hold_enabled=False,
+            roll_target=0.0,
+            roll_hold_enabled=False,
+            pitch_up_limit=15.0,
+            pitch_down_limit=10.0,
+            roll_limit=25.0,
+            bank_angle=25.0,
+        )
+        ctx.mj.aircraft_autopilot = ap
+
+        # Timeline: (t, sit, agl_m, mean_alt_m, hspd, vs)
+        # 0: pre-checks (landed, hdg 90)
+        # 1: roll -> rotate (landed, hspd 95 >= 92)
+        # 2: handoff at t=10.0 (flying, agl 160 > 150, vs 18.0 -> init_vs=18.0, pitch_down_limit=0.0, roll_limit=22.0)
+        # 3: t=10.2 (0.2s -> target_vs=17.8, delta=0.2 <= 0.5 -> no VS write, pitch_down still 0.0)
+        # 4: t=12.0 (2.0s -> target_vs=16.0, pitch_down still 0.0)
+        # 5: t=14.0 (4.0s -> target_vs=14.0, pitch_down still 0.0)
+        # 6: t=15.0 (5.0s -> target_vs=13.0, pitch_down restored to 10.0!)
+        # 7: t=18.0 (8.0s -> target_vs=10.0, ramp complete)
+        # 8: t=19.0 (alt 1700 >= 1800-150 -> climb complete)
+        timeline = [
+            (0.0, "landed", 2.0, 72.0, 0.0, 0.0),
+            (5.0, "landed", 2.0, 72.0, 95.0, 0.0),
+            (10.0, "flying", 160.0, 230.0, 120.0, 18.0),
+            (10.2, "flying", 165.0, 235.0, 122.0, 17.5),
+            (12.0, "flying", 200.0, 270.0, 130.0, 16.0),
+            (14.0, "flying", 240.0, 310.0, 140.0, 14.0),
+            (15.0, "flying", 260.0, 330.0, 145.0, 13.0),
+            (18.0, "flying", 320.0, 390.0, 155.0, 10.0),
+            (19.0, "flying", 1650.0, 1720.0, 175.0, 10.0),
+        ]
+        idx = {"i": 0}
+        snapshots: list[tuple[float, float, float, float]] = []
+
+        def _flight(_rf=None):
+            _t, sit, agl, alt, hspd, vs = timeline[min(idx["i"], len(timeline) - 1)]
+            ctx.vessel.situation.name = sit
+            return SimpleNamespace(
+                latitude=-0.05,
+                longitude=-74.5,
+                mean_altitude=alt,
+                surface_altitude=agl,
+                speed=hspd,
+                horizontal_speed=hspd,
+                vertical_speed=vs,
+                heading=90.0,
+                pitch=8.0,
+                roll=0.0,
+                dynamic_pressure=4000.0,
+            )
+
+        ctx.vessel.flight.side_effect = _flight
+
+        def _monotonic() -> float:
+            return timeline[min(idx["i"], len(timeline) - 1)][0]
+
+        def _sleep(dt: float) -> None:
+            if abs(dt - 0.15) < 1e-6:
+                t_cur = timeline[min(idx["i"], len(timeline) - 1)][0]
+                if t_cur >= 10.0:
+                    snapshots.append((t_cur, ap.pitch_down_limit, ap.roll_limit, ap.vert_speed_target))
+                idx["i"] += 1
+
+        with (
+            patch("fsw.aircraft.play_jingle", return_value=None),
+            patch("fsw.aircraft.time.monotonic", side_effect=_monotonic),
+            patch("fsw.aircraft.time.sleep", side_effect=_sleep),
+        ):
+            res = aircraft.takeoff_runway(
+                ctx,
+                heading_deg=90.0,
+                rotate_speed_ms=92.0,
+                climb_alt_m=1800.0,
+                cruise_speed_ms=185.0,
+                climb_vs_ms=10.0,
+                pitch_up_limit=12.0,
+                pitch_down_limit=10.0,
+                roll_limit=22.0,
+                ground_roll_smart_ass=True,
+            )
+
+        self.assertIsInstance(res, Ok)
+        # Snapshots at t=10.0, 10.2, 12.0, 14.0, 15.0, 18.0
+        by_t = {t: (pdown, rlim, vs) for t, pdown, rlim, vs in snapshots}
+        # Immediately at handoff: pitch_down held at 0.0, roll_limit immediately 22.0, VS=18.0
+        self.assertEqual(by_t[10.0], (0.0, 22.0, 18.0))
+        # At +0.2 s: delta 0.2 <= 0.5 -> VS untouched at 18.0, pitch_down still 0.0
+        self.assertEqual(by_t[10.2], (0.0, 22.0, 18.0))
+        # At +2.0 s and +4.0 s: VS linearly ramping down (16.0, 14.0), pitch_down still 0.0
+        self.assertEqual(by_t[12.0], (0.0, 22.0, 16.0))
+        self.assertEqual(by_t[14.0], (0.0, 22.0, 14.0))
+        # At +5.0 s: pitch_down restored to 10.0, VS=13.0
+        self.assertEqual(by_t[15.0], (10.0, 22.0, 13.0))
+        # At +8.0 s: VS reaches final climb_vs_ms=10.0
+        self.assertEqual(by_t[18.0], (10.0, 22.0, 10.0))
+
     def test_helios2_satisfies_spaceplane_protocol_and_mass_routing(self) -> None:
         from fsw import Helios2, Spaceplane
 
@@ -918,14 +1059,21 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
 
         ship = Helios2(craft)
         self.assertIsInstance(ship, Spaceplane)
+        self.assertEqual(Helios2.CARGO_BAY_PART, "mk4cargo-1")
+        self.assertEqual(Helios2.CARGO_BAY_PARTS, ("mk4cargo-1", "mk4cargo-2"))
+        self.assertEqual(Helios2.SERVICE_BAY_PART, "mk4servicebay-1")
+        self.assertEqual(Helios2.SOLAR_PANEL_PART, "solarPanelSP10L")
+        self.assertEqual(Helios2.DRAG_CHUTE_PARTS, ("RC.radial",))
+        self.assertEqual(Helios2.TAIL_STRIKE_DEG, 14.6)
 
-        # Preflight sets 0% front nose brakes and 150% rear main brakes
+        # Preflight sets 0% front nose brakes and 50% rear main brakes
         ship.preflight(max_crew=0)
         self.assertEqual(front_wheel.brakes, 0.0)
-        self.assertEqual(rear_wheel.brakes, 150.0)
+        self.assertEqual(rear_wheel.brakes, 50.0)
 
         # Heavy auto-detection (>= 160 t) + user_warp=True & atmospheric max_warp defaults
         ship.takeoff()
+        self.assertEqual(craft.takeoff_runway.call_args.kwargs["climb_vs_ms"], 18.0)
         self.assertTrue(craft.takeoff_runway.call_args.kwargs["user_warp"])
         self.assertEqual(craft.takeoff_runway.call_args.kwargs["max_warp"], 4)
 
@@ -941,6 +1089,7 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         self.assertTrue(craft.land_spaceplane_at_ksc.call_args.kwargs["user_warp"])
         self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["max_warp"], 4)
         self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["runway_end"], "auto")
+        self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["drag_chute_parts"], ("RC.radial",))
 
         ship.land_at_runway("KSC", prefer_end="27")
         kw = craft.autoland_runway.call_args.kwargs
@@ -949,6 +1098,7 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         self.assertEqual(kw["pitch_up_limit"], 12.0)
         self.assertEqual(kw["pitch_down_limit"], 8.0)
         self.assertEqual(kw["roll_limit"], 12.0)
+        self.assertEqual(kw["drag_chute_parts"], ("RC.radial",))
         self.assertFalse(kw["reverse_thrust"])
         self.assertTrue(kw["user_warp"])
         self.assertEqual(kw["max_warp"], 2)
@@ -967,6 +1117,109 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
 
         ship.align_gate("ksc_27")
         self.assertIsNone(craft.align_approach_gate.call_args.kwargs["gate_speed_ms"])
+
+    def test_helios2_solar_and_payload_bay_deployment_and_stow(self) -> None:
+        from fsw import Helios2, Spaceplane
+
+        cargo_1 = SimpleNamespace(cargo_bay=SimpleNamespace(open=False))
+        cargo_2 = SimpleNamespace(cargo_bay=SimpleNamespace(open=False))
+        service_bay = SimpleNamespace(cargo_bay=SimpleNamespace(open=False))
+        sp_left = SimpleNamespace(solar_panel=SimpleNamespace(deployable=True, deployed=False))
+        sp_right = SimpleNamespace(solar_panel=SimpleNamespace(deployable=True, deployed=False))
+        dish = SimpleNamespace(antenna=SimpleNamespace(deployable=True, deployed=False))
+        nose = SimpleNamespace(docking_port=SimpleNamespace(has_shield=True, shielded=False), modules=[])
+
+        parts_map = {
+            "mk4cargo-1": [cargo_1],
+            "mk4cargo-2": [cargo_2],
+            "mk4servicebay-1": [service_bay],
+            "solarPanelSP10L": [sp_left, sp_right],
+            "mediumDishAntenna": [dish],
+            "mk4nose-docking": [nose],
+        }
+        craft = MagicMock()
+        craft.vessel.parts.with_name.side_effect = lambda name: parts_map.get(name, [])
+
+        ship = Helios2(craft)
+        self.assertIsInstance(ship, Spaceplane)
+
+        with patch("fsw.fleet.helios2.time.sleep") as mock_sleep:
+            # deploy_solar opens mk4servicebay-1, waits 1.5 s, and extends both SP-10L panels
+            ship.deploy_solar()
+            self.assertTrue(service_bay.cargo_bay.open)
+            self.assertTrue(sp_left.solar_panel.deployed)
+            self.assertTrue(sp_right.solar_panel.deployed)
+            self.assertFalse(cargo_1.cargo_bay.open)
+            self.assertFalse(cargo_2.cargo_bay.open)
+            self.assertFalse(dish.antenna.deployed)
+            mock_sleep.assert_called_once_with(1.5)
+
+            # stow_solar(close_service_bay=False) retracts panels, waits 2.0 s, leaves bay open
+            mock_sleep.reset_mock()
+            ship.stow_solar(close_service_bay=False)
+            self.assertFalse(sp_left.solar_panel.deployed)
+            self.assertFalse(sp_right.solar_panel.deployed)
+            self.assertTrue(service_bay.cargo_bay.open)
+            mock_sleep.assert_called_once_with(2.0)
+
+            # stow_solar(close_service_bay=True) closes bay cleanly after retracting deployed panels
+            sp_left.solar_panel.deployed = True
+            sp_right.solar_panel.deployed = True
+            mock_sleep.reset_mock()
+            ship.stow_solar()
+            self.assertFalse(sp_left.solar_panel.deployed)
+            self.assertFalse(sp_right.solar_panel.deployed)
+            self.assertFalse(service_bay.cargo_bay.open)
+            mock_sleep.assert_called_once_with(2.0)
+
+            # deploy_payload opens both mk4cargo-1 & mk4cargo-2 plus mk4servicebay-1, sleeps once, extends dish
+            mock_sleep.reset_mock()
+            ship.deploy_payload()
+            self.assertTrue(cargo_1.cargo_bay.open)
+            self.assertTrue(cargo_2.cargo_bay.open)
+            self.assertTrue(service_bay.cargo_bay.open)
+            self.assertTrue(dish.antenna.deployed)
+            self.assertFalse(sp_left.solar_panel.deployed)
+            self.assertFalse(sp_right.solar_panel.deployed)
+            mock_sleep.assert_called_once_with(1.5)
+
+            # deploy_payload(open_bay=False, deploy_dish=False, deploy_solar=True) deploys solar panels
+            service_bay.cargo_bay.open = False
+            mock_sleep.reset_mock()
+            ship.deploy_payload(open_bay=False, deploy_dish=False, deploy_solar=True)
+            self.assertTrue(service_bay.cargo_bay.open)
+            self.assertTrue(sp_left.solar_panel.deployed)
+            self.assertTrue(sp_right.solar_panel.deployed)
+            mock_sleep.assert_called_once_with(1.5)
+
+            # stow_payload with deployed solar retracts first (close_bays=False), sleeps 2.0 s, then closes bays + nose shield
+            mock_sleep.reset_mock()
+            craft.stow_payload.reset_mock()
+            ship.stow_payload()
+            self.assertFalse(sp_left.solar_panel.deployed)
+            self.assertFalse(sp_right.solar_panel.deployed)
+            self.assertTrue(nose.docking_port.shielded)
+            mock_sleep.assert_called_once_with(2.0)
+            self.assertEqual(craft.stow_payload.call_count, 2)
+            self.assertEqual(
+                craft.stow_payload.call_args_list[0].kwargs,
+                {"retract_panels": True, "retract_antennas": True, "close_bays": False},
+            )
+            self.assertEqual(
+                craft.stow_payload.call_args_list[1].kwargs,
+                {"retract_panels": True, "retract_antennas": True, "close_bays": True},
+            )
+
+            # stow_payload with solar already retracted skips 2.0 s delay and calls craft.stow_payload once
+            mock_sleep.reset_mock()
+            craft.stow_payload.reset_mock()
+            ship.stow_payload()
+            mock_sleep.assert_not_called()
+            craft.stow_payload.assert_called_once_with(
+                retract_panels=True,
+                retract_antennas=True,
+                close_bays=True,
+            )
 
     def test_start_fuel_cells_filters_by_fuel_input(self) -> None:
         from fsw.payload import start_fuel_cells

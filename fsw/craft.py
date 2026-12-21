@@ -790,6 +790,7 @@ class Craft:
         pitch_up_limit: float | None = None,
         pitch_down_limit: float | None = None,
         roll_limit: float | None = None,
+        drag_chute_parts: tuple[str, ...] | None = None,
         max_warp: int = 2,
         user_warp: bool = False,
     ) -> Outcome:
@@ -808,6 +809,7 @@ class Craft:
             pitch_up_limit=pitch_up_limit,
             pitch_down_limit=pitch_down_limit,
             roll_limit=roll_limit,
+            drag_chute_parts=drag_chute_parts,
             max_warp=max_warp,
             user_warp=user_warp,
             dry_run=self.mission.dry_run,
@@ -878,6 +880,7 @@ class Craft:
         pitch_down_limit: float | None = 8.0,
         roll_limit: float | None = 20.0,
         reverse_thrust: bool = False,
+        drag_chute_parts: tuple[str, ...] | None = None,
         max_warp: int = 2,
         user_warp: bool = False,
     ) -> Outcome:
@@ -902,6 +905,7 @@ class Craft:
             pitch_down_limit=pitch_down_limit,
             roll_limit=roll_limit,
             reverse_thrust=reverse_thrust,
+            drag_chute_parts=drag_chute_parts,
             max_warp=max_warp,
             user_warp=user_warp,
             dry_run=self.mission.dry_run,

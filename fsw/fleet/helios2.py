@@ -40,7 +40,7 @@ HELIOS2_AUTH = AuthoritySchedule(
 )
 
 
-def _configure_brakes(vessel, *, rear_brake_pct: float = 150.0) -> int:
+def _configure_brakes(vessel, *, rear_brake_pct: float = 50.0) -> int:
     """Set 0% brakes on front nose gear (+Y forward of CoM) and `rear_brake_pct` on rear mains."""
     ref = vessel.reference_frame
     configured = 0
@@ -109,6 +109,29 @@ def _set_nose_shield(vessel, part_name: str, *, open_shield: bool) -> bool:
     return changed
 
 
+def _set_bays(vessel, part_names: tuple[str, ...], *, open_bay: bool) -> int:
+    """Idempotently open or close cargo/service bays matching `part_names`."""
+    changed = 0
+    for part_name in part_names:
+        for part in vessel.parts.with_name(part_name):
+            bay = getattr(part, "cargo_bay", None)
+            if bay is not None and bool(bay.open) != open_bay:
+                bay.open = open_bay
+                changed += 1
+    return changed
+
+
+def _set_solar_panels(vessel, part_name: str, *, deployed: bool) -> int:
+    """Idempotently extend or retract deployable solar panels matching `part_name`."""
+    changed = 0
+    for part in vessel.parts.with_name(part_name):
+        sp = getattr(part, "solar_panel", None)
+        if sp is not None and sp.deployable and bool(sp.deployed) != deployed:
+            sp.deployed = deployed
+            changed += 1
+    return changed
+
+
 class Helios2:
     """Helios 2 Mk4 SSTO Spaceplane controller satisfying the `Spaceplane` protocol."""
 
@@ -116,8 +139,12 @@ class Helios2:
     COCKPIT_PART: str = "mk4cockpit-1"
     DOCKING_NOSE_PART: str = "mk4nose-docking"
     CARGO_BAY_PART: str = "mk4cargo-1"
+    CARGO_BAY_PARTS: tuple[str, ...] = ("mk4cargo-1", "mk4cargo-2")
+    SERVICE_BAY_PART: str = "mk4servicebay-1"
+    SOLAR_PANEL_PART: str = "solarPanelSP10L"
     DISH_PART: str = "mediumDishAntenna"
-    TAIL_STRIKE_DEG: float = 15.4
+    DRAG_CHUTE_PARTS: tuple[str, ...] = ("RC.radial",)
+    TAIL_STRIKE_DEG: float = 14.6
     HEAVY_MASS_T: float = 160.0
 
     PID: AircraftPidConfig = HELIOS2_PID
@@ -145,10 +172,10 @@ class Helios2:
             switched = self.craft.set_engine_mode("AirBreathing", auto_switch=False)
             started_cells = self.craft.start_fuel_cells(fuel="LiquidFuel")
             surfaces = _configure_control_surfaces(self.craft.vessel)
-            brakes = _configure_brakes(self.craft.vessel, rear_brake_pct=150.0)
+            brakes = _configure_brakes(self.craft.vessel, rear_brake_pct=50.0)
             self.stow_payload()
             log.info(
-                "Helios 2 systems ready: switched %d engine(s) -> AirBreathing, started %d fuel-cell converter(s), configured %d control surface(s), %d gear brake(s) (0%%/150%%).",
+                "Helios 2 systems ready: switched %d engine(s) -> AirBreathing, started %d fuel-cell converter(s), configured %d control surface(s), %d gear brake(s) (0%%/50%%).",
                 switched,
                 started_cells,
                 surfaces,
@@ -162,32 +189,66 @@ class Helios2:
             v.resources.amount("LiquidFuel"),
         )
 
-    def deploy_payload(self, *, open_bay: bool = True, deploy_dish: bool = True) -> None:
-        """Open the Mk4 cargo bay and/or extend the medium comms dish."""
+    def deploy_solar(self) -> None:
+        """Open the Mk4 service bay and extend the stowed SP-10L solar panels."""
         v = self.craft.vessel
-        opened = 0
-        if open_bay:
-            for part in v.parts.with_name(self.CARGO_BAY_PART):
-                bay = getattr(part, "cargo_bay", None)
-                if bay is not None and not bay.open:
-                    bay.open = True
-                    opened += 1
-            if opened:
-                time.sleep(1.5)
-        deployed = 0
+        opened = _set_bays(v, (self.SERVICE_BAY_PART,), open_bay=True)
+        if opened:
+            time.sleep(1.5)
+        deployed = _set_solar_panels(v, self.SOLAR_PANEL_PART, deployed=True)
+        if opened or deployed:
+            log.info("Helios 2 solar deployed (%d service bay(s), %d solar panel(s)).", opened, deployed)
+
+    def stow_solar(self, *, close_service_bay: bool = True) -> None:
+        """Retract the SP-10L solar panels and optionally close the Mk4 service bay."""
+        v = self.craft.vessel
+        retracted = _set_solar_panels(v, self.SOLAR_PANEL_PART, deployed=False)
+        if retracted:
+            time.sleep(2.0)
+        closed = _set_bays(v, (self.SERVICE_BAY_PART,), open_bay=False) if close_service_bay else 0
+        if retracted or closed:
+            log.info("Helios 2 solar stowed (%d solar panel(s), %d service bay(s)).", retracted, closed)
+
+    def deploy_payload(
+        self,
+        *,
+        open_bay: bool = True,
+        deploy_dish: bool = True,
+        deploy_solar: bool = False,
+    ) -> None:
+        """Open Mk4 cargo/service bays and extend the medium comms dish and/or SP-10L solar panels."""
+        v = self.craft.vessel
+        opened_cargo = _set_bays(v, self.CARGO_BAY_PARTS, open_bay=True) if open_bay else 0
+        opened_service = (
+            _set_bays(v, (self.SERVICE_BAY_PART,), open_bay=True) if (deploy_dish or deploy_solar) else 0
+        )
+        if opened_cargo or opened_service:
+            time.sleep(1.5)
+        deployed_dish = 0
         if deploy_dish:
             for part in v.parts.with_name(self.DISH_PART):
                 ant = getattr(part, "antenna", None)
                 if ant is not None and ant.deployable and not ant.deployed:
                     ant.deployed = True
-                    deployed += 1
-        if opened or deployed:
-            log.info("Helios 2 payload deployed (%d cargo bay(s), %d dish(es)).", opened, deployed)
+                    deployed_dish += 1
+        deployed_solar = _set_solar_panels(v, self.SOLAR_PANEL_PART, deployed=True) if deploy_solar else 0
+        if opened_cargo or opened_service or deployed_dish or deployed_solar:
+            log.info(
+                "Helios 2 payload deployed (%d cargo bay(s), %d service bay(s), %d dish(es), %d solar panel(s)).",
+                opened_cargo,
+                opened_service,
+                deployed_dish,
+                deployed_solar,
+            )
 
     def stow_payload(self) -> None:
         """Retract solar panels and comms dish, then close cargo/service bays plus the docking nose shield."""
+        v = self.craft.vessel
+        if _set_solar_panels(v, self.SOLAR_PANEL_PART, deployed=False):
+            self.craft.stow_payload(retract_panels=True, retract_antennas=True, close_bays=False)
+            time.sleep(2.0)
         self.craft.stow_payload(retract_panels=True, retract_antennas=True, close_bays=True)
-        if _set_nose_shield(self.craft.vessel, self.DOCKING_NOSE_PART, open_shield=False):
+        if _set_nose_shield(v, self.DOCKING_NOSE_PART, open_shield=False):
             log.info("Closed %s docking nose shield.", self.DOCKING_NOSE_PART)
 
     def prepare_for_docking(self) -> None:
@@ -226,7 +287,7 @@ class Helios2:
             rotate_speed_ms=rotate_ms,
             climb_alt_m=climb_alt_m,
             cruise_speed_ms=cruise_speed_ms,
-            climb_vs_ms=10.0,
+            climb_vs_ms=18.0,
             gear_retract_alt_m=45.0,
             pitch_up_limit=12.0,
             pitch_down_limit=10.0,
@@ -334,6 +395,7 @@ class Helios2:
             pitch_up_limit=12.0,
             pitch_down_limit=8.0,
             roll_limit=12.0,
+            drag_chute_parts=self.DRAG_CHUTE_PARTS,
             max_warp=max_warp,
             user_warp=user_warp,
         )
@@ -356,6 +418,7 @@ class Helios2:
             pitch_down_limit=8.0,
             roll_limit=12.0,
             reverse_thrust=False,
+            drag_chute_parts=self.DRAG_CHUTE_PARTS,
             max_warp=max_warp,
             user_warp=user_warp,
         )

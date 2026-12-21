@@ -986,12 +986,23 @@ def _is_drag_chute(chute) -> bool:
     return ("drogue" in part_name) or ("drag" in part_name) or ("drogue" in part_title) or ("drag" in part_title)
 
 
-def _deploy_drag_chutes(vessel) -> int:
+def _norm_part_name(name: str) -> str:
+    """Normalize KSP part names case-insensitively across `.` and `_` variants (e.g. `RC.radial` == `RC_radial`)."""
+    return name.strip().lower().replace(".", "_")
+
+
+def _deploy_drag_chutes(vessel, *, part_names: tuple[str, ...] | None = None) -> int:
     """Deploy stowed drag/drogue chutes on runway touchdown (never deploys orbital main chutes)."""
     try:
         chutes = list(getattr(vessel.parts, "parachutes", ()) or ())
     except Exception:
         return 0
+    allowed_names = (
+        {_norm_part_name(str(name)) for name in part_names if str(name).strip()}
+        if part_names is not None
+        else None
+    )
+    matched_count = 0
     deployed = 0
     for chute in chutes:
         try:
@@ -1000,8 +1011,14 @@ def _deploy_drag_chutes(vessel) -> int:
                 continue
             if getattr(chute, "deployed", False):
                 continue
-            if not _is_drag_chute(chute):
+            if allowed_names is not None:
+                pname = _norm_part_name(str(getattr(getattr(chute, "part", None), "name", "") or ""))
+                matched = pname in allowed_names
+            else:
+                matched = _is_drag_chute(chute)
+            if not matched:
                 continue
+            matched_count += 1
             is_rc = any(getattr(m, "name", "") == "RealChuteModule" for m in (getattr(chute.part, "modules", ()) or ()))
             triggered = False
             try:
@@ -1037,6 +1054,15 @@ def _deploy_drag_chutes(vessel) -> int:
             continue
     if deployed > 0:
         log.info("Deployed %d drag/drogue chute(s) on touchdown.", deployed)
+    elif chutes:
+        chute_names = [str(getattr(getattr(c, "part", None), "name", "?")) for c in chutes]
+        log.debug(
+            "Drag chute check: 0/%d chute(s) deployed (matched=%d; parts=%s; part_names=%s).",
+            len(chutes),
+            matched_count,
+            ", ".join(chute_names),
+            part_names,
+        )
     return deployed
 
 
@@ -1130,9 +1156,13 @@ def takeoff_runway(
     liftoff_agl_m = 150.0
     already_flying = v.situation.name == "flying" and fl.horizontal_speed >= rotate_speed_ms
     rotated = already_flying
-    limits_restored = v.situation.name == "flying" and fl.surface_altitude > 15.0
+    roll_limits_restored = v.situation.name == "flying" and fl.surface_altitude > 15.0
+    pitch_down_restored = roll_limits_restored
     gear_retracted = already_flying and fl.surface_altitude > gear_retract_alt_m
     using_smart_ass = False
+    handoff_t: float | None = None
+    handoff_vs_start: float | None = None
+    last_handoff_vs: float | None = None
 
     if ground_roll_smart_ass and not rotated and v.situation.name in ("landed", "pre_launch"):
         _engage_ground_roll(ctx, target_hdg, pitch_deg=max(0.5, att.pitch))
@@ -1153,9 +1183,9 @@ def takeoff_runway(
             alt_m=climb_alt_m if rotated else None,
             vert_speed_ms=climb_vs_ms if rotated else 0.0,
             pitch_up_limit=pitch_up_limit,
-            pitch_down_limit=pitch_down_limit if limits_restored else 0.0,
-            roll_limit=roll_limit if limits_restored else 2.0,
-            bank_angle=min(roll_limit, 25.0) if limits_restored else 0.0,
+            pitch_down_limit=pitch_down_limit if pitch_down_restored else 0.0,
+            roll_limit=roll_limit if roll_limits_restored else 2.0,
+            bank_angle=min(roll_limit, 25.0) if roll_limits_restored else 0.0,
             pid_config=pid_config,
         )
         log.info("Rolling on heading %.1f deg (holding level until %.0f m/s).", target_hdg, rotate_speed_ms)
@@ -1209,7 +1239,11 @@ def takeoff_runway(
                 _clear_aircraft_thrust_limiters(ctx)
                 airborne_clear = v.situation.name == "flying" and fl.surface_altitude > liftoff_agl_m
                 rotated = rotated or airborne_clear or (v.situation.name == "flying" and fl.horizontal_speed >= rotate_speed_ms)
-                limits_restored = v.situation.name == "flying" and fl.surface_altitude > 15.0
+                roll_limits_restored = v.situation.name == "flying" and fl.surface_altitude > 15.0
+                pitch_down_restored = roll_limits_restored
+                handoff_t = None
+                handoff_vs_start = None
+                last_handoff_vs = None
                 if ground_roll_smart_ass and not airborne_clear:
                     cmd_pitch = rotate_pitch_deg if (rotated or fl.horizontal_speed >= rotate_speed_ms) else max(0.5, att.pitch)
                     _engage_ground_roll(ctx, target_hdg, pitch_deg=cmd_pitch)
@@ -1224,9 +1258,9 @@ def takeoff_runway(
                         alt_m=climb_alt_m if rotated else None,
                         vert_speed_ms=climb_vs_ms if rotated else 0.0,
                         pitch_up_limit=pitch_up_limit,
-                        pitch_down_limit=pitch_down_limit if limits_restored else 0.0,
-                        roll_limit=roll_limit if limits_restored else 2.0,
-                        bank_angle=min(roll_limit, 25.0) if limits_restored else 0.0,
+                        pitch_down_limit=pitch_down_limit if pitch_down_restored else 0.0,
+                        roll_limit=roll_limit if roll_limits_restored else 2.0,
+                        bank_angle=min(roll_limit, 25.0) if roll_limits_restored else 0.0,
                         pid_config=pid_config,
                     )
                 log.info("Resuming automated takeoff/climb -> %.0f m.", climb_alt_m)
@@ -1265,33 +1299,66 @@ def takeoff_runway(
                 if not rotated:
                     rotated = True
                     record_event(ctx, "climb", "Rotate", kind="aircraft", srf_frame=srf_frame)
+                init_vs = max(float(climb_vs_ms), min(25.0, float(fl.vertical_speed)))
                 set_smart_ass(ctx, "off")
                 using_smart_ass = False
+                handoff_t = now
+                handoff_vs_start = init_vs
+                last_handoff_vs = init_vs
                 _configure_autopilot(
                     ctx,
                     heading_deg=target_hdg,
                     speed_ms=cruise_speed_ms,
                     alt_m=climb_alt_m,
-                    vert_speed_ms=climb_vs_ms,
+                    vert_speed_ms=init_vs,
                     pitch_up_limit=pitch_up_limit,
-                    pitch_down_limit=pitch_down_limit if limits_restored else 0.0,
-                    roll_limit=roll_limit if limits_restored else 2.0,
-                    bank_angle=min(roll_limit, 25.0) if limits_restored else 0.0,
+                    pitch_down_limit=0.0,
+                    roll_limit=roll_limit,
+                    bank_angle=min(roll_limit, 25.0),
                     pid_config=pid_config,
                 )
+                roll_limits_restored = True
+                pitch_down_restored = False
                 log.info(
-                    "Airborne (AGL %.1f m, %.1f m/s) — handing off Smart A.S.S. -> Aircraft Autopilot (climb %.0f m, +%.0f m/s VS).",
+                    "Airborne (AGL %.1f m, %.1f m/s) — handing off Smart A.S.S. -> Aircraft Autopilot (climb %.0f m, +%.1f -> +%.0f m/s VS).",
                     agl_m,
                     hspd,
                     climb_alt_m,
+                    init_vs,
                     climb_vs_ms,
                 )
 
-            if not limits_restored and not using_smart_ass and sit == "flying" and agl_m > 15.0:
-                ap.pitch_down_limit = pitch_down_limit
+            if not roll_limits_restored and not using_smart_ass and sit == "flying" and agl_m > 15.0:
                 ap.roll_limit = roll_limit
                 ap.bank_angle = min(roll_limit, 25.0)
-                limits_restored = True
+                roll_limits_restored = True
+
+            if (
+                not pitch_down_restored
+                and not using_smart_ass
+                and sit == "flying"
+                and agl_m > 15.0
+                and (handoff_t is None or (now - handoff_t) >= 5.0)
+            ):
+                ap.pitch_down_limit = pitch_down_limit
+                pitch_down_restored = True
+
+            if (
+                handoff_t is not None
+                and handoff_vs_start is not None
+                and handoff_vs_start > climb_vs_ms
+                and not using_smart_ass
+            ):
+                elapsed = max(0.0, now - handoff_t)
+                frac = min(1.0, elapsed / 8.0)
+                target_vs = handoff_vs_start + (climb_vs_ms - handoff_vs_start) * frac
+                if last_handoff_vs is None or abs(target_vs - last_handoff_vs) > 0.5 or (
+                    frac >= 1.0 and last_handoff_vs != climb_vs_ms
+                ):
+                    ap.vert_speed_target = float(climb_vs_ms) if frac >= 1.0 else round(target_vs, 2)
+                    last_handoff_vs = float(ap.vert_speed_target)
+                if frac >= 1.0:
+                    handoff_vs_start = None
 
             if sit == "flying" and agl_m > 15.0:
                 auth_sched.tick(v, fl, now=now)
@@ -1969,6 +2036,7 @@ def autoland_runway(
     pitch_up_limit: float | None = None,
     pitch_down_limit: float | None = None,
     roll_limit: float | None = None,
+    drag_chute_parts: tuple[str, ...] | None = None,
     max_warp: int = 2,
     user_warp: bool = False,
     dry_run: bool = False,
@@ -2191,7 +2259,7 @@ def autoland_runway(
                     warp_gov.force_drop(ctx, reason="touchdown", now=now)
                     touched_down = True
                     airbrakes_deployed = False
-                    drag_chutes = _deploy_drag_chutes(v)
+                    drag_chutes = _deploy_drag_chutes(v, part_names=drag_chute_parts)
                     if drag_chutes > 0:
                         record_event(
                             ctx,
