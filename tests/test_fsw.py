@@ -307,8 +307,8 @@ class TestReentry(unittest.TestCase):
         body.surface_position.side_effect = lambda lat, lon, _rf: (lon, lat, 0.0)
 
         sun = MagicMock()
-        # Start sun at -70.0 (noon at default capsule target_lon=-70.0)
-        sun.position.return_value = (-70.0, 0.0, 0.0)
+        # Start sun at -66.0 (noon at default capsule target_lon=-66.0)
+        sun.position.return_value = (-66.0, 0.0, 0.0)
         ctx.sc.bodies = {"Sun": sun}
 
         orbit = MagicMock()
@@ -339,7 +339,7 @@ class TestReentry(unittest.TestCase):
         tr.available = True
         tr.descent_profile = dp
         tr.DescentProfileMode.angle_of_attack = "aoa_enum"
-        tr.impact_position.return_value = (-70.0, -0.05, 0.0)
+        tr.impact_position.return_value = (-66.0, -0.05, 0.0)
         patch_obj = MagicMock()
         patch_obj.body.name = "Kerbin"
         patch_obj.end_ut = 51_500.0
@@ -356,10 +356,10 @@ class TestReentry(unittest.TestCase):
             res = reentry.deorbit_to_ksc(ctx, autowarp=False, wait_comms=False)
 
         self.assertIsInstance(res, Ok)
-        # Capsule defaults: Pe 24 km (624 km radius), target_lon -70.0, bias 0.0
+        # Capsule defaults: Pe 24 km (624 km radius), target_lon -66.0, bias 0.0
         self.assertTrue(pe_radii_seen)
         self.assertAlmostEqual(pe_radii_seen[0], 624_000.0, places=1)
-        body.surface_position.assert_called_once_with(-0.05, -70.0, "srf")
+        body.surface_position.assert_called_once_with(-0.05, -66.0, "srf")
 
         # Post-solve daylight re-check: if Trajectories solves an impact UT landing in twilight/night (> 65 deg),
         # deorbit_to_ksc shifts by ±1 synodic orbit and re-solves once.
@@ -389,7 +389,7 @@ class TestReentry(unittest.TestCase):
         tr2.available = True
         tr2.descent_profile = dp
         tr2.DescentProfileMode.angle_of_attack = "aoa_enum"
-        tr2.impact_position.return_value = (-70.0, -0.05, 0.0)
+        tr2.impact_position.return_value = (-66.0, -0.05, 0.0)
 
         def _dynamic_patch():
             p = MagicMock()
@@ -412,7 +412,7 @@ class TestReentry(unittest.TestCase):
         with (
             patch("fsw.reentry._retrograde_dv_for_pe", return_value=95.0),
             patch("fsw.reentry._plan_deorbit_window", return_value=(200.0, 0, 10.0, True)),
-            patch("fsw.reentry._surface_lon_at_ut", side_effect=lambda *_a: reentry._wrap_deg(-70.0 - reentry._estimate_ballistic_deorbit(120_000.0, 24_000.0)[2])),
+            patch("fsw.reentry._surface_lon_at_ut", side_effect=lambda *_a: reentry._wrap_deg(-66.0 - reentry._estimate_ballistic_deorbit(120_000.0, 24_000.0)[2])),
         ):
             res2 = reentry.deorbit_to_ksc(ctx2, max_sun_angle_deg=65.0, autowarp=False, wait_comms=False)
 
@@ -449,7 +449,7 @@ class TestReentry(unittest.TestCase):
         body.surface_position.side_effect = lambda lat, lon, _rf: (lon, lat, 0.0)
 
         sun = MagicMock()
-        sun.position.return_value = (-70.0, 0.0, 0.0)
+        sun.position.return_value = (-66.0, 0.0, 0.0)
         ctx.sc.bodies = {"Sun": sun}
 
         orbit = MagicMock()
@@ -474,19 +474,19 @@ class TestReentry(unittest.TestCase):
         ctx.vessel.control.add_node.side_effect = [main_node, trim_node]
 
         # Sequence of Trajectories impact_position calls:
-        # 1: pre-burn converged at -70.0
-        # 2: post-burn initial impact is +4.0 deg east (-66.0) -> triggers trim
-        # 3: FIRST trim poll returns stale -66.0 (old cached impact!)
-        # 4: SECOND trim poll returns refreshed -69.9 (within 0.5 deg -> converged!)
-        # 5: post-trim verification returns -70.0
+        # 1: pre-burn converged at -66.0
+        # 2: post-burn initial impact is +4.0 deg east (-62.0) -> triggers trim
+        # 3: FIRST trim poll returns stale -62.0 (old cached impact!)
+        # 4: SECOND trim poll returns refreshed -65.9 (within 0.5 deg -> converged!)
+        # 5: post-trim verification returns -66.0
         tr = MagicMock()
         tr.available = True
         tr.impact_position.side_effect = [
-            (-70.0, -0.05, 0.0),
             (-66.0, -0.05, 0.0),
+            (-62.0, -0.05, 0.0),
+            (-62.0, -0.05, 0.0),
+            (-65.9, -0.05, 0.0),
             (-66.0, -0.05, 0.0),
-            (-69.9, -0.05, 0.0),
-            (-70.0, -0.05, 0.0),
         ]
         patch_obj = MagicMock()
         patch_obj.body.name = "Kerbin"

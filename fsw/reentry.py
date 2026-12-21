@@ -23,7 +23,7 @@ _CAPSULE_DESCENT_ANGLES = (180.0, 180.0, 180.0, 180.0)
 SPACEPLANE_DESCENT_ANGLES: tuple[float, float, float, float] = (30.0, 20.0, 15.0, 5.0)
 _SPACEPLANE_DESCENT_ANGLES = SPACEPLANE_DESCENT_ANGLES
 _DEFAULT_CAPSULE_PE_KM = 24.0
-_DEFAULT_CAPSULE_TARGET_LON = -70.0
+_DEFAULT_CAPSULE_TARGET_LON = -66.0
 _DEFAULT_SPACEPLANE_PE_KM = 40.0
 _DEFAULT_SPACEPLANE_TARGET_LON = -73.5
 _TRIM_MIN_ALT_KM = 90.0
@@ -300,8 +300,8 @@ def deorbit_to_ksc(
 ) -> Outcome:
     """Plan and execute a daylight, KSC-targeted Kerbin deorbit burn via KRPC.Trajectories and MechJeb.
 
-    `profile='capsule'` (default) uses ballistic 180 deg AoA and defaults to Pe 24 km, lon -70.0 deg
-    (center of KSC's eastern ocean), and 0.0 deg bias.
+    `profile='capsule'` (default) uses ballistic 180 deg AoA and defaults to Pe 24 km, lon -66.0 deg
+    (open KSC eastern ocean, clear of mountains/Island Airfield), and 0.0 deg bias.
     `profile='spaceplane'` uses lifting AoA `SPACEPLANE_DESCENT_ANGLES` `(30, 20, 15, 5)` deg and
     defaults to Pe 40 km, lon -73.5 deg (calibrated for straight-in Runway 09 jet recovery), and 0.0 deg bias.
     """
