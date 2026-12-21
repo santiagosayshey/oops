@@ -1,0 +1,192 @@
+"""Pure-Python unit tests for OOPS Big-S Wing Connector geometry, 3 edge variants, scaling, and `.cfg` generation."""
+
+from __future__ import annotations
+
+import unittest
+
+from mods.OOPS_Parts.wings.geometry import (
+    BIGS_375_UPPER_PROFILE,
+    EDGE_STYLES,
+    FLAT_EDGE_BEVEL_M,
+    FULL_THICKNESS_M,
+    HALF_THICKNESS_M,
+    IDX_LE_NOSE,
+    IDX_RCC_COLLAR,
+    IDX_TE_SHOULDER,
+    IDX_TE_TIP,
+    ROOT_TUCK_IN_M,
+    STOCK_BIGS_6M_UPPER_PROFILE,
+    UV_ATLAS_REGIONS,
+    WING_SPECS,
+    WING_SPECS_BY_ID,
+    blender_to_ksp,
+    collider_profile_upper,
+    collider_vertices_ksp,
+    full_closed_profile,
+    is_upper_profile_convex,
+    is_upper_profile_strictly_convex,
+    ksp_to_blender,
+    profile_arc_lengths,
+    render_part_cfg,
+    uv_regions_overlap,
+    validate_cfg_text,
+)
+
+
+class TestBigSWingGeometry(unittest.TestCase):
+    def test_four_parts_defined(self) -> None:
+        expected_ids = {
+            "oopsBigSWingSquare",
+            "oopsBigSWingRect",
+            "oopsBigSWingSquare375",
+            "oopsBigSWingRect188",
+        }
+        self.assertEqual(set(WING_SPECS_BY_ID.keys()), expected_ids)
+        self.assertEqual(len(WING_SPECS), 4)
+
+    def test_profiles_strictly_convex_and_exact_thickness(self) -> None:
+        for name, prof in (
+            ("6m", STOCK_BIGS_6M_UPPER_PROFILE),
+            ("3.75m", BIGS_375_UPPER_PROFILE),
+        ):
+            with self.subTest(profile=name):
+                self.assertEqual(len(prof), IDX_LE_NOSE + 1)
+                self.assertTrue(is_upper_profile_strictly_convex(prof))
+                self.assertAlmostEqual(max(z for _, z in prof), HALF_THICKNESS_M, places=4)
+                self.assertAlmostEqual(2.0 * max(z for _, z in prof), FULL_THICKNESS_M, places=4)
+                self.assertAlmostEqual(2.0 * prof[IDX_TE_SHOULDER][1], 0.4396, places=3)
+                self.assertAlmostEqual(2.0 * prof[IDX_RCC_COLLAR][1], 0.5988, places=3)
+                loop = full_closed_profile(prof)
+                self.assertEqual(len(loop), 2 * len(prof) - 2)
+                self.assertEqual(len(set(loop)), len(loop))
+
+    def test_all_three_edge_styles_convex_and_bounds_invariant(self) -> None:
+        for spec in WING_SPECS:
+            for style in EDGE_STYLES:
+                with self.subTest(part=spec.part_id, style=style):
+                    ep = spec.edge_profile(style)
+                    self.assertTrue(is_upper_profile_convex(ep.upper))
+                    # All 3 edge styles share IDENTICAL chord [y_min, y_max] and peak thickness 0.648 m!
+                    self.assertAlmostEqual(ep.upper[0][0], spec.y_min, places=4)
+                    self.assertAlmostEqual(ep.upper[-1][0], spec.y_max, places=4)
+                    self.assertAlmostEqual(max(z for _, z in ep.upper), HALF_THICKNESS_M, places=4)
+                    loop = full_closed_profile(ep.upper)
+                    self.assertEqual(len(loop), 2 * len(ep.upper) - 2)
+                    self.assertEqual(len(set(loop)), len(loop))
+
+                    if style == "CurvedLE":
+                        self.assertEqual(ep.te_zone, "te_trim")
+                        self.assertEqual(ep.le_zone, "rcc_le")
+                    elif style == "FlatLE":
+                        # Preserves rounded TE, removes dark RCC nose, holds full 0.324 m thickness to front bevel
+                        self.assertEqual(ep.te_zone, "te_trim")
+                        self.assertEqual(ep.le_zone, "flat_face")
+                        self.assertAlmostEqual(ep.upper[ep.skin_end][0], spec.y_max - FLAT_EDGE_BEVEL_M, places=4)
+                        self.assertAlmostEqual(ep.upper[ep.skin_end][1], HALF_THICKNESS_M, places=4)
+                        self.assertAlmostEqual(ep.upper[-2][0], spec.y_max, places=4)
+                        self.assertAlmostEqual(ep.upper[-2][1], HALF_THICKNESS_M - FLAT_EDGE_BEVEL_M, places=4)
+                    elif style == "FlatSlab":
+                        # Constant 0.648 m deck across full chord; zero dark RCC or TE trim
+                        self.assertEqual(ep.te_zone, "flat_face")
+                        self.assertEqual(ep.le_zone, "flat_face")
+                        for idx in range(ep.te_end, ep.skin_end + 1):
+                            self.assertAlmostEqual(ep.upper[idx][1], HALF_THICKNESS_M, places=4)
+                        self.assertAlmostEqual(ep.upper[1][0], spec.y_min, places=4)
+                        self.assertAlmostEqual(ep.upper[-2][0], spec.y_max, places=4)
+
+    def test_6m_pair_matches_stock_bigs_delta_root_chord(self) -> None:
+        for pid, expected_span in (("oopsBigSWingSquare", 5.95), ("oopsBigSWingRect", 2.975)):
+            spec = WING_SPECS_BY_ID[pid]
+            self.assertAlmostEqual(spec.span_m, expected_span, places=4)
+            self.assertAlmostEqual(spec.x_min, -expected_span, places=4)
+            self.assertAlmostEqual(spec.x_max, ROOT_TUCK_IN_M, places=4)
+            self.assertAlmostEqual(spec.y_min, -2.1867, places=4)
+            self.assertAlmostEqual(spec.y_max, +3.7602, places=4)
+            self.assertAlmostEqual(spec.chord_m, 5.9469, places=4)
+            self.assertAlmostEqual(spec.full_thickness_m, 0.6480, places=4)
+
+    def test_375_pair_centered_on_porkjet_grid(self) -> None:
+        for pid, expected_span in (("oopsBigSWingSquare375", 3.75), ("oopsBigSWingRect188", 1.875)):
+            spec = WING_SPECS_BY_ID[pid]
+            self.assertAlmostEqual(spec.span_m, expected_span, places=4)
+            self.assertAlmostEqual(spec.x_min, -expected_span, places=4)
+            self.assertAlmostEqual(spec.x_max, ROOT_TUCK_IN_M, places=4)
+            self.assertAlmostEqual(spec.y_min, -1.8750, places=4)
+            self.assertAlmostEqual(spec.y_max, +1.8750, places=4)
+            self.assertAlmostEqual(spec.chord_m, 3.7500, places=4)
+            self.assertAlmostEqual(spec.full_thickness_m, 0.6480, places=4)
+
+    def test_stock_bigs_scaling_ratios(self) -> None:
+        for spec in WING_SPECS:
+            with self.subTest(part=spec.part_id):
+                self.assertAlmostEqual(spec.mass_t / spec.deflection_lift_coeff, 0.10, places=6)
+                self.assertAlmostEqual(spec.liquid_fuel / spec.deflection_lift_coeff, 60.0, places=6)
+                self.assertAlmostEqual(spec.cost / spec.deflection_lift_coeff, 600.0, places=6)
+                self.assertAlmostEqual(spec.com_offset[0], -0.5 * spec.span_m, places=4)
+                self.assertAlmostEqual(spec.com_offset[2], 0.0, places=6)
+
+    def test_blender_ksp_axis_mapping(self) -> None:
+        for spec in WING_SPECS:
+            for style in EDGE_STYLES:
+                ep = spec.edge_profile(style)
+                b_pts = [
+                    ksp_to_blender(x, y, z)
+                    for x in (spec.x_min, spec.x_max)
+                    for y, z in full_closed_profile(ep.upper)
+                ]
+                k_pts = [blender_to_ksp(*p) for p in b_pts]
+                bmin, bmax = spec.expected_bounds_ksp
+                self.assertAlmostEqual(min(p[0] for p in k_pts), bmin[0], places=4)
+                self.assertAlmostEqual(max(p[0] for p in k_pts), bmax[0], places=4)
+                self.assertAlmostEqual(min(p[1] for p in k_pts), bmin[1], places=4)
+                self.assertAlmostEqual(max(p[1] for p in k_pts), bmax[1], places=4)
+                self.assertAlmostEqual(min(p[2] for p in k_pts), bmin[2], places=4)
+                self.assertAlmostEqual(max(p[2] for p in k_pts), bmax[2], places=4)
+
+    def test_collider_convex_and_enclosed_all_edge_styles(self) -> None:
+        for spec in WING_SPECS:
+            for style in EDGE_STYLES:
+                with self.subTest(part=spec.part_id, style=style):
+                    ep = spec.edge_profile(style)
+                    col_up = collider_profile_upper(ep.upper, style)
+                    self.assertTrue(is_upper_profile_convex(col_up))
+                    verts = collider_vertices_ksp(spec, style)
+                    xs = [v[0] for v in verts]
+                    ys = [v[1] for v in verts]
+                    zs = [v[2] for v in verts]
+                    bmin, bmax = spec.expected_bounds_ksp
+                    self.assertGreaterEqual(min(xs), bmin[0] - 1e-6)
+                    self.assertLessEqual(max(xs), bmax[0] + 1e-6)
+                    self.assertAlmostEqual(min(ys), bmin[1], places=4)
+                    self.assertAlmostEqual(max(ys), bmax[1], places=4)
+                    self.assertAlmostEqual(min(zs), bmin[2], places=4)
+                    self.assertAlmostEqual(max(zs), bmax[2], places=4)
+
+    def test_uv_atlas_non_overlapping_and_arc_lengths(self) -> None:
+        self.assertEqual(uv_regions_overlap(), [])
+        for name, (u0, v0, u1, v1) in UV_ATLAS_REGIONS.items():
+            with self.subTest(region=name):
+                self.assertGreater(u0, 0.0)
+                self.assertGreater(v0, 0.0)
+                self.assertLess(u1, 1.0)
+                self.assertLess(v1, 1.0)
+                self.assertLess(u0, u1)
+                self.assertLess(v0, v1)
+        for spec in WING_SPECS:
+            for style in EDGE_STYLES:
+                ep = spec.edge_profile(style)
+                for i0, i1 in ((0, ep.te_end), (ep.te_end, ep.skin_end), (ep.skin_end, len(ep.upper) - 1)):
+                    ts = profile_arc_lengths(ep.upper, i0, i1)
+                    self.assertAlmostEqual(ts[0], 0.0, places=6)
+                    self.assertAlmostEqual(ts[-1], 1.0, places=6)
+                    self.assertEqual(ts, sorted(ts))
+
+    def test_cfg_generation_and_validation(self) -> None:
+        for spec in WING_SPECS:
+            with self.subTest(part=spec.part_id):
+                cfg_text = render_part_cfg(spec)
+                validate_cfg_text(spec, cfg_text)
+
+
+if __name__ == "__main__":
+    unittest.main()

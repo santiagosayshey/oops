@@ -6,6 +6,7 @@ Examples:
   .venv/bin/python tools/status.py --offered             # Also list offered contracts
   .venv/bin/python tools/status.py --dv-to 150           # Live Hohmann dV to 150 km circular orbit
   .venv/bin/python tools/status.py --deorbit 45          # Live deorbit dV to Pe 45 km + RCS check
+  .venv/bin/python tools/status.py --window Duna         # Live dry-run MechJeb transfer window preview (clears node)
   .venv/bin/python tools/status.py --save                # Offline persistent.sfs summary (sandboxed)
   .venv/bin/python tools/status.py --vessel "Hestia 1"   # Offline vessel resources/crew/lab (sandboxed)
   .venv/bin/python tools/status.py --science             # Offline banked + pending lab science (sandboxed)
@@ -21,6 +22,7 @@ import math
 from pathlib import Path
 import re
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -511,12 +513,120 @@ def _print_active_vessel(conn, dv_to_km: float | None, deorbit_pe_km: float | No
         print(f"  Deorbit -> Pe {deorbit_pe_km:.0f} km (at Ap {ap_km:.1f} km): {dv_d:.1f} m/s")
 
 
+def _fmt_kerbin_ut(ut_s: float) -> str:
+    """Format KSP UT seconds as 'Y<yr> D<day> HH:MM' (6h days, 426d years)."""
+    sec = max(0, int(ut_s))
+    day_s = 6 * 3600
+    year_s = 426 * day_s
+    y = sec // year_s + 1
+    rem = sec % year_s
+    d = rem // day_s + 1
+    rem %= day_s
+    h = rem // 3600
+    m = (rem % 3600) // 60
+    return f"Y{y} D{d:03d} {h:02d}:{m:02d}"
+
+
+def _describe_encounter(node, target_name: str, dep_ut: float) -> str:
+    """Walk node.orbit chain to report predicted target SOI arrival and Pe."""
+    orb = node.orbit
+    for _ in range(4):
+        if orb is None:
+            break
+        if orb.body.name == target_name:
+            pe_km = float(orb.periapsis_altitude) / 1000.0
+            return f"encounters {target_name} (Pe {pe_km:,.0f} km)"
+        nxt = orb.next_orbit
+        if nxt is not None and nxt.body.name == target_name:
+            arr_ut = dep_ut + float(orb.time_to_soi_change)
+            transit_d = (arr_ut - dep_ut) / 21600.0
+            pe_km = float(nxt.periapsis_altitude) / 1000.0
+            return f"arrives {_fmt_kerbin_ut(arr_ut)} ({transit_d:.0f}d transit, Pe {pe_km:,.0f} km)"
+        orb = nxt
+    return "no direct SOI intercept (needs mid-course trim)"
+
+
+def _print_transfer_window(conn, body_query: str) -> int:
+    """Dry-run MechJeb interplanetary planners from active orbiting vessel, then clear nodes."""
+    sc = conn.space_center
+    scene = conn.krpc.game_scene.name
+    if scene != "flight":
+        print(f"Transfer window preview requires flight scene (currently {scene}). Switch to any LKO ship (e.g. Hestia 2) and re-run.")
+        return 1
+
+    v = sc.active_vessel
+    if v.situation.name != "orbiting":
+        print(f"Active vessel '{v.name}' is {v.situation.name}; switch to an orbiting vessel (e.g. Hestia 2) and re-run.")
+        return 1
+
+    if v.control.nodes:
+        print(f"Refusing to overwrite {len(v.control.nodes)} existing maneuver node(s) on '{v.name}'. Clear nodes or switch to an idle LKO vessel.")
+        return 1
+
+    target = next((b for name, b in sc.bodies.items() if name.lower() == body_query.strip().lower()), None)
+    if target is None:
+        print(f"Unknown body '{body_query}'. Available: {', '.join(sorted(sc.bodies.keys()))}")
+        return 1
+
+    mj = conn.mech_jeb
+    mp = mj.maneuver_planner
+    now_ut = float(sc.ut)
+    prev_target = None
+    try:
+        prev_target = sc.target_body
+    except Exception:
+        prev_target = None
+
+    print(f"=== MECHJEB TRANSFER WINDOW PREVIEW: {v.orbit.body.name} -> {target.name} ===")
+    print(f"Vessel  : {v.name} ({v.orbit.apoapsis_altitude/1000:.1f} x {v.orbit.periapsis_altitude/1000:.1f} km)")
+    print(f"Now     : {_fmt_kerbin_ut(now_ut)} (UT {now_ut:,.0f}s)")
+
+    def _clear() -> None:
+        for n in list(v.control.nodes):
+            try:
+                n.remove()
+            except Exception:
+                pass
+
+    try:
+        sc.target_body = target
+        time.sleep(0.2)
+
+        # Query OperationInterplanetaryTransfer (exact solver used by craft.interplanetary_transfer_to).
+        _clear()
+        op_ip = mp.operation_interplanetary_transfer
+        op_ip.wait_for_phase_angle = True
+        op_ip.make_nodes()
+        err_ip = (op_ip.error_message or "").strip()
+        time.sleep(0.15)
+        nodes = list(v.control.nodes)
+        if err_ip or not nodes:
+            print(f"  Window  : failed ({err_ip or 'no node created'})")
+            return 1
+        nd = nodes[0]
+        dep_ut = float(nd.ut)
+        wait_d = (dep_ut - now_ut) / 21600.0
+        enc = _describe_encounter(nd, target.name, dep_ut)
+        print(f"  Window  : {_fmt_kerbin_ut(dep_ut)} (+{wait_d:.1f}d) | dV {nd.delta_v:.1f} m/s | {enc}")
+        _clear()
+    finally:
+        _clear()
+        try:
+            if prev_target is not None:
+                sc.target_body = prev_target
+        except Exception:
+            pass
+
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Inspect live KSP or offline persistent.sfs career/vessel status.")
     parser.add_argument("--offered", action="store_true", help="Also list offered contracts (live)")
     parser.add_argument("--all", action="store_true", help="Show active, offered, and vessel details (live)")
     parser.add_argument("--dv-to", type=float, default=None, metavar="KM", help="Compute Hohmann dV to target circular alt (live)")
     parser.add_argument("--deorbit", type=float, default=None, metavar="PE_KM", help="Compute deorbit dV at Ap to target Pe (live)")
+    parser.add_argument("--window", type=str, default=None, metavar="BODY", help="Dry-run MechJeb transfer window preview to BODY from active orbiting vessel (live, clears node)")
     parser.add_argument("--save", action="store_true", help="Offline persistent.sfs summary (no kRPC)")
     parser.add_argument("--vessel", type=str, default=None, metavar="QUERY", help="Offline persistent.sfs vessel lookup (no kRPC)")
     parser.add_argument("--science", action="store_true", help="Offline banked + pending lab science (no kRPC)")
@@ -537,6 +647,9 @@ def main() -> int:
     from fsw import connect
 
     with connect(name="OOPS Status") as conn:
+        if args.window:
+            return _print_transfer_window(conn, args.window)
+
         sc = conn.space_center
         scene = conn.krpc.game_scene.name
         print(f"Scene   : {scene}")

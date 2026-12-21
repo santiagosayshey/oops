@@ -234,5 +234,68 @@ class TestLint(unittest.TestCase):
             self.assertTrue(any("invalid VesselSituation member 'bogus_sit'" in e for e in errs_e), errs_e)
 
 
+class TestTransferWindowPreview(unittest.TestCase):
+    def test_fmt_kerbin_ut_and_refuses_existing_nodes(self) -> None:
+        from unittest.mock import MagicMock
+        from tools import status
+
+        self.assertEqual(status._fmt_kerbin_ut(0), "Y1 D001 00:00")
+        self.assertEqual(status._fmt_kerbin_ut(426 * 21600), "Y2 D001 00:00")
+
+        conn = MagicMock()
+        conn.krpc.game_scene.name = "flight"
+        vessel = conn.space_center.active_vessel
+        vessel.name = "Hestia 2"
+        vessel.situation.name = "orbiting"
+        vessel.control.nodes = [MagicMock()]
+
+        rc = status._print_transfer_window(conn, "Duna")
+        self.assertEqual(rc, 1)
+
+    def test_dry_run_plans_and_clears_nodes(self) -> None:
+        from unittest.mock import MagicMock
+        from tools import status
+
+        conn = MagicMock()
+        conn.krpc.game_scene.name = "flight"
+        sc = conn.space_center
+        sc.ut = 1000.0
+        duna = MagicMock()
+        duna.name = "Duna"
+        sc.bodies = {"Duna": duna}
+
+        vessel = sc.active_vessel
+        vessel.name = "Hestia 2"
+        vessel.situation.name = "orbiting"
+        vessel.orbit.body.name = "Kerbin"
+        vessel.orbit.apoapsis_altitude = 110_000.0
+        vessel.orbit.periapsis_altitude = 110_000.0
+        vessel.control.nodes = []
+
+        created_nodes = []
+
+        def _make_node(ut_val: float, dv_val: float):
+            nd = MagicMock()
+            nd.ut = ut_val
+            nd.delta_v = dv_val
+            nd.orbit.body.name = "Kerbin"
+            nd.orbit.time_to_soi_change = 250 * 21600.0
+            nd.orbit.next_orbit.body.name = "Duna"
+            nd.orbit.next_orbit.periapsis_altitude = 120_000.0
+            nd.remove.side_effect = lambda: vessel.control.nodes.clear()
+            created_nodes.append(nd)
+            vessel.control.nodes = [nd]
+
+        mp = conn.mech_jeb.maneuver_planner
+        mp.operation_interplanetary_transfer.error_message = ""
+        mp.operation_interplanetary_transfer.make_nodes.side_effect = lambda: _make_node(1000.0 + 100 * 21600.0, 1080.0)
+
+        rc = status._print_transfer_window(conn, "Duna")
+        self.assertEqual(rc, 0)
+        self.assertEqual(vessel.control.nodes, [])
+        self.assertEqual(len(created_nodes), 1)
+        created_nodes[0].remove.assert_called()
+
+
 if __name__ == "__main__":
     unittest.main()

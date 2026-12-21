@@ -60,7 +60,8 @@ Every subagent return message is injected verbatim into the main session's `Syst
 Every subagent starts with a clean window (`self` receives `SessionStart`'s FSW codemap automatically).
 
 ### Stage 1: `Mission Recon` (`research`)
-- **Pass:** Mission objective, target body/vessel/orbit, relevant active or offered contracts, and candidate LV/craft class.
+- **Interplanetary pre-check (Main Orchestrator, before Stage 3):** For any interplanetary mission, ask the operator to load an idle LKO vessel (e.g., `Hestia 1` or `Hestia 2`) and run `.venv/bin/python tools/status.py --window <Body>` to lock MechJeb's exact departure `Y/D`, `+days`, and `Δv` (and confirm `Hestia 1`'s Snacks runway covers the wait) before authorizing Stage 3 Mission Author.
+- **Pass:** Mission objective, target body/vessel/orbit, relevant active or offered contracts, live `--window <Body>` output (if interplanetary), and candidate LV/craft class.
 - **Ask for:**
   1. Target/SOI geometry, Δv budget (capture, transfer, landing/ascent, return margins), and contract completion conditions.
   2. Unlocked part options and LV payload cap check against [docs/reference/fleet.md](file:///home/schau/code/ksp/docs/reference/fleet.md).

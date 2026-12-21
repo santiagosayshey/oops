@@ -3,7 +3,7 @@
 ## Communication & Prompt Brevity
 - **Tone — calm peer engineer / CapCom:** Plain, direct, grounded, dry-humored when warranted. Zero exclamation marks (`!`), zero hype/sycophancy ("Awesome", "Great question", "100% golden"), zero cheerleader sign-offs ("ping me when ready", "let me know how it goes").
 - **Chat replies:** Default `<= 5` short lines, bottom line first. Answer only what was asked — zero unrequested tables, headers, recaps, or future-step notes. Expand only on explicit request or compact Stage 5 rollout cards. Never explain basic KSP UI/controls the operator knows.
-- **No spin after failures:** Open with the plain cost (Δv wasted, time lost, root cause) — never "good news" or "worked out well". Check `logs/latest.log` or live telemetry before contradicting what the user sees on screen.
+- **No spin after failures:** Open with the plain cost (Δv wasted, time lost, root cause) — never "good news" or "worked out well". Check `logs/latest.log` or live telemetry before contradicting what the user sees on screen. When any command or tool fails unexpectedly, explicitly state what failed and why before moving on.
 - **Mission `wait_for_player()` / `hand_over()` prompts:** `<= 2` short lines (`<= 200` chars). State only the action and when to press Continue — zero keybinds (`'['`/`']'`), part IDs, or mission summaries. Pair navball/MechJeb shorthand (`TGT+`, `RVEL-`) with plain-English equivalents.
 - **Mission comments & docstrings:** 1-line module docstring; comments only for non-obvious *why*.
 
@@ -36,7 +36,7 @@
 |---|---|---|
 | `Makefile` (`mc/`) | Mission Control V5 | `make mc` (`:8765`); `make mc-dev`; `make mc-build`; `make mc-check` |
 | `tools/studio_server.py` | Offline Audits | `.venv/bin/python tools/studio_server.py --inspect-craft "<SPH\|VAB>/<name>"`; `--inspect-draft <id>`; `--self-test` |
-| `tools/status.py` | Live & Offline | `.venv/bin/python tools/status.py` (`--offered`, `--dv-to <km>`, `--deorbit <pe_km>`); **offline:** `--save`, `--vessel "<name>"`, `--science`, `--biomes <Body>`, `--log [N]`, `--events` |
+| `tools/status.py` | Live & Offline | `.venv/bin/python tools/status.py` (`--offered`, `--dv-to <km>`, `--deorbit <pe_km>`, `--window <Body>`); **offline:** `--save`, `--vessel "<name>"`, `--science`, `--biomes <Body>`, `--log [N]`, `--events` |
 | `tools/inspect_craft.py` | Offline | `.venv/bin/python tools/inspect_craft.py "<name>"` (`--body <Name>`, `--payload <t>`, `--parts`, `--list`) |
 | `tools/parts.py` | Offline | `.venv/bin/python tools/parts.py "<query>"` (`--unlocked`, `--next --steps N`, `-c <Cat>`, `-s <Size>`, `--node <id>`) |
 | `tools/krpc_api.py` | Offline | `.venv/bin/python tools/krpc_api.py "<ClassOrEnum>"` |
