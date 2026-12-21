@@ -38,11 +38,11 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from mods.OOPS_Parts.wings.delta_geometry import (  # noqa: E402
-    DELTA_EDGE_STYLES,
+    DELTA_BACK_STYLES,
+    DELTA_CORNER_STYLES,
+    DELTA_SHAPE_STYLES,
     DELTA_SPECS,
     DELTA_SPECS_BY_ID,
-    DELTA_TIP_STYLES,
-    DELTA_TIP_UNITY_NAMES,
     DeltaStation,
     DeltaWingPartSpec,
     build_delta_stations,
@@ -51,22 +51,28 @@ from mods.OOPS_Parts.wings.delta_geometry import (  # noqa: E402
     validate_delta_cfg_text,
 )
 from mods.OOPS_Parts.wings.geometry import (  # noqa: E402
+    BACK_STYLES,
+    CORNER_STYLES,
     DIFF_DARK_STEM,
     DIFF_STOCK_WHITE_STEM,
     DIFF_WHITE_STEM,
-    EDGE_STYLES,
     EdgeProfileSpec,
+    FRONT_STYLES,
     HALF_THICKNESS_M,
+    IDX_CREST_AFT,
+    IDX_TE_SHOULDER,
+    LE_BLEND_CURVE,
+    LE_BLEND_FULL_WIDTH_M,
+    LE_BLEND_RCC_IDX,
+    LE_BLEND_RCC_WIDTH_M,
     NRM_STEM,
     NRM_STOCK_STEM,
     ROOT_TUCK_IN_M,
-    SIDE_STYLES,
     TEX_SIZE,
     UV_ATLAS_REGIONS,
     WING_SPECS,
     WING_SPECS_BY_ID,
     WingPartSpec,
-    build_connector_stations,
     collider_profile_upper,
     collider_vertices_ksp,
     full_closed_profile,
@@ -95,6 +101,7 @@ STOCK_WHITE_TILED_TEX = KSP_GAMEDATA / "OOPS_Patches" / "Textures" / "ShuttleWin
 RENDERS_DIR = _ROOT / "mods" / "OOPS_Parts" / "renders"
 SCRATCH_DELTA_RENDERS_DIR = _ROOT / "scratch" / "bigs_delta_renders"
 SCRATCH_V2_RENDERS_DIR = _ROOT / "scratch" / "bigs_v2_renders"
+SCRATCH_V3_RENDERS_DIR = _ROOT / "scratch" / "bigs_v3_renders"
 DEBUG_OUT_DIR = _ROOT / "mods" / "OOPS_Parts" / "wings" / "out"
 SHOWCASE_PATH = RENDERS_DIR / "bigs_wings_pbr_showcase.png"
 VARIANTS_SHOWCASE_PATH = RENDERS_DIR / "bigs_wings_edge_variants.png"
@@ -312,16 +319,411 @@ def _add_end_rib_details(
             loop[uv_layer].uv = _map_end_rib_uv(p[1], p[2], spec)
 
 
+def _build_wing_mesh_flush_blend(
+    spec: WingPartSpec,
+    name: str,
+    *,
+    back_style: str,
+) -> Any:
+    """Build watertight `FlatFront + FlushBlend` Wing Connector mesh.
+
+    Applies exact `z(X, Y) = z_base(Y) * g(d_side + d_front)` on the outer-front corner
+    (`d_side = X - (-span_m)`, `d_front = y_max - Y`) with exact 45-deg mesh contours at every
+    `LE_BLEND_CURVE` station (`d = 0.6403 m` RCC collar seam, `d = 1.3301 m` full crest):
+      - `d_side + d_front <= 0.6403 m` -> `rcc_le` UV zone
+      - `0.6403 < d_side + d_front <= 1.3301 m` -> `skin` UV zone
+      - Zero T-junctions, 100% manifold, exact flush match with Delta A (side) and Delta B (front)!
+    """
+    ep = spec.connector_profile("FlatFront", back_style)
+    x_tip = -spec.span_m
+    y_min = spec.y_min
+    y_max = spec.y_max
+    y_mid = 0.5 * (y_min + y_max)
+    d_full = LE_BLEND_FULL_WIDTH_M
+    x_split = x_tip + d_full
+    y_split = y_max - d_full
+    bev = 0.018
+
+    # Aft upper profile from y_min up to (y_split, HALF_THICKNESS_M)
+    if back_style == "ElevonBack":
+        aft_base = list(spec.profile_upper[: IDX_CREST_AFT + 1])
+        if y_split > aft_base[-1][0] + 1e-4:
+            aft_upper: list[tuple[float, float]] = aft_base + [(y_split, HALF_THICKNESS_M)]
+        else:
+            aft_upper = aft_base
+        aft_te_end = IDX_TE_SHOULDER
+        aft_te_zone = "te_trim"
+        y_skin_lo = spec.profile_upper[IDX_TE_SHOULDER][0]
+    else:
+        y_aft_bev = y_min + bev
+        n_aft_deck = 3
+        aft_deck = [
+            (y_aft_bev + (k / n_aft_deck) * (y_split - y_aft_bev), HALF_THICKNESS_M)
+            for k in range(n_aft_deck + 1)
+        ]
+        aft_upper = [(y_min, 0.0), (y_min, HALF_THICKNESS_M - bev)] + aft_deck
+        aft_te_end = 2
+        aft_te_zone = "flat_face"
+        y_skin_lo = y_aft_bev
+
+    y_skin_hi = y_max - bev
+    arc_te_aft = profile_arc_lengths(aft_upper, 0, aft_te_end)
+    n_aft_up = len(aft_upper)  # Last index (n_aft_up - 1) is (y_split, HALF_THICKNESS_M)
+
+    # Inboard X stations from x_split to 0.0
+    n_in = max(2, int(math.ceil(abs(x_split) / 1.5)))
+    xs_inboard = [x_split + (k / n_in) * (0.0 - x_split) for k in range(n_in + 1)]
+    xs_aft = [x_tip] + xs_inboard  # [x_tip, x_split, ..., 0.0]
+
+    # Arc lengths along LE_BLEND_CURVE[0..LE_BLEND_RCC_IDX] from collar (idx=6 -> 0.0) to nose (idx=0 -> 1.0)
+    rcc_pts = [(d, HALF_THICKNESS_M * g) for d, g in LE_BLEND_CURVE[: LE_BLEND_RCC_IDX + 1]]
+    rcc_cum = [0.0]
+    for a, b in zip(reversed(rcc_pts), list(reversed(rcc_pts))[1:]):
+        rcc_cum.append(rcc_cum[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+    rcc_tot = max(rcc_cum[-1], 1e-6)
+    # t_rcc_by_k[k]: 1.0 at nose (k=0), 0.0 at collar (k=6)
+    t_rcc_by_k = [rcc_cum[LE_BLEND_RCC_IDX - k] / rcc_tot for k in range(LE_BLEND_RCC_IDX + 1)]
+
+    u_rcc0, v_rcc0, u_rcc1, v_rcc1 = UV_ATLAS_REGIONS["rcc_le"]
+    u_te0, v_te0, u_te1, v_te1 = UV_ATLAS_REGIONS["te_trim"]
+
+    def _skin_uv(xv: float, yv: float) -> tuple[float, float]:
+        s = max(0.0, min(1.0, -xv / spec.span_m))
+        t = max(0.0, min(1.0, (yv - y_skin_lo) / max(y_skin_hi - y_skin_lo, 1e-6)))
+        return _map_shell_uv("skin", s, t, spec)
+
+    def _rcc_corner_uv(d_side: float, d_front: float, k_lvl: int) -> tuple[float, float]:
+        # Physical-scale U along the 45-deg corner arc so RCC blocks match adjacent Delta A & Delta B
+        s_u = max(0.02, min(0.98, 0.5 + (d_side - d_front) / (5.95 * 1.41421356)))
+        t_v = t_rcc_by_k[k_lvl]
+        return (u_rcc0 + s_u * (u_rcc1 - u_rcc0), v_rcc0 + t_v * (v_rcc1 - v_rcc0))
+
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+
+    # 1. Corner apex vertex (shared by upper, lower, outer side cap, and front splice wall)
+    v_apex = bm.verts.new(ksp_to_blender(x_tip, y_max, 0.0))
+
+    # 2. Corner diagonal rings for k=1..8 on upper (+1) and lower (-1)
+    M = 8
+    n_levels = len(LE_BLEND_CURVE)  # 9 (0..8)
+    corner_rings: dict[int, list[list[Any]]] = {+1: [], -1: []}
+    corner_coords: dict[int, list[list[tuple[float, float, float]]]] = {+1: [], -1: []}
+    for sgn in (+1, -1):
+        corner_rings[sgn].append([v_apex])
+        corner_coords[sgn].append([(x_tip, y_max, 0.0)])
+        for k in range(1, n_levels):
+            dk, gk = LE_BLEND_CURVE[k]
+            zk = sgn * HALF_THICKNESS_M * gk
+            r_v: list[Any] = []
+            r_c: list[tuple[float, float, float]] = []
+            for j in range(M + 1):
+                t = j / M
+                ds = t * dk
+                df = (1.0 - t) * dk
+                px = x_tip + ds
+                py = y_max - df
+                r_v.append(bm.verts.new(ksp_to_blender(px, py, zk)))
+                r_c.append((px, py, zk))
+            corner_rings[sgn].append(r_v)
+            corner_coords[sgn].append(r_c)
+
+    # 3. Aft loft vertices at xs_aft = [x_tip, x_split, ..., 0.0]
+    # Share exact vertices at (x_tip, y_split, ±Z) = corner_rings[sgn][-1][0]!
+    aft_te_verts: list[Any] = [bm.verts.new(ksp_to_blender(xv, y_min, 0.0)) for xv in xs_aft]
+    aft_grid: dict[int, list[list[Any]]] = {+1: [], -1: []}
+    for sgn in (+1, -1):
+        for s_idx, xv in enumerate(xs_aft):
+            col: list[Any] = [aft_te_verts[s_idx]]
+            for p_idx in range(1, n_aft_up):
+                py, pz = aft_upper[p_idx]
+                if s_idx == 0 and p_idx == n_aft_up - 1:
+                    col.append(corner_rings[sgn][-1][0])
+                else:
+                    col.append(bm.verts.new(ksp_to_blender(xv, py, sgn * pz)))
+            aft_grid[sgn].append(col)
+
+    # 4. Forward-inboard front-edge vertices at Y = y_max for xs_inboard = [x_split, ..., 0.0]
+    # Share exact vertex at (x_split, y_max, ±Z) = corner_rings[sgn][-1][M]!
+    fwd_edge: dict[int, list[Any]] = {+1: [], -1: []}
+    for sgn in (+1, -1):
+        row = [corner_rings[sgn][-1][M]]
+        for xv in xs_inboard[1:]:
+            row.append(bm.verts.new(ksp_to_blender(xv, y_max, sgn * HALF_THICKNESS_M)))
+        fwd_edge[sgn] = row
+
+    def _emit_face(
+        verts_in: Sequence[Any],
+        uvs_in: Sequence[tuple[float, float]],
+        *,
+        smooth: bool,
+        mat_idx: int,
+        flip: bool = False,
+    ) -> None:
+        vs = list(reversed(verts_in)) if flip else list(verts_in)
+        us = list(reversed(uvs_in)) if flip else list(uvs_in)
+        f = bm.faces.new(vs)
+        f.smooth = smooth
+        f.material_index = mat_idx
+        for loop, uv in zip(f.loops, us):
+            loop[uv_layer].uv = uv
+
+    # 5. Upper (+1) and Lower (-1) surfaces
+    for sgn in (+1, -1):
+        # Upper surface faces have outward normal +Z_ksp = -Y_blender; flip on lower (-1)
+        fl = (sgn == -1)
+        cr = corner_rings[sgn]
+        cc = corner_coords[sgn]
+
+        # 5a. Corner apex fan (k=0 -> k=1): rcc_le
+        for j in range(M):
+            c1 = cc[1][j]
+            c2 = cc[1][j + 1]
+            _emit_face(
+                (v_apex, cr[1][j], cr[1][j + 1]),
+                (
+                    _rcc_corner_uv(0.0, 0.0, 0),
+                    _rcc_corner_uv(c1[0] - x_tip, y_max - c1[1], 1),
+                    _rcc_corner_uv(c2[0] - x_tip, y_max - c2[1], 1),
+                ),
+                smooth=True,
+                mat_idx=1,
+                flip=fl,
+            )
+
+        # 5b. Corner contour strips (k=1..7)
+        for k in range(1, n_levels - 1):
+            is_rcc = k < LE_BLEND_RCC_IDX
+            for j in range(M):
+                p00, p10, p11, p01 = cc[k][j], cc[k + 1][j], cc[k + 1][j + 1], cc[k][j + 1]
+                if is_rcc:
+                    uvs = (
+                        _rcc_corner_uv(p00[0] - x_tip, y_max - p00[1], k),
+                        _rcc_corner_uv(p10[0] - x_tip, y_max - p10[1], k + 1),
+                        _rcc_corner_uv(p11[0] - x_tip, y_max - p11[1], k + 1),
+                        _rcc_corner_uv(p01[0] - x_tip, y_max - p01[1], k),
+                    )
+                    mat_i = 1
+                else:
+                    uvs = (
+                        _skin_uv(p00[0], p00[1]),
+                        _skin_uv(p10[0], p10[1]),
+                        _skin_uv(p11[0], p11[1]),
+                        _skin_uv(p01[0], p01[1]),
+                    )
+                    mat_i = 0
+                _emit_face(
+                    (cr[k][j], cr[k + 1][j], cr[k + 1][j + 1], cr[k][j + 1]),
+                    uvs,
+                    smooth=True,
+                    mat_idx=mat_i,
+                    flip=fl,
+                )
+
+        # 5c. Complementary lower-right triangle of corner square Q -> V_inner = aft_grid[sgn][1][-1] at (x_split, y_split)
+        v_inner = aft_grid[sgn][1][-1]
+        uv_inner = _skin_uv(x_split, y_split)
+        for j in range(M):
+            c0 = cc[-1][j]
+            c1 = cc[-1][j + 1]
+            _emit_face(
+                (v_inner, cr[-1][j + 1], cr[-1][j]),
+                (uv_inner, _skin_uv(c1[0], c1[1]), _skin_uv(c0[0], c0[1])),
+                smooth=True,
+                mat_idx=0,
+                flip=fl,
+            )
+
+        # 5d. Front-inboard flat deck quads (X in [x_split, 0.0], Y in [y_split, y_max])
+        for k_in in range(len(xs_inboard) - 1):
+            x0, x1 = xs_inboard[k_in], xs_inboard[k_in + 1]
+            v_a0 = aft_grid[sgn][k_in + 1][-1]
+            v_a1 = aft_grid[sgn][k_in + 2][-1]
+            v_f0 = fwd_edge[sgn][k_in]
+            v_f1 = fwd_edge[sgn][k_in + 1]
+            _emit_face(
+                (v_a0, v_a1, v_f1, v_f0),
+                (_skin_uv(x0, y_split), _skin_uv(x1, y_split), _skin_uv(x1, y_max), _skin_uv(x0, y_max)),
+                smooth=True,
+                mat_idx=0,
+                flip=fl,
+            )
+
+        # 5e. Aft full-span loft (X in [x_tip, 0.0], Y in [y_min, y_split])
+        for s_idx in range(len(xs_aft) - 1):
+            x0, x1 = xs_aft[s_idx], xs_aft[s_idx + 1]
+            s0 = max(0.0, min(1.0, -x0 / spec.span_m))
+            s1 = max(0.0, min(1.0, -x1 / spec.span_m))
+            col0 = aft_grid[sgn][s_idx]
+            col1 = aft_grid[sgn][s_idx + 1]
+            for p_idx in range(n_aft_up - 1):
+                py0, pz0 = aft_upper[p_idx]
+                py1, pz1 = aft_upper[p_idx + 1]
+                if p_idx < aft_te_end:
+                    zone = aft_te_zone
+                else:
+                    zone = "skin"
+                if zone == "skin":
+                    uvs = (
+                        _skin_uv(x0, py0),
+                        _skin_uv(x1, py0),
+                        _skin_uv(x1, py1),
+                        _skin_uv(x0, py1),
+                    )
+                    mat_i, sm = 0, True
+                elif zone == "te_trim":
+                    t0, t1 = arc_te_aft[p_idx], arc_te_aft[p_idx + 1]
+                    uvs = (
+                        (u_te0 + s0 * spec.uv_span_frac * (u_te1 - u_te0), v_te0 + t0 * (v_te1 - v_te0)),
+                        (u_te0 + s1 * spec.uv_span_frac * (u_te1 - u_te0), v_te0 + t0 * (v_te1 - v_te0)),
+                        (u_te0 + s1 * spec.uv_span_frac * (u_te1 - u_te0), v_te0 + t1 * (v_te1 - v_te0)),
+                        (u_te0 + s0 * spec.uv_span_frac * (u_te1 - u_te0), v_te0 + t1 * (v_te1 - v_te0)),
+                    )
+                    mat_i, sm = 2, True
+                else:
+                    is_bev = abs(py0 - py1) >= 1e-4
+                    uvs = (
+                        _map_flat_face_uv(s0, sgn * pz0, is_bev),
+                        _map_flat_face_uv(s1, sgn * pz0, is_bev),
+                        _map_flat_face_uv(s1, sgn * pz1, is_bev),
+                        _map_flat_face_uv(s0, sgn * pz1, is_bev),
+                    )
+                    mat_i, sm = 3, False
+                _emit_face(
+                    (col0[p_idx], col1[p_idx], col1[p_idx + 1], col0[p_idx + 1]),
+                    uvs,
+                    smooth=sm,
+                    mat_idx=mat_i,
+                    flip=fl,
+                )
+
+    # 6. Front vertical splice wall at Y = y_max (X from x_tip -> x_split -> 0.0)
+    # Build ordered upper & lower chains along Y = y_max
+    front_up_vs = [corner_rings[+1][k][M] for k in range(1, n_levels)] + fwd_edge[+1][1:]
+    front_lo_vs = [corner_rings[-1][k][M] for k in range(1, n_levels)] + fwd_edge[-1][1:]
+    front_xs = [x_tip + LE_BLEND_CURVE[k][0] for k in range(1, n_levels)] + xs_inboard[1:]
+    front_zs = [HALF_THICKNESS_M * LE_BLEND_CURVE[k][1] for k in range(1, n_levels)] + [HALF_THICKNESS_M] * (len(xs_inboard) - 1)
+
+    # First triangle at V_apex -> (front_up_vs[0], front_lo_vs[0])
+    s_f0 = max(0.0, min(1.0, -front_xs[0] / spec.span_m))
+    _emit_face(
+        (v_apex, front_up_vs[0], front_lo_vs[0]),
+        (
+            _map_flat_face_uv(1.0, 0.0, False),
+            _map_flat_face_uv(s_f0, +front_zs[0], False),
+            _map_flat_face_uv(s_f0, -front_zs[0], False),
+        ),
+        smooth=False,
+        mat_idx=3,
+    )
+    for idx_f in range(len(front_up_vs) - 1):
+        sa = max(0.0, min(1.0, -front_xs[idx_f] / spec.span_m))
+        sb = max(0.0, min(1.0, -front_xs[idx_f + 1] / spec.span_m))
+        za, zb = front_zs[idx_f], front_zs[idx_f + 1]
+        _emit_face(
+            (front_up_vs[idx_f], front_up_vs[idx_f + 1], front_lo_vs[idx_f + 1], front_lo_vs[idx_f]),
+            (
+                _map_flat_face_uv(sa, +za, False),
+                _map_flat_face_uv(sb, +zb, False),
+                _map_flat_face_uv(sb, -zb, False),
+                _map_flat_face_uv(sa, -za, False),
+            ),
+            smooth=False,
+            mat_idx=3,
+        )
+
+    # 7. Outer side end-rib cap at X = x_tip (exact closed Big-S airfoil profile: aft_upper + LE_BLEND_CURVE!)
+    side_upper_vs = aft_grid[+1][0] + [corner_rings[+1][k][0] for k in range(n_levels - 2, 0, -1)] + [v_apex]
+    side_lower_vs = [corner_rings[-1][k][0] for k in range(1, n_levels - 1)] + list(reversed(aft_grid[-1][0][1:]))
+    side_ring = side_upper_vs + side_lower_vs
+    side_upper_yz = list(aft_upper) + [
+        (y_max - LE_BLEND_CURVE[k][0], HALF_THICKNESS_M * LE_BLEND_CURVE[k][1])
+        for k in range(n_levels - 2, 0, -1)
+    ] + [(y_max, 0.0)]
+    side_prof = full_closed_profile(side_upper_yz)
+    _cap_profile_ring(bm, side_ring, side_prof, len(side_upper_yz), spec, uv_layer=uv_layer, flip=False)
+
+    # 8. Root tuck-in from X = 0.0 -> X = +ROOT_TUCK_IN_M + end-cap
+    root_upper_yz = list(aft_upper) + [(y_max, HALF_THICKNESS_M), (y_max, 0.0)]
+    root_prof = full_closed_profile(root_upper_yz)
+    n_root_up = len(root_upper_yz)
+    v_root_fwd_mid = bm.verts.new(ksp_to_blender(0.0, y_max, 0.0))
+    # Close tiny vertical gap at (0.0, y_max) by inserting v_root_fwd_mid on the root ring
+    # Wait: the last front wall quad connects fwd_edge[+1][-1] to fwd_edge[-1][-1] directly, so split?
+    # Even cleaner: omit (y_max, 0.0) on the root ring and just loft the exact existing root boundary loop!
+    root_ring_0 = (
+        aft_grid[+1][-1]
+        + [fwd_edge[+1][-1], fwd_edge[-1][-1]]
+        + list(reversed(aft_grid[-1][-1][1:]))
+    )
+    root_ring_yz = (
+        list(aft_upper)
+        + [(y_max, +HALF_THICKNESS_M), (y_max, -HALF_THICKNESS_M)]
+        + [(y, -z) for y, z in reversed(aft_upper[1:])]
+    )
+    tuck_yz = [(y_mid + (y - y_mid) * 0.985, z * 0.94) for y, z in root_ring_yz]
+    root_ring_1 = [bm.verts.new(ksp_to_blender(ROOT_TUCK_IN_M, y, z)) for y, z in tuck_yz]
+    n_rr = len(root_ring_0)
+    for i in range(n_rr):
+        inext = (i + 1) % n_rr
+        f_tuck = bm.faces.new([root_ring_0[i], root_ring_1[i], root_ring_1[inext], root_ring_0[inext]])
+        f_tuck.smooth = False
+        f_tuck.material_index = 3
+        for loop, (py, pz) in zip(
+            f_tuck.loops, (root_ring_yz[i], tuck_yz[i], tuck_yz[inext], root_ring_yz[inext])
+        ):
+            loop[uv_layer].uv = _map_end_rib_uv(py, pz, spec)
+    # Remove unused temp vertex
+    bm.verts.remove(v_root_fwd_mid)
+    # Cap root_ring_1 cleanly (convex loop with TE at index 0 and flat front edge at n_aft_up..n_aft_up+1)
+    f_rcap = bm.faces.new(list(reversed(root_ring_1)))
+    f_rcap.smooth = False
+    f_rcap.material_index = 3
+    for loop, (py, pz) in zip(f_rcap.loops, reversed(tuck_yz)):
+        loop[uv_layer].uv = _map_end_rib_uv(py, pz, spec)
+
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.normal_update()
+    outer_faces = [f for f in bm.faces if f.calc_center_median().x > x_tip + 0.025]
+    bad_top = [f for f in outer_faces if f.calc_center_median().y < -0.02 and f.normal.y > 0.5]
+    bad_bot = [f for f in outer_faces if f.calc_center_median().y > +0.02 and f.normal.y < -0.5]
+    if bad_top or bad_bot:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        bm.normal_update()
+
+    sharp_edges = [
+        e for e in bm.edges
+        if not e.is_boundary and e.calc_face_angle(0.0) > math.radians(34.0)
+    ]
+    if sharp_edges:
+        bmesh.ops.split_edges(bm, edges=sharp_edges)
+
+    ngons = [f for f in bm.faces if len(f.verts) > 4]
+    if ngons:
+        bmesh.ops.triangulate(bm, faces=ngons, quad_method="BEAUTY", ngon_method="BEAUTY")
+
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.calc_loop_triangles()
+    mesh.update()
+    return mesh
+
+
 def build_wing_mesh(
     spec: WingPartSpec,
     name: str,
     *,
-    style: str = "CurvedLE",
-    side_style: str = "FlatSide",
+    front_style: str = "CurvedFront",
+    back_style: str = "ElevonBack",
+    corner_style: str = "SquareCorner",
     bake_master_single_side: bool = False,
 ) -> Any:
-    """Build the beveled, UV-mapped Big-S Wing Connector mesh for `(style, side_style)` in KSP-aligned Blender coords."""
-    ep = spec.edge_profile(style)
+    """Build the beveled, UV-mapped Big-S Wing Connector mesh for `(front, back, corner)` in KSP-aligned Blender coords."""
+    if not bake_master_single_side and front_style == "FlatFront" and corner_style == "FlushBlend":
+        return _build_wing_mesh_flush_blend(spec, name, back_style=back_style)
+
+    ep = spec.connector_profile(front_style, back_style)
     upper = ep.upper
     n_upper = len(upper)
     loop_yz = full_closed_profile(upper)
@@ -337,72 +739,42 @@ def build_wing_mesh(
         return [(y_mid + (y - y_mid) * scale_y, z * scale_z) for y, z in loop_yz]
 
     x_tip = -spec.span_m
-    stations = build_connector_stations(spec, style, side_style)
-    loops_yz = [full_closed_profile(st.upper) for st in stations]
+    x_tip_lip = x_tip + 0.016
+    n_span_sub = max(2, int(round(spec.span_m / 1.5)))
+    xs = [x_tip, x_tip_lip]
+    for k in range(1, n_span_sub):
+        xs.append(x_tip_lip + (k / n_span_sub) * (0.0 - x_tip_lip))
+    xs.append(0.0)
+    xs.append(ROOT_TUCK_IN_M)
+    loops_yz = [loop_yz for _ in xs[:-1]] + [_scaled_profile(0.985, 0.94)]
 
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
 
-    rings: list[list[Any]] = []
-    for s_idx, (st, prof) in enumerate(zip(stations, loops_yz)):
-        if side_style == "CurvedSide" and s_idx == 0:
-            # Outer tip line has z = 0 for all y -> create one shared centerline strip (manifold, zero duplicates!)
-            # Collapse identical y vertices (e.g. vertical flat front/rear face at z=0) cleanly.
-            tip_upper_verts: list[Any] = []
-            for k, (py, _) in enumerate(st.upper):
-                if k > 0 and abs(py - st.upper[k - 1][0]) < 1e-5:
-                    tip_upper_verts.append(tip_upper_verts[-1])
-                else:
-                    tip_upper_verts.append(bm.verts.new(ksp_to_blender(st.x, py, 0.0)))
-            ring = [
-                tip_upper_verts[i if i < n_upper else (2 * n_upper - 2 - i)]
-                for i in range(n_loop)
-            ]
-        else:
-            ring = [bm.verts.new(ksp_to_blender(st.x, y, z)) for y, z in prof]
-        rings.append(ring)
+    rings: list[list[Any]] = [
+        [bm.verts.new(ksp_to_blender(xv, y, z)) for y, z in prof]
+        for xv, prof in zip(xs, loops_yz)
+    ]
 
     zone_to_mat = {"skin": 0, "rcc_le": 1, "te_trim": 2, "flat_face": 3, "end_rib": 3}
-    u_rcc0, v_rcc0, u_rcc1, v_rcc1 = UV_ATLAS_REGIONS["rcc_le"]
 
     for r_idx in range(len(rings) - 1):
-        st0 = stations[r_idx]
-        st1 = stations[r_idx + 1]
-        s0 = max(0.0, min(1.0, -st0.x / spec.span_m))
-        s1 = max(0.0, min(1.0, -st1.x / spec.span_m))
+        s0 = max(0.0, min(1.0, -xs[r_idx] / spec.span_m))
+        s1 = max(0.0, min(1.0, -xs[r_idx + 1] / spec.span_m))
         ring0 = rings[r_idx]
         ring1 = rings[r_idx + 1]
         prof0 = loops_yz[r_idx]
         prof1 = loops_yz[r_idx + 1]
-
-        in_side_rcc_band = side_style == "CurvedSide" and st0.in_side_rcc and st1.in_side_rcc
 
         for i in range(n_loop):
             inext = (i + 1) % n_loop
             if bake_master_single_side and (i >= n_upper - 1):
                 continue
 
-            base_zone = _segment_zone(i, inext, n_upper, ep)
-            # On CurvedSide, wrap the exposed outer tip strip in dark charcoal RCC (except vertical flat splice faces!)
-            use_side_rcc = in_side_rcc_band and base_zone != "flat_face"
-            zone = "rcc_le" if use_side_rcc else base_zone
+            zone = _segment_zone(i, inext, n_upper, ep)
             mat_idx = zone_to_mat[zone]
 
-            v_seq = [ring0[i], ring1[i], ring1[inext], ring0[inext]]
-            # Deduplicate consecutive identical verts when CurvedSide tip collapses a vertical flat-face edge to a triangle
-            v_clean: list[Any] = []
-            idx_clean: list[int] = []
-            for idx_k, vv in enumerate(v_seq):
-                if not v_clean or vv != v_clean[-1]:
-                    v_clean.append(vv)
-                    idx_clean.append(idx_k)
-            if len(v_clean) > 1 and v_clean[-1] == v_clean[0]:
-                v_clean.pop()
-                idx_clean.pop()
-            if len(v_clean) < 3:
-                continue
-
-            f = bm.faces.new(v_clean)
+            f = bm.faces.new([ring0[i], ring1[i], ring1[inext], ring0[inext]])
             f.smooth = (zone != "flat_face")
             f.material_index = mat_idx
 
@@ -413,26 +785,6 @@ def build_wing_mesh(
                     _map_flat_face_uv(s1, prof1[i][1], is_bevel),
                     _map_flat_face_uv(s1, prof1[inext][1], is_bevel),
                     _map_flat_face_uv(s0, prof0[inext][1], is_bevel),
-                )
-            elif use_side_rcc:
-                # Continuous segmented dark RCC running along the curved outer side & seamlessly blending around the LE corner
-                u_i = i if i < n_upper else (2 * n_upper - 2 - i)
-                u_in = inext if inext < n_upper else (2 * n_upper - 2 - inext)
-                cy_0i = max(0.0, min(1.0, (prof0[i][0] - spec.y_min) / spec.chord_m))
-                cy_1i = max(0.0, min(1.0, (prof1[i][0] - spec.y_min) / spec.chord_m))
-                cy_1in = max(0.0, min(1.0, (prof1[inext][0] - spec.y_min) / spec.chord_m))
-                cy_0in = max(0.0, min(1.0, (prof0[inext][0] - spec.y_min) / spec.chord_m))
-                t_le_i = arc_le[u_i - ep.skin_end] if (base_zone == "rcc_le") else 0.0
-                t_le_in = arc_le[u_in - ep.skin_end] if (base_zone == "rcc_le") else 0.0
-                tv_0i = max(st0.side_rcc_t, t_le_i)
-                tv_1i = max(st1.side_rcc_t, t_le_i)
-                tv_1in = max(st1.side_rcc_t, t_le_in)
-                tv_0in = max(st0.side_rcc_t, t_le_in)
-                uv_all = (
-                    (u_rcc0 + cy_0i * (u_rcc1 - u_rcc0), v_rcc0 + tv_0i * (v_rcc1 - v_rcc0)),
-                    (u_rcc0 + cy_1i * (u_rcc1 - u_rcc0), v_rcc0 + tv_1i * (v_rcc1 - v_rcc0)),
-                    (u_rcc0 + cy_1in * (u_rcc1 - u_rcc0), v_rcc0 + tv_1in * (v_rcc1 - v_rcc0)),
-                    (u_rcc0 + cy_0in * (u_rcc1 - u_rcc0), v_rcc0 + tv_0in * (v_rcc1 - v_rcc0)),
                 )
             else:
                 def _t_in_zone(idx_v: int) -> float:
@@ -451,39 +803,38 @@ def build_wing_mesh(
                     _map_shell_uv(zone, s1, t_in, spec),
                     _map_shell_uv(zone, s0, t_in, spec),
                 )
-            for loop, idx_k in zip(f.loops, idx_clean):
-                loop[uv_layer].uv = uv_all[idx_k]
+            for loop, uv in zip(f.loops, uv_all):
+                loop[uv_layer].uv = uv
 
-    # Tip end-rib chamfer + recessed bulkhead pocket ONLY on FlatSide (CurvedSide closes cleanly to tip centerline!)
-    if side_style == "FlatSide":
-        tip_chamfer_prof = _scaled_profile(0.988, 0.940)
-        tip_recess_prof = _scaled_profile(0.968, 0.875)
-        ring_tip_outer = rings[0]
-        ring_tip_chamf = [bm.verts.new(ksp_to_blender(x_tip, y, z)) for y, z in tip_chamfer_prof]
-        ring_tip_recess = [bm.verts.new(ksp_to_blender(x_tip + 0.022, y, z)) for y, z in tip_recess_prof]
+    # Tip end-rib chamfer + recessed bulkhead pocket
+    tip_chamfer_prof = _scaled_profile(0.988, 0.940)
+    tip_recess_prof = _scaled_profile(0.968, 0.875)
+    ring_tip_outer = rings[0]
+    ring_tip_chamf = [bm.verts.new(ksp_to_blender(x_tip, y, z)) for y, z in tip_chamfer_prof]
+    ring_tip_recess = [bm.verts.new(ksp_to_blender(x_tip + 0.022, y, z)) for y, z in tip_recess_prof]
 
-        for i in range(n_loop):
-            inext = (i + 1) % n_loop
-            f_lip = bm.faces.new([ring_tip_outer[i], ring_tip_outer[inext], ring_tip_chamf[inext], ring_tip_chamf[i]])
-            f_lip.smooth = False
-            f_lip.material_index = 3
-            for loop, (py, pz) in zip(
-                f_lip.loops,
-                (loop_yz[i], loop_yz[inext], tip_chamfer_prof[inext], tip_chamfer_prof[i]),
-            ):
-                loop[uv_layer].uv = _map_end_rib_uv(py, pz, spec)
+    for i in range(n_loop):
+        inext = (i + 1) % n_loop
+        f_lip = bm.faces.new([ring_tip_outer[i], ring_tip_outer[inext], ring_tip_chamf[inext], ring_tip_chamf[i]])
+        f_lip.smooth = False
+        f_lip.material_index = 3
+        for loop, (py, pz) in zip(
+            f_lip.loops,
+            (loop_yz[i], loop_yz[inext], tip_chamfer_prof[inext], tip_chamfer_prof[i]),
+        ):
+            loop[uv_layer].uv = _map_end_rib_uv(py, pz, spec)
 
-            f_wall = bm.faces.new([ring_tip_chamf[i], ring_tip_chamf[inext], ring_tip_recess[inext], ring_tip_recess[i]])
-            f_wall.smooth = False
-            f_wall.material_index = 3
-            for loop, (py, pz) in zip(
-                f_wall.loops,
-                (tip_chamfer_prof[i], tip_chamfer_prof[inext], tip_recess_prof[inext], tip_recess_prof[i]),
-            ):
-                loop[uv_layer].uv = _map_end_rib_uv(py, pz, spec)
+        f_wall = bm.faces.new([ring_tip_chamf[i], ring_tip_chamf[inext], ring_tip_recess[inext], ring_tip_recess[i]])
+        f_wall.smooth = False
+        f_wall.material_index = 3
+        for loop, (py, pz) in zip(
+            f_wall.loops,
+            (tip_chamfer_prof[i], tip_chamfer_prof[inext], tip_recess_prof[inext], tip_recess_prof[i]),
+        ):
+            loop[uv_layer].uv = _map_end_rib_uv(py, pz, spec)
 
-        _cap_profile_ring(bm, ring_tip_recess, tip_recess_prof, n_upper, spec, uv_layer=uv_layer, flip=False)
-        _add_end_rib_details(bm, uv_layer, spec, x_tip)
+    _cap_profile_ring(bm, ring_tip_recess, tip_recess_prof, n_upper, spec, uv_layer=uv_layer, flip=False)
+    _add_end_rib_details(bm, uv_layer, spec, x_tip)
 
     # Root end-cap at x = +0.097
     if not bake_master_single_side:
@@ -501,7 +852,6 @@ def build_wing_mesh(
             bmesh.ops.reverse_faces(bm, faces=[f for f in bm.faces if f.material_index == 3])
             bm.normal_update()
     else:
-        # Explicit top/bottom outer-skin normal orientation guard (Blender y = -z_ksp)
         outer_faces = [f for f in bm.faces if f.calc_center_median().x > x_tip + 0.025]
         bad_top = [f for f in outer_faces if f.calc_center_median().y < -0.02 and f.normal.y > 0.5]
         bad_bot = [f for f in outer_faces if f.calc_center_median().y > +0.02 and f.normal.y < -0.5]
@@ -509,7 +859,6 @@ def build_wing_mesh(
             bmesh.ops.reverse_faces(bm, faces=bm.faces)
             bm.normal_update()
 
-    # Split sharp edges (>34 deg) so curved airfoil skin stays smooth while chamfers, flat faces & end-ribs stay razor crisp
     sharp_edges = [
         e for e in bm.edges
         if not e.is_boundary and e.calc_face_angle(0.0) > math.radians(34.0)
@@ -533,13 +882,14 @@ def build_collider_mesh(
     spec: WingPartSpec,
     name: str,
     *,
-    style: str = "CurvedLE",
-    side_style: str = "FlatSide",
+    front_style: str = "CurvedFront",
+    back_style: str = "ElevonBack",
+    corner_style: str = "SquareCorner",
 ) -> Any:
-    """Build a clean, watertight, strictly convex low-poly MeshCollider matching `(style, side_style)`."""
-    if side_style == "FlatSide":
-        ep = spec.edge_profile(style)
-        col_up = collider_profile_upper(ep.upper, style)
+    """Build a clean, watertight, strictly convex low-poly MeshCollider matching `(front, back, corner)`."""
+    if corner_style == "SquareCorner" or front_style == "CurvedFront":
+        ep = spec.connector_profile(front_style, back_style)
+        col_up = collider_profile_upper(ep.upper, front_style, back_style)
         n_up = len(col_up)
         loop_yz = full_closed_profile(col_up)
         n_loop = len(loop_yz)
@@ -563,7 +913,7 @@ def build_collider_mesh(
         mesh.update()
         return mesh
 
-    verts_ksp = collider_vertices_ksp(spec, style, side_style)
+    verts_ksp = collider_vertices_ksp(spec, front_style, back_style, corner_style)
     bm = bmesh.new()
     for p in verts_ksp:
         bm.verts.new(ksp_to_blender(*p))
@@ -697,7 +1047,14 @@ def _bake_3d_ao_and_normal(spec_master: WingPartSpec, threads: int) -> tuple[np.
     scene.cycles.ao_bounces = 1
 
     coll = _ensure_collection("BakeMaster")
-    mesh = build_wing_mesh(spec_master, "Proto_BakeMaster_Mesh", style="CurvedLE", bake_master_single_side=True)
+    mesh = build_wing_mesh(
+        spec_master,
+        "Proto_BakeMaster_Mesh",
+        front_style="CurvedFront",
+        back_style="ElevonBack",
+        corner_style="SquareCorner",
+        bake_master_single_side=True,
+    )
     obj = bpy.data.objects.new("Proto_BakeMaster", mesh)
     coll.objects.link(obj)
 
@@ -923,44 +1280,53 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
     dark_sm[m_skin] = d_sm[m_skin]
     height[m_skin] = h_skin[m_skin]
 
-    # 2. RCC LEADING EDGE (calibrated to stock ShuttleDeltaWing jet-black collar + charcoal-slate RCC nose)
-    #   Stock black collar: RGB (0.102, 0.103, 0.102) [26,26,26], Alpha = 0.305 (78/255).
-    #   Stock RCC nose tiles (White): RGB ~0.27-0.32 [69-82], Alpha ~0.24-0.29 (61-74/255).
-    #   Stock RCC nose tiles (Dark):  RGB ~0.25-0.30 [64-76], Alpha ~0.25-0.29 (64-74/255).
+    # Load stock ShuttleWings.dds & ShuttleWings_Dark.png up front so RCC skirt, Stock Geometric White,
+    # and Dark Thermal RCC sample the exact stock black skirt color, design, and matte glossiness directly!
+    dds_ksp = _load_image_raw_rgba(STOCK_WHITE_TEX, flip_v=True)
+    dark_stock_ksp = _load_image_raw_rgba(STOCK_DARK_TEX, flip_v=False)
+    h_d, w_d, _ = dds_ksp.shape
+
+    def _sample_bilinear_rgba(img_arr: np.ndarray, u_coord: np.ndarray, v_coord: np.ndarray) -> np.ndarray:
+        ih, iw, _ = img_arr.shape
+        px = np.clip(u_coord * (iw - 1), 0.0, iw - 1.001)
+        py = np.clip(v_coord * (ih - 1), 0.0, ih - 1.001)
+        x0 = np.floor(px).astype(np.int64)
+        y0 = np.floor(py).astype(np.int64)
+        x1 = np.minimum(x0 + 1, iw - 1)
+        y1 = np.minimum(y0 + 1, ih - 1)
+        fx = (px - x0)[:, :, np.newaxis]
+        fy = (py - y0)[:, :, np.newaxis]
+        c00 = img_arr[y0, x0, :]
+        c10 = img_arr[y0, x1, :]
+        c01 = img_arr[y1, x0, :]
+        c11 = img_arr[y1, x1, :]
+        return (c00 * (1.0 - fx) + c10 * fx) * (1.0 - fy) + (c01 * (1.0 - fx) + c11 * fx) * fy
+
+    # 2. STOCK-SAMPLED RCC LEADING-EDGE SKIRT (exact ShuttleWings.dds Row 1 de-skewed!)
+    # Row 1 of ShuttleWings.dds IS stock ShuttleDeltaWing's own RCC skirt:
+    #   - u in [0.009..0.6987] = 6 complete hand-painted stock RCC blocks (seam-to-seam)
+    #   - v_collar(u) = (188.0 - 102.0 * u) / 2048.0 = exact stock dark charcoal-black flush collar border
+    #   - v_nose      = 18.0 / 2048.0                = exact stock leading-edge nose
+    # Resampling directly into UV_ATLAS_REGIONS["rcc_le"] guarantees 100% identical stock black skirt
+    # color, weathered block design, flush collar border, and matte glossiness across all OOPS wings!
     m_le, lu, lv = _region_coords("rcc_le", pad=0.012)
-    n_rcc = 12.0
-    rcc_idx = np.floor(lu * n_rcc)
-    rcc_fu = (lu * n_rcc) - rcc_idx
-    rcc_gap = np.clip(1.0 - np.minimum(rcc_fu, 1.0 - rcc_fu) / 0.038, 0.0, 1.0)
-    in_collar = lv < 0.30
-    collar_blend = np.clip((lv - 0.27) / 0.06, 0.0, 1.0)
-    collar_seam = np.clip(1.0 - np.abs(lv - 0.30) / 0.035, 0.0, 1.0)
-    nose_heat = np.clip((lv - 0.55) / 0.45, 0.0, 1.0)
-    rcc_tone = _hash2d(rcc_idx, np.zeros_like(rcc_idx), seed=83) - 0.5
-    rcc_grain = _fbm_2d(lu, lv, base_u=72.0, base_v=24.0, seed=131, octaves=3)
+    u_src = 0.0090 + lu * (0.6987 - 0.0090)
+    v_collar_src = (188.0 - 102.0 * u_src) / 2048.0
+    v_nose_src = 18.0 / 2048.0
+    v_src = v_collar_src * (1.0 - lv) + v_nose_src * lv
 
-    le_collar_w = 0.102 + 0.010 * (rcc_grain - 0.5)
-    rcc_edge_hl = np.clip(1.0 - np.abs(np.minimum(rcc_fu, 1.0 - rcc_fu) - 0.075) / 0.055, 0.0, 1.0)
-    le_nose_w = 0.275 + 0.030 * rcc_tone + 0.070 * nose_heat + 0.025 * rcc_edge_hl + 0.022 * (rcc_grain - 0.5)
-    le_w = le_collar_w * (1.0 - collar_blend) + le_nose_w * collar_blend
-    le_gap_mask = np.clip(0.58 * rcc_gap * collar_blend + 0.50 * collar_seam, 0.0, 0.68)
-    white_rgb[m_le, 0] = (le_w * (1.0 - le_gap_mask) * 1.00)[m_le]
-    white_rgb[m_le, 1] = (le_w * (1.0 - le_gap_mask) * 1.00)[m_le]
-    white_rgb[m_le, 2] = (le_w * (1.0 - le_gap_mask) * 1.00)[m_le]
-    le_sm_w = (0.305 * (1.0 - collar_blend) + (0.245 + 0.045 * nose_heat) * collar_blend) * (1.0 - 0.65 * le_gap_mask)
-    white_sm[m_le] = le_sm_w[m_le]
+    stock_rcc_w = _sample_bilinear_rgba(dds_ksp, u_src, v_src)
+    stock_rcc_d = _sample_bilinear_rgba(dark_stock_ksp, u_src, v_src)
 
-    le_collar_d = 0.098 + 0.010 * (rcc_grain - 0.5)
-    le_nose_d = 0.258 + 0.028 * rcc_tone + 0.068 * nose_heat + 0.022 * rcc_edge_hl + 0.020 * (rcc_grain - 0.5)
-    le_d = le_collar_d * (1.0 - collar_blend) + le_nose_d * collar_blend
-    dark_rgb[m_le, 0] = (le_d * (1.0 - le_gap_mask) * (1.00 - 0.03 * collar_blend))[m_le]
-    dark_rgb[m_le, 1] = (le_d * (1.0 - le_gap_mask) * (1.00 - 0.01 * collar_blend))[m_le]
-    dark_rgb[m_le, 2] = (le_d * (1.0 - le_gap_mask) * (1.00 + 0.05 * collar_blend))[m_le]
-    le_sm_d = (0.305 * (1.0 - collar_blend) + (0.255 + 0.035 * nose_heat) * collar_blend) * (1.0 - 0.65 * le_gap_mask)
-    dark_sm[m_le] = le_sm_d[m_le]
-    height[m_le] = (
-        0.55 - 0.32 * rcc_gap * collar_blend - 0.22 * collar_seam - 0.04 * in_collar.astype(np.float32) + 0.025 * (rcc_grain - 0.5)
-    )[m_le]
+    white_rgb[m_le, :3] = stock_rcc_w[m_le, :3]
+    # Keep stock's authentic weathered per-tile alpha profile, slightly softened for clean matte finish under Deferred
+    white_sm[m_le] = np.clip(stock_rcc_w[m_le, 3] * 0.78, 0.06, 0.24)
+
+    dark_rgb[m_le, :3] = stock_rcc_d[m_le, :3]
+    dark_sm[m_le] = np.clip(stock_rcc_d[m_le, 3] * 0.78, 0.06, 0.25)
+
+    # Keep RCC skirt normal map completely flush/smooth (0.50) matching stock KSP/Specular (zero artificial ridge!)
+    height[m_le] = 0.50
 
     # 3. TRAILING EDGE TRIM (calibrated to stock ShuttleDeltaWing jet-black TE: RGB ~0.100 [25-26], Alpha ~0.35)
     m_te, lu, lv = _region_coords("te_trim", pad=0.012)
@@ -1020,9 +1386,7 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
     stock_white_sm = white_sm.copy()
     height_stock = height.copy()
 
-    dds_ksp = _load_image_raw_rgba(STOCK_WHITE_TEX, flip_v=True)
     # Sample clean seamless Porkjet deck patch from ShuttleWings.dds (U in [0.09..0.33], V in [0.68..0.88])
-    h_d, w_d, _ = dds_ksp.shape
     patch_raw = dds_ksp[int(0.68 * h_d) : int(0.88 * h_d), int(0.09 * w_d) : int(0.33 * w_d), :3]
     # Mirror-tile the authentic Porkjet patch so it tiles 100% seamlessly with zero seam discontinuities
     patch_mirror = np.concatenate(
@@ -1188,16 +1552,25 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
     height_stock[m_skin] = h_stock_skin[m_skin]
 
     # 6. BLEND 3D CYCLES AO/NORMAL & SAVE ALL 5 SHARED OOPS WING TEXTURES
-    ao_gain = 0.74 + 0.26 * np.clip(ao_3d[:, :, np.newaxis], 0.0, 1.0)
+    # Keep ao_gain = 1.0 on rcc_le because stock ShuttleWings.dds RCC skirt already carries its authentic shading!
+    ao_clipped = np.clip(ao_3d[:, :, np.newaxis], 0.0, 1.0)
+    ao_gain = np.where(m_le[:, :, np.newaxis], 1.0, 0.74 + 0.26 * ao_clipped)
     white_final = _linear_to_srgb(_srgb_to_linear(white_rgb) * ao_gain)
     stock_white_final = _linear_to_srgb(_srgb_to_linear(stock_white_rgb) * ao_gain)
     dark_final = _linear_to_srgb(_srgb_to_linear(dark_rgb) * ao_gain)
 
     detail_nrm = _height_to_normal(height, strength=3.4)
     combined_nrm = _blend_normals_rnm(np.clip(nrm_3d, 0.0, 1.0), detail_nrm)
+    # Keep rcc_le normal flat (0.5, 0.5, 1.0) so the dark skirt sits 100% flush with zero synthetic ridge!
+    combined_nrm[m_le, 0] = 0.5
+    combined_nrm[m_le, 1] = 0.5
+    combined_nrm[m_le, 2] = 1.0
 
     detail_stock_nrm = _height_to_normal(height_stock, strength=2.6)
     combined_stock_nrm = _blend_normals_rnm(np.clip(nrm_3d, 0.0, 1.0), detail_stock_nrm)
+    combined_stock_nrm[m_le, 0] = 0.5
+    combined_stock_nrm[m_le, 1] = 0.5
+    combined_stock_nrm[m_le, 2] = 1.0
 
     white_rgba = np.empty((H, W, 4), dtype=np.float32)
     white_rgba[:, :, :3] = np.clip(white_final, 0.0, 1.0)
@@ -1233,7 +1606,6 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
     # Uses the exact pixel-accurate white-TPS mask (derived from ShuttleWings.dds vs ShuttleWings_Dark.png)
     # and paints our exact Shuttle White (Tiled) 6-bay quilted AFRSI pattern at exact 7.032 m/UV physical scale
     # (7.091 bays/UV, aligned to Delta root U=0.0043 & TE V=0.9497) while preserving 100% of dark RCC/trim/caps!
-    dark_stock_ksp = _load_image_raw_rgba(STOCK_DARK_TEX, flip_v=False)
     dds_luma = 0.299 * dds_ksp[:, :, 0] + 0.587 * dds_ksp[:, :, 1] + 0.114 * dds_ksp[:, :, 2]
     diff_dk = np.linalg.norm(dds_ksp[:, :, :3] - dark_stock_ksp[:, :, :3], axis=2)
     # Crisp anti-aliased mask restricted strictly to the white TPS deck islands across all 5 stock parts
@@ -1443,11 +1815,13 @@ def _cap_delta_ring(
 def build_delta_mesh(
     spec: DeltaWingPartSpec,
     name: str,
-    edge_style: str,
-    tip_style: str,
+    back_style: str,
+    corner_style: str,
+    *,
+    shape_style: str = "StraightDelta",
 ) -> Any:
-    """Build one flush-edge Right-Angle Big-S Delta Wing mesh in KSP-aligned Blender coordinates."""
-    stations = build_delta_stations(spec, edge_style, tip_style)
+    """Build one Big-S Delta Wing mesh (`SweptOgive` or `StraightDelta`, `ElevonBack` or `FlushBack`, `FlushCorner` or `TaperedTip`)."""
+    stations = build_delta_stations(spec, back_style, corner_style, shape_style=shape_style)
     n_upper = len(stations[0].upper)
     loops_yz = [full_closed_profile(st.upper) for st in stations]
     n_loop = len(loops_yz[0])
@@ -1462,9 +1836,28 @@ def build_delta_mesh(
     u_rcc0, v_rcc0, u_rcc1, v_rcc1 = UV_ATLAS_REGIONS["rcc_le"]
     u_te0, v_te0, u_te1, v_te1 = UV_ATLAS_REGIONS["te_trim"]
 
-    # Match exact full-chord skin UV span per edge style so FlushTE / FlatSlab never clamp or smear texels
-    y_skin_lo = (spec.y_min + 0.018) if edge_style in ("FlushTE", "FlatSlab") else spec.uv_skin_y0
-    y_skin_hi = (spec.y_max - 0.018) if edge_style == "FlatSlab" else spec.uv_skin_y1
+    y_skin_lo = (spec.y_min + 0.018) if back_style == "FlushBack" else spec.uv_skin_y0
+    y_skin_hi = spec.uv_skin_y1
+
+    # Physical arc-length lookup along LE_BLEND_CURVE[0..LE_BLEND_RCC_IDX] (d=0 -> t_v=1.0 nose, d=0.6403 -> t_v=0.0 collar)
+    rcc_arc_d = [LE_BLEND_CURVE[k][0] for k in range(LE_BLEND_RCC_IDX + 1)]
+    rcc_arc_cum = [0.0]
+    for k in range(LE_BLEND_RCC_IDX):
+        da, ga = LE_BLEND_CURVE[k]
+        db, gb = LE_BLEND_CURVE[k + 1]
+        rcc_arc_cum.append(rcc_arc_cum[-1] + math.hypot(db - da, HALF_THICKNESS_M * (gb - ga)))
+    rcc_arc_tot = max(rcc_arc_cum[-1], 1e-6)
+
+    def _t_rcc_physical(dy_from_le: float) -> float:
+        d = max(0.0, min(LE_BLEND_RCC_WIDTH_M, dy_from_le))
+        for k in range(LE_BLEND_RCC_IDX):
+            if d <= rcc_arc_d[k + 1]:
+                f = (d - rcc_arc_d[k]) / max(rcc_arc_d[k + 1] - rcc_arc_d[k], 1e-9)
+                arc_from_nose = rcc_arc_cum[k] + f * (rcc_arc_cum[k + 1] - rcc_arc_cum[k])
+                return max(0.0, min(1.0, 1.0 - arc_from_nose / rcc_arc_tot))
+        return 0.0
+
+    use_phys_rcc = (back_style == "FlushBack" and corner_style == "TaperedTip")
 
     for r_idx in range(len(rings) - 1):
         st0 = stations[r_idx]
@@ -1478,6 +1871,8 @@ def build_delta_mesh(
         arc_te1 = profile_arc_lengths(st1.upper, 0, st1.te_end)
         arc_le0 = profile_arc_lengths(st0.upper, st0.skin_end, n_upper - 1)
         arc_le1 = profile_arc_lengths(st1.upper, st1.skin_end, n_upper - 1)
+        y_le0 = st0.upper[-1][0]
+        y_le1 = st1.upper[-1][0]
 
         s_le0 = max(0.0, min(1.0, -st0.x / spec.span_m))
         s_le1 = max(0.0, min(1.0, -st1.x / spec.span_m))
@@ -1486,7 +1881,16 @@ def build_delta_mesh(
 
         for i in range(n_loop):
             inext = (i + 1) % n_loop
-            zone = _delta_segment_zone(i, inext, n_upper, st0)
+            zone0 = _delta_segment_zone(i, inext, n_upper, st0)
+            zone1 = _delta_segment_zone(i, inext, n_upper, st1)
+            if zone0 == "flat_face" or zone1 == "flat_face":
+                zone = "flat_face"
+            elif zone0 == "rcc_le" and zone1 == "rcc_le":
+                zone = "rcc_le"
+            elif zone0 == "skin" or zone1 == "skin":
+                zone = "skin"
+            else:
+                zone = zone0
 
             f = bm.faces.new([ring0[i], ring1[i], ring1[inext], ring0[inext]])
             f.smooth = (zone != "flat_face")
@@ -1500,12 +1904,19 @@ def build_delta_mesh(
                     _map_delta_skin_uv(st0.x, prof0[inext][0], spec, y_skin_lo=y_skin_lo, y_skin_hi=y_skin_hi),
                 )
             elif zone == "rcc_le":
-                u_i = i if i < n_upper else (2 * n_upper - 2 - i)
-                u_in = inext if inext < n_upper else (2 * n_upper - 2 - inext)
-                t0_i = arc_le0[u_i - st0.skin_end]
-                t1_i = arc_le1[u_i - st1.skin_end]
-                t1_in = arc_le1[u_in - st1.skin_end]
-                t0_in = arc_le0[u_in - st0.skin_end]
+                if use_phys_rcc:
+                    # Physical distance from LE -> zero black V-pinch at corner, matches Connector FlushBlend 1:1!
+                    t0_i = _t_rcc_physical(y_le0 - prof0[i][0])
+                    t1_i = _t_rcc_physical(y_le1 - prof1[i][0])
+                    t1_in = _t_rcc_physical(y_le1 - prof1[inext][0])
+                    t0_in = _t_rcc_physical(y_le0 - prof0[inext][0])
+                else:
+                    u_i = i if i < n_upper else (2 * n_upper - 2 - i)
+                    u_in = inext if inext < n_upper else (2 * n_upper - 2 - inext)
+                    t0_i = arc_le0[max(0, u_i - st0.skin_end)]
+                    t1_i = arc_le1[max(0, u_i - st1.skin_end)]
+                    t1_in = arc_le1[max(0, u_in - st1.skin_end)]
+                    t0_in = arc_le0[max(0, u_in - st0.skin_end)]
                 uvs = (
                     (u_rcc0 + s_le0 * (u_rcc1 - u_rcc0), v_rcc0 + t0_i * (v_rcc1 - v_rcc0)),
                     (u_rcc0 + s_le1 * (u_rcc1 - u_rcc0), v_rcc0 + t1_i * (v_rcc1 - v_rcc0)),
@@ -1526,7 +1937,6 @@ def build_delta_mesh(
                     (u_te0 + s_te0 * (u_te1 - u_te0), v_te0 + t0_in * (v_te1 - v_te0)),
                 )
             else:
-                # flat_face: vertical rear/diagonal splice walls + 18 mm chamfer strips (zero dark RCC/TE bleed!)
                 is_bevel = abs(prof0[i][0] - prof0[inext][0]) >= 1e-4 or abs(prof1[i][0] - prof1[inext][0]) >= 1e-4
                 uvs = (
                     _map_flat_face_uv(s_le0, prof0[i][1], is_bevel),
@@ -1544,44 +1954,11 @@ def build_delta_mesh(
     tip_y0 = tip_st.upper[0][0]
     tip_y1 = tip_st.upper[-1][0]
     tip_chord = max(tip_y1 - tip_y0, 1e-4)
-    tip_ymid = 0.5 * (tip_y0 + tip_y1)
 
-    if tip_style == "ClippedTip":
-        # Chamfered lip + recessed anodized bulkhead pocket (ready for wingtip fins / pods)
-        chamf_prof = [(tip_ymid + (y - tip_ymid) * 0.96, z * 0.90) for y, z in tip_prof]
-        recess_prof = [(tip_ymid + (y - tip_ymid) * 0.90, z * 0.80) for y, z in tip_prof]
-        ring_tip_outer = rings[0]
-        ring_chamf = [bm.verts.new(ksp_to_blender(tip_st.x, y, z)) for y, z in chamf_prof]
-        ring_recess = [bm.verts.new(ksp_to_blender(tip_st.x + 0.018, y, z)) for y, z in recess_prof]
-
-        for i in range(n_loop):
-            inext = (i + 1) % n_loop
-            f_lip = bm.faces.new([ring_tip_outer[i], ring_tip_outer[inext], ring_chamf[inext], ring_chamf[i]])
-            f_lip.smooth = False
-            f_lip.material_index = 0
-            for loop, (py, pz) in zip(
-                f_lip.loops, (tip_prof[i], tip_prof[inext], chamf_prof[inext], chamf_prof[i])
-            ):
-                loop[uv_layer].uv = _map_delta_end_rib_uv(py, pz, tip_y0, tip_chord)
-
-            f_wall = bm.faces.new([ring_chamf[i], ring_chamf[inext], ring_recess[inext], ring_recess[i]])
-            f_wall.smooth = False
-            f_wall.material_index = 0
-            for loop, (py, pz) in zip(
-                f_wall.loops, (chamf_prof[i], chamf_prof[inext], recess_prof[inext], recess_prof[i])
-            ):
-                loop[uv_layer].uv = _map_delta_end_rib_uv(py, pz, tip_y0, tip_chord)
-
-        _cap_delta_ring(
-            bm, ring_recess, recess_prof, n_upper,
-            uv_layer=uv_layer, y_min=tip_y0, chord=tip_chord, zone="end_rib", flip=False,
-        )
-    else:
-        cap_zone = "end_rib" if edge_style == "FlatSlab" else "rcc_le"
-        _cap_delta_ring(
-            bm, rings[0], tip_prof, n_upper,
-            uv_layer=uv_layer, y_min=tip_y0, chord=tip_chord, zone=cap_zone, flip=False,
-        )
+    _cap_delta_ring(
+        bm, rings[0], tip_prof, n_upper,
+        uv_layer=uv_layer, y_min=tip_y0, chord=tip_chord, zone="rcc_le", flip=False,
+    )
 
     # Root tuck-in end-cap at X = +ROOT_TUCK_IN_M
     _cap_delta_ring(
@@ -1589,7 +1966,6 @@ def build_delta_mesh(
         uv_layer=uv_layer, y_min=spec.y_min, chord=spec.chord_m, zone="end_rib", flip=True,
     )
 
-    # Watertight outward normal recalc + explicit top/bottom outer-skin orientation guard
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.normal_update()
     outer_faces = [f for f in bm.faces if f.calc_center_median().x > tip_st.x + 0.025]
@@ -1628,11 +2004,13 @@ def build_delta_mesh(
 def build_delta_collider_mesh(
     spec: DeltaWingPartSpec,
     name: str,
-    edge_style: str,
-    tip_style: str,
+    back_style: str,
+    corner_style: str,
+    *,
+    shape_style: str = "StraightDelta",
 ) -> Any:
     """Build a strictly convex, watertight low-poly MeshCollider via `bmesh.ops.convex_hull`."""
-    verts_ksp = delta_collider_vertices_ksp(spec, edge_style, tip_style)
+    verts_ksp = delta_collider_vertices_ksp(spec, back_style, corner_style, shape_style=shape_style)
     bm = bmesh.new()
     for p in verts_ksp:
         bm.verts.new(ksp_to_blender(*p))
@@ -1735,14 +2113,14 @@ def _create_ksp_wing_material() -> Any:
 
     t_main = mp.texture.properties.add()
     t_main.name = "_MainTex"
-    t_main.tex = DIFF_WHITE_STEM
+    t_main.tex = DIFF_STOCK_WHITE_STEM
     t_main.type = False
     t_main.scale = (1.0, 1.0)
     t_main.offset = (0.0, 0.0)
 
     t_bump = mp.texture.properties.add()
     t_bump.name = "_BumpMap"
-    t_bump.tex = NRM_STEM
+    t_bump.tex = NRM_STOCK_STEM
     t_bump.type = True
     t_bump.scale = (1.0, 1.0)
     t_bump.offset = (0.0, 0.0)
@@ -1761,9 +2139,14 @@ def _make_empty(name: str, coll: Any, parent: Any = None) -> Any:
 
 
 def export_all_parts() -> dict[tuple[str, str], Any]:
-    """Export all 4 connector `.mu`s (Edge x Side) + 3 delta `.mu`s (Edge x Tip) + `.cfg`s + mirrored patch."""
+    """Export all 4 connector `.mu`s (Front x Back x Corner) + 2 delta `.mu`s (Shape x Back x Corner) + `.cfg`s."""
     addon_utils.enable("io_object_mu", default_set=False, persistent=False)
     from io_object_mu.export_mu import export as mu_export  # type: ignore[import-not-found]
+
+    # Clean up deleted oopsBigSDelta375 ("Type C") if present
+    for stale_dir in (PARTS_OUT_DIR, DEBUG_OUT_DIR):
+        for ext in (".mu", ".cfg"):
+            (stale_dir / f"oopsBigSDelta375{ext}").unlink(missing_ok=True)
 
     bpy.context.scene.musceneprops.modelType = "PART"
     ksp_mat = _create_ksp_wing_material()
@@ -1776,45 +2159,54 @@ def export_all_parts() -> dict[tuple[str, str], Any]:
         model = _make_empty(spec.model_name, coll_exp, root)
 
         tri_summary = []
-        for style in EDGE_STYLES:
-            # Parent empty `WingMesh_<style>` controlled by `edgeSwitch` (100% backward-compatible with Helios 2!)
-            edge_node = _make_empty(spec.edge_mesh_name(style), coll_exp, model)
-            for side_style in SIDE_STYLES:
-                mesh_datablock_name = f"{spec.part_id}_{style}_{side_style}_Mesh"
-                wing_mesh = build_wing_mesh(
-                    spec, mesh_datablock_name, style=style, side_style=side_style, bake_master_single_side=False
-                )
-                wing_mesh.materials.clear()
-                wing_mesh.materials.append(ksp_mat)
-                if len(wing_mesh.polygons) > 0:
-                    wing_mesh.polygons.foreach_set("material_index", [0] * len(wing_mesh.polygons))
-                wing_mesh.calc_loop_triangles()
-                wing_mesh.update()
+        for front_style in FRONT_STYLES:
+            front_node = _make_empty(f"Front_{front_style}", coll_exp, model)
+            for back_style in BACK_STYLES:
+                back_node = _make_empty(f"Back_{back_style}", coll_exp, front_node)
+                for corner_style in CORNER_STYLES:
+                    mesh_db_name = f"{spec.part_id}_{front_style}_{back_style}_{corner_style}_Mesh"
+                    wing_mesh = build_wing_mesh(
+                        spec,
+                        mesh_db_name,
+                        front_style=front_style,
+                        back_style=back_style,
+                        corner_style=corner_style,
+                        bake_master_single_side=False,
+                    )
+                    wing_mesh.materials.clear()
+                    wing_mesh.materials.append(ksp_mat)
+                    if len(wing_mesh.polygons) > 0:
+                        wing_mesh.polygons.foreach_set("material_index", [0] * len(wing_mesh.polygons))
+                    wing_mesh.calc_loop_triangles()
+                    wing_mesh.update()
 
-                # Exact Unity transform names `Side_Flat` / `Side_Curved` controlled by orthogonal `sideSwitch`
-                side_obj = bpy.data.objects.new(spec.side_mesh_name(side_style), wing_mesh)
-                side_obj.rotation_mode = "QUATERNION"
-                coll_exp.objects.link(side_obj)
-                side_obj.parent = edge_node
+                    corner_obj = bpy.data.objects.new(f"Corner_{corner_style}", wing_mesh)
+                    corner_obj.rotation_mode = "QUATERNION"
+                    coll_exp.objects.link(corner_obj)
+                    corner_obj.parent = back_node
 
-                col_mesh = build_collider_mesh(
-                    spec, f"{spec.part_id}_{style}_{side_style}_ColMesh", style=style, side_style=side_style
-                )
-                col_obj = bpy.data.objects.new(spec.edge_collider_name(style, side_style), col_mesh)
-                col_obj.rotation_mode = "QUATERNION"
-                coll_exp.objects.link(col_obj)
-                col_obj.parent = side_obj
-                bpy.context.view_layer.objects.active = col_obj
-                col_obj.muproperties.collider = "MU_COL_MESH"
-                col_obj.muproperties.isTrigger = False
-                col_obj.muproperties.separate = True
+                    col_mesh = build_collider_mesh(
+                        spec,
+                        f"{spec.part_id}_{front_style}_{back_style}_{corner_style}_ColMesh",
+                        front_style=front_style,
+                        back_style=back_style,
+                        corner_style=corner_style,
+                    )
+                    col_obj = bpy.data.objects.new(
+                        spec.collider_name(front_style, back_style, corner_style), col_mesh
+                    )
+                    col_obj.rotation_mode = "QUATERNION"
+                    coll_exp.objects.link(col_obj)
+                    col_obj.parent = corner_obj
+                    bpy.context.view_layer.objects.active = col_obj
+                    col_obj.muproperties.collider = "MU_COL_MESH"
+                    col_obj.muproperties.isTrigger = False
+                    col_obj.muproperties.separate = True
 
-                exported_meshes[(spec.part_id, f"{style}:{side_style}")] = wing_mesh
-                if side_style == "FlatSide":
-                    exported_meshes[(spec.part_id, style)] = wing_mesh
-                tri_summary.append(
-                    f"{style}/{side_style[:4]}={len(wing_mesh.loop_triangles)}t/{len(col_mesh.polygons)}c"
-                )
+                    exported_meshes[(spec.part_id, f"{front_style}:{back_style}:{corner_style}")] = wing_mesh
+                    tri_summary.append(
+                        f"{front_style[:4]}/{back_style[:4]}/{corner_style[:4]}={len(wing_mesh.loop_triangles)}t/{len(col_mesh.polygons)}c"
+                    )
 
         bpy.context.view_layer.update()
 
@@ -1836,48 +2228,56 @@ def export_all_parts() -> dict[tuple[str, str], Any]:
         cfg_path.write_text(cfg_text, encoding="utf-8")
         print(f"[CFG]    Wrote {cfg_path.name} ({len(cfg_text.splitlines())} lines)")
 
-    # Export all 3 Flush-Edge Right-Angle Big-S Delta Wings (each with nested Edge x Tip B9 transforms + colliders)
+    # Export Big-S Delta Wings (`oopsBigSDelta6x6` for stock Type A + `oopsBigSDelta3x6` Type B)
     for dspec in DELTA_SPECS:
         root = _make_empty(dspec.root_name, coll_exp, None)
         root.muproperties.modelType = "PART"
         model = _make_empty(dspec.model_name, coll_exp, root)
 
         tri_summary = []
-        for edge_style in DELTA_EDGE_STYLES:
-            edge_node = _make_empty(f"Edge_{edge_style}", coll_exp, model)
-            for tip_style in DELTA_TIP_STYLES:
-                mesh_db_name = f"{dspec.part_id}_{edge_style}_{tip_style}_Mesh"
-                dmesh = build_delta_mesh(dspec, mesh_db_name, edge_style, tip_style)
-                dmesh.materials.clear()
-                dmesh.materials.append(ksp_mat)
-                if len(dmesh.polygons) > 0:
-                    dmesh.polygons.foreach_set("material_index", [0] * len(dmesh.polygons))
-                dmesh.calc_loop_triangles()
-                dmesh.update()
+        for shape_style in dspec.shapes:
+            shape_node = _make_empty(f"Shape_{shape_style}", coll_exp, model)
+            for back_style in DELTA_BACK_STYLES:
+                back_node = _make_empty(f"Back_{back_style}", coll_exp, shape_node)
+                for corner_style in DELTA_CORNER_STYLES:
+                    mesh_db_name = f"{dspec.part_id}_{shape_style}_{back_style}_{corner_style}_Mesh"
+                    dmesh = build_delta_mesh(
+                        dspec, mesh_db_name, back_style, corner_style, shape_style=shape_style
+                    )
+                    dmesh.materials.clear()
+                    dmesh.materials.append(ksp_mat)
+                    if len(dmesh.polygons) > 0:
+                        dmesh.polygons.foreach_set("material_index", [0] * len(dmesh.polygons))
+                    dmesh.calc_loop_triangles()
+                    dmesh.update()
 
-                # Exact Unity transform names `Tip_FlushCorner` / `Tip_Sharp` / `Tip_Clipped`
-                tip_unity_name = DELTA_TIP_UNITY_NAMES[tip_style]
-                tip_obj = bpy.data.objects.new(tip_unity_name, dmesh)
-                tip_obj.rotation_mode = "QUATERNION"
-                coll_exp.objects.link(tip_obj)
-                tip_obj.parent = edge_node
+                    corner_obj = bpy.data.objects.new(f"Corner_{corner_style}", dmesh)
+                    corner_obj.rotation_mode = "QUATERNION"
+                    coll_exp.objects.link(corner_obj)
+                    corner_obj.parent = back_node
 
-                col_mesh = build_delta_collider_mesh(
-                    dspec, f"{dspec.part_id}_{edge_style}_{tip_style}_ColMesh", edge_style, tip_style
-                )
-                col_obj = bpy.data.objects.new(f"Collider_{edge_style}_{tip_style}", col_mesh)
-                col_obj.rotation_mode = "QUATERNION"
-                coll_exp.objects.link(col_obj)
-                col_obj.parent = tip_obj
-                bpy.context.view_layer.objects.active = col_obj
-                col_obj.muproperties.collider = "MU_COL_MESH"
-                col_obj.muproperties.isTrigger = False
-                col_obj.muproperties.separate = True
+                    col_mesh = build_delta_collider_mesh(
+                        dspec,
+                        f"{dspec.part_id}_{shape_style}_{back_style}_{corner_style}_ColMesh",
+                        back_style,
+                        corner_style,
+                        shape_style=shape_style,
+                    )
+                    col_obj = bpy.data.objects.new(
+                        f"Collider_{shape_style}_{back_style}_{corner_style}", col_mesh
+                    )
+                    col_obj.rotation_mode = "QUATERNION"
+                    coll_exp.objects.link(col_obj)
+                    col_obj.parent = corner_obj
+                    bpy.context.view_layer.objects.active = col_obj
+                    col_obj.muproperties.collider = "MU_COL_MESH"
+                    col_obj.muproperties.isTrigger = False
+                    col_obj.muproperties.separate = True
 
-                exported_meshes[(dspec.part_id, f"{edge_style}:{tip_style}")] = dmesh
-                tri_summary.append(
-                    f"{edge_style}/{tip_style[:5]}={len(dmesh.loop_triangles)}t/{len(col_mesh.polygons)}c"
-                )
+                    exported_meshes[(dspec.part_id, f"{shape_style}:{back_style}:{corner_style}")] = dmesh
+                    tri_summary.append(
+                        f"{shape_style[:5]}/{back_style[:4]}/{corner_style[:5]}={len(dmesh.loop_triangles)}t/{len(col_mesh.polygons)}c"
+                    )
 
         bpy.context.view_layer.update()
 
@@ -2368,6 +2768,218 @@ def render_showcases(
     def _clear(objs: list[Any]) -> None:
         for o in objs:
             bpy.data.objects.remove(o, do_unlink=True)
+
+    # -------------------------------------------------------------------------
+    # V3 REFINEMENT VERIFICATION SHEETS (`scratch/bigs_v3_renders/`)
+    # -------------------------------------------------------------------------
+    if render_mode in ("v3_verify", "all"):
+        SCRATCH_V3_RENDERS_DIR.mkdir(parents=True, exist_ok=True)
+        v3_dir = SCRATCH_V3_RENDERS_DIR / "panels"
+        v3_dir.mkdir(parents=True, exist_ok=True)
+
+        addon_utils.enable("io_object_mu", default_set=False, persistent=False)
+        from io_object_mu.mu import Mu  # type: ignore[import-not-found]
+
+        def _load_mu_v3(mu_path: Path, mat: Any) -> Any:
+            mu = Mu()
+            if not mu.read(str(mu_path)):
+                raise RuntimeError(f"Failed to read {mu_path}")
+            v_out: list[tuple[float, float, float]] = []
+            uv_out: list[tuple[float, float]] = []
+            f_out: list[tuple[int, int, int]] = []
+
+            def _walk(obj: Any, pm: Matrix, is_root: bool) -> None:
+                t = obj.transform
+                pos = (0.0, 0.0, 0.0) if is_root else t.localPosition
+                m = pm @ Matrix.LocRotScale(Vector(pos), Quaternion(t.localRotation), Vector(t.localScale))
+                sm = getattr(obj, "shared_mesh", None)
+                if sm is not None and getattr(obj, "renderer", None) is not None and sm.verts:
+                    base = len(v_out)
+                    for vv in sm.verts:
+                        wv = m @ Vector(vv)
+                        v_out.append((wv.x, wv.y, wv.z))
+                    for uv in sm.uvs:
+                        uv_out.append((uv[0], uv[1]))
+                    for sub in sm.submeshes:
+                        for tri in sub:
+                            f_out.append((base + tri[0], base + tri[1], base + tri[2]))
+                for ch in obj.children:
+                    _walk(ch, m, False)
+
+            _walk(mu.obj, Matrix.Identity(4), True)
+            em = bpy.data.meshes.new(f"V3_{mu_path.stem}_{mat.name}")
+            em.from_pydata(v_out, [], f_out)
+            uvl = em.uv_layers.new(name="UVMap")
+            for poly in em.polygons:
+                poly.use_smooth = True
+                for li in poly.loop_indices:
+                    uvl.data[li].uv = uv_out[em.loops[li].vertex_index]
+            em.materials.append(mat)
+            em.update()
+            return em
+
+        mat_st_geo = _make_cycles_baked_material("Cycles_V3_StockGeo", STOCK_WHITE_TEX, nrm_path=None, flip_v=True)
+        mat_st_tiled = _make_cycles_baked_material("Cycles_V3_StockTiled", STOCK_WHITE_TILED_TEX, nrm_path=None, flip_v=False)
+        mat_st_dark = _make_cycles_baked_material("Cycles_V3_StockDark", STOCK_DARK_TEX, nrm_path=None, flip_v=False)
+
+        st_delta_v3 = {
+            "stock": _load_mu_v3(STOCK_DELTA_MU, mat_st_geo),
+            "white": _load_mu_v3(STOCK_DELTA_MU, mat_st_tiled),
+            "dark": _load_mu_v3(STOCK_DELTA_MU, mat_st_dark),
+        }
+
+        def _spawn_m_v3(
+            mesh_obj: Any,
+            name: str,
+            loc: tuple[float, float, float],
+            extra_rot_deg: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        ) -> Any:
+            obj = bpy.data.objects.new(name, mesh_obj)
+            obj.location = Vector(loc)
+            q_base = Quaternion((1.0, 0.0, 0.0), math.radians(-90.0))
+            q_extra = Euler([math.radians(a) for a in extra_rot_deg], "XYZ").to_quaternion()
+            obj.rotation_mode = "QUATERNION"
+            obj.rotation_quaternion = q_extra @ q_base
+            coll.objects.link(obj)
+            return obj
+
+        # ------------------------------------------------------------------
+        # SHEET 1: B / AC Helios 2 Corner Closeup (FlushBlend vs Square) + Connector Matrix
+        # ------------------------------------------------------------------
+        # Layout B / AC:
+        #   C = Square Connector (`FlatFront:ElevonBack:FlushBlend`) at X in [0, 5.95], Y in [-2.1867, +3.7602]
+        #   B = Delta Type A (`StraightDelta:FlushBack:TaperedTip`) in front of C at (5.95, +5.9469, 0)
+        #   A = Stock Delta Type A (`SweptOgive`) outboard (left) of C at (0.0, 0.0, 0)
+        def _spawn_bac_assembly(corner_mode: str, fin: str, x_off: float = 0.0, flip_bot: bool = False) -> list[Any]:
+            rot = (180.0, 0.0, 0.0) if flip_bot else (0.0, 0.0, 0.0)
+            ys = -1.0 if flip_bot else 1.0
+            return [
+                _spawn("oopsBigSWingSquare", f"FlatFront:ElevonBack:{corner_mode}", fin, (x_off + 5.95, 0.0, 0.0), rot),
+                _spawn("oopsBigSDelta6x6", "StraightDelta:FlushBack:TaperedTip", fin, (x_off + 5.95, ys * 5.9469, 0.0), rot),
+                _spawn_m_v3(st_delta_v3[fin], f"V3_BAC_DeltaA_{corner_mode}_{'B' if flip_bot else 'T'}", (x_off, 0.0, 0.0), rot),
+            ]
+
+        # Panel 1A: Exact B / AC Helios 2 full corner view (FlushBlend, Delta White)
+        b1a = _spawn_bac_assembly("FlushBlend", "stock", 0.0, False)
+        _aim_camera(cam_obj, (-4.2, 14.2, 9.8), (0.8, 3.2, 0.0), lens=40.0)
+        p_b1a = v3_dir / "v3_1a_bac_overview.png"
+        bpy.context.scene.render.filepath = str(p_b1a)
+        bpy.ops.render.render(write_still=True)
+        _clear(b1a)
+
+        # Panel 1B: Tight Macro on B / AC Outer-Front Corner (`FlushBlend` continuous matte RCC, ZERO protruding box!)
+        b1b = _spawn_bac_assembly("FlushBlend", "stock", 0.0, False)
+        _aim_camera(cam_obj, (-2.8, 7.3, 2.45), (0.15, 3.65, 0.04), lens=54.0)
+        p_b1b = v3_dir / "v3_1b_bac_corner_macro.png"
+        bpy.context.scene.render.filepath = str(p_b1b)
+        bpy.ops.render.render(write_still=True)
+        _clear(b1b)
+
+        # Panel 1C: B / AC Corner Underside 180-deg flip (proving zero inverted normals & flush underside curve!)
+        floor_obj.hide_render = True
+        b1c = _spawn_bac_assembly("FlushBlend", "stock", 0.0, True)
+        _aim_camera(cam_obj, (-3.4, -8.5, 3.2), (0.2, -3.4, 0.0), lens=50.0)
+        p_b1c = v3_dir / "v3_1c_bac_underside.png"
+        bpy.context.scene.render.filepath = str(p_b1c)
+        bpy.ops.render.render(write_still=True)
+        _clear(b1c)
+        floor_obj.hide_render = False
+
+        # Panel 1D: Connector Front x Back x Corner 4-way matrix (Type C 3.75m for crisp close framing)
+        b1d = [
+            _spawn("oopsBigSWingSquare375", "CurvedFront:ElevonBack:SquareCorner", "stock", (4.5, +2.6, 0.0)),
+            _spawn("oopsBigSWingSquare375", "CurvedFront:FlatBack:SquareCorner", "stock", (-0.6, +2.6, 0.0)),
+            _spawn("oopsBigSWingSquare375", "FlatFront:ElevonBack:SquareCorner", "stock", (4.5, -2.5, 0.0)),
+            _spawn("oopsBigSWingSquare375", "FlatFront:FlatBack:FlushBlend", "stock", (-0.6, -2.5, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-3.8, 12.0, 7.6), (0.0, 0.1, 0.0), lens=40.0)
+        p_b1d = v3_dir / "v3_1d_connector_matrix.png"
+        bpy.context.scene.render.filepath = str(p_b1d)
+        bpy.ops.render.render(write_still=True)
+        _clear(b1d)
+
+        _composite_2x2_sheet(
+            [p_b1a, p_b1b, p_b1c, p_b1d],
+            [
+                "HELIOS 2 B / AC LAYOUT - DELTA B (FWD) + DELTA A (OUT) + CONNECTOR C (FlushBlend)",
+                "CORNER MACRO - ZERO PROTRUDING BOX & CONTINUOUS MATTE RCC FLOW ACROSS B / A / C",
+                "CORNER UNDERSIDE (180-DEG FLIP) - OUTWARD NORMALS & CONTINUOUS CURVED BLEND",
+                "CONNECTOR SWITCHES - Curved+Elevon / Curved+Flat (FWD) | Flat+Elevon / Flat+Flat+FlushBlend (AFT)",
+            ],
+            "BIG-S V3 - HELIOS 2 B/AC FLUSH BLEND CORNER & CONNECTOR SWITCH MATRIX",
+            "Exact z(X,Y) = z_base(Y)*g(d_side+d_front) | RCC on d<=0.640m, Skin on 0.640<d<=1.330m | Zero Protruding Cube",
+            SCRATCH_V3_RENDERS_DIR / "01_helios2_bac_corner.png",
+        )
+
+        # ------------------------------------------------------------------
+        # SHEET 2: Delta Type A & Type B Switch Matrix + Matte RCC Color/Gloss Match
+        # ------------------------------------------------------------------
+        # Panel 2A: Delta Type A (top row) & Type B (bottom row) Shape x Back x Corner Matrix
+        b2a = [
+            # Type A (6x6m): Swept Ogive (stock) | Straight + ElevonBack + FlushCorner | Straight + FlushBack + TaperedTip
+            _spawn_m_v3(st_delta_v3["stock"], "V3_TypeA_Ogive", (9.2, +3.4, 0.0)),
+            _spawn("oopsBigSDelta6x6", "StraightDelta:ElevonBack:FlushCorner", "stock", (3.0, +3.4, 0.0)),
+            _spawn("oopsBigSDelta6x6", "StraightDelta:FlushBack:TaperedTip", "stock", (-3.8, +3.4, 0.0)),
+            # Type B (3x6m): Swept Ogive (Elevon+Tapered) | Straight (Elevon+Flush) | Straight (Flush+Tapered)
+            _spawn("oopsBigSDelta3x6", "SweptOgive:ElevonBack:TaperedTip", "stock", (7.6, -3.5, 0.0)),
+            _spawn("oopsBigSDelta3x6", "StraightDelta:ElevonBack:FlushCorner", "stock", (2.6, -3.5, 0.0)),
+            _spawn("oopsBigSDelta3x6", "StraightDelta:FlushBack:TaperedTip", "stock", (-2.4, -3.5, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-2.8, 17.5, 13.8), (0.6, 0.4, 0.0), lens=36.0)
+        p_b2a = v3_dir / "v3_2a_delta_ab_matrix.png"
+        bpy.context.scene.render.filepath = str(p_b2a)
+        bpy.ops.render.render(write_still=True)
+        _clear(b2a)
+
+        # Panel 2B: Raking Sunlight RCC Color & Matte Gloss Match (Stock Delta A vs OOPS Square + OOPS Type B)
+        b2b = [
+            _spawn("oopsBigSDelta3x6", "SweptOgive:ElevonBack:TaperedTip", "stock", (8.925, 0.0, 0.0)),
+            _spawn("oopsBigSWingSquare", "CurvedFront:ElevonBack:SquareCorner", "stock", (5.95, 0.0, 0.0)),
+            _spawn_m_v3(st_delta_v3["stock"], "V3_RCC_StockDelta", (0.0, 0.0, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-1.8, 11.4, 4.4), (1.8, 2.2, 0.0), lens=48.0)
+        p_b2b = v3_dir / "v3_2b_rcc_sunlight_match.png"
+        bpy.context.scene.render.filepath = str(p_b2b)
+        bpy.ops.render.render(write_still=True)
+        _clear(b2b)
+
+        # Panel 2C: All 3 Finishes side-by-side (Delta White | Quilted White | Dark Thermal) — Stock + OOPS Pairs
+        b2c = [
+            # Delta White pair
+            _spawn("oopsBigSWingRect", "CurvedFront:ElevonBack:SquareCorner", "stock", (9.2, 0.0, 0.0)),
+            _spawn_m_v3(st_delta_v3["stock"], "V3_Fin_DeltaWhite", (6.225, 0.0, 0.0)),
+            # Quilted White pair
+            _spawn("oopsBigSWingRect", "CurvedFront:ElevonBack:SquareCorner", "white", (1.2, 0.0, 0.0)),
+            _spawn_m_v3(st_delta_v3["white"], "V3_Fin_QuiltedWhite", (-1.775, 0.0, 0.0)),
+            # Dark Thermal pair
+            _spawn("oopsBigSWingRect", "CurvedFront:ElevonBack:SquareCorner", "dark", (-6.8, 0.0, 0.0)),
+            _spawn_m_v3(st_delta_v3["dark"], "V3_Fin_DarkThermal", (-9.775, 0.0, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-3.0, 19.2, 12.2), (-2.2, 0.6, 0.0), lens=38.0)
+        p_b2c = v3_dir / "v3_2c_three_finishes.png"
+        bpy.context.scene.render.filepath = str(p_b2c)
+        bpy.ops.render.render(write_still=True)
+        _clear(b2c)
+
+        # Panel 2D: Unlit 1:1 sRGB + Alpha Swatch (Stock ShuttleWings.dds vs Updated OOPS Delta White RCC + Deck)
+        sw_dds = _load_image_raw_rgba(STOCK_WHITE_TEX, flip_v=True)
+        oo_geo = _load_image_raw_rgba(PARTS_OUT_DIR / f"{DIFF_STOCK_WHITE_STEM}.png", flip_v=False)
+        p_b2d = v3_dir / "v3_2d_rcc_swatch.png"
+        _build_unlit_swatch_panel(sw_dds, oo_geo, is_dark=False, out_path=p_b2d)
+
+        _composite_2x2_sheet(
+            [p_b2a, p_b2b, p_b2c, p_b2d],
+            [
+                "DELTA TYPE A (BACK) & TYPE B (FRONT) - Swept Ogive | Straight+Elevon+Flush | Straight+Flush+Tapered",
+                "RAKING SUNLIGHT RCC CHECK - TYPE B (L) + CONNECTOR (C) + STOCK DELTA A (R) [MATTE RCC MATCH]",
+                "ALL 3 FINISHES (STOCK+CONNECTOR PAIRS) - Delta White (L) | Quilted White (C) | Dark Thermal (R)",
+                "UNLIT 1x1 ALBEDO & ALPHA SWATCH - STOCK ShuttleWings.dds vs UPDATED DELTA WHITE RCC",
+            ],
+            "BIG-S V3 - DELTA TYPE A & B SWITCH MATRIX & MATTE RCC LEADING-EDGE CALIBRATION",
+            "Identical 4 Switches on Type A & Type B (Shape / Back Edge / Outer Corner / Finish) | Calibrated Matte Weathered RCC",
+            SCRATCH_V3_RENDERS_DIR / "02_delta_switches_and_rcc.png",
+        )
+        print(f"[V3Verify] Rendered 2 verification sheets to {SCRATCH_V3_RENDERS_DIR} in {time.monotonic() - t0:.1f}s")
 
     # -------------------------------------------------------------------------
     # V2 POLISH VERIFICATION SHEETS (`scratch/bigs_v2_renders/`)
@@ -3256,8 +3868,8 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--threads", type=int, default=8, help="Cycles CPU thread count.")
     parser.add_argument(
         "--render-mode",
-        choices=("variants", "showcase", "comparison", "delta_verify", "v2_verify", "all", "none"),
-        default="variants",
+        choices=("variants", "showcase", "comparison", "delta_verify", "v2_verify", "v3_verify", "all", "none"),
+        default="v3_verify",
         help="Which Cycles PBR showcase sheet(s) to render.",
     )
     parser.add_argument(
