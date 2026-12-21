@@ -1305,24 +1305,23 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
     # 2. STOCK-SAMPLED RCC LEADING-EDGE SKIRT (exact ShuttleWings.dds Row 1 de-skewed!)
     # Row 1 of ShuttleWings.dds IS stock ShuttleDeltaWing's own RCC skirt:
     #   - u in [0.009..0.6987] = 6 complete hand-painted stock RCC blocks (seam-to-seam)
-    #   - v_collar(u) = (188.0 - 102.0 * u) / 2048.0 = exact stock dark charcoal-black flush collar border
-    #   - v_nose      = 18.0 / 2048.0                = exact stock leading-edge nose
-    # Resampling directly into UV_ATLAS_REGIONS["rcc_le"] guarantees 100% identical stock black skirt
-    # color, weathered block design, flush collar border, and matte glossiness across all OOPS wings!
+    #   - v_collar(u) = (170.0 - 102.0 * u) / 2048.0 = crisp top edge of segmented RCC blocks (ZERO flat black gutter!)
+    #   - v_nose      = 20.0 / 2048.0                = exact stock leading-edge nose
+    # Calibrated 0.83x luminance matches stock DeltaWing's raking-sunlight RCC skirt brightness 1:1.
     m_le, lu, lv = _region_coords("rcc_le", pad=0.012)
     u_src = 0.0090 + lu * (0.6987 - 0.0090)
-    v_collar_src = (188.0 - 102.0 * u_src) / 2048.0
-    v_nose_src = 18.0 / 2048.0
+    v_collar_src = (170.0 - 102.0 * u_src) / 2048.0
+    v_nose_src = 20.0 / 2048.0
     v_src = v_collar_src * (1.0 - lv) + v_nose_src * lv
 
     stock_rcc_w = _sample_bilinear_rgba(dds_ksp, u_src, v_src)
     stock_rcc_d = _sample_bilinear_rgba(dark_stock_ksp, u_src, v_src)
 
-    white_rgb[m_le, :3] = stock_rcc_w[m_le, :3]
-    # Keep stock's authentic weathered per-tile alpha profile, slightly softened for clean matte finish under Deferred
+    white_rgb[m_le, :3] = np.clip(stock_rcc_w[m_le, :3] * 0.83, 0.0, 1.0)
+    # Keep stock's authentic weathered per-tile alpha profile, softened for clean matte finish under Deferred
     white_sm[m_le] = np.clip(stock_rcc_w[m_le, 3] * 0.78, 0.06, 0.24)
 
-    dark_rgb[m_le, :3] = stock_rcc_d[m_le, :3]
+    dark_rgb[m_le, :3] = np.clip(stock_rcc_d[m_le, :3] * 0.88, 0.0, 1.0)
     dark_sm[m_le] = np.clip(stock_rcc_d[m_le, 3] * 0.78, 0.06, 0.25)
 
     # Keep RCC skirt normal map completely flush/smooth (0.50) matching stock KSP/Specular (zero artificial ridge!)
@@ -1523,7 +1522,7 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
     geo_panel_tone = (_hash2d(panel_col + diag_side, band_idx, seed=71) - 0.5) * 0.044
     s_broad = _fbm_2d(lu, lv, base_u=6.0, base_v=6.0, seed=307, octaves=3)
     s_streak = _fbm_2d(lu, lv, base_u=38.0, base_v=4.2, seed=409, octaves=4)
-    edge_soot = 0.020 * (np.clip((lv - 0.88) / 0.12, 0.0, 1.0) + 0.6 * np.clip((0.08 - lv) / 0.08, 0.0, 1.0))
+    edge_soot = 0.006 * (np.clip((lv - 0.90) / 0.10, 0.0, 1.0) + 0.6 * np.clip((0.08 - lv) / 0.08, 0.0, 1.0))
 
     sw_base = (
         dds_mean
