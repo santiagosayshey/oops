@@ -5,12 +5,22 @@ All coordinates in this module follow KSP Unity part-local space (matching stock
   - Y: chord (`y_te` aft trailing edge .. `y_le` forward leading edge)
   - Z: symmetric airfoil thickness (`-0.324` .. `+0.324`, `0.648 m` peak)
 
-Edge Style variants (orthogonal `ModuleB9PartSwitch` `edgeSwitch`):
-  - `CurvedLE`: Stock Big-S airfoil with rounded dark RCC leading edge and rounded trailing edge.
-  - `FlatLE`:   Squared-off vertical front face at full `0.648 m` thickness (18 mm chamfer, pure TPS skin to front)
-                while retaining the aft Big-S taper + rounded trailing edge for flush elevon mounting.
-  - `FlatSlab`: Constant `0.648 m` thickness across the full chord with squared-off front & back faces
-                (18 mm chamfers, pure TPS skin edge-to-edge) for seamless fore-to-aft and spanwise tiling.
+Orthogonal `ModuleB9PartSwitch` variants:
+  1. `edgeSwitch` (Fore/Aft Edges — backward-compatible subtype names):
+     - `CurvedLE`: Rounded dark RCC leading edge & tapered Big-S trailing edge (acts as front edge).
+     - `FlatLE`:   Squared-off vertical front face at full `0.648 m` thickness (accepts another Big-S in front)
+                   while keeping the rounded Big-S trailing edge for flush elevon mounting.
+     - `FlatSlab`: Constant `0.648 m` thickness fore-to-aft with squared front & back faces (accepts wings fore & aft).
+  2. `sideSwitch` (Outer Side / Tip):
+     - `FlatSide`:   Full-profile vertical outboard splice face at `X = -span` (accepts another Big-S beside it;
+                     zero corner thinning when paired with `FlatLE` / `FlatSlab`).
+     - `CurvedSide`: Exposed aerodynamic rounded dark RCC outer wingtip (with smooth quarter-round outer-front corner
+                     when paired with `CurvedLE`, and flush fore-aft vertical splice alignment when paired with
+                     `FlatLE` / `FlatSlab`).
+  3. `finishSwitch` (Finish):
+     - `ShuttleWhite`: Quilted paneled white AFRSI TPS + tiled normal map.
+     - `StockWhite`:   Stock Geometric White derived from stock `ShuttleWings.dds` + matched geometric normal map.
+     - `DarkThermal`:  Charcoal HRSI staggered shuttle tiles + tiled normal map.
 
 Blender-to-Unity (`io_object_mu`) conversion:
   - `io_object_mu` maps Blender `(bx, by, bz)` -> Unity `(ux, uy, uz) = (bx, bz, by)`.
@@ -35,6 +45,7 @@ FULL_THICKNESS_M: float = 2.0 * HALF_THICKNESS_M  # 0.6480 m
 FLAT_EDGE_BEVEL_M: float = 0.018
 
 EDGE_STYLES: tuple[str, ...] = ("CurvedLE", "FlatLE", "FlatSlab")
+SIDE_STYLES: tuple[str, ...] = ("FlatSide", "CurvedSide")
 
 # Exact stock ShuttleDeltaWing.mu root cross-section at X = 0.0 (after removing root pos offset y=-3.125).
 # Ordered from Trailing Edge (y=-2.1867, z=0) -> upper crest -> Leading Edge (y=+3.7602, z=0).
@@ -88,6 +99,14 @@ IDX_CREST_AFT: int = 7     # First full-thickness (0.324 m) crest station
 IDX_RCC_COLLAR: int = 10   # Indices 4..10 = Main TPS Wing Skin
 IDX_LE_NOSE: int = 16      # Indices 10..16 = RCC Leading Edge
 
+# Exact stock Big-S RCC tip-rounding profile `(d_inward_m, z_norm)` derived directly from STOCK_BIGS_6M_UPPER_PROFILE[8..16].
+# Used for exposed `CurvedSide` rounded outer wingtips so the side tip curvature & dark RCC band match the leading edge 1:1.
+SIDE_TIP_RCC_CURVE: tuple[tuple[float, float], ...] = tuple(
+    (3.7602 - y, z / HALF_THICKNESS_M) for y, z in reversed(STOCK_BIGS_6M_UPPER_PROFILE[8:])
+)
+SIDE_TIP_RCC_WIDTH_M: float = 3.7602 - 3.1199   # 0.6403 m (dark RCC wrap width)
+SIDE_TIP_FULL_WIDTH_M: float = 3.7602 - 2.4301  # 1.3301 m (full crest transition)
+
 
 @dataclass(frozen=True)
 class EdgeProfileSpec:
@@ -129,7 +148,6 @@ def build_edge_profile(base_upper: Sequence[tuple[float, float]], style: str) ->
         aft_pts = list(base_upper[: IDX_CREST_AFT + 1])
         y_crest = aft_pts[-1][0]
         y_fwd_bev = y_max - bev
-        # Add clean mid-deck station between y_crest and y_fwd_bev for balanced quad aspect ratios
         y_mid_deck = 0.5 * (y_crest + y_fwd_bev)
         pts = tuple(
             aft_pts
@@ -193,10 +211,10 @@ UV_ATLAS_REGIONS: dict[str, tuple[float, float, float, float]] = {
 
 TEX_SIZE: int = 2048
 DIFF_WHITE_STEM: str = "bigs_wings_white_DIFF"
-DIFF_SMOOTH_WHITE_STEM: str = "bigs_wings_smooth_white_DIFF"
+DIFF_STOCK_WHITE_STEM: str = "bigs_wings_stock_white_DIFF"
 DIFF_DARK_STEM: str = "bigs_wings_dark_DIFF"
 NRM_STEM: str = "bigs_wings_NRM"
-NRM_SMOOTH_STEM: str = "bigs_wings_smooth_NRM"
+NRM_STOCK_STEM: str = "bigs_wings_stock_NRM"
 PARTS_SUBDIR: str = "OOPS_Parts/Parts/bigs_wings"
 
 
@@ -235,11 +253,30 @@ class WingPartSpec:
     def edge_mesh_name(self, style: str) -> str:
         return f"WingMesh_{style}"
 
-    def edge_collider_name(self, style: str) -> str:
-        return f"Collider_{style}"
+    def side_mesh_name(self, side_style: str) -> str:
+        return "Side_Flat" if side_style == "FlatSide" else "Side_Curved"
+
+    def edge_collider_name(self, style: str, side_style: str = "FlatSide") -> str:
+        # Preserve exact legacy `Collider_<style>` names on default FlatSide for 100% Helios 2.craft srfN compatibility
+        if side_style == "FlatSide":
+            return f"Collider_{style}"
+        return f"Collider_{style}_{side_style}"
 
     def edge_profile(self, style: str) -> EdgeProfileSpec:
         return build_edge_profile(self.profile_upper, style)
+
+    @property
+    def side_tip_scale(self) -> float:
+        """Scale factor for `CurvedSide` RCC tip width (`1.0` on 3m+ spans, proportional on 1.875m)."""
+        return 1.0 if self.span_m >= 2.5 else (0.44 / SIDE_TIP_RCC_WIDTH_M)
+
+    @property
+    def side_tip_rcc_width_m(self) -> float:
+        return SIDE_TIP_RCC_WIDTH_M * self.side_tip_scale
+
+    @property
+    def side_tip_full_width_m(self) -> float:
+        return SIDE_TIP_FULL_WIDTH_M * self.side_tip_scale
 
     @property
     def x_min(self) -> float:
@@ -285,7 +322,8 @@ WING_SPECS: tuple[WingPartSpec, ...] = (
         description=(
             "Full-chord 6 m square Big-S wet wing root panel engineered to mate flush with the "
             "stock Big-S Delta Wing. Packs 600 units of Liquid Fuel inside a 2400 K reentry-rated "
-            "airfoil shell with selectable Curved LE, Flat LE, and Flat Slab edge profiles."
+            "airfoil shell with orthogonal Fore/Aft Edge (Curved LE / Flat LE / Flat Slab) and "
+            "Outer Side (Flat Splice / Curved Tip) B9 variants."
         ),
         span_m=5.95,
         profile_upper=STOCK_BIGS_6M_UPPER_PROFILE,
@@ -305,7 +343,7 @@ WING_SPECS: tuple[WingPartSpec, ...] = (
         description=(
             "Half-span 3 x 6 m Big-S wet wing root extension matching the exact root airfoil "
             "cross-section of the stock Big-S Delta Wing. Ideal for widening Mk3 and Mk4 "
-            "spaceplane wingboxes with switchable Curved LE, Flat LE, and Flat Slab edges."
+            "spaceplane wingboxes with orthogonal Fore/Aft Edge and Outer Side B9 variants."
         ),
         span_m=2.975,
         profile_upper=STOCK_BIGS_6M_UPPER_PROFILE,
@@ -325,7 +363,7 @@ WING_SPECS: tuple[WingPartSpec, ...] = (
         description=(
             "Compact 3.75 m square Big-S wet wing connector on the standard 1.875 m spaceplane "
             "grid. Carries 240 units of Liquid Fuel in the full 0.648 m reentry-rated Big-S "
-            "profile with switchable Curved LE, Flat LE, and Flat Slab edges."
+            "profile with orthogonal Fore/Aft Edge and Outer Side B9 variants."
         ),
         span_m=3.75,
         profile_upper=BIGS_375_UPPER_PROFILE,
@@ -344,8 +382,8 @@ WING_SPECS: tuple[WingPartSpec, ...] = (
         title="Big-S Wing Connector Type D (1.88x3.75m)",
         description=(
             "Half-span 1.875 x 3.75 m Big-S wet wing fillet and root extender built to the "
-            "1.875 m spaceplane grid. Bridges curved Mk3/Mk4 fuselages cleanly with switchable "
-            "Curved LE, Flat LE, and Flat Slab edges at full 2400 K thermal rating."
+            "1.875 m spaceplane grid. Bridges curved Mk3/Mk4 fuselages cleanly with orthogonal "
+            "Fore/Aft Edge and Outer Side B9 variants at full 2400 K thermal rating."
         ),
         span_m=1.875,
         profile_upper=BIGS_375_UPPER_PROFILE,
@@ -365,7 +403,7 @@ WING_SPECS_BY_ID: dict[str, WingPartSpec] = {s.part_id: s for s in WING_SPECS}
 
 
 # ---------------------------------------------------------------------------
-# Pure-Python Profile, Coordinate, Collider, and Validation Helpers
+# Pure-Python Profile, Curved-Side Station Loft, Coordinate, and Validation Helpers
 # ---------------------------------------------------------------------------
 
 
@@ -400,13 +438,139 @@ def profile_arc_lengths(upper: Sequence[tuple[float, float]], i0: int, i1: int) 
     return [d / total for d in cum]
 
 
+def _interp_curve_mono(d: float, pts: Sequence[tuple[float, float]]) -> float:
+    if d <= pts[0][0]:
+        return pts[0][1]
+    if d >= pts[-1][0]:
+        return pts[-1][1]
+    for (d0, z0), (d1, z1) in zip(pts, pts[1:]):
+        if d <= d1:
+            t = (d - d0) / max(d1 - d0, 1e-9)
+            return z0 + t * (z1 - z0)
+    return pts[-1][1]
+
+
+def eval_side_tip_norm(d_side: float, side_scale: float = 1.0) -> float:
+    """Normalized `[0, 1]` thickness envelope inward from an exposed `CurvedSide` outer tip."""
+    return _interp_curve_mono(d_side / max(side_scale, 1e-6), SIDE_TIP_RCC_CURVE)
+
+
+@dataclass(frozen=True)
+class ConnectorStation:
+    """One spanwise cross-section station of a Big-S Wing Connector."""
+
+    x: float
+    upper: tuple[tuple[float, float], ...]
+    in_side_rcc: bool        # True when station lies inside the outer dark RCC tip wrap (CurvedSide only)
+    side_rcc_t: float        # [0..1] normalized RCC wrap param (0 = collar seam, 1 = outer tip edge)
+
+
+def build_connector_stations(
+    spec: WingPartSpec,
+    edge_style: str,
+    side_style: str = "FlatSide",
+) -> list[ConnectorStation]:
+    """Build ordered spanwise stations from outer tip (`X = -span_m`) -> root (`0.0`) -> tuck-in (`+0.097`).
+
+    Corner geometry guarantees:
+      - `FlatLE`/`FlatSlab` + `FlatSide`:  Constant full `0.648 m` thickness right to the outer-front corner (0 thinning).
+      - `FlatLE`/`FlatSlab` + `CurvedSide`: Front vertical splice plane stays straight (`Y = y_max`), while ONLY the
+                                            exposed outer side rounds down via `eval_side_tip_norm(d_side)`. Two
+                                            `CurvedSide` connectors tiled fore-to-aft match 100% flush along their seam.
+      - `CurvedLE` + `FlatSide`:            ONLY the front leading edge curves; outer side stays full airfoil profile.
+      - `CurvedLE` + `CurvedSide`:          Smooth quarter-round outer-front corner blending both exposed RCC edges!
+    """
+    if side_style not in SIDE_STYLES:
+        raise ValueError(f"Unknown side style: {side_style!r} (expected one of {SIDE_STYLES})")
+
+    ep = spec.edge_profile(edge_style)
+    base_up = ep.upper
+    y_min = spec.y_min
+    y_max = spec.y_max
+    y_mid = 0.5 * (y_min + y_max)
+    x_tip = -spec.span_m
+
+    if side_style == "FlatSide":
+        x_tip_lip = x_tip + 0.016
+        n_span_sub = max(2, int(round(spec.span_m / 1.5)))
+        xs = [x_tip, x_tip_lip]
+        for k in range(1, n_span_sub):
+            xs.append(x_tip_lip + (k / n_span_sub) * (0.0 - x_tip_lip))
+        xs.append(0.0)
+        stations = [ConnectorStation(x=xv, upper=base_up, in_side_rcc=False, side_rcc_t=0.0) for xv in xs]
+        tuck_up = tuple((y_mid + (y - y_mid) * 0.985, z * 0.94) for y, z in base_up)
+        stations.append(ConnectorStation(x=ROOT_TUCK_IN_M, upper=tuck_up, in_side_rcc=False, side_rcc_t=0.0))
+        return stations
+
+    # CurvedSide: smooth aerodynamic rounded dark-RCC outer tip matching stock Big-S leading-edge curvature
+    sc = spec.side_tip_scale
+    w_rcc = spec.side_tip_rcc_width_m
+    w_full = spec.side_tip_full_width_m
+
+    # Sample exact stock RCC nose stations inward from x_tip
+    d_rcc_raw = [d * sc for d, _ in SIDE_TIP_RCC_CURVE]  # 0.0 .. w_full
+    # Prepend/keep strict ascending order & add clean interior deck stations to x = 0.0
+    xs_curved = [x_tip + d for d in d_rcc_raw if x_tip + d < -0.05]
+    x_last = xs_curved[-1]
+    n_inner = max(2, int(math.ceil(abs(x_last) / 1.5)))
+    for k in range(1, n_inner):
+        xs_curved.append(x_last + (k / n_inner) * (0.0 - x_last))
+    xs_curved.append(0.0)
+
+    # Quarter-round corner radii ONLY on exposed curved front/rear edges (ZERO corner clipping on flat splice edges!)
+    r_le = w_rcc if edge_style == "CurvedLE" else 0.0
+    r_te = (0.28 * sc) if edge_style in ("CurvedLE", "FlatLE") else 0.0
+
+    stations_c: list[ConnectorStation] = []
+    for xv in xs_curved:
+        d_side = max(0.0, xv - x_tip)
+        f_side = eval_side_tip_norm(d_side, sc)
+
+        # Quarter-round planform retraction on exposed curved edges only
+        if r_le > 1e-6 and d_side < r_le:
+            u_c = (r_le - d_side) / r_le
+            y_le_loc = y_max - r_le * (1.0 - math.sqrt(max(0.0, 1.0 - u_c * u_c)))
+        else:
+            y_le_loc = y_max
+
+        if r_te > 1e-6 and d_side < r_te:
+            u_t = (r_te - d_side) / r_te
+            y_te_loc = y_min + r_te * (1.0 - math.sqrt(max(0.0, 1.0 - u_t * u_t)))
+        else:
+            y_te_loc = y_min
+
+        # Linearly remap base_up Y coordinates into [y_te_loc, y_le_loc] and scale Z by f_side
+        chord_base = y_max - y_min
+        chord_loc = max(0.05, y_le_loc - y_te_loc)
+        up_pts: list[tuple[float, float]] = []
+        for idx, (yb, zb) in enumerate(base_up):
+            t_y = (yb - y_min) / chord_base
+            yl = y_te_loc + t_y * chord_loc
+            # Keep exact vertical front/rear faces vertical on FlatLE/FlatSlab
+            if idx in (0, len(base_up) - 1):
+                zl = 0.0
+            else:
+                zl = zb * f_side
+            up_pts.append((yl, zl))
+
+        in_rcc = d_side <= w_rcc + 1e-4
+        rcc_t = max(0.0, min(1.0, 1.0 - d_side / max(w_rcc, 1e-6))) if in_rcc else 0.0
+        stations_c.append(
+            ConnectorStation(x=xv, upper=tuple(up_pts), in_side_rcc=in_rcc, side_rcc_t=rcc_t)
+        )
+
+    # Root tuck-in at X = +0.097
+    tuck_up = tuple((y_mid + (y - y_mid) * 0.985, z * 0.94) for y, z in base_up)
+    stations_c.append(ConnectorStation(x=ROOT_TUCK_IN_M, upper=tuck_up, in_side_rcc=False, side_rcc_t=0.0))
+    return stations_c
+
+
 def collider_profile_upper(upper: Sequence[tuple[float, float]], style: str = "CurvedLE") -> list[tuple[float, float]]:
     """Return a clean convex upper profile subset for the low-poly convex MeshCollider of `style`."""
     if style == "CurvedLE":
         pick = (0, 4, 6, 7, 8, 10, 16)
         return [upper[i] for i in pick]
     if style == "FlatLE":
-        # TE tip (0), TE shoulder (4), aft ramp (6), aft crest (7), top-front corner (y_max, z_top), front center (y_max, 0)
         y_max = upper[-1][0]
         return [upper[0], upper[4], upper[6], upper[7], (y_max, HALF_THICKNESS_M), (y_max, 0.0)]
     if style == "FlatSlab":
@@ -422,8 +586,6 @@ def is_upper_profile_convex(upper: Sequence[tuple[float, float]], eps: float = 1
         return False
     if abs(upper[0][1]) > 1e-6 or abs(upper[-1][1]) > 1e-6:
         return False
-    # Check non-negative z and CCW/right-turn convexity via 2D cross products on consecutive edges:
-    # From TE -> upper -> LE, tangent turns strictly clockwise (or stays collinear): cross(v1, v2) <= eps.
     for (y0, z0), (y1, z1) in zip(upper, upper[1:]):
         if y1 < y0 - 1e-6:
             return False
@@ -461,15 +623,37 @@ def uv_regions_overlap() -> list[tuple[str, str]]:
     return overlaps
 
 
-def collider_vertices_ksp(spec: WingPartSpec, style: str = "CurvedLE") -> list[tuple[float, float, float]]:
-    """Return all KSP-space `(x, y, z)` vertices of the convex wing collider prism for `style`."""
-    ep = spec.edge_profile(style)
-    loop = full_closed_profile(collider_profile_upper(ep.upper, style))
-    verts: list[tuple[float, float, float]] = []
-    for x in (spec.x_min, 0.02):
-        for y, z in loop:
-            verts.append((x, y, z))
-    return verts
+def collider_vertices_ksp(
+    spec: WingPartSpec,
+    style: str = "CurvedLE",
+    side_style: str = "FlatSide",
+) -> list[tuple[float, float, float]]:
+    """Return all KSP-space `(x, y, z)` vertices of the convex wing collider for `(style, side_style)`."""
+    if side_style == "FlatSide":
+        ep = spec.edge_profile(style)
+        loop = full_closed_profile(collider_profile_upper(ep.upper, style))
+        verts: list[tuple[float, float, float]] = []
+        for x in (spec.x_min, 0.02):
+            for y, z in loop:
+                verts.append((x, y, z))
+        return verts
+
+    # CurvedSide: sample tip centerline, RCC collar station, shoulder station, and root
+    stations = build_connector_stations(spec, style, side_style)
+    pick_indices = sorted({0, 3, 6, len(stations) - 2})
+    verts_c: list[tuple[float, float, float]] = []
+    for s_idx in pick_indices:
+        st = stations[s_idx]
+        xv = 0.02 if s_idx == len(stations) - 2 else st.x
+        col_up = collider_profile_upper(st.upper, style)
+        if s_idx == 0:
+            # Outer tip line has z = 0
+            verts_c.append((xv, st.upper[0][0], 0.0))
+            verts_c.append((xv, st.upper[-1][0], 0.0))
+        else:
+            for y, z in full_closed_profile(col_up):
+                verts_c.append((xv, y, z))
+    return verts_c
 
 
 def render_part_cfg(spec: WingPartSpec) -> str:
@@ -557,16 +741,16 @@ PART
     {{
         name = ModuleB9PartSwitch
         moduleID = edgeSwitch
-        switcherDescription = Edge Style
+        switcherDescription = Fore/Aft Edges
         affectDragCubes = false
 
         SUBTYPE
         {{
             name = CurvedLE
-            title = Curved LE
+            title = Curved Front (Elevon Back)
             defaultSubtypePriority = 10
             descriptionSummary = Rounded RCC leading edge & tapered Big-S trailing edge
-            descriptionDetail = Standard Big-S airfoil cross-section with dark segmented RCC leading edge and 0.44 m elevon-ready trailing edge. Mates flush spanwise with the stock Big-S Delta Wing.
+            descriptionDetail = Standard Big-S airfoil cross-section acting as an exposed leading edge in front with a 0.44 m elevon-ready trailing edge in back.
             transform = WingMesh_CurvedLE
             primaryColor = #c8ccd0
             secondaryColor = #2b2e33
@@ -574,9 +758,9 @@ PART
         SUBTYPE
         {{
             name = FlatLE
-            title = Flat LE
-            descriptionSummary = Squared full-depth front face with tapered Big-S trailing edge
-            descriptionDetail = Full 0.648 m structural thickness carried straight to a chamfered vertical front splice face for flush fore-to-aft wingbox assembly, keeping the rounded aft trailing edge for Big-S Elevons.
+            title = Flat Front (Elevon Back)
+            descriptionSummary = Full 0.648 m flat front splice with tapered Big-S trailing edge
+            descriptionDetail = Accepts another Big-S wing or Flush Delta directly in front at full 0.648 m thickness with zero corner thinning, while retaining the rounded trailing edge for Big-S Elevons.
             transform = WingMesh_FlatLE
             primaryColor = #aeb4bc
             secondaryColor = #555c66
@@ -584,12 +768,42 @@ PART
         SUBTYPE
         {{
             name = FlatSlab
-            title = Flat Slab (LE & TE)
-            descriptionSummary = Constant 0.648 m structural slab with squared front & back edges
-            descriptionDetail = Full-depth structural wingbox connector with chamfered vertical splice faces fore and aft, enabling seamless fore-to-aft and spanwise wing deck tiling without curved edge breaks.
+            title = Flat Slab (Front & Back)
+            descriptionSummary = Constant 0.648 m structural slab accepting wings fore & aft
+            descriptionDetail = Full-depth structural wingbox panel with squared vertical splice faces fore and aft for seamless multi-row tiling without curved edge breaks.
             transform = WingMesh_FlatSlab
             primaryColor = #8a929c
             secondaryColor = #484f58
+        }}
+    }}
+
+    MODULE
+    {{
+        name = ModuleB9PartSwitch
+        moduleID = sideSwitch
+        switcherDescription = Outer Side
+        affectDragCubes = false
+
+        SUBTYPE
+        {{
+            name = FlatSide
+            title = Flat Side (Accepts Wing)
+            defaultSubtypePriority = 10
+            descriptionSummary = Full-profile vertical outboard splice face with zero corner thinning
+            descriptionDetail = Keeps full airfoil or 0.648 m slab thickness right to the outer splice face so another Big-S Connector or Delta Wing mates flush beside it with zero gap.
+            transform = Side_Flat
+            primaryColor = #b8bec6
+            secondaryColor = #4c525a
+        }}
+        SUBTYPE
+        {{
+            name = CurvedSide
+            title = Curved Tip (Exposed Side)
+            descriptionSummary = Aerodynamic rounded dark RCC outer wingtip
+            descriptionDetail = Smoothly tapers and rounds the exposed outboard edge with dark charcoal RCC thermal protection. Blends into a quarter-round corner on Curved Front and stays flush fore-to-aft on Flat Front / Flat Slab.
+            transform = Side_Curved
+            primaryColor = #d0d4d8
+            secondaryColor = #26292e
         }}
     }}
 
@@ -628,21 +842,21 @@ PART
         SUBTYPE
         {{
             name = StockWhite
-            title = Stock White (Smooth)
-            descriptionSummary = Smooth off-white TPS matching stock Big-S Delta Wing
-            descriptionDetail = Clean, smooth off-white thermal skin calibrated directly to stock C7 Aerospace Big-S wings with subtle weathering grain, dark charcoal RCC leading edge, and zero heavy panel grid lines.
+            title = Stock Geometric White
+            descriptionSummary = Stock Big-S geometric panels & weathering matched to ShuttleWings.dds
+            descriptionDetail = Derived directly from stock C7 Aerospace ShuttleWings.dds with authentic irregular aerospace panel lines, subtle beveled shading, inspection hatches, and weathering grain so seams flow seamlessly from stock Big-S Delta Wings.
             primaryColor = #d8dadc
             secondaryColor = #34383e
             TEXTURE
             {{
-                texture = {PARTS_SUBDIR}/{DIFF_SMOOTH_WHITE_STEM}
+                texture = {PARTS_SUBDIR}/{DIFF_STOCK_WHITE_STEM}
                 currentTexture = {DIFF_WHITE_STEM}
                 baseTransform = {spec.model_name}
                 shaderProperty = _MainTex
             }}
             TEXTURE
             {{
-                texture = {PARTS_SUBDIR}/{NRM_SMOOTH_STEM}
+                texture = {PARTS_SUBDIR}/{NRM_STOCK_STEM}
                 currentTexture = {NRM_STEM}
                 baseTransform = {spec.model_name}
                 isNormalMap = true
@@ -679,7 +893,7 @@ PART
 
 
 def validate_cfg_text(spec: WingPartSpec, text: str) -> None:
-    """Assert structural, aero, resource, VABOrganizer, and dual-B9PartSwitch invariants on a `.cfg` string."""
+    """Assert structural, aero, resource, VABOrganizer, and triple-B9PartSwitch invariants on a `.cfg` string."""
     assert text.count("{") == text.count("}"), f"{spec.part_id}: unbalanced braces"
     required = (
         f"name = {spec.part_id}",
@@ -702,31 +916,32 @@ def validate_cfg_text(spec: WingPartSpec, text: str) -> None:
         f"amount = {spec.liquid_fuel}",
         f"maxAmount = {spec.liquid_fuel}",
         "moduleID = edgeSwitch",
-        "switcherDescription = Edge Style",
         "name = CurvedLE",
-        "title = Curved LE",
         "transform = WingMesh_CurvedLE",
         "name = FlatLE",
-        "title = Flat LE",
         "transform = WingMesh_FlatLE",
         "name = FlatSlab",
-        "title = Flat Slab (LE & TE)",
         "transform = WingMesh_FlatSlab",
+        "moduleID = sideSwitch",
+        "name = FlatSide",
+        "transform = Side_Flat",
+        "name = CurvedSide",
+        "transform = Side_Curved",
         "moduleID = finishSwitch",
         "switcherDescription = Finish",
         f"baseTransform = {spec.model_name}",
         f"currentTexture = {DIFF_WHITE_STEM}",
         f"texture = {PARTS_SUBDIR}/{DIFF_WHITE_STEM}",
-        f"texture = {PARTS_SUBDIR}/{DIFF_SMOOTH_WHITE_STEM}",
+        f"texture = {PARTS_SUBDIR}/{DIFF_STOCK_WHITE_STEM}",
         f"texture = {PARTS_SUBDIR}/{DIFF_DARK_STEM}",
         f"currentTexture = {NRM_STEM}",
         f"texture = {PARTS_SUBDIR}/{NRM_STEM}",
-        f"texture = {PARTS_SUBDIR}/{NRM_SMOOTH_STEM}",
+        f"texture = {PARTS_SUBDIR}/{NRM_STOCK_STEM}",
         "isNormalMap = true",
         "shaderProperty = _MainTex",
         "shaderProperty = _BumpMap",
         "name = StockWhite",
-        "title = Stock White (Smooth)",
+        "title = Stock Geometric White",
     )
     for needle in required:
         assert needle in text, f"{spec.part_id}: missing {needle!r}"

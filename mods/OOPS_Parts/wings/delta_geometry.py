@@ -14,14 +14,21 @@ Orthogonal `ModuleB9PartSwitch` variants:
                    (18 mm chamfer, pure TPS skin to rear edge — tiles flush forward of `FlatLE`/`FlatSlab`).
      - `FlatSlab`: Constant `0.648 m` full-depth structural triangle with 18 mm chamfered vertical faces
                    on both trailing edge and diagonal edge (pure TPS skin edge-to-edge).
-  2. `tipSwitch` (Wingtip Geometry):
-     - `SharpCorner`: Crisp full diagonal sweep corner reaching `X = -span_m` (no double-angle kink).
+  2. `tipSwitch` (Outer Corner / Tip):
+     - `FlushCorner`: Full-depth trailing edge all the way to the outer corner (`X = -span_m`) with ZERO
+                      wedge thinning — mates seamlessly against `FlatLE`/`FlatSlab` squares or full-span elevons!
+     - `SharpCorner`: Exposed tapered wingtip smoothly thinning along the Big-S airfoil envelope to `X = -span_m`.
      - `ClippedTip`:  Clean streamwise vertical anodized end-rib at `X = -0.88 * span_m` (`12%` tip chord)
                       for wingtip vertical stabilizers / pods while preserving the exact straight sweep angle.
   3. `finishSwitch` (Finish):
      - `ShuttleWhite`: Quilted paneled white AFRSI TPS + tiled normal map.
-     - `StockWhite`:   Smooth off-white stock Big-S finish + smooth normal map.
+     - `StockWhite`:   Stock Geometric White derived from stock `ShuttleWings.dds` + matched geometric normal map.
      - `DarkThermal`:  Charcoal HRSI staggered shuttle tiles + tiled normal map.
+
+Save-safety note:
+  - `oopsBigSDelta6x6.mu` is injected directly into stock `@PART[wingShuttleDelta]` via B9PartSwitch `shapeSwitch`.
+  - Because `SPH/Helios 2.craft` currently references `oopsBigSDelta6x6`, `oopsBigSDelta6x6.cfg` is kept with
+    `category = none` + `TechHidden = True` so existing crafts/saves load cleanly without catalog clutter.
 """
 
 from __future__ import annotations
@@ -33,15 +40,15 @@ from typing import Sequence
 from mods.OOPS_Parts.wings.geometry import (
     BIGS_375_UPPER_PROFILE,
     DIFF_DARK_STEM,
-    DIFF_SMOOTH_WHITE_STEM,
+    DIFF_STOCK_WHITE_STEM,
     DIFF_WHITE_STEM,
     FLAT_EDGE_BEVEL_M,
     HALF_THICKNESS_M,
     IDX_CREST_AFT,
     IDX_RCC_COLLAR,
     IDX_TE_SHOULDER,
-    NRM_SMOOTH_STEM,
     NRM_STEM,
+    NRM_STOCK_STEM,
     PARTS_SUBDIR,
     ROOT_TUCK_IN_M,
     STOCK_BIGS_6M_UPPER_PROFILE,
@@ -49,7 +56,12 @@ from mods.OOPS_Parts.wings.geometry import (
 )
 
 DELTA_EDGE_STYLES: tuple[str, ...] = ("CurvedTE", "FlushTE", "FlatSlab")
-DELTA_TIP_STYLES: tuple[str, ...] = ("SharpCorner", "ClippedTip")
+DELTA_TIP_STYLES: tuple[str, ...] = ("FlushCorner", "SharpCorner", "ClippedTip")
+DELTA_TIP_UNITY_NAMES: dict[str, str] = {
+    "FlushCorner": "Tip_FlushCorner",
+    "SharpCorner": "Tip_Sharp",
+    "ClippedTip": "Tip_Clipped",
+}
 CLIPPED_TIP_SPAN_FRAC: float = 0.88  # Leaves exact 12% streamwise tip chord at identical sweep angle
 
 
@@ -68,6 +80,7 @@ class DeltaWingPartSpec:
     cost: int
     entry_cost: int
     tags: str
+    hidden_legacy: bool = False  # True on oopsBigSDelta6x6 (now integrated into stock wingShuttleDelta)
 
     @property
     def root_name(self) -> str:
@@ -151,8 +164,10 @@ class DeltaWingPartSpec:
     def local_chord(self, x: float) -> float:
         return max(0.0, self.y_hypotenuse(x) - self.y_min)
 
-    def expected_bounds_ksp(self, tip_style: str = "SharpCorner") -> tuple[tuple[float, float, float], tuple[float, float, float]]:
-        x_lo = -self.span_m if tip_style == "SharpCorner" else (-CLIPPED_TIP_SPAN_FRAC * self.span_m)
+    def expected_bounds_ksp(
+        self, tip_style: str = "FlushCorner"
+    ) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+        x_lo = (-CLIPPED_TIP_SPAN_FRAC * self.span_m) if tip_style == "ClippedTip" else (-self.span_m)
         return (
             (x_lo, self.y_min, -self.half_thickness_m),
             (self.x_max, self.y_max, +self.half_thickness_m),
@@ -162,12 +177,11 @@ class DeltaWingPartSpec:
 DELTA_SPECS: tuple[DeltaWingPartSpec, ...] = (
     DeltaWingPartSpec(
         part_id="oopsBigSDelta6x6",
-        title="Big-S Right-Angle Delta Wing Type A (6x6m)",
+        title="Big-S Right-Angle Delta Wing Type A (6x6m) [Legacy]",
         description=(
-            "True 45-degree 6 x 6 m right-angle Big-S wet delta wing with straight root, "
-            "trailing, and swept edges engineered to tile flush with Type A/B Big-S Wing "
-            "Connectors and Straight Elevons. Features switchable Elevon TE, Flush Fore-Aft TE, "
-            "and Flat Slab edges plus Sharp Corner or Clipped Streamwise wingtips."
+            "Legacy save-compatibility part (now integrated directly into the stock Big-S Delta Wing "
+            "via Wing Shape B9PartSwitch). True 45-degree 6 x 6 m right-angle Big-S wet delta wing "
+            "with Flush Corner (full-depth TE), Tapered Tip, and Clipped Tip variants."
         ),
         span_m=5.95,
         profile_upper=STOCK_BIGS_6M_UPPER_PROFILE,
@@ -177,15 +191,15 @@ DELTA_SPECS: tuple[DeltaWingPartSpec, ...] = (
         cost=3000,
         entry_cost=36400,
         tags="oops bigs big-s aero aircraft delta foil fuel ?lf lift liquid plane shuttle swept wet wing 6m right-angle",
+        hidden_legacy=True,
     ),
     DeltaWingPartSpec(
         part_id="oopsBigSDelta3x6",
         title="Big-S Right-Angle Delta Wing Type B (3x6m)",
         description=(
             "High-sweep 63-degree 3 x 6 m right-angle Big-S wet delta strake matching the "
-            "exact 6 m Big-S root chord and 3 m Type B connector width. Mount forward of "
-            "Flat LE / Flat Slab wingboxes for compound double-delta spaceplanes or outboard "
-            "for compact swept wingtips."
+            "exact 6 m Big-S root chord and 3 m Type B connector width. Features full-depth "
+            "Flush Corner (zero wedge gap against Flat LE connectors), Tapered Tip, and Clipped Tip."
         ),
         span_m=2.975,
         profile_upper=STOCK_BIGS_6M_UPPER_PROFILE,
@@ -202,7 +216,7 @@ DELTA_SPECS: tuple[DeltaWingPartSpec, ...] = (
         description=(
             "Compact 45-degree 3.75 x 3.75 m right-angle Big-S wet delta wing on the standard "
             "1.875 m spaceplane grid. Tiles flush spanwise and fore-to-aft with Type C/D Big-S "
-            "Wing Connectors at full 0.648 m Big-S depth and 2400 K reentry thermal rating."
+            "Wing Connectors at full 0.648 m Big-S depth with zero trailing-corner thinning."
         ),
         span_m=3.75,
         profile_upper=BIGS_375_UPPER_PROFILE,
@@ -245,7 +259,6 @@ def te_envelope_curve(profile_upper: Sequence[tuple[float, float]]) -> tuple[tup
 def le_envelope_curve(profile_upper: Sequence[tuple[float, float]]) -> tuple[tuple[float, float], ...]:
     """Normalized `[0, 1]` forward thickness curve `(dy_from_le, z / HALF_THICKNESS_M)` from LE nose to fwd crest."""
     y_max = profile_upper[-1][0]
-    # Index 8 is the forward flat-deck crest (z = 0.3240) on both 6 m and 3.75 m Big-S profiles.
     return tuple((y_max - y, z / HALF_THICKNESS_M) for y, z in reversed(profile_upper[8:]))
 
 
@@ -276,8 +289,14 @@ def build_delta_station_profile(
     edge_style: str,
     *,
     scale_z: float = 1.0,
+    flush_corner: bool = False,
 ) -> DeltaStation:
-    """Evaluate the exact convex upper `(y, z)` profile at span `x` with local chord `chord`."""
+    """Evaluate the exact convex upper `(y, z)` profile at span `x` with local chord `chord`.
+
+    When `flush_corner=True`, the trailing edge holds full structural depth (`0.648 m` on `FlushTE`/`FlatSlab`,
+    full `0.440 m` Big-S elevon shoulder on `CurvedTE`) all the way to the outer corner by normalizing the
+    forward RCC nose transition into the available local chord instead of letting the trailing edge thin to 0.
+    """
     prof = spec.profile_upper
     y_te = spec.y_min
     y_le = y_te + chord
@@ -285,7 +304,10 @@ def build_delta_station_profile(
     le_curve = le_envelope_curve(prof)
 
     w_te_root = prof[IDX_TE_SHOULDER][0] - prof[0][0]
+    w_te_full = prof[IDX_CREST_AFT][0] - prof[0][0]
     w_le_root = prof[-1][0] - prof[IDX_RCC_COLLAR][0]
+    w_le_full = prof[-1][0] - prof[8][0]
+
     t_te = [(prof[k][0] - prof[0][0]) / w_te_root for k in range(0, IDX_TE_SHOULDER + 1)]
     t_skin = [
         (prof[k][0] - prof[IDX_TE_SHOULDER][0]) / (prof[IDX_RCC_COLLAR][0] - prof[IDX_TE_SHOULDER][0])
@@ -294,6 +316,37 @@ def build_delta_station_profile(
     t_le = [(prof[k][0] - prof[IDX_RCC_COLLAR][0]) / w_le_root for k in range(IDX_RCC_COLLAR, len(prof))]
 
     if edge_style == "CurvedTE":
+        if flush_corner:
+            # Constant-width TE + LE with shrinking flat deck [7..8] down to `sum_w = w_te_full + w_le_full`,
+            # then proportional Y-scaling at full 0.648 m peak / 0.440 m elevon shoulder height -> strictly convex!
+            eps_deck = 0.004 * min(1.0, chord / max(w_te_full + w_le_full, 1e-6))
+            sum_w = w_te_full + w_le_full
+            if chord >= sum_w + eps_deck:
+                pts = [
+                    (y_te + (prof[k][0] - y_te), prof[k][1] * scale_z)
+                    for k in range(0, IDX_CREST_AFT + 1)
+                ] + [
+                    (y_le - (spec.y_max - prof[k][0]), prof[k][1] * scale_z)
+                    for k in range(IDX_CREST_AFT + 1, len(prof))
+                ]
+            else:
+                s = (chord - eps_deck) / max(sum_w, 1e-6)
+                pts = [
+                    (y_te + (prof[k][0] - y_te) * s, prof[k][1] * scale_z)
+                    for k in range(0, IDX_CREST_AFT + 1)
+                ] + [
+                    (y_le - (spec.y_max - prof[k][0]) * s, prof[k][1] * scale_z)
+                    for k in range(IDX_CREST_AFT + 1, len(prof))
+                ]
+            return DeltaStation(
+                x=x,
+                upper=tuple(pts),
+                te_end=IDX_TE_SHOULDER,
+                skin_end=IDX_RCC_COLLAR,
+                te_zone="te_trim",
+                le_zone="rcc_le",
+            )
+
         w_te = min(w_te_root, 0.28 * chord)
         w_le = min(w_le_root, 0.56 * chord)
         y_te_end = y_te + w_te
@@ -306,7 +359,7 @@ def build_delta_station_profile(
         for f in t_le[1:]:
             ys.append(y_le_start + f * w_le)
 
-        pts: list[tuple[float, float]] = []
+        pts = []
         for idx, yv in enumerate(ys):
             if idx == 0 or idx == len(ys) - 1:
                 zv = 0.0
@@ -327,17 +380,21 @@ def build_delta_station_profile(
 
     if edge_style == "FlushTE":
         bev = min(FLAT_EDGE_BEVEL_M, 0.08 * chord)
-        w_le = min(w_le_root, 0.62 * chord)
+        avail = max(chord - bev, 1e-4)
+        w_le = min(w_le_root, 0.68 * avail)
         y_skin_start = y_te + bev
         y_le_start = y_le - w_le
 
+        # On FlushCorner: scale the strictly convex le_curve domain to `avail` when `avail < w_le_full`,
+        # guaranteeing `z(y_skin_start) == HALF_THICKNESS_M` (full 0.648 m) across 100% of the trailing edge!
+        le_scale = min(1.0, avail / max(w_le_full, 1e-6)) if flush_corner else 1.0
+
         def _z_flush(yv: float) -> float:
-            return HALF_THICKNESS_M * scale_z * _interp_curve(y_le - yv, le_curve)
+            return HALF_THICKNESS_M * scale_z * _interp_curve((y_le - yv) / max(le_scale, 1e-6), le_curve)
 
         z_aft = _z_flush(y_skin_start)
         z_chamf = max(0.002, z_aft - min(bev, 0.25 * z_aft))
 
-        # 0: TE center, 1: TE upper bevel corner, 2: skin start, 3..5: deck, 6: RCC collar, 7..12: RCC nose
         pts_f: list[tuple[float, float]] = [
             (y_te, 0.0),
             (y_te, z_chamf),
@@ -376,7 +433,7 @@ def build_delta_station_profile(
         pts_s = tuple([(y_te, 0.0), (y_te, z_bev)] + deck_pts + [(y_le, z_bev), (y_le, 0.0)])
         return DeltaStation(
             x=x,
-            upper=pts_s,
+            upper=tuple(pts_s),
             te_end=2,
             skin_end=2 + n_deck_segs,
             te_zone="flat_face",
@@ -396,47 +453,65 @@ def build_delta_stations(
         raise ValueError(f"Unknown delta tip style: {tip_style!r} (expected one of {DELTA_TIP_STYLES})")
 
     stations: list[DeltaStation] = []
+    use_flush = tip_style == "FlushCorner"
 
     if tip_style == "ClippedTip":
         x_tip = -CLIPPED_TIP_SPAN_FRAC * spec.span_m
         x_lip = x_tip + 0.016
-        # Include intermediate stations spaced <= 1.0 m so curved sweep thickness & RCC transitions stay crisp
         n_mid = max(4, int(math.ceil(abs(x_tip) / 0.95)))
         xs = [x_tip, x_lip]
         for k in range(1, n_mid):
             xs.append(x_lip + (k / n_mid) * (0.0 - x_lip))
         xs.append(0.0)
         for xv in xs:
-            stations.append(build_delta_station_profile(spec, xv, spec.local_chord(xv), edge_style))
+            stations.append(
+                build_delta_station_profile(spec, xv, spec.local_chord(xv), edge_style, flush_corner=False)
+            )
     else:
-        # SharpCorner: straight hypotenuse runs cleanly to X = -span_m with a subtle 45 mm aerodynamic/bevel tip cap
+        # FlushCorner or SharpCorner: straight hypotenuse runs cleanly all the way to X = -span_m
         x_tip = -spec.span_m
         if edge_style == "FlatSlab":
-            c_cap = 0.042
+            c_cap = 0.048
             x_near = x_tip + 0.018
             c_near = max(0.080, spec.local_chord(x_near))
-            stations.append(build_delta_station_profile(spec, x_tip, c_cap, edge_style, scale_z=0.944))
-            stations.append(build_delta_station_profile(spec, x_near, c_near, edge_style, scale_z=1.0))
+            tip_sz = 1.0 if use_flush else 0.944
+            stations.append(
+                build_delta_station_profile(spec, x_tip, c_cap, edge_style, scale_z=tip_sz, flush_corner=use_flush)
+            )
+            stations.append(
+                build_delta_station_profile(spec, x_near, c_near, edge_style, scale_z=1.0, flush_corner=use_flush)
+            )
         else:
-            c_cap = 0.048
+            c_cap = 0.056 if use_flush else 0.048
             x_near = -0.972 * spec.span_m
-            c_near = spec.local_chord(x_near)
-            # Let the analytical Big-S airfoil envelope taper z naturally to the tip with zero artificial pinch kink
-            stations.append(build_delta_station_profile(spec, x_tip, c_cap, edge_style, scale_z=1.0))
-            stations.append(build_delta_station_profile(spec, x_near, c_near, edge_style, scale_z=1.0))
+            c_near = max(c_cap + 0.02, spec.local_chord(x_near))
+            stations.append(
+                build_delta_station_profile(spec, x_tip, c_cap, edge_style, scale_z=1.0, flush_corner=use_flush)
+            )
+            stations.append(
+                build_delta_station_profile(spec, x_near, c_near, edge_style, scale_z=1.0, flush_corner=use_flush)
+            )
 
-        # Span stations from x_near -> 0.0 (denser near outboard tip for smooth sweep curvature)
-        x_shoulder = -0.90 * spec.span_m
-        if x_near < x_shoulder - 0.02:
-            stations.append(build_delta_station_profile(spec, x_shoulder, spec.local_chord(x_shoulder), edge_style))
-            x_start = x_shoulder
-        else:
-            x_start = x_near
+        # Denser spanwise sampling near outboard corner so FlushCorner RCC transition is silky smooth
+        for frac in (0.94, 0.88, 0.80):
+            xf = -frac * spec.span_m
+            if xf > x_near + 0.02:
+                stations.append(
+                    build_delta_station_profile(
+                        spec, xf, spec.local_chord(xf), edge_style, flush_corner=use_flush
+                    )
+                )
+
+        x_start = stations[-1].x
         n_mid = max(5, int(math.ceil(abs(x_start) / 0.95)))
         for k in range(1, n_mid):
             xv = x_start + (k / n_mid) * (0.0 - x_start)
-            stations.append(build_delta_station_profile(spec, xv, spec.local_chord(xv), edge_style))
-        stations.append(build_delta_station_profile(spec, 0.0, spec.chord_m, edge_style))
+            stations.append(
+                build_delta_station_profile(spec, xv, spec.local_chord(xv), edge_style, flush_corner=use_flush)
+            )
+        stations.append(
+            build_delta_station_profile(spec, 0.0, spec.chord_m, edge_style, flush_corner=use_flush)
+        )
 
     # Tapered root tuck-in at X = +0.097 m (matches oopsBigSWing* and stock ShuttleDeltaWing seamlessly!)
     root_st = stations[-1]
@@ -461,8 +536,9 @@ def delta_collider_vertices_ksp(
     tip_style: str,
 ) -> list[tuple[float, float, float]]:
     """Return all KSP-space `(x, y, z)` vertices of the strictly convex delta wing MeshCollider."""
-    x_tip = -spec.span_m if tip_style == "SharpCorner" else (-CLIPPED_TIP_SPAN_FRAC * spec.span_m)
+    x_tip = (-CLIPPED_TIP_SPAN_FRAC * spec.span_m) if tip_style == "ClippedTip" else (-spec.span_m)
     x_root = 0.02
+    use_flush = tip_style == "FlushCorner"
 
     def _pick_upper(st: DeltaStation) -> list[tuple[float, float]]:
         u = st.upper
@@ -470,27 +546,27 @@ def delta_collider_vertices_ksp(
             return [u[0], u[4], u[7], u[8], u[10], u[16]]
         if edge_style == "FlushTE":
             return [u[0], u[2], u[6], u[-1]]
-        # FlatSlab
         return [u[0], (u[0][0], HALF_THICKNESS_M), (u[-1][0], HALF_THICKNESS_M), u[-1]]
 
-    root_st = build_delta_station_profile(spec, 0.0, spec.chord_m, edge_style)
+    root_st = build_delta_station_profile(spec, 0.0, spec.chord_m, edge_style, flush_corner=use_flush)
     root_loop = full_closed_profile(_pick_upper(root_st))
     verts: list[tuple[float, float, float]] = [(x_root, y, z) for y, z in root_loop]
 
     if tip_style == "ClippedTip":
-        tip_st = build_delta_station_profile(spec, x_tip, spec.local_chord(x_tip), edge_style)
+        tip_st = build_delta_station_profile(spec, x_tip, spec.local_chord(x_tip), edge_style, flush_corner=False)
+        tip_loop = full_closed_profile(_pick_upper(tip_st))
+        verts.extend((x_tip, y, z) for y, z in tip_loop)
+    elif tip_style == "FlushCorner" or edge_style == "FlatSlab":
+        c_cap = 0.056 if use_flush else 0.048
+        tip_st = build_delta_station_profile(
+            spec, x_tip, c_cap, edge_style, scale_z=(1.0 if use_flush else 0.944), flush_corner=use_flush
+        )
         tip_loop = full_closed_profile(_pick_upper(tip_st))
         verts.extend((x_tip, y, z) for y, z in tip_loop)
     else:
-        # SharpCorner: wedge converges cleanly to tip apex line at X = -span_m
-        if edge_style == "FlatSlab":
-            c_cap = 0.042
-            tip_st = build_delta_station_profile(spec, x_tip, c_cap, edge_style, scale_z=0.944)
-            tip_loop = full_closed_profile(_pick_upper(tip_st))
-            verts.extend((x_tip, y, z) for y, z in tip_loop)
-        else:
-            verts.append((x_tip, spec.y_min, 0.0))
-            verts.append((x_tip, spec.y_min + 0.048, 0.0))
+        # SharpCorner (exposed tapered wingtip): wedge converges cleanly to tip apex at X = -span_m
+        verts.append((x_tip, spec.y_min, 0.0))
+        verts.append((x_tip, spec.y_min + 0.048, 0.0))
 
     return verts
 
@@ -506,6 +582,27 @@ def render_delta_part_cfg(spec: DeltaWingPartSpec) -> str:
     com_str = f"{_fmt(cx)}, {_fmt(cy)}, {_fmt(cz)}"
     mass_str = f"{spec.mass_t:.2f}"
     lift_str = f"{spec.deflection_lift_coeff:.1f}"
+
+    if spec.hidden_legacy:
+        cat_block = """    TechRequired = experimentalAerodynamics
+    TechHidden = True
+    entryCost = {entry_cost}
+    cost = {cost}
+    category = none
+    subcategory = 0""".format(entry_cost=spec.entry_cost, cost=spec.cost)
+        vab_block = ""
+    else:
+        cat_block = """    TechRequired = experimentalAerodynamics
+    entryCost = {entry_cost}
+    cost = {cost}
+    category = Aero
+    subcategory = 0""".format(entry_cost=spec.entry_cost, cost=spec.cost)
+        vab_block = """
+    VABORGANIZER
+    {
+        organizerSubcategory = wings
+    }
+"""
 
     return f"""// OOPS Aerospace - {spec.title}
 // Flush-edge right-angle wet Big-S delta wing matching stock Big-S profile, thermal rating, and aero scaling.
@@ -528,11 +625,7 @@ PART
     CoLOffset = {com_str}
     CoPOffset = {com_str}
 
-    TechRequired = experimentalAerodynamics
-    entryCost = {spec.entry_cost}
-    cost = {spec.cost}
-    category = Aero
-    subcategory = 0
+{cat_block}
     title = {spec.title}
     manufacturer = OOPS Aerospace
     description = {spec.description}
@@ -554,12 +647,7 @@ PART
     fuelCrossFeed = True
     bulkheadProfiles = srf
     tags = {spec.tags}
-
-    VABORGANIZER
-    {{
-        organizerSubcategory = wings
-    }}
-
+{vab_block}
     MODULE
     {{
         name = ModuleLiftingSurface
@@ -597,9 +685,9 @@ PART
         SUBTYPE
         {{
             name = FlushTE
-            title = Flush TE (Fore-Aft Tile)
+            title = Flush Back (Fore-Aft Tile)
             descriptionSummary = Swept RCC leading edge with squared 0.648 m trailing splice face
-            descriptionDetail = Keeps the swept dark RCC leading edge while carrying full 0.648 m structural thickness straight to a chamfered vertical trailing face for seamless fore-to-aft tiling ahead of Flat LE or Flat Slab wing connectors.
+            descriptionDetail = Keeps the swept dark RCC leading edge while carrying full 0.648 m structural thickness straight to a chamfered vertical trailing face for seamless fore-to-aft tiling ahead of Flat Front or Flat Slab wing connectors.
             transform = Edge_FlushTE
             primaryColor = #aeb4bc
             secondaryColor = #555c66
@@ -620,19 +708,30 @@ PART
     {{
         name = ModuleB9PartSwitch
         moduleID = tipSwitch
-        switcherDescription = Wingtip
+        switcherDescription = Outer Corner
         affectDragCubes = false
 
         SUBTYPE
         {{
-            name = SharpCorner
-            title = Crisp Diagonal Corner
-            defaultSubtypePriority = 10
-            descriptionSummary = Clean unbroken sweep all the way to the wingtip corner
-            descriptionDetail = Straight hypotenuse runs continuously to a crisp right-angle wingtip apex with zero awkward double-angle taper or blunted step.
-            transform = Tip_Sharp
+            name = FlushCorner
+            title = Flush Corner (Full Depth)
+            defaultSubtypePriority = 15
+            descriptionSummary = Full trailing-edge thickness to the corner (zero wedge gap)
+            descriptionDetail = Holds full 0.648 m (Flush Back / Flat Slab) or 0.440 m (Elevon TE) trailing-edge depth all the way to the outer corner so Big-S Wing Connectors or Straight Elevons mate behind it with zero gap.
+            transform = Tip_FlushCorner
             primaryColor = #d0d4d8
-            secondaryColor = #4a5058
+            secondaryColor = #525964
+        }}
+        SUBTYPE
+        {{
+            name = SharpCorner
+            title = Tapered Tip (Exposed)
+            defaultSubtypePriority = 10
+            descriptionSummary = Sleek tapered aerodynamic tip for exposed outer wingtips
+            descriptionDetail = Smoothly tapers wing thickness along the stock Big-S airfoil envelope down to a crisp diagonal wingtip apex when acting as an exposed outer wingtip.
+            transform = Tip_Sharp
+            primaryColor = #c2c8ce
+            secondaryColor = #3e444c
         }}
         SUBTYPE
         {{
@@ -681,21 +780,21 @@ PART
         SUBTYPE
         {{
             name = StockWhite
-            title = Stock White (Smooth)
-            descriptionSummary = Smooth off-white TPS matching stock Big-S Delta Wing
-            descriptionDetail = Clean, smooth off-white thermal skin calibrated directly to stock C7 Aerospace Big-S wings with subtle weathering grain, dark charcoal RCC leading edge, and zero heavy panel grid lines.
+            title = Stock Geometric White
+            descriptionSummary = Stock Big-S geometric panels & weathering matched to ShuttleWings.dds
+            descriptionDetail = Derived directly from stock C7 Aerospace ShuttleWings.dds with authentic irregular aerospace panel lines, subtle beveled shading, inspection hatches, and weathering grain so seams flow seamlessly from stock Big-S Delta Wings.
             primaryColor = #d8dadc
             secondaryColor = #34383e
             TEXTURE
             {{
-                texture = {PARTS_SUBDIR}/{DIFF_SMOOTH_WHITE_STEM}
+                texture = {PARTS_SUBDIR}/{DIFF_STOCK_WHITE_STEM}
                 currentTexture = {DIFF_WHITE_STEM}
                 baseTransform = {spec.model_name}
                 shaderProperty = _MainTex
             }}
             TEXTURE
             {{
-                texture = {PARTS_SUBDIR}/{NRM_SMOOTH_STEM}
+                texture = {PARTS_SUBDIR}/{NRM_STOCK_STEM}
                 currentTexture = {NRM_STEM}
                 baseTransform = {spec.model_name}
                 isNormalMap = true
@@ -732,15 +831,14 @@ PART
 
 
 def validate_delta_cfg_text(spec: DeltaWingPartSpec, text: str) -> None:
-    """Assert structural, aero, resource, VABOrganizer, and triple-B9PartSwitch invariants on a delta `.cfg`."""
+    """Assert structural, aero, resource, catalog/hidden-legacy, and triple-B9PartSwitch invariants."""
     assert text.count("{") == text.count("}"), f"{spec.part_id}: unbalanced braces"
-    required = (
+    required = [
         f"name = {spec.part_id}",
         f"model = {PARTS_SUBDIR}/{spec.part_id}",
         f"title = {spec.title}",
         "manufacturer = OOPS Aerospace",
         "TechRequired = experimentalAerodynamics",
-        "category = Aero",
         "bulkheadProfiles = srf",
         "attachRules = 0,1,0,1,1",
         "node_attach = 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1",
@@ -750,7 +848,6 @@ def validate_delta_cfg_text(spec: DeltaWingPartSpec, text: str) -> None:
         "heatConductivity = 0.06",
         "emissiveConstant = 0.95",
         "fuelCrossFeed = True",
-        "organizerSubcategory = wings",
         f"deflectionLiftCoeff = {spec.deflection_lift_coeff:.1f}",
         f"amount = {spec.liquid_fuel}",
         f"maxAmount = {spec.liquid_fuel}",
@@ -759,20 +856,26 @@ def validate_delta_cfg_text(spec: DeltaWingPartSpec, text: str) -> None:
         "transform = Edge_FlushTE",
         "transform = Edge_FlatSlab",
         "moduleID = tipSwitch",
+        "transform = Tip_FlushCorner",
         "transform = Tip_Sharp",
         "transform = Tip_Clipped",
         "moduleID = finishSwitch",
         f"baseTransform = {spec.model_name}",
         f"currentTexture = {DIFF_WHITE_STEM}",
         f"texture = {PARTS_SUBDIR}/{DIFF_WHITE_STEM}",
-        f"texture = {PARTS_SUBDIR}/{DIFF_SMOOTH_WHITE_STEM}",
+        f"texture = {PARTS_SUBDIR}/{DIFF_STOCK_WHITE_STEM}",
         f"texture = {PARTS_SUBDIR}/{DIFF_DARK_STEM}",
         f"currentTexture = {NRM_STEM}",
         f"texture = {PARTS_SUBDIR}/{NRM_STEM}",
-        f"texture = {PARTS_SUBDIR}/{NRM_SMOOTH_STEM}",
+        f"texture = {PARTS_SUBDIR}/{NRM_STOCK_STEM}",
         "isNormalMap = true",
         "shaderProperty = _MainTex",
         "shaderProperty = _BumpMap",
-    )
+    ]
+    if spec.hidden_legacy:
+        required.extend(["category = none", "TechHidden = True"])
+        assert "organizerSubcategory = wings" not in text, f"{spec.part_id}: hidden legacy part must not be in VABOrganizer"
+    else:
+        required.extend(["category = Aero", "organizerSubcategory = wings"])
     for needle in required:
         assert needle in text, f"{spec.part_id}: missing {needle!r}"

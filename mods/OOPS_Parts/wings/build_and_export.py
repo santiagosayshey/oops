@@ -42,6 +42,7 @@ from mods.OOPS_Parts.wings.delta_geometry import (  # noqa: E402
     DELTA_SPECS,
     DELTA_SPECS_BY_ID,
     DELTA_TIP_STYLES,
+    DELTA_TIP_UNITY_NAMES,
     DeltaStation,
     DeltaWingPartSpec,
     build_delta_stations,
@@ -51,20 +52,23 @@ from mods.OOPS_Parts.wings.delta_geometry import (  # noqa: E402
 )
 from mods.OOPS_Parts.wings.geometry import (  # noqa: E402
     DIFF_DARK_STEM,
-    DIFF_SMOOTH_WHITE_STEM,
+    DIFF_STOCK_WHITE_STEM,
     DIFF_WHITE_STEM,
     EDGE_STYLES,
     EdgeProfileSpec,
     HALF_THICKNESS_M,
-    NRM_SMOOTH_STEM,
     NRM_STEM,
+    NRM_STOCK_STEM,
     ROOT_TUCK_IN_M,
+    SIDE_STYLES,
     TEX_SIZE,
     UV_ATLAS_REGIONS,
     WING_SPECS,
     WING_SPECS_BY_ID,
     WingPartSpec,
+    build_connector_stations,
     collider_profile_upper,
+    collider_vertices_ksp,
     full_closed_profile,
     ksp_to_blender,
     profile_arc_lengths,
@@ -83,11 +87,14 @@ KSP_GAMEDATA = Path(
 )
 PARTS_OUT_DIR = KSP_GAMEDATA / "OOPS_Parts" / "Parts" / "bigs_wings"
 ELEVONS_OUT_DIR = KSP_GAMEDATA / "OOPS_Parts" / "Parts" / "bigs_elevons"
-STOCK_DELTA_MU = KSP_GAMEDATA / "Squad" / "Parts" / "Aero" / "shuttleWings" / "ShuttleDeltaWing.mu"
-STOCK_WHITE_TEX = KSP_GAMEDATA / "Squad" / "Parts" / "Aero" / "shuttleWings" / "ShuttleWings.dds"
+STOCK_WINGS_DIR = KSP_GAMEDATA / "Squad" / "Parts" / "Aero" / "shuttleWings"
+STOCK_DELTA_MU = STOCK_WINGS_DIR / "ShuttleDeltaWing.mu"
+STOCK_WHITE_TEX = STOCK_WINGS_DIR / "ShuttleWings.dds"
 STOCK_DARK_TEX = KSP_GAMEDATA / "OOPS_Patches" / "Textures" / "ShuttleWings_Dark.png"
+STOCK_WHITE_TILED_TEX = KSP_GAMEDATA / "OOPS_Patches" / "Textures" / "ShuttleWings_WhiteTiled.png"
 RENDERS_DIR = _ROOT / "mods" / "OOPS_Parts" / "renders"
 SCRATCH_DELTA_RENDERS_DIR = _ROOT / "scratch" / "bigs_delta_renders"
+SCRATCH_V2_RENDERS_DIR = _ROOT / "scratch" / "bigs_v2_renders"
 DEBUG_OUT_DIR = _ROOT / "mods" / "OOPS_Parts" / "wings" / "out"
 SHOWCASE_PATH = RENDERS_DIR / "bigs_wings_pbr_showcase.png"
 VARIANTS_SHOWCASE_PATH = RENDERS_DIR / "bigs_wings_edge_variants.png"
@@ -310,9 +317,10 @@ def build_wing_mesh(
     name: str,
     *,
     style: str = "CurvedLE",
+    side_style: str = "FlatSide",
     bake_master_single_side: bool = False,
 ) -> Any:
-    """Build the beveled, UV-mapped Big-S Wing Connector mesh for `style` in KSP-aligned Blender coords."""
+    """Build the beveled, UV-mapped Big-S Wing Connector mesh for `(style, side_style)` in KSP-aligned Blender coords."""
     ep = spec.edge_profile(style)
     upper = ep.upper
     n_upper = len(upper)
@@ -329,62 +337,102 @@ def build_wing_mesh(
         return [(y_mid + (y - y_mid) * scale_y, z * scale_z) for y, z in loop_yz]
 
     x_tip = -spec.span_m
-    x_tip_lip = x_tip + 0.016
-    x_root = 0.0
-    x_tuck = ROOT_TUCK_IN_M
-
-    n_span_sub = max(2, int(round(spec.span_m / 1.5)))
-    shell_stations: list[tuple[float, list[tuple[float, float]]]] = [
-        (x_tip, _scaled_profile(1.0, 1.0)),
-        (x_tip_lip, _scaled_profile(1.0, 1.0)),
-    ]
-    for k in range(1, n_span_sub):
-        frac = k / n_span_sub
-        xk = x_tip_lip + frac * (x_root - x_tip_lip)
-        shell_stations.append((xk, _scaled_profile(1.0, 1.0)))
-    shell_stations.append((x_root, _scaled_profile(1.0, 1.0)))
-    shell_stations.append((x_tuck, _scaled_profile(0.985, 0.94)))
+    stations = build_connector_stations(spec, style, side_style)
+    loops_yz = [full_closed_profile(st.upper) for st in stations]
 
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
 
     rings: list[list[Any]] = []
-    for x_st, prof in shell_stations:
-        ring = [bm.verts.new(ksp_to_blender(x_st, y, z)) for y, z in prof]
+    for s_idx, (st, prof) in enumerate(zip(stations, loops_yz)):
+        if side_style == "CurvedSide" and s_idx == 0:
+            # Outer tip line has z = 0 for all y -> create one shared centerline strip (manifold, zero duplicates!)
+            # Collapse identical y vertices (e.g. vertical flat front/rear face at z=0) cleanly.
+            tip_upper_verts: list[Any] = []
+            for k, (py, _) in enumerate(st.upper):
+                if k > 0 and abs(py - st.upper[k - 1][0]) < 1e-5:
+                    tip_upper_verts.append(tip_upper_verts[-1])
+                else:
+                    tip_upper_verts.append(bm.verts.new(ksp_to_blender(st.x, py, 0.0)))
+            ring = [
+                tip_upper_verts[i if i < n_upper else (2 * n_upper - 2 - i)]
+                for i in range(n_loop)
+            ]
+        else:
+            ring = [bm.verts.new(ksp_to_blender(st.x, y, z)) for y, z in prof]
         rings.append(ring)
 
     zone_to_mat = {"skin": 0, "rcc_le": 1, "te_trim": 2, "flat_face": 3, "end_rib": 3}
+    u_rcc0, v_rcc0, u_rcc1, v_rcc1 = UV_ATLAS_REGIONS["rcc_le"]
 
     for r_idx in range(len(rings) - 1):
-        x0 = shell_stations[r_idx][0]
-        x1 = shell_stations[r_idx + 1][0]
-        s0 = max(0.0, min(1.0, -x0 / spec.span_m))
-        s1 = max(0.0, min(1.0, -x1 / spec.span_m))
+        st0 = stations[r_idx]
+        st1 = stations[r_idx + 1]
+        s0 = max(0.0, min(1.0, -st0.x / spec.span_m))
+        s1 = max(0.0, min(1.0, -st1.x / spec.span_m))
         ring0 = rings[r_idx]
         ring1 = rings[r_idx + 1]
-        prof0 = shell_stations[r_idx][1]
-        prof1 = shell_stations[r_idx + 1][1]
+        prof0 = loops_yz[r_idx]
+        prof1 = loops_yz[r_idx + 1]
+
+        in_side_rcc_band = side_style == "CurvedSide" and st0.in_side_rcc and st1.in_side_rcc
 
         for i in range(n_loop):
             inext = (i + 1) % n_loop
             if bake_master_single_side and (i >= n_upper - 1):
                 continue
 
-            zone = _segment_zone(i, inext, n_upper, ep)
+            base_zone = _segment_zone(i, inext, n_upper, ep)
+            # On CurvedSide, wrap the exposed outer tip strip in dark charcoal RCC (except vertical flat splice faces!)
+            use_side_rcc = in_side_rcc_band and base_zone != "flat_face"
+            zone = "rcc_le" if use_side_rcc else base_zone
             mat_idx = zone_to_mat[zone]
 
-            f = bm.faces.new([ring0[i], ring1[i], ring1[inext], ring0[inext]])
+            v_seq = [ring0[i], ring1[i], ring1[inext], ring0[inext]]
+            # Deduplicate consecutive identical verts when CurvedSide tip collapses a vertical flat-face edge to a triangle
+            v_clean: list[Any] = []
+            idx_clean: list[int] = []
+            for idx_k, vv in enumerate(v_seq):
+                if not v_clean or vv != v_clean[-1]:
+                    v_clean.append(vv)
+                    idx_clean.append(idx_k)
+            if len(v_clean) > 1 and v_clean[-1] == v_clean[0]:
+                v_clean.pop()
+                idx_clean.pop()
+            if len(v_clean) < 3:
+                continue
+
+            f = bm.faces.new(v_clean)
             f.smooth = (zone != "flat_face")
             f.material_index = mat_idx
 
             if zone == "flat_face":
-                # Vertical front/rear face vs 18 mm chamfer bevel (zero dark RCC/TE bleed!)
                 is_bevel = abs(loop_yz[i][0] - loop_yz[inext][0]) >= 1e-4
-                uvs = (
+                uv_all = (
                     _map_flat_face_uv(s0, prof0[i][1], is_bevel),
                     _map_flat_face_uv(s1, prof1[i][1], is_bevel),
                     _map_flat_face_uv(s1, prof1[inext][1], is_bevel),
                     _map_flat_face_uv(s0, prof0[inext][1], is_bevel),
+                )
+            elif use_side_rcc:
+                # Continuous segmented dark RCC running along the curved outer side & seamlessly blending around the LE corner
+                u_i = i if i < n_upper else (2 * n_upper - 2 - i)
+                u_in = inext if inext < n_upper else (2 * n_upper - 2 - inext)
+                cy_0i = max(0.0, min(1.0, (prof0[i][0] - spec.y_min) / spec.chord_m))
+                cy_1i = max(0.0, min(1.0, (prof1[i][0] - spec.y_min) / spec.chord_m))
+                cy_1in = max(0.0, min(1.0, (prof1[inext][0] - spec.y_min) / spec.chord_m))
+                cy_0in = max(0.0, min(1.0, (prof0[inext][0] - spec.y_min) / spec.chord_m))
+                t_le_i = arc_le[u_i - ep.skin_end] if (base_zone == "rcc_le") else 0.0
+                t_le_in = arc_le[u_in - ep.skin_end] if (base_zone == "rcc_le") else 0.0
+                tv_0i = max(st0.side_rcc_t, t_le_i)
+                tv_1i = max(st1.side_rcc_t, t_le_i)
+                tv_1in = max(st1.side_rcc_t, t_le_in)
+                tv_0in = max(st0.side_rcc_t, t_le_in)
+                uv_all = (
+                    (u_rcc0 + cy_0i * (u_rcc1 - u_rcc0), v_rcc0 + tv_0i * (v_rcc1 - v_rcc0)),
+                    (u_rcc0 + cy_1i * (u_rcc1 - u_rcc0), v_rcc0 + tv_1i * (v_rcc1 - v_rcc0)),
+                    (u_rcc0 + cy_1in * (u_rcc1 - u_rcc0), v_rcc0 + tv_1in * (v_rcc1 - v_rcc0)),
+                    (u_rcc0 + cy_0in * (u_rcc1 - u_rcc0), v_rcc0 + tv_0in * (v_rcc1 - v_rcc0)),
                 )
             else:
                 def _t_in_zone(idx_v: int) -> float:
@@ -397,48 +445,49 @@ def build_wing_mesh(
 
                 t_i = _t_in_zone(i)
                 t_in = _t_in_zone(inext)
-                uvs = (
+                uv_all = (
                     _map_shell_uv(zone, s0, t_i, spec),
                     _map_shell_uv(zone, s1, t_i, spec),
                     _map_shell_uv(zone, s1, t_in, spec),
                     _map_shell_uv(zone, s0, t_in, spec),
                 )
-            for loop, uv in zip(f.loops, uvs):
-                loop[uv_layer].uv = uv
+            for loop, idx_k in zip(f.loops, idx_clean):
+                loop[uv_layer].uv = uv_all[idx_k]
 
-    # Tip end-rib chamfer + recessed bulkhead pocket at x = -span
-    tip_chamfer_prof = _scaled_profile(0.988, 0.940)
-    tip_recess_prof = _scaled_profile(0.968, 0.875)
-    ring_tip_outer = rings[0]
-    ring_tip_chamf = [bm.verts.new(ksp_to_blender(x_tip, y, z)) for y, z in tip_chamfer_prof]
-    ring_tip_recess = [bm.verts.new(ksp_to_blender(x_tip + 0.022, y, z)) for y, z in tip_recess_prof]
+    # Tip end-rib chamfer + recessed bulkhead pocket ONLY on FlatSide (CurvedSide closes cleanly to tip centerline!)
+    if side_style == "FlatSide":
+        tip_chamfer_prof = _scaled_profile(0.988, 0.940)
+        tip_recess_prof = _scaled_profile(0.968, 0.875)
+        ring_tip_outer = rings[0]
+        ring_tip_chamf = [bm.verts.new(ksp_to_blender(x_tip, y, z)) for y, z in tip_chamfer_prof]
+        ring_tip_recess = [bm.verts.new(ksp_to_blender(x_tip + 0.022, y, z)) for y, z in tip_recess_prof]
 
-    for i in range(n_loop):
-        inext = (i + 1) % n_loop
-        f_lip = bm.faces.new([ring_tip_outer[i], ring_tip_outer[inext], ring_tip_chamf[inext], ring_tip_chamf[i]])
-        f_lip.smooth = False
-        f_lip.material_index = 3
-        for loop, (py, pz) in zip(
-            f_lip.loops,
-            (loop_yz[i], loop_yz[inext], tip_chamfer_prof[inext], tip_chamfer_prof[i]),
-        ):
-            loop[uv_layer].uv = _map_end_rib_uv(py, pz, spec)
+        for i in range(n_loop):
+            inext = (i + 1) % n_loop
+            f_lip = bm.faces.new([ring_tip_outer[i], ring_tip_outer[inext], ring_tip_chamf[inext], ring_tip_chamf[i]])
+            f_lip.smooth = False
+            f_lip.material_index = 3
+            for loop, (py, pz) in zip(
+                f_lip.loops,
+                (loop_yz[i], loop_yz[inext], tip_chamfer_prof[inext], tip_chamfer_prof[i]),
+            ):
+                loop[uv_layer].uv = _map_end_rib_uv(py, pz, spec)
 
-        f_wall = bm.faces.new([ring_tip_chamf[i], ring_tip_chamf[inext], ring_tip_recess[inext], ring_tip_recess[i]])
-        f_wall.smooth = False
-        f_wall.material_index = 3
-        for loop, (py, pz) in zip(
-            f_wall.loops,
-            (tip_chamfer_prof[i], tip_chamfer_prof[inext], tip_recess_prof[inext], tip_recess_prof[i]),
-        ):
-            loop[uv_layer].uv = _map_end_rib_uv(py, pz, spec)
+            f_wall = bm.faces.new([ring_tip_chamf[i], ring_tip_chamf[inext], ring_tip_recess[inext], ring_tip_recess[i]])
+            f_wall.smooth = False
+            f_wall.material_index = 3
+            for loop, (py, pz) in zip(
+                f_wall.loops,
+                (tip_chamfer_prof[i], tip_chamfer_prof[inext], tip_recess_prof[inext], tip_recess_prof[i]),
+            ):
+                loop[uv_layer].uv = _map_end_rib_uv(py, pz, spec)
 
-    _cap_profile_ring(bm, ring_tip_recess, tip_recess_prof, n_upper, spec, uv_layer=uv_layer, flip=False)
-    _add_end_rib_details(bm, uv_layer, spec, x_tip)
+        _cap_profile_ring(bm, ring_tip_recess, tip_recess_prof, n_upper, spec, uv_layer=uv_layer, flip=False)
+        _add_end_rib_details(bm, uv_layer, spec, x_tip)
 
     # Root end-cap at x = +0.097
     if not bake_master_single_side:
-        _cap_profile_ring(bm, rings[-1], shell_stations[-1][1], n_upper, spec, uv_layer=uv_layer, flip=True)
+        _cap_profile_ring(bm, rings[-1], loops_yz[-1], n_upper, spec, uv_layer=uv_layer, flip=True)
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.normal_update()
@@ -450,6 +499,14 @@ def build_wing_mesh(
         rib_faces = [f for f in bm.faces if f.material_index == 3 and abs(f.normal.x) > 0.8]
         if rib_faces and sum(f.normal.x for f in rib_faces) > 0.0:
             bmesh.ops.reverse_faces(bm, faces=[f for f in bm.faces if f.material_index == 3])
+            bm.normal_update()
+    else:
+        # Explicit top/bottom outer-skin normal orientation guard (Blender y = -z_ksp)
+        outer_faces = [f for f in bm.faces if f.calc_center_median().x > x_tip + 0.025]
+        bad_top = [f for f in outer_faces if f.calc_center_median().y < -0.02 and f.normal.y > 0.5]
+        bad_bot = [f for f in outer_faces if f.calc_center_median().y > +0.02 and f.normal.y < -0.5]
+        if bad_top or bad_bot:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
             bm.normal_update()
 
     # Split sharp edges (>34 deg) so curved airfoil skin stays smooth while chamfers, flat faces & end-ribs stay razor crisp
@@ -472,25 +529,46 @@ def build_wing_mesh(
     return mesh
 
 
-def build_collider_mesh(spec: WingPartSpec, name: str, *, style: str = "CurvedLE") -> Any:
-    """Build a clean, watertight, strictly convex low-poly prism MeshCollider matching `style`."""
-    ep = spec.edge_profile(style)
-    col_up = collider_profile_upper(ep.upper, style)
-    n_up = len(col_up)
-    loop_yz = full_closed_profile(col_up)
-    n_loop = len(loop_yz)
+def build_collider_mesh(
+    spec: WingPartSpec,
+    name: str,
+    *,
+    style: str = "CurvedLE",
+    side_style: str = "FlatSide",
+) -> Any:
+    """Build a clean, watertight, strictly convex low-poly MeshCollider matching `(style, side_style)`."""
+    if side_style == "FlatSide":
+        ep = spec.edge_profile(style)
+        col_up = collider_profile_upper(ep.upper, style)
+        n_up = len(col_up)
+        loop_yz = full_closed_profile(col_up)
+        n_loop = len(loop_yz)
 
+        bm = bmesh.new()
+        ring0 = [bm.verts.new(ksp_to_blender(spec.x_min, y, z)) for y, z in loop_yz]
+        ring1 = [bm.verts.new(ksp_to_blender(0.02, y, z)) for y, z in loop_yz]
+
+        for i in range(n_loop):
+            inext = (i + 1) % n_loop
+            bm.faces.new([ring0[i], ring1[i], ring1[inext], ring0[inext]])
+
+        _cap_profile_ring(bm, ring0, loop_yz, n_up, spec, uv_layer=None, flip=False)
+        _cap_profile_ring(bm, ring1, loop_yz, n_up, spec, uv_layer=None, flip=True)
+
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bmesh.ops.triangulate(bm, faces=bm.faces)
+        mesh = bpy.data.meshes.new(name)
+        bm.to_mesh(mesh)
+        bm.free()
+        mesh.update()
+        return mesh
+
+    verts_ksp = collider_vertices_ksp(spec, style, side_style)
     bm = bmesh.new()
-    ring0 = [bm.verts.new(ksp_to_blender(spec.x_min, y, z)) for y, z in loop_yz]
-    ring1 = [bm.verts.new(ksp_to_blender(0.02, y, z)) for y, z in loop_yz]
-
-    for i in range(n_loop):
-        inext = (i + 1) % n_loop
-        bm.faces.new([ring0[i], ring1[i], ring1[inext], ring0[inext]])
-
-    _cap_profile_ring(bm, ring0, loop_yz, n_up, spec, uv_layer=None, flip=False)
-    _cap_profile_ring(bm, ring1, loop_yz, n_up, spec, uv_layer=None, flip=True)
-
+    for p in verts_ksp:
+        bm.verts.new(ksp_to_blender(*p))
+    bm.verts.ensure_lookup_table()
+    bmesh.ops.convex_hull(bm, input=bm.verts)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bmesh.ops.triangulate(bm, faces=bm.faces)
     mesh = bpy.data.meshes.new(name)
@@ -934,48 +1012,200 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
     dark_sm[m_rib] = np.where(on_hardware, 0.16, 0.09)[m_rib]
     height[m_rib] = (np.where(on_hardware, 0.58, 0.46) - np.where(bolts, 0.24, 0.0) + 0.02 * (rib_grain - 0.5))[m_rib]
 
-    # 5. STOCK WHITE (SMOOTH) VARIANT + SMOOTH NORMAL MAP
-    # Copies exact calibrated RCC LE, TE trim, and end-rib artwork from ShuttleWhite, while replacing
-    # the main wing skin with stock-matched smooth matte white TPS (RGB ~169/170/169, A=3) and zero grid grooves.
-    smooth_white_rgb = white_rgb.copy()
-    smooth_white_sm = white_sm.copy()
-    height_smooth = height.copy()
+    # 5. TRUE STOCK GEOMETRIC WHITE VARIANT (derived from stock ShuttleWings.dds) + MATCHED GEOMETRIC NORMAL MAP
+    # Extracts authentic Porkjet matte deck grain & tonal spectrum directly from ShuttleWings.dds, then builds
+    # irregular aerospace geometric panels, beveled seam shading, nested rectangular access plates, and seam-
+    # intersection diamond hatches whose horizontal spar lines align directly with ShuttleDeltaWing's root seams!
+    stock_white_rgb = white_rgb.copy()
+    stock_white_sm = white_sm.copy()
+    height_stock = height.copy()
+
+    dds_ksp = _load_image_raw_rgba(STOCK_WHITE_TEX, flip_v=True)
+    # Sample clean seamless Porkjet deck patch from ShuttleWings.dds (U in [0.09..0.33], V in [0.68..0.88])
+    h_d, w_d, _ = dds_ksp.shape
+    patch_raw = dds_ksp[int(0.68 * h_d) : int(0.88 * h_d), int(0.09 * w_d) : int(0.33 * w_d), :3]
+    # Mirror-tile the authentic Porkjet patch so it tiles 100% seamlessly with zero seam discontinuities
+    patch_mirror = np.concatenate(
+        [
+            np.concatenate([patch_raw, patch_raw[:, ::-1, :]], axis=1),
+            np.concatenate([patch_raw[::-1, :, :], patch_raw[::-1, ::-1, :]], axis=1),
+        ],
+        axis=0,
+    )
+    pm_h, pm_w, _ = patch_mirror.shape
 
     m_skin, lu, lv = _region_coords("skin", pad=0.012)
-    s_broad = _fbm_2d(lu, lv, base_u=7.0, base_v=7.0, seed=307, octaves=3)
-    s_streak = _fbm_2d(lu, lv, base_u=36.0, base_v=4.0, seed=409, octaves=4)
-    s_grain = _fbm_2d(lu, lv, base_u=110.0, base_v=110.0, seed=521, octaves=3)
-    sw_base = (
-        0.666
-        + 0.016 * (s_broad - 0.5)
-        - 0.018 * np.clip(s_streak - 0.46, 0.0, 1.0)
-        + 0.010 * (s_grain - 0.5)
-    )
-    smooth_white_rgb[m_skin, 0] = (sw_base * 0.998)[m_skin]
-    smooth_white_rgb[m_skin, 1] = (sw_base * 1.002)[m_skin]
-    smooth_white_rgb[m_skin, 2] = (sw_base * 0.998)[m_skin]
-    smooth_white_sm[m_skin] = 0.012
-    height_smooth[m_skin] = (0.50 - 0.010 * (s_grain - 0.5))[m_skin]
+    # Sample authentic mirrored ShuttleWings.dds brushwork & micro-grain at 1:1 physical scale
+    pu_idx = np.floor((lu * 2.25 * pm_w) % pm_w).astype(np.int64)
+    pv_idx = np.floor((lv * 2.25 * pm_h) % pm_h).astype(np.int64)
+    dds_tile_rgb = patch_mirror[pv_idx, pu_idx, :]
+    dds_mean = float(patch_raw.mean())
+    # Pure high/mid-frequency authentic Porkjet surface grain centered at 0
+    dds_grain_delta = dds_tile_rgb - dds_mean
 
-    # 6. BLEND 3D CYCLES AO/NORMAL & SAVE ALL 5 SHARED TEXTURES
+    # Irregular Porkjet aerospace geometric panel layout:
+    # Horizontal spar seams aligned directly to ShuttleDeltaWing root seams (lv = 0.042, 0.441, 0.805)
+    # plus secondary structural stringers (0.245, 0.630)
+    h_seams = (0.042, 0.245, 0.441, 0.630, 0.805)
+    # Non-uniform staggered spanwise rib breaks per chordwise band (avoids uniform bathroom-tile grid!)
+    v_breaks_by_band: tuple[tuple[float, ...], ...] = (
+        (0.18, 0.48, 0.78),                 # Band 0: aft trim strip [0.000..0.042]
+        (0.16, 0.37, 0.62, 0.83),           # Band 1: [0.042..0.245]
+        (0.26, 0.51, 0.72, 0.91),           # Band 2: [0.245..0.441]
+        (0.14, 0.36, 0.58, 0.84),           # Band 3: [0.441..0.630]
+        (0.22, 0.47, 0.72, 0.89),           # Band 4: [0.630..0.805]
+        (0.19, 0.44, 0.68, 0.86),           # Band 5: fwd collar band [0.805..1.000]
+    )
+
+    band_idx = np.zeros_like(lv, dtype=np.int64)
+    for k_h, vh in enumerate(h_seams):
+        band_idx = np.where(lv >= vh, k_h + 1, band_idx)
+
+    # Compute per-pixel irregular panel ID and signed distance to nearest horizontal/vertical panel seam
+    panel_col = np.zeros_like(lu, dtype=np.int64)
+    d_h_signed = np.full_like(lv, 1.0, dtype=np.float32)
+    d_v_signed = np.full_like(lu, 1.0, dtype=np.float32)
+    d_h_abs = np.full_like(lv, 1.0, dtype=np.float32)
+    d_v_abs = np.full_like(lu, 1.0, dtype=np.float32)
+
+    for vh in h_seams:
+        sd = lv - vh
+        ad = np.abs(sd)
+        closer = ad < d_h_abs
+        d_h_abs = np.where(closer, ad, d_h_abs)
+        d_h_signed = np.where(closer, sd, d_h_signed)
+
+    # Also treat panel borders at lu=0/1 and lv=0/1 cleanly
+    for b_id, breaks in enumerate(v_breaks_by_band):
+        in_b = band_idx == b_id
+        col_local = np.zeros_like(lu, dtype=np.int64)
+        dv_min = np.full_like(lu, 1.0, dtype=np.float32)
+        dv_sgn = np.full_like(lu, 1.0, dtype=np.float32)
+        for c_k, uv_b in enumerate(breaks):
+            col_local = np.where(lu >= uv_b, c_k + 1, col_local)
+            sd = lu - uv_b
+            ad = np.abs(sd)
+            closer = ad < dv_min
+            dv_min = np.where(closer, ad, dv_min)
+            dv_sgn = np.where(closer, sd, dv_sgn)
+        panel_col = np.where(in_b, col_local, panel_col)
+        d_v_abs = np.where(in_b, dv_min, d_v_abs)
+        d_v_signed = np.where(in_b, dv_sgn, d_v_signed)
+
+    # Add two subtle diagonal structural brace seams (Porkjet's signature diagonal wing-spar lines!)
+    # Restricted cleanly to bands 1..4 so they terminate crisply on horizontal spar lines
+    diag1_sd = ((lu - 0.37) + (lv - 0.245)) * 0.7071
+    in_diag1 = (band_idx == 1) & (lu >= 0.16) & (lu <= 0.37)
+    diag2_sd = ((lu - 0.72) - (lv - 0.630)) * 0.7071
+    in_diag2 = (band_idx == 4) & (lu >= 0.72) & (lu <= 0.89)
+    d_diag_abs = np.where(in_diag1, np.abs(diag1_sd), np.where(in_diag2, np.abs(diag2_sd), 1.0))
+    # Split panel ID across diagonal seams so each triangle has distinct subtle tonal step
+    diag_side = np.where(in_diag1 & (diag1_sd > 0.0), 10, np.where(in_diag2 & (diag2_sd > 0.0), 20, 0))
+
+    # Signature Porkjet small nested rectangular access plates & seam-intersection diamond inspection hatches
+    hatch_groove = np.zeros_like(lu, dtype=np.float32)
+    hatch_tone = np.zeros_like(lu, dtype=np.float32)
+    hatch_h = np.zeros_like(lu, dtype=np.float32)
+
+    rect_plates = (
+        # (u0, v0, u1, v1, tone_delta)
+        (0.035, 0.055, 0.088, 0.135, -0.016),   # Aft-root nested plate 1 (matches ShuttleWings.dds top-left!)
+        (0.100, 0.055, 0.140, 0.095, +0.014),   # Aft-root nested square 2
+        (0.525, 0.275, 0.605, 0.345, -0.014),   # Mid-wing access bay
+        (0.215, 0.665, 0.295, 0.735, +0.015),   # Forward inspection hatch
+        (0.765, 0.105, 0.818, 0.175, -0.012),   # Outboard aft service panel
+    )
+    for ru0, rv0, ru1, rv1, td in rect_plates:
+        in_r = (lu >= ru0) & (lu <= ru1) & (lv >= rv0) & (lv <= rv1)
+        du_e = np.minimum(np.abs(lu - ru0), np.abs(lu - ru1))
+        dv_e = np.minimum(np.abs(lv - rv0), np.abs(lv - rv1))
+        in_u = (lu >= ru0 - 0.003) & (lu <= ru1 + 0.003)
+        in_v = (lv >= rv0 - 0.003) & (lv <= rv1 + 0.003)
+        rim = np.maximum(
+            np.where(in_v, np.clip(1.0 - du_e / 0.0028, 0.0, 1.0), 0.0),
+            np.where(in_u, np.clip(1.0 - dv_e / 0.0028, 0.0, 1.0), 0.0),
+        )
+        hatch_groove = np.maximum(hatch_groove, rim)
+        hatch_tone = np.where(in_r, td, hatch_tone)
+        hatch_h = np.where(in_r, 0.018, hatch_h)
+
+    # Small square inspection diamonds centered right on major spar intersections (iconic ShuttleWings.dds detail!)
+    for du_c, dv_c, r_d in ((0.36, 0.441, 0.019), (0.72, 0.805, 0.018)):
+        d_manh = np.abs(lu - du_c) + np.abs(lv - dv_c)
+        in_dm = d_manh <= r_d
+        dm_rim = np.clip(1.0 - np.abs(d_manh - r_d) / 0.0032, 0.0, 1.0)
+        hatch_groove = np.maximum(hatch_groove, dm_rim)
+        hatch_tone = np.where(in_dm, -0.020, hatch_tone)
+        hatch_h = np.where(in_dm, -0.015, hatch_h)
+
+    # Seam groove & Porkjet bevel shading (crisp dark groove + subtle bright rim highlight + soft shadow gradient)
+    seam_w = 0.0028
+    g_h = np.clip(1.0 - d_h_abs / seam_w, 0.0, 1.0)
+    g_v = np.clip(1.0 - d_v_abs / seam_w, 0.0, 1.0)
+    g_d = np.clip(1.0 - d_diag_abs / seam_w, 0.0, 1.0)
+    geo_groove = np.maximum(np.maximum(g_h, g_v), np.maximum(g_d, hatch_groove))
+
+    # Subtle Porkjet panel-edge bevel highlight (+0.022 on positive side) & soft ambient gradient (-0.016 on negative side)
+    bevel_h = (
+        0.022 * np.clip(1.0 - np.abs(d_h_signed - 0.0045) / 0.0045, 0.0, 1.0)
+        - 0.016 * np.clip(1.0 - np.abs(d_h_signed + 0.0055) / 0.0065, 0.0, 1.0)
+    )
+    bevel_v = (
+        0.018 * np.clip(1.0 - np.abs(d_v_signed - 0.0045) / 0.0045, 0.0, 1.0)
+        - 0.014 * np.clip(1.0 - np.abs(d_v_signed + 0.0055) / 0.0065, 0.0, 1.0)
+    )
+
+    # Distinct subtle per-panel tonal variation + gentle reentry airflow streaks + edge wear near RCC/TE
+    geo_panel_tone = (_hash2d(panel_col + diag_side, band_idx, seed=71) - 0.5) * 0.044
+    s_broad = _fbm_2d(lu, lv, base_u=6.0, base_v=6.0, seed=307, octaves=3)
+    s_streak = _fbm_2d(lu, lv, base_u=38.0, base_v=4.2, seed=409, octaves=4)
+    edge_soot = 0.020 * (np.clip((lv - 0.88) / 0.12, 0.0, 1.0) + 0.6 * np.clip((0.08 - lv) / 0.08, 0.0, 1.0))
+
+    sw_base = (
+        dds_mean
+        + geo_panel_tone
+        + hatch_tone
+        + bevel_h
+        + bevel_v
+        + 0.016 * (s_broad - 0.5)
+        - 0.022 * np.clip(s_streak - 0.46, 0.0, 1.0)
+        - edge_soot
+    )
+    seam_dark_sw = np.clip(0.19 * geo_groove, 0.0, 0.24)
+    for c_i in range(3):
+        ch_val = np.clip((sw_base + dds_grain_delta[:, :, c_i]) * (1.0 - seam_dark_sw), 0.0, 1.0)
+        stock_white_rgb[m_skin, c_i] = ch_val[m_skin]
+    stock_white_sm[m_skin] = 0.012
+
+    # Matched subtle normal map for Stock Geometric White (only geometric seams & hatches, zero 24x24 tiles!)
+    h_stock_skin = (
+        0.50
+        + hatch_h
+        - 0.18 * geo_groove
+        + 0.012 * (bevel_h + bevel_v) * 15.0
+        - 0.012 * (dds_grain_delta[:, :, 0] * 4.0)
+    )
+    height_stock[m_skin] = h_stock_skin[m_skin]
+
+    # 6. BLEND 3D CYCLES AO/NORMAL & SAVE ALL 5 SHARED OOPS WING TEXTURES
     ao_gain = 0.74 + 0.26 * np.clip(ao_3d[:, :, np.newaxis], 0.0, 1.0)
     white_final = _linear_to_srgb(_srgb_to_linear(white_rgb) * ao_gain)
-    smooth_white_final = _linear_to_srgb(_srgb_to_linear(smooth_white_rgb) * ao_gain)
+    stock_white_final = _linear_to_srgb(_srgb_to_linear(stock_white_rgb) * ao_gain)
     dark_final = _linear_to_srgb(_srgb_to_linear(dark_rgb) * ao_gain)
 
     detail_nrm = _height_to_normal(height, strength=3.4)
     combined_nrm = _blend_normals_rnm(np.clip(nrm_3d, 0.0, 1.0), detail_nrm)
 
-    detail_smooth_nrm = _height_to_normal(height_smooth, strength=3.4)
-    combined_smooth_nrm = _blend_normals_rnm(np.clip(nrm_3d, 0.0, 1.0), detail_smooth_nrm)
+    detail_stock_nrm = _height_to_normal(height_stock, strength=2.6)
+    combined_stock_nrm = _blend_normals_rnm(np.clip(nrm_3d, 0.0, 1.0), detail_stock_nrm)
 
     white_rgba = np.empty((H, W, 4), dtype=np.float32)
     white_rgba[:, :, :3] = np.clip(white_final, 0.0, 1.0)
     white_rgba[:, :, 3] = np.clip(white_sm, 0.0, 0.85)
 
-    smooth_white_rgba = np.empty((H, W, 4), dtype=np.float32)
-    smooth_white_rgba[:, :, :3] = np.clip(smooth_white_final, 0.0, 1.0)
-    smooth_white_rgba[:, :, 3] = np.clip(smooth_white_sm, 0.0, 0.85)
+    stock_white_rgba = np.empty((H, W, 4), dtype=np.float32)
+    stock_white_rgba[:, :, :3] = np.clip(stock_white_final, 0.0, 1.0)
+    stock_white_rgba[:, :, 3] = np.clip(stock_white_sm, 0.0, 0.85)
 
     dark_rgba = np.empty((H, W, 4), dtype=np.float32)
     dark_rgba[:, :, :3] = np.clip(dark_final, 0.0, 1.0)
@@ -984,25 +1214,106 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
     nrm_rgba = np.ones((H, W, 4), dtype=np.float32)
     nrm_rgba[:, :, :3] = combined_nrm
 
-    nrm_smooth_rgba = np.ones((H, W, 4), dtype=np.float32)
-    nrm_smooth_rgba[:, :, :3] = combined_smooth_nrm
+    nrm_stock_rgba = np.ones((H, W, 4), dtype=np.float32)
+    nrm_stock_rgba[:, :, :3] = combined_stock_nrm
 
     PARTS_OUT_DIR.mkdir(parents=True, exist_ok=True)
     DEBUG_OUT_DIR.mkdir(parents=True, exist_ok=True)
     _save_png_array(white_rgba, PARTS_OUT_DIR / f"{DIFF_WHITE_STEM}.png", has_alpha=True)
-    _save_png_array(smooth_white_rgba, PARTS_OUT_DIR / f"{DIFF_SMOOTH_WHITE_STEM}.png", has_alpha=True)
+    _save_png_array(stock_white_rgba, PARTS_OUT_DIR / f"{DIFF_STOCK_WHITE_STEM}.png", has_alpha=True)
     _save_png_array(dark_rgba, PARTS_OUT_DIR / f"{DIFF_DARK_STEM}.png", has_alpha=True)
     _save_png_array(nrm_rgba, PARTS_OUT_DIR / f"{NRM_STEM}.png", has_alpha=False)
-    _save_png_array(nrm_smooth_rgba, PARTS_OUT_DIR / f"{NRM_SMOOTH_STEM}.png", has_alpha=False)
+    _save_png_array(nrm_stock_rgba, PARTS_OUT_DIR / f"{NRM_STOCK_STEM}.png", has_alpha=False)
+
+    # Clean up deprecated v1 smooth-white filenames if present
+    for old_name in ("bigs_wings_smooth_white_DIFF.png", "bigs_wings_smooth_NRM.png"):
+        (PARTS_OUT_DIR / old_name).unlink(missing_ok=True)
+
+    # 7. GENERATE `GameData/OOPS_Patches/Textures/ShuttleWings_WhiteTiled.png` FOR ALL 5 STOCK BIG-S PARTS
+    # Uses the exact pixel-accurate white-TPS mask (derived from ShuttleWings.dds vs ShuttleWings_Dark.png)
+    # and paints our exact Shuttle White (Tiled) 6-bay quilted AFRSI pattern at exact 7.032 m/UV physical scale
+    # (7.091 bays/UV, aligned to Delta root U=0.0043 & TE V=0.9497) while preserving 100% of dark RCC/trim/caps!
+    dark_stock_ksp = _load_image_raw_rgba(STOCK_DARK_TEX, flip_v=False)
+    dds_luma = 0.299 * dds_ksp[:, :, 0] + 0.587 * dds_ksp[:, :, 1] + 0.114 * dds_ksp[:, :, 2]
+    diff_dk = np.linalg.norm(dds_ksp[:, :, :3] - dark_stock_ksp[:, :, :3], axis=2)
+    # Crisp anti-aliased mask restricted strictly to the white TPS deck islands across all 5 stock parts
+    white_tps_mask = np.where(diff_dk > 0.10, np.clip((dds_luma - 0.34) / 0.14, 0.0, 1.0), 0.0).astype(np.float32)
+
+    # Exact physical meter scale matching oopsBigSWingSquare (1 bay = 0.9917 m, ShuttleWings.dds = 7.032 m/UV)
+    bays_per_uv = 7.032 / (5.95 / 6.0)  # 7.09109 bays per full UV unit
+    tu_st = (U - 0.0043) * bays_per_uv
+    tv_st = (0.9497 - V) * bays_per_uv
+
+    st_bu = np.floor(tu_st)
+    st_bv = np.floor(tv_st)
+    st_fu = tu_st - st_bu
+    st_fv = tv_st - st_bv
+    st_major = np.maximum(
+        np.clip(1.0 - np.minimum(st_fu, 1.0 - st_fu) / 0.011, 0.0, 1.0),
+        np.clip(1.0 - np.minimum(st_fv, 1.0 - st_fv) / 0.011, 0.0, 1.0),
+    )
+
+    st_sub_v = tv_st * 2.0
+    st_sub_u = tu_st * 2.0 + 0.5 * (np.floor(st_sub_v) % 2.0)
+    st_sbu = np.floor(st_sub_u)
+    st_sbv = np.floor(st_sub_v)
+    st_sfu = st_sub_u - st_sbu
+    st_sfv = st_sub_v - st_sbv
+    st_sub = np.maximum(
+        np.clip(1.0 - np.minimum(st_sfu, 1.0 - st_sfu) / 0.014, 0.0, 1.0),
+        np.clip(1.0 - np.minimum(st_sfv, 1.0 - st_sfv) / 0.014, 0.0, 1.0),
+    )
+
+    st_tv_idx = np.floor(tv_st * 4.0)
+    st_tu_sh = tu_st * 4.0 + 0.5 * (st_tv_idx % 2.0)
+    st_tu_idx = np.floor(st_tu_sh)
+    st_tfu = st_tu_sh - st_tu_idx
+    st_tfv = (tv_st * 4.0) - st_tv_idx
+    st_tile = np.maximum(
+        np.clip(1.0 - np.minimum(st_tfu, 1.0 - st_tfu) / 0.055, 0.0, 1.0),
+        np.clip(1.0 - np.minimum(st_tfv, 1.0 - st_tfv) / 0.055, 0.0, 1.0),
+    )
+
+    st_riv_u = (np.abs(st_fu - 0.032) < 0.008) | (np.abs(st_fu - 0.968) < 0.008)
+    st_riv_v = np.abs(((st_fv * 8.0) % 1.0) - 0.5) < 0.11
+    st_rivets = st_riv_u & st_riv_v & (st_fv > 0.06) & (st_fv < 0.94)
+
+    st_streak = _fbm_2d(U, V, base_u=48.0, base_v=5.5, seed=101, octaves=4)
+    st_grain = _fbm_2d(U, V, base_u=112.0, base_v=112.0, seed=211, octaves=3)
+    st_ptone = _hash2d(st_bu, st_bv, seed=17) - 0.5
+    st_stone = _hash2d(st_sbu, st_sbv, seed=39) - 0.5
+    st_ttone = _hash2d(st_tu_idx, st_tv_idx, seed=53) - 0.5
+
+    # Match exact OOPS Shuttle White (Tiled) luminance & AO floor so stock + OOPS blend 100% seamlessly
+    st_base = (
+        0.676
+        + 0.022 * st_ptone
+        + 0.012 * st_stone
+        + 0.007 * (st_ttone * 0.5)
+        - 0.024 * np.clip(st_streak - 0.45, 0.0, 1.0)
+        + 0.012 * (st_grain - 0.5)
+    )
+    st_seam = np.clip(0.22 * st_major + 0.10 * st_sub + 0.035 * st_tile, 0.0, 0.30)
+    st_seam = np.where(st_rivets, np.maximum(st_seam, 0.16), st_seam)
+    st_tiled_rgb = np.empty((H, W, 3), dtype=np.float32)
+    st_tiled_rgb[:, :, 0] = np.clip(st_base * (1.0 - st_seam) * 1.000, 0.0, 1.0)
+    st_tiled_rgb[:, :, 1] = np.clip(st_base * (1.0 - st_seam) * 1.002, 0.0, 1.0)
+    st_tiled_rgb[:, :, 2] = np.clip(st_base * (1.0 - st_seam) * 1.000, 0.0, 1.0)
+
+    stock_tiled_rgba = dds_ksp.copy()
+    m3 = white_tps_mask[:, :, np.newaxis]
+    stock_tiled_rgba[:, :, :3] = dds_ksp[:, :, :3] * (1.0 - m3) + st_tiled_rgb * m3
+    # Keep matte Alpha=3/255 on white tiled deck (prevents PNG A=0 RGB stripping while matching OOPS matte white)
+    stock_tiled_rgba[:, :, 3] = dds_ksp[:, :, 3] * (1.0 - white_tps_mask) + 0.012 * white_tps_mask
+    _save_png_array(stock_tiled_rgba, STOCK_WHITE_TILED_TEX, has_alpha=True)
 
     def _down4(img_rgba: np.ndarray) -> np.ndarray:
         return img_rgba.reshape((512, 4, 512, 4, 4)).mean(axis=(1, 3))
 
-    q_tl = _down4(white_rgba)
-    q_tr = _down4(dark_rgba)
-    q_bl_a = _down4(white_rgba)[:, :, 3:4]
-    q_bl = np.concatenate([q_bl_a, q_bl_a, q_bl_a, np.ones((512, 512, 1), dtype=np.float32)], axis=2)
-    q_br = _down4(nrm_rgba)
+    q_tl = _down4(stock_white_rgba)
+    q_tr = _down4(white_rgba)
+    q_bl = _down4(dark_rgba)
+    q_br = _down4(nrm_stock_rgba)
     preview = np.ones((1024, 1024, 4), dtype=np.float32)
     preview[512:1024, 0:512, :3] = q_tl[:, :, :3]
     preview[512:1024, 512:1024, :3] = q_tr[:, :, :3]
@@ -1013,11 +1324,13 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
     _save_png_array(preview, DEBUG_OUT_DIR / "bigs_wings_atlas_preview.png", has_alpha=False)
 
     w_a = white_rgba[:, :, 3] * 255.0
+    sw_a = stock_white_rgba[:, :, 3] * 255.0
     d_a = dark_rgba[:, :, 3] * 255.0
     print(
-        f"[Textures] Saved {DIFF_WHITE_STEM}.png (Alpha {w_a.min():.0f}/{w_a.mean():.0f}/{w_a.max():.0f}), "
-        f"{DIFF_SMOOTH_WHITE_STEM}.png, {DIFF_DARK_STEM}.png (Alpha {d_a.min():.0f}/{d_a.mean():.0f}/{d_a.max():.0f}), "
-        f"{NRM_STEM}.png, {NRM_SMOOTH_STEM}.png in {time.monotonic() - t0:.1f}s"
+        f"[Textures] Saved {DIFF_WHITE_STEM}.png (A {w_a.min():.0f}/{w_a.mean():.0f}/{w_a.max():.0f}), "
+        f"{DIFF_STOCK_WHITE_STEM}.png (A {sw_a.min():.0f}/{sw_a.mean():.0f}/{sw_a.max():.0f}), "
+        f"{DIFF_DARK_STEM}.png (A {d_a.min():.0f}/{d_a.mean():.0f}/{d_a.max():.0f}), "
+        f"{NRM_STEM}.png, {NRM_STOCK_STEM}.png + {STOCK_WHITE_TILED_TEX.name} in {time.monotonic() - t0:.1f}s"
     )
 
 
@@ -1448,7 +1761,7 @@ def _make_empty(name: str, coll: Any, parent: Any = None) -> Any:
 
 
 def export_all_parts() -> dict[tuple[str, str], Any]:
-    """Export all 4 `.mu` files (each containing CurvedLE/FlatLE/FlatSlab + per-variant colliders) & `.cfg`s."""
+    """Export all 4 connector `.mu`s (Edge x Side) + 3 delta `.mu`s (Edge x Tip) + `.cfg`s + mirrored patch."""
     addon_utils.enable("io_object_mu", default_set=False, persistent=False)
     from io_object_mu.export_mu import export as mu_export  # type: ignore[import-not-found]
 
@@ -1464,35 +1777,44 @@ def export_all_parts() -> dict[tuple[str, str], Any]:
 
         tri_summary = []
         for style in EDGE_STYLES:
-            mesh_datablock_name = f"{spec.part_id}_{style}_Mesh"
-            wing_mesh = build_wing_mesh(spec, mesh_datablock_name, style=style, bake_master_single_side=False)
-            wing_mesh.materials.clear()
-            wing_mesh.materials.append(ksp_mat)
-            if len(wing_mesh.polygons) > 0:
-                wing_mesh.polygons.foreach_set("material_index", [0] * len(wing_mesh.polygons))
-            wing_mesh.calc_loop_triangles()
-            wing_mesh.update()
+            # Parent empty `WingMesh_<style>` controlled by `edgeSwitch` (100% backward-compatible with Helios 2!)
+            edge_node = _make_empty(spec.edge_mesh_name(style), coll_exp, model)
+            for side_style in SIDE_STYLES:
+                mesh_datablock_name = f"{spec.part_id}_{style}_{side_style}_Mesh"
+                wing_mesh = build_wing_mesh(
+                    spec, mesh_datablock_name, style=style, side_style=side_style, bake_master_single_side=False
+                )
+                wing_mesh.materials.clear()
+                wing_mesh.materials.append(ksp_mat)
+                if len(wing_mesh.polygons) > 0:
+                    wing_mesh.polygons.foreach_set("material_index", [0] * len(wing_mesh.polygons))
+                wing_mesh.calc_loop_triangles()
+                wing_mesh.update()
 
-            # Blender appends .NNN if name exists; io_object_mu strips .NNN -> exact Unity name `WingMesh_<style>`
-            wing_obj = bpy.data.objects.new(spec.edge_mesh_name(style), wing_mesh)
-            wing_obj.rotation_mode = "QUATERNION"
-            coll_exp.objects.link(wing_obj)
-            wing_obj.parent = model
+                # Exact Unity transform names `Side_Flat` / `Side_Curved` controlled by orthogonal `sideSwitch`
+                side_obj = bpy.data.objects.new(spec.side_mesh_name(side_style), wing_mesh)
+                side_obj.rotation_mode = "QUATERNION"
+                coll_exp.objects.link(side_obj)
+                side_obj.parent = edge_node
 
-            # Per-variant convex MeshCollider parented under WingMesh_<style> so B9PartSwitch activates
-            # the exact matching collider when toggling CurvedLE / FlatLE / FlatSlab!
-            col_mesh = build_collider_mesh(spec, f"{spec.part_id}_{style}_ColMesh", style=style)
-            col_obj = bpy.data.objects.new(spec.edge_collider_name(style), col_mesh)
-            col_obj.rotation_mode = "QUATERNION"
-            coll_exp.objects.link(col_obj)
-            col_obj.parent = wing_obj
-            bpy.context.view_layer.objects.active = col_obj
-            col_obj.muproperties.collider = "MU_COL_MESH"
-            col_obj.muproperties.isTrigger = False
-            col_obj.muproperties.separate = True
+                col_mesh = build_collider_mesh(
+                    spec, f"{spec.part_id}_{style}_{side_style}_ColMesh", style=style, side_style=side_style
+                )
+                col_obj = bpy.data.objects.new(spec.edge_collider_name(style, side_style), col_mesh)
+                col_obj.rotation_mode = "QUATERNION"
+                coll_exp.objects.link(col_obj)
+                col_obj.parent = side_obj
+                bpy.context.view_layer.objects.active = col_obj
+                col_obj.muproperties.collider = "MU_COL_MESH"
+                col_obj.muproperties.isTrigger = False
+                col_obj.muproperties.separate = True
 
-            exported_meshes[(spec.part_id, style)] = wing_mesh
-            tri_summary.append(f"{style}={len(wing_mesh.loop_triangles)}t/{len(col_mesh.polygons)}c")
+                exported_meshes[(spec.part_id, f"{style}:{side_style}")] = wing_mesh
+                if side_style == "FlatSide":
+                    exported_meshes[(spec.part_id, style)] = wing_mesh
+                tri_summary.append(
+                    f"{style}/{side_style[:4]}={len(wing_mesh.loop_triangles)}t/{len(col_mesh.polygons)}c"
+                )
 
         bpy.context.view_layer.update()
 
@@ -1533,8 +1855,8 @@ def export_all_parts() -> dict[tuple[str, str], Any]:
                 dmesh.calc_loop_triangles()
                 dmesh.update()
 
-                # Exact Unity transform names `Tip_Sharp` / `Tip_Clipped` (io_object_mu strips Blender's .NNN suffix)
-                tip_unity_name = "Tip_Sharp" if tip_style == "SharpCorner" else "Tip_Clipped"
+                # Exact Unity transform names `Tip_FlushCorner` / `Tip_Sharp` / `Tip_Clipped`
+                tip_unity_name = DELTA_TIP_UNITY_NAMES[tip_style]
                 tip_obj = bpy.data.objects.new(tip_unity_name, dmesh)
                 tip_obj.rotation_mode = "QUATERNION"
                 coll_exp.objects.link(tip_obj)
@@ -1554,7 +1876,7 @@ def export_all_parts() -> dict[tuple[str, str], Any]:
 
                 exported_meshes[(dspec.part_id, f"{edge_style}:{tip_style}")] = dmesh
                 tri_summary.append(
-                    f"{edge_style}/{tip_style[:4]}={len(dmesh.loop_triangles)}t/{len(col_mesh.polygons)}c"
+                    f"{edge_style}/{tip_style[:5]}={len(dmesh.loop_triangles)}t/{len(col_mesh.polygons)}c"
                 )
 
         bpy.context.view_layer.update()
@@ -1576,6 +1898,13 @@ def export_all_parts() -> dict[tuple[str, str], Any]:
         cfg_path = PARTS_OUT_DIR / f"{dspec.part_id}.cfg"
         cfg_path.write_text(cfg_text, encoding="utf-8")
         print(f"[CFG]    Wrote {cfg_path.name} ({len(cfg_text.splitlines())} lines)")
+
+    # Mirror BigS_DarkThermal.cfg cleanly into GameData/OOPS_Patches/
+    patch_src = _ROOT / "mods" / "OOPS_Patches" / "GameData" / "BigS_DarkThermal.cfg"
+    patch_dst = KSP_GAMEDATA / "OOPS_Patches" / "BigS_DarkThermal.cfg"
+    if patch_src.exists():
+        patch_dst.write_text(patch_src.read_text(encoding="utf-8"), encoding="utf-8")
+        print(f"[Patch]  Mirrored {patch_dst}")
 
     bpy.ops.wm.save_as_mainfile(filepath=str(DEBUG_OUT_DIR / "bigs_wings_export.blend"))
     return exported_meshes
@@ -1972,10 +2301,10 @@ def render_showcases(
         PARTS_OUT_DIR / f"{DIFF_WHITE_STEM}.png",
         PARTS_OUT_DIR / f"{NRM_STEM}.png",
     )
-    mat_smooth_white = _make_cycles_baked_material(
-        "Cycles_StockWhiteSmooth",
-        PARTS_OUT_DIR / f"{DIFF_SMOOTH_WHITE_STEM}.png",
-        PARTS_OUT_DIR / f"{NRM_SMOOTH_STEM}.png",
+    mat_stock_white = _make_cycles_baked_material(
+        "Cycles_StockWhiteGeo",
+        PARTS_OUT_DIR / f"{DIFF_STOCK_WHITE_STEM}.png",
+        PARTS_OUT_DIR / f"{NRM_STOCK_STEM}.png",
     )
     mat_dark = _make_cycles_baked_material(
         "Cycles_DarkThermal",
@@ -1986,7 +2315,8 @@ def render_showcases(
 
     finish_mats = {
         "white": mat_white,
-        "smooth": mat_smooth_white,
+        "smooth": mat_stock_white,
+        "stock": mat_stock_white,
         "dark": mat_dark,
     }
     show_meshes: dict[tuple[str, str, str], Any] = {}
@@ -2038,6 +2368,302 @@ def render_showcases(
     def _clear(objs: list[Any]) -> None:
         for o in objs:
             bpy.data.objects.remove(o, do_unlink=True)
+
+    # -------------------------------------------------------------------------
+    # V2 POLISH VERIFICATION SHEETS (`scratch/bigs_v2_renders/`)
+    # -------------------------------------------------------------------------
+    if render_mode in ("v2_verify", "all"):
+        SCRATCH_V2_RENDERS_DIR.mkdir(parents=True, exist_ok=True)
+        v2_dir = SCRATCH_V2_RENDERS_DIR / "panels"
+        v2_dir.mkdir(parents=True, exist_ok=True)
+
+        addon_utils.enable("io_object_mu", default_set=False, persistent=False)
+        from io_object_mu.mu import Mu  # type: ignore[import-not-found]
+
+        def _load_any_mu_uv(mu_path: Path, mat: Any) -> Any:
+            mu = Mu()
+            if not mu.read(str(mu_path)):
+                raise RuntimeError(f"Failed to read {mu_path}")
+            v_out: list[tuple[float, float, float]] = []
+            uv_out: list[tuple[float, float]] = []
+            f_out: list[tuple[int, int, int]] = []
+
+            def _walk(obj: Any, pm: Matrix, is_root: bool) -> None:
+                t = obj.transform
+                pos = (0.0, 0.0, 0.0) if is_root else t.localPosition
+                m = pm @ Matrix.LocRotScale(Vector(pos), Quaternion(t.localRotation), Vector(t.localScale))
+                sm = getattr(obj, "shared_mesh", None)
+                if sm is not None and getattr(obj, "renderer", None) is not None and sm.verts:
+                    base = len(v_out)
+                    for vv in sm.verts:
+                        wv = m @ Vector(vv)
+                        v_out.append((wv.x, wv.y, wv.z))
+                    for uv in sm.uvs:
+                        uv_out.append((uv[0], uv[1]))
+                    for sub in sm.submeshes:
+                        for tri in sub:
+                            f_out.append((base + tri[0], base + tri[1], base + tri[2]))
+                for ch in obj.children:
+                    _walk(ch, m, False)
+
+            _walk(mu.obj, Matrix.Identity(4), True)
+            em = bpy.data.meshes.new(f"V2_{mu_path.stem}_{mat.name}")
+            em.from_pydata(v_out, [], f_out)
+            uvl = em.uv_layers.new(name="UVMap")
+            for poly in em.polygons:
+                poly.use_smooth = True
+                for li in poly.loop_indices:
+                    uvl.data[li].uv = uv_out[em.loops[li].vertex_index]
+            em.materials.append(mat)
+            em.update()
+            return em
+
+        mat_st_geo = _make_cycles_baked_material("Cycles_V2_StockGeo", STOCK_WHITE_TEX, nrm_path=None, flip_v=True)
+        mat_st_tiled = _make_cycles_baked_material("Cycles_V2_StockTiled", STOCK_WHITE_TILED_TEX, nrm_path=None, flip_v=False)
+        mat_st_dark = _make_cycles_baked_material("Cycles_V2_StockDark", STOCK_DARK_TEX, nrm_path=None, flip_v=False)
+        mat_el_w = _make_cycles_baked_material(
+            "Cycles_V2_ElevWhite", ELEVONS_OUT_DIR / "bigs_elevons_white_DIFF.png", nrm_path=None
+        )
+
+        st_delta_meshes = {
+            "stock": _load_any_mu_uv(STOCK_DELTA_MU, mat_st_geo),
+            "white": _load_any_mu_uv(STOCK_DELTA_MU, mat_st_tiled),
+            "dark": _load_any_mu_uv(STOCK_DELTA_MU, mat_st_dark),
+        }
+        st_tiled_all = {
+            "delta": st_delta_meshes["white"],
+            "strake": _load_any_mu_uv(STOCK_WINGS_DIR / "ShuttleStrake.mu", mat_st_tiled),
+            "elev1": _load_any_mu_uv(STOCK_WINGS_DIR / "ShuttleElevonA.mu", mat_st_tiled),
+            "elev2": _load_any_mu_uv(STOCK_WINGS_DIR / "ShuttleElevonB.mu", mat_st_tiled),
+            "rudder": _load_any_mu_uv(STOCK_WINGS_DIR / "ShuttleRudder.mu", mat_st_tiled),
+        }
+        oops_elev_l = (
+            _load_any_mu_uv(ELEVONS_OUT_DIR / "oopsBigSElevonLarge.mu", mat_el_w)
+            if (ELEVONS_OUT_DIR / "oopsBigSElevonLarge.mu").exists()
+            else None
+        )
+
+        def _spawn_mesh(
+            mesh_obj: Any,
+            name: str,
+            loc: tuple[float, float, float],
+            extra_rot_deg: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        ) -> Any:
+            obj = bpy.data.objects.new(name, mesh_obj)
+            obj.location = Vector(loc)
+            q_base = Quaternion((1.0, 0.0, 0.0), math.radians(-90.0))
+            q_extra = Euler([math.radians(a) for a in extra_rot_deg], "XYZ").to_quaternion()
+            obj.rotation_mode = "QUATERNION"
+            obj.rotation_quaternion = q_extra @ q_base
+            coll.objects.link(obj)
+            return obj
+
+        # ------------------------------------------------------------------
+        # SHEET 1: Stock Geometric White Derivation + Tiled Seam Closeups
+        # ------------------------------------------------------------------
+        sw_dds = _load_image_raw_rgba(STOCK_WHITE_TEX, flip_v=True)
+        sw_tiled_st = _load_image_raw_rgba(STOCK_WHITE_TILED_TEX, flip_v=False)
+        oo_geo = _load_image_raw_rgba(PARTS_OUT_DIR / f"{DIFF_STOCK_WHITE_STEM}.png", flip_v=False)
+        oo_tiled = _load_image_raw_rgba(PARTS_OUT_DIR / f"{DIFF_WHITE_STEM}.png", flip_v=False)
+
+        p1a = v2_dir / "v2_1a_swatch_stock_geo.png"
+        _build_unlit_swatch_panel(sw_dds, oo_geo, is_dark=False, out_path=p1a)
+
+        p1b = v2_dir / "v2_1b_swatch_tiled.png"
+        _build_unlit_swatch_panel(sw_tiled_st, oo_tiled, is_dark=False, out_path=p1b)
+
+        # Panel 1C: 3D Seam Closeup — Stock Delta (Stock Geometric White) + OOPS Square (Stock Geometric White)
+        o1c = [
+            _spawn("oopsBigSWingSquare", "CurvedLE:FlatSide", "stock", (5.95, 0.0, 0.0)),
+            _spawn_mesh(st_delta_meshes["stock"], "V2_StockDelta_Geo", (0.0, 0.0, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-0.8, 7.6, 5.4), (0.35, 0.65, 0.0), lens=44.0)
+        p1c = v2_dir / "v2_1c_seam_geo_white.png"
+        bpy.context.scene.render.filepath = str(p1c)
+        bpy.ops.render.render(write_still=True)
+        _clear(o1c)
+
+        # Panel 1D: 3D Seam Closeup — Stock Delta (ShuttleWhiteTiled) + OOPS Square (ShuttleWhite Tiled)
+        o1d = [
+            _spawn("oopsBigSWingSquare", "CurvedLE:FlatSide", "white", (5.95, 0.0, 0.0)),
+            _spawn_mesh(st_delta_meshes["white"], "V2_StockDelta_Tiled", (0.0, 0.0, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-0.8, 7.6, 5.4), (0.35, 0.65, 0.0), lens=44.0)
+        p1d = v2_dir / "v2_1d_seam_tiled_white.png"
+        bpy.context.scene.render.filepath = str(p1d)
+        bpy.ops.render.render(write_still=True)
+        _clear(o1d)
+
+        _composite_2x2_sheet(
+            [p1a, p1b, p1c, p1d],
+            [
+                "UNLIT 1x1 SWATCH - STOCK ShuttleWings.dds vs OOPS STOCK GEOMETRIC WHITE",
+                "UNLIT 1x1 SWATCH - STOCK ShuttleWings_WhiteTiled vs OOPS SHUTTLE WHITE (TILED)",
+                "3D SEAM CLOSEUP - OOPS SQUARE (L) + STOCK BIG-S DELTA (R) [STOCK GEOMETRIC WHITE]",
+                "3D SEAM CLOSEUP - OOPS SQUARE (L) + STOCK BIG-S DELTA (R) [TILED WHITE 1x1 SCALE]",
+            ],
+            "BIG-S V2 TEXTURE CALIBRATION - STOCK GEOMETRIC WHITE & STOCK TILED WHITE SEAM VERIFICATION",
+            "bigs_wings_stock_white_DIFF.png (derived from ShuttleWings.dds) | ShuttleWings_WhiteTiled.png (7.032 m/UV physical match)",
+            SCRATCH_V2_RENDERS_DIR / "01_stock_white_and_seam.png",
+        )
+
+        # ------------------------------------------------------------------
+        # SHEET 2: Stock wingShuttleDelta 3 Finishes x Shape Toggle + All 5 Stock Parts Tiled
+        # ------------------------------------------------------------------
+        # Panel 2A: Stock wingShuttleDelta (StockCurved) in all 3 finishes
+        o2a = [
+            _spawn_mesh(st_delta_meshes["stock"], "V2_Curved_Geo", (6.2, 0.0, 0.0)),
+            _spawn_mesh(st_delta_meshes["white"], "V2_Curved_Tiled", (0.2, 0.0, 0.0)),
+            _spawn_mesh(st_delta_meshes["dark"], "V2_Curved_Dark", (-5.8, 0.0, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-1.8, 16.0, 10.6), (-1.9, 0.6, 0.0), lens=38.0)
+        p2a = v2_dir / "v2_2a_stock_curved_3fin.png"
+        bpy.context.scene.render.filepath = str(p2a)
+        bpy.ops.render.render(write_still=True)
+        _clear(o2a)
+
+        # Panel 2B: Stock wingShuttleDelta toggled to Flush Triangle (FlushElevonTE + FlushCorner) in all 3 finishes
+        o2b = [
+            _spawn("oopsBigSDelta6x6", "CurvedTE:FlushCorner", "stock", (6.8, 0.0, 0.0)),
+            _spawn("oopsBigSDelta6x6", "CurvedTE:FlushCorner", "white", (0.2, 0.0, 0.0)),
+            _spawn("oopsBigSDelta6x6", "CurvedTE:FlushCorner", "dark", (-6.4, 0.0, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-2.6, 17.5, 11.4), (-2.5, 0.6, 0.0), lens=38.0)
+        p2b = v2_dir / "v2_2b_flush_tri_3fin.png"
+        bpy.context.scene.render.filepath = str(p2b)
+        bpy.ops.render.render(write_still=True)
+        _clear(o2b)
+
+        # Panel 2C: Shape Toggle Alignment Check (all 4 wingShuttleDelta shapeSwitch options on identical Y=-2.1867 datum)
+        o2c = [
+            _spawn_mesh(st_delta_meshes["stock"], "V2_Shape_Curved", (10.5, 0.0, 0.0)),
+            _spawn("oopsBigSDelta6x6", "CurvedTE:FlushCorner", "stock", (3.8, 0.0, 0.0)),
+            _spawn("oopsBigSDelta6x6", "FlushTE:FlushCorner", "stock", (-2.8, 0.0, 0.0)),
+            _spawn("oopsBigSDelta6x6", "FlatSlab:FlushCorner", "stock", (-9.4, 0.0, 0.0)),
+        ]
+        cam_data.type = "ORTHO"
+        cam_data.ortho_scale = 28.0
+        cam_obj.location = Vector((-1.6, 0.75, 18.0))
+        cam_obj.rotation_euler = Euler((0.0, 0.0, 0.0), "XYZ")
+        p2c = v2_dir / "v2_2c_shape_toggle_ortho.png"
+        bpy.context.scene.render.filepath = str(p2c)
+        bpy.ops.render.render(write_still=True)
+        cam_data.type = "PERSP"
+        _clear(o2c)
+
+        # Panel 2D: All 5 Stock Big-S Parts rendered in new `ShuttleWhiteTiled` finish
+        o2d = [
+            _spawn_mesh(st_tiled_all["delta"], "V2_All5_Delta", (5.5, 0.2, 0.0)),
+            _spawn_mesh(st_tiled_all["strake"], "V2_All5_Strake", (-1.5, 0.2, 0.0)),
+            _spawn_mesh(st_tiled_all["elev2"], "V2_All5_Elev2", (3.5, -2.5, 0.0)),
+            _spawn_mesh(st_tiled_all["elev1"], "V2_All5_Elev1", (0.6, -2.5, 0.0)),
+            _spawn_mesh(st_tiled_all["rudder"], "V2_All5_Rudder", (-4.2, -0.2, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-1.8, 14.5, 10.2), (-1.4, -0.1, 0.0), lens=38.0)
+        p2d = v2_dir / "v2_2d_all5_stock_tiled.png"
+        bpy.context.scene.render.filepath = str(p2d)
+        bpy.ops.render.render(write_still=True)
+        _clear(o2d)
+
+        _composite_2x2_sheet(
+            [p2a, p2b, p2c, p2d],
+            [
+                "STOCK wingShuttleDelta (StockCurved) - GEO WHITE (L) | TILED (C) | DARK (R)",
+                "STOCK wingShuttleDelta (FlushElevonTE) - GEO WHITE (L) | TILED (C) | DARK (R)",
+                "TOP ORTHO ALIGNMENT - StockCurved | FlushElevonTE | FlushForeAftTE | FlushFlatSlab",
+                "ALL 5 STOCK BIG-S PARTS IN ShuttleWhiteTiled (Delta, Strake, Elevon 1 & 2, Rudder)",
+            ],
+            "STOCK BIG-S DELTA WING - B9 SHAPE SWITCH & 3-FINISH SUITE (wingShuttleDelta + ALL 5 STOCK PARTS)",
+            "Save-safe defaults (StockCurved + Stock Geometric White) | Exact 0.000 m root/chord/thickness alignment | Zero UV distortion",
+            SCRATCH_V2_RENDERS_DIR / "02_stock_delta_variants.png",
+        )
+
+        # ------------------------------------------------------------------
+        # SHEET 3: Corner/Edge Matrix + Non-Thinning Flush Delta + Helios 2 Exact Layout
+        # ------------------------------------------------------------------
+        # Panel 3A: 2x2 Square Connector Corner Matrix (Type C 3.75m for crisp close framing)
+        # Front row (closer to +Y camera): FlatLE+FlatSide (L), FlatLE+CurvedSide (R)
+        # Back row: CurvedLE+FlatSide (L), CurvedLE+CurvedSide (R)
+        o3a = [
+            _spawn("oopsBigSWingSquare375", "FlatLE:FlatSide", "stock", (4.5, +2.6, 0.0)),
+            _spawn("oopsBigSWingSquare375", "FlatLE:CurvedSide", "stock", (-0.6, +2.6, 0.0)),
+            _spawn("oopsBigSWingSquare375", "CurvedLE:FlatSide", "stock", (4.5, -2.5, 0.0)),
+            _spawn("oopsBigSWingSquare375", "CurvedLE:CurvedSide", "stock", (-0.6, -2.5, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-4.2, 12.2, 7.6), (0.0, 0.1, 0.0), lens=40.0)
+        p3a = v2_dir / "v2_3a_square_corner_matrix.png"
+        bpy.context.scene.render.filepath = str(p3a)
+        bpy.ops.render.render(write_still=True)
+        _clear(o3a)
+
+        # Panel 3B: Flush Delta Corner Macro — FlushTE+FlushCorner vs FlushTE+SharpCorner mated to Square(FlatLE+FlatSide)!
+        # Camera positioned aft-outboard looking right at the outer trailing corner junction!
+        o3b = [
+            # Left pair (camera right / +X): FlushCorner mated to FlatLE Square -> ZERO wedge gap!
+            _spawn("oopsBigSWingSquare", "FlatLE:FlatSide", "stock", (8.2, 0.0, 0.0)),
+            _spawn("oopsBigSDelta6x6", "FlushTE:FlushCorner", "stock", (8.2, 5.9469, 0.0)),
+            # Right pair (camera left / -X): SharpCorner (exposed tapered) for contrast
+            _spawn("oopsBigSWingSquare", "FlatLE:FlatSide", "stock", (0.8, 0.0, 0.0)),
+            _spawn("oopsBigSDelta6x6", "FlushTE:SharpCorner", "stock", (0.8, 5.9469, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-9.8, 7.2, 3.2), (-0.5, 3.7, 0.0), lens=46.0)
+        p3b = v2_dir / "v2_3b_delta_flush_corner_macro.png"
+        bpy.context.scene.render.filepath = str(p3b)
+        bpy.ops.render.render(write_still=True)
+        _clear(o3b)
+
+        # Panel 3C: Helios 2 Exact Port Wing Layout (top 3/4 view, Stock Geometric White)
+        # Reproduces SPH/Helios 2.craft exact tiling:
+        #   Aft row (Y=0): Rect(FlatLE+FlatSide, X in [5.95..8.925]) + Square(FlatLE+FlatSide, X in [0..5.95])
+        #                  + Outboard wingShuttleDelta(StockCurved, X in [-4.97..0])
+        #   Mid row (Y=+5.9469): Rect(FlatSlab+FlatSide, X in [5.95..8.925]) + FlushDelta6x6(FlushTE+FlushCorner, X in [0..5.95])
+        #   Fwd row (Y=+11.8938): Delta3x6(FlushTE+FlushCorner, X in [5.95..8.925])
+        def _build_helios2_port_wing(fin: str, flip_bottom: bool = False) -> list[Any]:
+            rot = (180.0, 0.0, 0.0) if flip_bottom else (0.0, 0.0, 0.0)
+            y_sgn = -1.0 if flip_bottom else 1.0
+            items = [
+                _spawn("oopsBigSWingRect", "FlatLE:FlatSide", fin, (8.925, 0.0, 0.0), rot),
+                _spawn("oopsBigSWingSquare", "FlatLE:FlatSide", fin, (5.95, 0.0, 0.0), rot),
+                _spawn_mesh(st_delta_meshes[fin], f"V2_H2_OutDelta_{'B' if flip_bottom else 'T'}", (0.0, 0.0, 0.0), rot),
+                _spawn("oopsBigSWingRect", "FlatSlab:FlatSide", fin, (8.925, y_sgn * 5.9469, 0.0), rot),
+                _spawn("oopsBigSDelta6x6", "FlushTE:FlushCorner", fin, (5.95, y_sgn * 5.9469, 0.0), rot),
+                _spawn("oopsBigSDelta3x6", "FlushTE:FlushCorner", fin, (8.925, y_sgn * 11.8938, 0.0), rot),
+            ]
+            if oops_elev_l is not None:
+                items.append(_spawn_mesh(oops_elev_l, f"V2_H2_Elev1_{'B' if flip_bottom else 'T'}", (4.5, y_sgn * -2.1867, 0.0), rot))
+                items.append(_spawn_mesh(oops_elev_l, f"V2_H2_Elev2_{'B' if flip_bottom else 'T'}", (1.6, y_sgn * -2.1867, 0.0), rot))
+            return items
+
+        o3c = _build_helios2_port_wing("stock", flip_bottom=False)
+        _aim_camera(cam_obj, (-9.2, 16.2, 13.5), (3.2, 3.8, 0.0), lens=36.0)
+        p3c = v2_dir / "v2_3c_helios2_top.png"
+        bpy.context.scene.render.filepath = str(p3c)
+        bpy.ops.render.render(write_still=True)
+        _clear(o3c)
+
+        # Panel 3D: Helios 2 Exact Port Wing Layout — 180-deg Underside Flip (zero inverted normals, zero wedge gap!)
+        floor_obj.hide_render = True
+        o3d = _build_helios2_port_wing("stock", flip_bottom=True)
+        _aim_camera(cam_obj, (-9.2, -16.2, 13.5), (3.2, -3.8, 0.0), lens=36.0)
+        p3d = v2_dir / "v2_3d_helios2_bottom.png"
+        bpy.context.scene.render.filepath = str(p3d)
+        bpy.ops.render.render(write_still=True)
+        _clear(o3d)
+        floor_obj.hide_render = False
+
+        _composite_2x2_sheet(
+            [p3a, p3b, p3c, p3d],
+            [
+                "SQUARE 2x2 CORNERS - Flat+Flat / Flat+Curved (FRONT) | Curved+Flat / Curved+Curved (BACK)",
+                "FLUSH DELTA CORNER MACRO - FlushCorner ZERO GAP (BACK) vs SharpCorner TAPERED (FRONT)",
+                "HELIOS 2 PORT WING LAYOUT - TOP VIEW (Stock Geometric White, Zero Wedge Gaps)",
+                "HELIOS 2 PORT WING LAYOUT - 180-DEG UNDERSIDE FLIP (Outward Normals & Flush Seams)",
+            ],
+            "BIG-S V2 CORNER MATRIX & HELIOS 2 COMPOUND WINGBOX VERIFICATION",
+            "Orthogonal Front x Side Corners | Non-Thinning FlushCorner Delta Mated to FlatLE Square | 0 Inverted Normals",
+            SCRATCH_V2_RENDERS_DIR / "03_corner_and_helios2_layout.png",
+        )
+        print(f"[V2Verify] Rendered 3 verification sheets to {SCRATCH_V2_RENDERS_DIR} in {time.monotonic() - t0:.1f}s")
 
     # -------------------------------------------------------------------------
     # SHEET D: Right-Angle Delta + Smooth White Verification (`scratch/bigs_delta_renders/`)
@@ -2355,7 +2981,7 @@ def render_showcases(
 
         # Panel 4C & 4D: Unlit 1:1 sRGB Albedo Swatch Comparisons (Stock White vs OOPS Smooth White & OOPS Tiled White)
         sw_arr = _load_image_raw_rgba(STOCK_WHITE_TEX, flip_v=True)
-        sm_arr = _load_image_raw_rgba(PARTS_OUT_DIR / f"{DIFF_SMOOTH_WHITE_STEM}.png", flip_v=False)
+        sm_arr = _load_image_raw_rgba(PARTS_OUT_DIR / f"{DIFF_STOCK_WHITE_STEM}.png", flip_v=False)
         tw_arr = _load_image_raw_rgba(PARTS_OUT_DIR / f"{DIFF_WHITE_STEM}.png", flip_v=False)
 
         p_s4c = dv_dir / "s4c_swatch_smooth.png"
@@ -2630,7 +3256,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--threads", type=int, default=8, help="Cycles CPU thread count.")
     parser.add_argument(
         "--render-mode",
-        choices=("variants", "showcase", "comparison", "delta_verify", "all", "none"),
+        choices=("variants", "showcase", "comparison", "delta_verify", "v2_verify", "all", "none"),
         default="variants",
         help="Which Cycles PBR showcase sheet(s) to render.",
     )
@@ -2648,9 +3274,12 @@ def main() -> int:
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
-    textures_exist = all(
-        (PARTS_OUT_DIR / f"{stem}.png").exists()
-        for stem in (DIFF_WHITE_STEM, DIFF_SMOOTH_WHITE_STEM, DIFF_DARK_STEM, NRM_STEM, NRM_SMOOTH_STEM)
+    textures_exist = (
+        all(
+            (PARTS_OUT_DIR / f"{stem}.png").exists()
+            for stem in (DIFF_WHITE_STEM, DIFF_STOCK_WHITE_STEM, DIFF_DARK_STEM, NRM_STEM, NRM_STOCK_STEM)
+        )
+        and STOCK_WHITE_TILED_TEX.exists()
     )
     if not (args.skip_bake and textures_exist):
         master_spec = WING_SPECS_BY_ID["oopsBigSWingSquare"]
