@@ -185,8 +185,8 @@ class Helios2:
             log.info("Helios 2 payload deployed (%d cargo bay(s), %d dish(es)).", opened, deployed)
 
     def stow_payload(self) -> None:
-        """Retract comms dish and close cargo/service bays plus the docking nose shield."""
-        self.craft.stow_payload(retract_panels=False, retract_antennas=True, close_bays=True)
+        """Retract solar panels and comms dish, then close cargo/service bays plus the docking nose shield."""
+        self.craft.stow_payload(retract_panels=True, retract_antennas=True, close_bays=True)
         if _set_nose_shield(self.craft.vessel, self.DOCKING_NOSE_PART, open_shield=False):
             log.info("Closed %s docking nose shield.", self.DOCKING_NOSE_PART)
 

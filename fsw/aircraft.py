@@ -838,7 +838,10 @@ def _is_drag_chute(chute) -> bool:
     part_name = str(getattr(part, "name", "") or "").lower()
     part_title = str(getattr(part, "title", "") or "").lower()
     modules = list(getattr(part, "modules", ()) or ())
-    rc_mods = [m for m in modules if getattr(m, "name", "") in ("RealChuteModule", "ProceduralChute")]
+    # Prefer RealChuteModule (authoritative flight controller) over ProceduralChute when present.
+    rc_mods = [m for m in modules if getattr(m, "name", "") == "RealChuteModule"]
+    if not rc_mods:
+        rc_mods = [m for m in modules if getattr(m, "name", "") == "ProceduralChute"]
 
     if rc_mods:
         saw_main_or_dual = False
