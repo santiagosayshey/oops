@@ -336,6 +336,72 @@ def _ensure_collection(name: str) -> Any:
     return coll
 
 
+def _orient_convex_faces_outward(bm: Any, interior_pt: Vector) -> None:
+    """Guarantee every face normal points strictly outward from `interior_pt` on a convex part.
+
+    Required because split-normal zones (hinge / flat skins / end-caps) are open islands where
+    `bmesh.ops.recalc_face_normals()` cannot reliably infer exterior orientation, causing single-sided
+    backface-culled holes in KSP/Unity.
+    """
+    bm.normal_update()
+    flipped = [f for f in bm.faces if f.normal.dot(f.calc_center_median() - interior_pt) < 0.0]
+    if flipped:
+        bmesh.ops.reverse_faces(bm, faces=flipped)
+        bm.normal_update()
+    still_bad = [f for f in bm.faces if f.normal.dot(f.calc_center_median() - interior_pt) <= 0.0]
+    if still_bad:
+        raise RuntimeError(f"Failed to orient {len(still_bad)} convex face(s) outward")
+
+
+def _verify_exported_mu_winding(mu_path: Path) -> None:
+    """Parse exported `.mu` via `tools/mu_parser.py` and assert 100% outward triangle winding in Unity space."""
+    from tools.mu_parser import MAT4_IDENTITY, mat4_from_trs, mat4_mul, parse_mu_file
+
+    mu = parse_mu_file(mu_path)
+    total_tris = 0
+    inward_tris = 0
+
+    def _walk(node: Any, parent_m: Any, is_root: bool) -> None:
+        nonlocal total_tris, inward_tris
+        eff_pos = (0.0, 0.0, 0.0) if is_root else node.local_pos
+        world_m = mat4_mul(parent_m, mat4_from_trs(eff_pos, node.local_rot, node.local_scale))
+        if node.mesh and node.has_renderer:
+            v = node.mesh.verts
+            pts = []
+            for i in range(0, len(v), 3):
+                vx, vy, vz = v[i], v[i + 1], v[i + 2]
+                wx = world_m[0][0] * vx + world_m[0][1] * vy + world_m[0][2] * vz + world_m[0][3]
+                wy = world_m[1][0] * vx + world_m[1][1] * vy + world_m[1][2] * vz + world_m[1][3]
+                wz = world_m[2][0] * vx + world_m[2][1] * vy + world_m[2][2] * vz + world_m[2][3]
+                pts.append((wx, wy, wz))
+            cx = sum(p[0] for p in pts) / len(pts)
+            cy = sum(p[1] for p in pts) / len(pts)
+            cz = sum(p[2] for p in pts) / len(pts)
+            for sm in node.mesh.submeshes:
+                for k in range(0, len(sm), 3):
+                    p0, p1, p2 = pts[sm[k]], pts[sm[k + 1]], pts[sm[k + 2]]
+                    e1 = (p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2])
+                    e2 = (p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2])
+                    nx = e1[1] * e2[2] - e1[2] * e2[1]
+                    ny = e1[2] * e2[0] - e1[0] * e2[2]
+                    nz = e1[0] * e2[1] - e1[1] * e2[0]
+                    mx = (p0[0] + p1[0] + p2[0]) / 3.0 - cx
+                    my = (p0[1] + p1[1] + p2[1]) / 3.0 - cy
+                    mz = (p0[2] + p1[2] + p2[2]) / 3.0 - cz
+                    total_tris += 1
+                    if nx * mx + ny * my + nz * mz <= 0.0:
+                        inward_tris += 1
+        for ch in node.children:
+            _walk(ch, world_m, False)
+
+    _walk(mu.root, MAT4_IDENTITY, True)
+    if total_tris == 0 or inward_tris > 0:
+        raise RuntimeError(
+            f"{mu_path.name}: Unity winding audit failed ({inward_tris}/{total_tris} triangles inward-facing)"
+        )
+    print(f"[Winding] {mu_path.name}: {total_tris}/{total_tris} triangles outward-facing (0 inward)")
+
+
 def _body_uv(u_norm: float, v_norm: float) -> tuple[float, float]:
     u0, v0, u1, v1 = UV_ATLAS_REGIONS["body"]
     return (u0 + u_norm * (u1 - u0), v0 + v_norm * (v1 - v0))
@@ -492,8 +558,9 @@ def build_elevon_mesh(spec: ElevonPartSpec, name: str) -> Any:
                 for loop, ii in zip(fc.loops, seq):
                     loop[uv_layer].uv = _end_cap_uv(p_cap[ii][1], p_cap[ii][2], spec)
 
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.normal_update()
+    # Orient every split-normal island strictly outward from the interior centroid (0, -0.5*scale, 0)
+    interior_pt = Vector(part_unity_to_elevon_local_blender(0.0, -0.5 * spec.profile_scale, 0.0))
+    _orient_convex_faces_outward(bm, interior_pt)
 
     # Validate zero degenerate faces
     for f in bm.faces:
@@ -536,7 +603,8 @@ def build_collider_mesh(spec: ElevonPartSpec, name: str) -> Any:
         bm.faces.new([rL[k], rR[k], rR[kn], rL[kn]])
     bm.faces.new(list(reversed(rL)))
     bm.faces.new(list(rR))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    interior_pt = Vector(part_unity_to_elevon_local_blender(0.0, -0.6 * spec.profile_scale, 0.0))
+    _orient_convex_faces_outward(bm, interior_pt)
 
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
@@ -642,6 +710,7 @@ def export_all_elevons() -> dict[str, Path]:
         )
         for level, msg in mu.messages:
             print(f"  [io_object_mu {level}] {msg}")
+        _verify_exported_mu_winding(mu_path)
 
         cfg_text = render_part_cfg(spec)
         validate_cfg_text(spec, cfg_text)
