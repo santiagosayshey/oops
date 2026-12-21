@@ -1041,10 +1041,12 @@ class Craft:
         """Log diagnostics, disarm all MechJeb modules, and pause for manual operator takeover."""
         log.debug("%s", self.ctx.diagnostic_line("HANDOVER"))
         self.mission.disarm_all()
+        log.prompt("Handover initiated (all MechJeb modules disarmed, throttle cut).")
         self.mission.wait_for_player(f"HANDOVER: {message}")
 
     def abort(self, message: str) -> None:
         """Log diagnostics, disarm all MechJeb modules, and raise MissionAbort (exits non-zero)."""
         log.debug("%s", self.ctx.diagnostic_line("ABORT"))
         self.mission.disarm_all()
+        log.abort("Aborting vessel control (all MechJeb modules disarmed, throttle cut).")
         raise MissionAbort(message)

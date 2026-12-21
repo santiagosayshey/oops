@@ -23,17 +23,53 @@ _RESET = "\033[0m"
 _GREY = "\033[90m"
 _MUTED = "\033[38;5;103m"
 _CYAN = "\033[36m"
+_GREEN = "\033[32m"
+_BLUE = "\033[94m"
 _YELLOW = "\033[33m"
 _BOLD_RED = "\033[1;31m"
 _BOLD_BLUE = "\033[1;34m"
+_BOLD_MAGENTA = "\033[1;35m"
+
+SAFE = 22
+PROMPT = 25
+ABORT = 45
+
+logging.addLevelName(SAFE, "SAFE")
+logging.addLevelName(PROMPT, "PROMPT")
+logging.addLevelName(ABORT, "ABORT")
 
 _LEVEL_STYLE: dict[int, tuple[str, str]] = {
-    logging.DEBUG: ("DEBUG", _GREY),
-    logging.INFO: ("INFO ", _CYAN),
-    logging.WARNING: ("WARN ", _YELLOW),
-    logging.ERROR: ("ERROR", _BOLD_RED),
-    logging.CRITICAL: ("CRIT ", _BOLD_RED),
+    logging.DEBUG: ("DEBUG ", _GREY),
+    logging.INFO: ("INFO  ", _CYAN),
+    SAFE: ("SAFE  ", _GREEN),
+    PROMPT: ("PROMPT", _BLUE),
+    logging.WARNING: ("WARN  ", _YELLOW),
+    logging.ERROR: ("ERROR ", _BOLD_RED),
+    ABORT: ("ABORT ", _BOLD_MAGENTA),
+    logging.CRITICAL: ("CRIT  ", _BOLD_RED),
 }
+
+
+class OopsLogger(logging.Logger):
+    """OOPS flight-software logger with semantic SAFE, PROMPT, and ABORT methods."""
+
+    def safe(self, msg: object, *args: object, **kwargs) -> None:
+        """Log a safe-disarm or safe-completion milestone (level SAFE = 22)."""
+        if self.isEnabledFor(SAFE):
+            self._log(SAFE, msg, args, **kwargs)
+
+    def prompt(self, msg: object, *args: object, **kwargs) -> None:
+        """Log an operator prompt, handover, or pilot-takeover notice (level PROMPT = 25)."""
+        if self.isEnabledFor(PROMPT):
+            self._log(PROMPT, msg, args, **kwargs)
+
+    def abort(self, msg: object, *args: object, **kwargs) -> None:
+        """Log an intentional safety abort or operator-detach disarm (level ABORT = 45)."""
+        if self.isEnabledFor(ABORT):
+            self._log(ABORT, msg, args, **kwargs)
+
+
+logging.setLoggerClass(OopsLogger)
 
 
 class ColorConsoleFormatter(logging.Formatter):
@@ -45,7 +81,7 @@ class ColorConsoleFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         ts = self.formatTime(record, self.datefmt)
-        lvl_label, lvl_color = _LEVEL_STYLE.get(record.levelno, (f"{record.levelname:<5s}", ""))
+        lvl_label, lvl_color = _LEVEL_STYLE.get(record.levelno, (f"{record.levelname:<6s}", ""))
         short = record.name[len(ROOT_LOGGER_NAME) + 1 :] if record.name.startswith(f"{ROOT_LOGGER_NAME}.") else record.name
         tag = f"{short[:9]:<9s}"
         msg = record.getMessage()
@@ -59,10 +95,16 @@ class ColorConsoleFormatter(logging.Formatter):
                 body = rule
         elif self.use_color and record.levelno == logging.DEBUG:
             body = f"{_GREY}{msg}{_RESET}"
+        elif self.use_color and record.levelno == ABORT:
+            body = f"{_BOLD_MAGENTA}{msg}{_RESET}"
         elif self.use_color and record.levelno >= logging.ERROR:
             body = f"{_BOLD_RED}{msg}{_RESET}"
         elif self.use_color and record.levelno == logging.WARNING:
             body = f"{_YELLOW}{msg}{_RESET}"
+        elif self.use_color and record.levelno == PROMPT:
+            body = f"{_BLUE}{msg}{_RESET}"
+        elif self.use_color and record.levelno == SAFE:
+            body = f"{_GREEN}{msg}{_RESET}"
         else:
             body = msg
 
@@ -83,14 +125,16 @@ def _color_enabled(stream) -> bool:
     return bool(getattr(stream, "isatty", lambda: False)())
 
 
-def get_logger(name: str = "fsw") -> logging.Logger:
+def get_logger(name: str = "fsw") -> OopsLogger:
     """Return a child logger under the 'oops' flight-software hierarchy."""
-    if name == ROOT_LOGGER_NAME or name.startswith(f"{ROOT_LOGGER_NAME}."):
-        return logging.getLogger(name)
-    return logging.getLogger(f"{ROOT_LOGGER_NAME}.{name}")
+    full = name if (name == ROOT_LOGGER_NAME or name.startswith(f"{ROOT_LOGGER_NAME}.")) else f"{ROOT_LOGGER_NAME}.{name}"
+    logger = logging.getLogger(full)
+    if type(logger) is logging.Logger:
+        logger.__class__ = OopsLogger
+    return logger  # type: ignore[return-value]
 
 
-def setup_logging(mission_name: str, verbose: bool = False) -> tuple[logging.Logger, Path]:
+def setup_logging(mission_name: str, verbose: bool = False) -> tuple[OopsLogger, Path]:
     """Configure colored console (INFO) + plain file (DEBUG -> logs/latest.log) logging.
 
     Honors ``OOPS_LOG_PATH`` for isolated per-run logs in concurrent Mission Control V5
@@ -140,7 +184,7 @@ def setup_logging(mission_name: str, verbose: bool = False) -> tuple[logging.Log
     file_handler = logging.FileHandler(log_path, mode="w", encoding="utf-8")
     file_handler.setLevel(logging.DEBUG)
     file_handler.setFormatter(
-        logging.Formatter("%(asctime)s %(levelname)-5s [%(name)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+        logging.Formatter("%(asctime)s %(levelname)-6s [%(name)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
     )
     root.addHandler(file_handler)
 

@@ -1,0 +1,679 @@
+{
+  "schema_version": 1,
+  "mode": "sph",
+  "id": "talon_f16",
+  "name": "Talon F-16",
+  "designation": "OOPS-TALON-16",
+  "subtitle": "High-Agility Mk1 Supersonic Afterburning Fighter (F-16 Fighting Falcon)",
+  "program": "Talon",
+  "facility": "SPH",
+  "gravity_ms2": 9.80665,
+  "dimensions": {
+    "length_m": 8.525,
+    "span_m": 8.62,
+    "height_m": 3.93,
+    "wheelbase_m": 2.84,
+    "track_m": 2.5,
+    "ground_clearance_m": 0.55,
+    "fuselage_x_ref_m": 4.41,
+    "fuselage_z_ref_m": 1.5,
+    "stance_deg": 0.0,
+    "tail_strike_deg": 13.3
+  },
+  "aerodynamics": {
+    "stall_speed_ms": 37,
+    "cruise_speed_ms": 340,
+    "cruise_alt_km": 10.0,
+    "range_km": 1850
+  },
+  "checklist": [
+    "RE-ROOT: Set RC-001S Remote Guidance Unit as ROOT part for uncrewed Hardcore FT-1 envelope qualification before flying crewed; verify Control Point = Forward (090 deg on Runway 09).",
+    "STACK & FUEL: Nose -> Tail: Mk1 Cockpit (DRAIN MP 7.5 -> 0) -> RC-001S -> Mk1 LF Fuselage (400 LF) -> Engine Pre-cooler (40 LF) -> J-404 'Panther'. Add 1x Adjustable Ramp Intake (Radial) centered on ventral belly behind nose gear and 1x Communotron 16-S flush on dorsal spine.",
+    "WINGS & BALANCE: Mount 2x Wing Strake (LERX) blending cockpit shoulders to 2x Delta Wing roots, 2x Elevon 5 outboard flaperons, 2x AV-R8 Winglet horizontal stabilators, 1x vertical Tail Fin, and 2x ventral Basic Fins (25 deg outward cant). Verify Blue CoL sits ~0.25-0.30 m behind Yellow CoM both Wet (440 LF) and Dry (0 LF).",
+    "AXIS ISOLATION: Elevon 5 = Roll ONLY (65% auth); AV-R8 Stabilators = Pitch ONLY (100% auth); Vertical Tail Fin = Yaw ONLY (80% auth); 2x Aft A.I.R.B.R.A.K.E.S = Brakes + AG2 ONLY (Pitch/Yaw OFF).",
+    "LANDING GEAR: Snap all 3 LY-10 struts dead vertical via F (ABSOLUTE) so all tires sit at exact Y = 0.000 (0 deg tilt/toe). Nose: Steering ON, Brakes 0%, Friction 0.5. Mains (2.50 m track, ~40 cm aft of Wet CoM): Steering OFF, Brakes 100%, Friction 1.0, Spring 1.2, Damper 1.5.",
+    "ACTION GROUPS: AG1 = Toggle Panther Mode (Dry 85 kN / Wet Afterburner 130 kN) | AG2 = Toggle Aft Speedbrakes | Gimbal Limit: 50% (5 deg) for maiden test, 100% (10 deg) for full dogfight TVC."
+  ],
+  "parts": [
+    {
+      "id": "cockpit",
+      "callout": 1,
+      "part_name": "Mark1Cockpit",
+      "title": "Mk1 Cockpit",
+      "category": "Pods",
+      "tech_node": "Aviation",
+      "symmetry": "1x (1 Crew \u2014 Bubble Canopy)",
+      "count": 1,
+      "dry_mass_t": 1.25,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1250,
+      "x_com_m": 2.1998,
+      "z_com_m": 1.5,
+      "resources": {
+        "ElectricCharge": 50.0,
+        "MonoPropellant": 0.0
+      },
+      "fuel_config": "1 Crew | DRAIN MP 7.5 -> 0 | EC 50 | RW 10 kNm | CoM +0.80 m fwd",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "pod",
+      "pos3d": [
+        0.0,
+        1.5,
+        -1.2625
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": false,
+      "paw_tweaks": [
+        "DRAIN MonoPropellant 7.5 -> 0 (saves 0.030 t dead nose weight)",
+        "For Hardcore FT-1 shakedown: empty crew seat and fly uncrewed via RC-001S RGU first",
+        "Verify Control Point: Forward (navball 090 deg horizon level on Runway 09)"
+      ],
+      "why": "Sleek Mach-2+ pointed radome and raised bubble canopy with 10 kNm reaction wheel and +0.80 m forward CoMOffset balancing the aft Panther turbofan."
+    },
+    {
+      "id": "rgu",
+      "callout": 2,
+      "part_name": "probeStackSmall",
+      "title": "RC-001S Remote Guidance Unit",
+      "category": "Pods",
+      "tech_node": "Unmanned Tech",
+      "symmetry": "1x (ROOT \u2014 Autonomous Shakedown)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2250,
+      "x_com_m": 3.2748,
+      "z_com_m": 1.5,
+      "resources": {
+        "ElectricCharge": 1000.0
+      },
+      "fuel_config": "ROOT Part | EC 1,000 | RW 0.5 kNm | Full SAS | Uncrewed Flight Ready",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "pod",
+      "pos3d": [
+        0.0,
+        1.5,
+        -0.9875
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": false,
+      "paw_tweaks": [
+        "Set as ROOT part (Re-Root tool in SPH) to allow uncrewed Hardcore FT-1 envelope qualification",
+        "Mount flush inline directly behind Mk1 Cockpit (0.20 m 1.25 m avionics ring)"
+      ],
+      "why": "Flush 0.10 t 1.25 m avionics ring adds 1,000 EC and full SAS for zero-risk uncrewed maiden flight testing before putting Jeb or Val in the cockpit."
+    },
+    {
+      "id": "mk1_fuselage",
+      "callout": 3,
+      "part_name": "MK1Fuselage",
+      "title": "Mk1 Liquid Fuel Fuselage",
+      "category": "FuelTank",
+      "tech_node": "Aviation",
+      "symmetry": "1x (Primary CoM Fuel Tank)",
+      "count": 1,
+      "dry_mass_t": 0.25,
+      "fuel_mass_t": 2.0,
+      "thrust_kn": 0.0,
+      "cost": 550,
+      "x_com_m": 4.3123,
+      "z_com_m": 1.5,
+      "resources": {
+        "LiquidFuel": 400.0
+      },
+      "fuel_config": "400 LF (2.000 t) | Centered on Dry CoM",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "fuselage",
+      "pos3d": [
+        0.0,
+        1.5,
+        0.05
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": false,
+      "paw_tweaks": [
+        "Keep 400/400 Liquid Fuel (paired with Pre-cooler 40 LF to lock Wet->Dry CoM shift < 6 cm)",
+        "Attach Delta Wings and Main Landing Gear roots along this fuselage section"
+      ],
+      "why": "Pure jet-fuel fuselage sits right on the airframe center of mass so fuel burn from full to empty barely perturbs longitudinal trim."
+    },
+    {
+      "id": "precooler",
+      "callout": 4,
+      "part_name": "radialEngineBody",
+      "title": "Engine Pre-cooler",
+      "category": "Aero",
+      "tech_node": "Hypersonic Flight",
+      "symmetry": "1x (Aft Supersonic Intake & Cooler)",
+      "count": 1,
+      "dry_mass_t": 0.15,
+      "fuel_mass_t": 0.2,
+      "thrust_kn": 0.0,
+      "cost": 1650,
+      "x_com_m": 6.1873,
+      "z_com_m": 1.5,
+      "resources": {
+        "LiquidFuel": 40.0,
+        "IntakeAir": 5.0
+      },
+      "fuel_config": "40 LF (0.200 t) | 5.0 IntakeAir | Thermal Pre-cooler",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "tank",
+      "pos3d": [
+        0.0,
+        1.5,
+        1.925
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": false,
+      "paw_tweaks": [
+        "Keep 40/40 Liquid Fuel (aft ballast balances Mk1 LF Fuselage across CoM)",
+        "Keep Intake Open; mounts Vertical Tail Fin, Horizontal Stabilators, Ventral Strakes & Speedbrakes"
+      ],
+      "why": "Inline annular supersonic intake and thermal sink feeds the Panther cleanly through Mach 2.8+ while its 40 LF keeps fuel CoM locked on dry CoM."
+    },
+    {
+      "id": "panther",
+      "callout": 5,
+      "part_name": "turboJet",
+      "title": "J-404 \"Panther\" Afterburning Turbofan",
+      "category": "Engine",
+      "tech_node": "Supersonic Flight",
+      "symmetry": "1x (2D TVC Afterburner)",
+      "count": 1,
+      "dry_mass_t": 1.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 130.0,
+      "cost": 2000,
+      "x_com_m": 5.6248,
+      "z_com_m": 1.5,
+      "resources": {},
+      "fuel_config": "85 kN Dry (9000 s) | 130 kN Wet Afterburner (4000 s) | 10 deg 2D Gimbal | CoM +1.50 m fwd",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "engine",
+      "pos3d": [
+        0.0,
+        1.5,
+        2.8625
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": false,
+      "paw_tweaks": [
+        "Bind 'Toggle Mode' (Dry Cruise / Wet Afterburner) to Action Group 1",
+        "Gimbal Limit: 50% (5 deg) for calm shakedown; 100% (10 deg) for maximum high-G dogfight snap",
+        "Stage 0: Engine Ignition"
+      ],
+      "why": "True F-16 afterburning turbofan with 10 deg 2D thrust vectoring: > 2.0 SL Wet TWR for vertical climbs, Mach 2.8+ dash, and supermaneuverable high-alpha turns."
+    },
+    {
+      "id": "chin_intake",
+      "callout": 6,
+      "part_name": "IntakeRadialLong",
+      "title": "Adjustable Ramp Intake (Radial)",
+      "category": "Aero",
+      "tech_node": "High Altitude Flight",
+      "symmetry": "1x (F-16 Ventral Chin Scoop)",
+      "count": 1,
+      "dry_mass_t": 0.01,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 900,
+      "x_com_m": 3.9123,
+      "z_com_m": 0.895,
+      "resources": {
+        "IntakeAir": 0.5
+      },
+      "fuel_config": "0.5 IntakeAir | Ventral Chin Diverter Scoop | 0.55 m Ground Clearance",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "intake",
+      "pos3d": [
+        0.0,
+        0.895,
+        -0.35
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": false,
+      "paw_tweaks": [
+        "Mount 1x centered on the ventral belly immediately behind the nose gear bay",
+        "Keep Intake Open (supplements Pre-cooler during high-AoA turns and supersonic dash)"
+      ],
+      "why": "Signature F-16 underslung chin scoop tucked cleanly behind the nose wheel with 0.55 m runway clearance and supersonic ram recovery at 0.010 t."
+    },
+    {
+      "id": "comm_16s",
+      "callout": 7,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "Start",
+      "symmetry": "1x (Dorsal Spine)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "x_com_m": 4.3123,
+      "z_com_m": 2.14,
+      "resources": {},
+      "fuel_config": "DIRECT 250k Always-On Armored Omni (Zero Aero Snap)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "comm_16s",
+      "pos3d": [
+        0.0,
+        2.14,
+        0.05
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "mirror_x": false,
+      "paw_tweaks": [
+        "Mount flush fore-aft on dorsal spine of Mk1 Liquid Fuel Fuselage",
+        "Always active \u2014 armored blade never snaps at Mach 2.8 dynamic pressure"
+      ],
+      "why": "Unbreakable flush CommNet link maintains full Hardcore telemetry and uncrewed RC-001S control anywhere around Kerbin."
+    },
+    {
+      "id": "lerx_strakes",
+      "callout": 8,
+      "part_name": "wingStrake",
+      "title": "Wing Strake",
+      "category": "Aero",
+      "tech_node": "Supersonic Flight",
+      "symmetry": "2x Mirror (Blended F-16 LERX)",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 400,
+      "x_com_m": 4.4123,
+      "z_com_m": 1.4,
+      "resources": {},
+      "fuel_config": "0.50 Lift ea | Forward LERX Chine Blending Cockpit to Wing Root",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "swept_wing",
+      "pos3d": [
+        -0.4,
+        1.4,
+        -0.15
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Attach in 2x Mirror symmetry blending cockpit flanks smoothly into Delta Wing leading edges",
+        "Tuck root into fuselage via Offset tool so leading edge emerges seamlessly beside bubble canopy; 0 deg dihedral"
+      ],
+      "why": "Signature F-16 Leading-Edge Root Extensions add forward vortex lift ahead of CoM, pulling static margin into the razor-sharp +0.25 m dogfight sweet spot."
+    },
+    {
+      "id": "main_wings",
+      "callout": 9,
+      "part_name": "deltaWing",
+      "title": "Delta Wing",
+      "category": "Aero",
+      "tech_node": "Advanced Aerodynamics",
+      "symmetry": "2x Mirror (Cropped Supersonic Delta)",
+      "count": 2,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "x_com_m": 3.8823,
+      "z_com_m": 1.4,
+      "resources": {},
+      "fuel_config": "2.00 Lift ea (4.00 pair) | 8.62 m Fighter Span | 0 deg Dihedral",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "swept_wing",
+      "pos3d": [
+        -0.56,
+        1.4,
+        0.02
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Attach in 2x Mirror symmetry along mid-fuselage with straight 0 deg trailing edge",
+        "Slide fore/aft in SPH until Blue CoL sits ~0.25-0.30 m aft of Yellow CoM (Wet & Dry)"
+      ],
+      "why": "45-deg swept cropped-delta planform delivers < 40 m/s approach stall, low supersonic wave drag, and ultra-responsive high-G turn authority."
+    },
+    {
+      "id": "flaperons",
+      "callout": 10,
+      "part_name": "elevon5",
+      "title": "Elevon 5",
+      "category": "Aero",
+      "tech_node": "Advanced Aerodynamics",
+      "symmetry": "2x Mirror (Full-Span Trailing Flaperons)",
+      "count": 2,
+      "dry_mass_t": 0.08,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "x_com_m": 5.8473,
+      "z_com_m": 1.4,
+      "resources": {},
+      "fuel_config": "Roll ONLY (65% auth) | Full-Span Outboard Flaperons",
+      "control_axis": "roll",
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "elevon",
+      "pos3d": [
+        -3.06,
+        1.4,
+        1.255
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Pitch: INACTIVE | Yaw: INACTIVE | Roll: ACTIVE (Authority Limiter: 65%)",
+        "Mount flush along outer straight trailing edge of Delta Wing (clear of aft horizontal stabilators)"
+      ],
+      "why": "Wide-span outboard flaperons isolated strictly to Roll produce lightning-fast F-16 roll rates with zero pitch/roll SAS cross-coupling."
+    },
+    {
+      "id": "h_stabs",
+      "callout": 11,
+      "part_name": "R8winglet",
+      "title": "AV-R8 Winglet",
+      "category": "Aero",
+      "tech_node": "Flight Control",
+      "symmetry": "2x Mirror (All-Moving Pitch Stabilators)",
+      "count": 2,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 640,
+      "x_com_m": 7.3823,
+      "z_com_m": 1.4,
+      "resources": {},
+      "fuel_config": "Pitch ONLY (100% auth) | All-Moving F-16 Stabilators",
+      "control_axis": "pitch",
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "tail_fin",
+      "pos3d": [
+        -1.08,
+        1.4,
+        2.92
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Pitch: ACTIVE (Authority Limiter: 100%) | Roll: INACTIVE | Yaw: INACTIVE",
+        "Mount horizontally (2x Mirror) on aft flanks of Engine Pre-cooler"
+      ],
+      "why": "All-moving horizontal stabilators at +2.9 m tail moment arm replicate the F-16 flying tailplane for instant high-G pitch snap and crisp 55 m/s rotation."
+    },
+    {
+      "id": "v_fin",
+      "callout": 12,
+      "part_name": "tailfin",
+      "title": "Tail Fin",
+      "category": "Aero",
+      "tech_node": "Aviation",
+      "symmetry": "1x (Tall Vertical Stabilizer)",
+      "count": 1,
+      "dry_mass_t": 0.125,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "x_com_m": 7.2123,
+      "z_com_m": 2.75,
+      "resources": {},
+      "fuel_config": "Yaw ONLY (80% auth) | Iconic Tall F-16 Single Vertical Tail",
+      "control_axis": "yaw",
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "tail_fin",
+      "pos3d": [
+        0.0,
+        2.06,
+        2.45
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        90.0
+      ],
+      "mirror_x": false,
+      "paw_tweaks": [
+        "Pitch: INACTIVE | Roll: INACTIVE | Yaw: ACTIVE (Authority Limiter: 80%)",
+        "Mount dead vertical (1x) on dorsal centerline of Engine Pre-cooler via F (ABSOLUTE) snap"
+      ],
+      "why": "Tall swept single vertical fin nails the F-16 silhouette and provides rock-solid directional stability from runway rollout through Mach 2.8+."
+    },
+    {
+      "id": "airbrakes",
+      "callout": 13,
+      "part_name": "airbrake1",
+      "title": "A.I.R.B.R.A.K.E.S",
+      "category": "Aero",
+      "tech_node": "Advanced Aerodynamics",
+      "symmetry": "2x Mirror (Aft Split Speedbrakes)",
+      "count": 2,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "x_com_m": 5.2623,
+      "z_com_m": 1.88,
+      "resources": {},
+      "fuel_config": "Brakes + AG2 ONLY (Pitch/Yaw OFF) | Split Tail Speedbrakes",
+      "control_axis": "brakes",
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "airbrake",
+      "pos3d": [
+        -0.48,
+        1.88,
+        1.0
+      ],
+      "rot3d_deg": [
+        38.0,
+        90.0,
+        90.0
+      ],
+      "rot3d_deg_r": [
+        38.0,
+        -90.0,
+        -90.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Pitch: INACTIVE | Yaw: INACTIVE | Brakes Action Group: INCLUDED",
+        "Bind Toggle to Action Group 2 for rapid Mach-to-pattern airspeed bleed"
+      ],
+      "why": "Aft-mounted split speedbrakes flanking the tail cone dump kinetic energy cleanly before tight turns or runway approach without inducing nose-up pitch."
+    },
+    {
+      "id": "ventral_strakes",
+      "callout": 14,
+      "part_name": "basicFin",
+      "title": "Basic Fin",
+      "category": "Aero",
+      "tech_node": "Start",
+      "symmetry": "2x Mirror (F-16 Ventral Strakes)",
+      "count": 2,
+      "dry_mass_t": 0.01,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 175,
+      "x_com_m": 6.5323,
+      "z_com_m": 0.94,
+      "resources": {},
+      "fuel_config": "Fixed 0.12 Lift ea | 25 deg Outward Ventral Yaw Strakes",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "wing",
+      "pos3d": [
+        -0.34,
+        1.14,
+        2.22
+      ],
+      "rot3d_deg": [
+        25.0,
+        90.0,
+        90.0
+      ],
+      "rot3d_deg_r": [
+        -25.0,
+        90.0,
+        90.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Mount 2x Mirror on lower-aft Pre-cooler flanks canted 25 deg outward from vertical",
+        "Verify tips stay well above 13 deg tail-strike clearance line"
+      ],
+      "why": "Signature F-16 twin ventral strakes preserve directional stability at high angles of attack where the fuselage blankets the dorsal vertical tail."
+    },
+    {
+      "id": "nose_gear",
+      "callout": 15,
+      "part_name": "SmallGearBay",
+      "title": "LY-10 Small Landing Gear",
+      "category": "Ground",
+      "tech_node": "Landing",
+      "symmetry": "1x (Steerable Nose)",
+      "count": 1,
+      "dry_mass_t": 0.045,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "x_com_m": 1.9678,
+      "z_com_m": 1.1025,
+      "resources": {},
+      "fuel_config": "Steering ON | Brakes 0% | Friction 0.5 | Tire Y = 0.000",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "landing_gear",
+      "pos3d": [
+        0.0,
+        1.1025,
+        -2.62
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": false,
+      "paw_tweaks": [
+        "Rotate Tool -> press F (ABSOLUTE mode) -> snap dead vertical (0 deg tilt/toe)!",
+        "Offset vertically so tire bottom rests at exact Y = 0.000 matching main gear",
+        "Steering: ENABLED | Brakes: 0% | Friction Control: Override -> 0.5"
+      ],
+      "why": "Zero nose braking and 0.5 friction keep high-speed runway rolls arrow-straight while placing the nose strut cleanly ahead of the F-16 chin intake."
+    },
+    {
+      "id": "main_gear",
+      "callout": 16,
+      "part_name": "SmallGearBay",
+      "title": "LY-10 Small Landing Gear",
+      "category": "Ground",
+      "tech_node": "Landing",
+      "symmetry": "2x Mirror (Main Tricycle)",
+      "count": 2,
+      "dry_mass_t": 0.045,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "x_com_m": 4.8078,
+      "z_com_m": 1.1025,
+      "resources": {},
+      "fuel_config": "Steering OFF | Brakes 100% | Friction 1.0 | 2.50 m Track | Tire Y = 0.000",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "landing_gear",
+      "pos3d": [
+        -1.25,
+        1.1025,
+        0.22
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "paw_tweaks": [
+        "Mount 2x Mirror under inner Delta Wing roots (2.50 m wide track, ~0.40 m behind Wet CoM)",
+        "Rotate Tool -> press F (ABSOLUTE mode) -> snap dead vertical (0 deg tilt/toe)!",
+        "Offset vertically so tire bottoms rest at exact Y = 0.000 (0.0 deg stance)",
+        "Steering: DISABLED | Brakes: 100% | Friction: 1.0 | Spring 1.2 / Damper 1.5"
+      ],
+      "why": "2.50 m main track gives a wide +-40 deg roll-tip stability cone; axles ~40 cm aft of Wet CoM give effortless 55 m/s rotation and > 13 deg tail-strike clearance."
+    }
+  ]
+}

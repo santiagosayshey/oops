@@ -2,7 +2,7 @@
   import { tick } from "svelte";
   import { mcStore } from "$lib/stores/mc.svelte";
   import { capcomStore, type McPaneMode } from "$lib/stores/capcom.svelte";
-  import type { LogEntry, RunInfo, RunStatus } from "$lib/types/mc";
+  import type { LogEntry, LogLevel, RunInfo, RunStatus } from "$lib/types/mc";
   import { Button, Badge } from "$lib/components/ui";
   import CapComPanel from "$lib/components/CapComPanel.svelte";
   import NewRunModal from "$lib/components/mission/NewRunModal.svelte";
@@ -30,7 +30,7 @@
   } from "lucide-svelte";
 
   type CenterMode = "logs" | "split" | "3d";
-  type LogVerbosity = "INFO" | "DEBUG";
+  type LogVerbosity = "EVENTS" | "INFO" | "DEBUG";
 
   let centerMode = $state<CenterMode>("split");
   let logVerbosity = $state<LogVerbosity>("INFO");
@@ -124,6 +124,12 @@
     const q = logSearch.trim().toLowerCase();
     return activeLogs.filter((entry) => {
       if (logVerbosity === "INFO" && entry.level === "DEBUG") return false;
+      if (
+        logVerbosity === "EVENTS" &&
+        (entry.level === "DEBUG" || (entry.level === "INFO" && !isStepLogLine(entry)))
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         entry.message.toLowerCase().includes(q) ||
@@ -388,6 +394,44 @@
 
   function isStepLogLine(entry: LogEntry): boolean {
     return entry.message.includes("[STEP]") || entry.message.startsWith("===");
+  }
+
+  function logBadgeClass(level: LogLevel, stepRow: boolean): string {
+    switch (level) {
+      case "PROMPT":
+        return "bg-sky-500/20 text-sky-300 border border-sky-500/40";
+      case "SAFE":
+        return "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
+      case "ABORT":
+        return "bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40";
+      case "ERROR":
+        return "bg-red-500/20 text-red-300 border border-red-500/40";
+      case "WARN":
+        return "bg-amber-500/20 text-amber-300 border border-amber-500/40";
+      case "DEBUG":
+        return "text-zinc-500";
+      default:
+        return stepRow ? "text-zinc-100" : "text-zinc-400";
+    }
+  }
+
+  function logMessageClass(level: LogLevel, stepRow: boolean): string {
+    switch (level) {
+      case "PROMPT":
+        return "text-sky-200";
+      case "SAFE":
+        return "text-emerald-200";
+      case "ABORT":
+        return "text-fuchsia-200 font-medium";
+      case "ERROR":
+        return "text-red-300";
+      case "WARN":
+        return "text-amber-200";
+      case "DEBUG":
+        return "text-zinc-400";
+      default:
+        return stepRow ? "text-foreground font-semibold" : "text-zinc-200";
+    }
   }
 
   const confirmingRun = $derived(
@@ -1463,6 +1507,16 @@
                       >
                         <button
                           type="button"
+                          onclick={() => (logVerbosity = "EVENTS")}
+                          title="Show only SAFE, PROMPT, WARN, ERROR, ABORT, and step headers"
+                          class="h-6 px-1.5 rounded-xs text-[11px] font-medium cursor-pointer transition-colors {logVerbosity === 'EVENTS'
+                            ? 'bg-secondary text-foreground'
+                            : 'text-muted-foreground hover:text-foreground'}"
+                        >
+                          EVENTS
+                        </button>
+                        <button
+                          type="button"
                           onclick={() => (logVerbosity = "INFO")}
                           class="h-6 px-1.5 rounded-xs text-[11px] font-medium cursor-pointer transition-colors {logVerbosity === 'INFO'
                             ? 'bg-secondary text-foreground'
@@ -1527,34 +1581,24 @@
                       {#each filteredLogs as entry (entry.seq)}
                         {@const stepRow = isStepLogLine(entry)}
                         <div
-                          class="grid grid-cols-[72px_52px_minmax(0,1fr)] gap-2.5 px-1.5 py-0.5 rounded-xs hover:bg-white/[0.03] items-baseline {stepRow
+                          class="grid grid-cols-[72px_62px_minmax(0,1fr)] gap-2.5 px-1.5 py-0.5 rounded-xs hover:bg-white/[0.03] items-baseline {stepRow
                             ? 'mt-1.5 pt-1.5 border-t border-[color:var(--border-subtle)]'
                             : ''}"
                         >
                           <span class="text-zinc-500 select-none truncate">{entry.ts}</span>
                           <span
-                            class="font-semibold text-[11px] select-none {entry.level === 'ERROR'
-                              ? 'text-red-400'
-                              : entry.level === 'WARN'
-                                ? 'text-amber-300'
-                                : entry.level === 'DEBUG'
-                                  ? 'text-zinc-500'
-                                  : stepRow
-                                    ? 'text-zinc-100'
-                                    : 'text-zinc-300'}"
+                            class="inline-flex items-center justify-center rounded-xs px-1 py-0 text-[10px] leading-[17px] font-semibold tracking-wide select-none {logBadgeClass(
+                              entry.level,
+                              stepRow,
+                            )}"
                           >
                             {entry.level}
                           </span>
                           <span
-                            class="whitespace-pre-wrap break-words {entry.level === 'ERROR'
-                              ? 'text-red-300'
-                              : entry.level === 'WARN'
-                                ? 'text-amber-200'
-                                : entry.level === 'DEBUG'
-                                  ? 'text-zinc-400'
-                                  : stepRow
-                                    ? 'text-foreground font-semibold'
-                                    : 'text-zinc-200'}"
+                            class="whitespace-pre-wrap break-words {logMessageClass(
+                              entry.level,
+                              stepRow,
+                            )}"
                           >
                             {entry.message}
                           </span>

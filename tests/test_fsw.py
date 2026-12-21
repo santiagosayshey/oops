@@ -952,5 +952,92 @@ class TestHopper(unittest.TestCase):
         self.assertFalse(ignite_early)
 
 
+class TestSemanticLogging(unittest.TestCase):
+    def test_custom_levels_registration_and_logger_methods(self) -> None:
+        import logging
+        from fsw import log as fsw_log
+
+        self.assertEqual(fsw_log.SAFE, 22)
+        self.assertEqual(fsw_log.PROMPT, 25)
+        self.assertEqual(fsw_log.ABORT, 45)
+        self.assertEqual(logging.getLevelName(fsw_log.SAFE), "SAFE")
+        self.assertEqual(logging.getLevelName(fsw_log.PROMPT), "PROMPT")
+        self.assertEqual(logging.getLevelName(fsw_log.ABORT), "ABORT")
+
+        lgr = fsw_log.get_logger("test_semantic")
+        self.assertIsInstance(lgr, fsw_log.OopsLogger)
+        with self.assertLogs(lgr, level="INFO") as cm:
+            lgr.safe("Disarm ok: %s", "clean")
+            lgr.prompt("Takeover: %s", "T/SAS")
+            lgr.abort("Safety abort: %s", "station")
+
+        self.assertEqual(
+            [(r.levelno, r.levelname, r.getMessage()) for r in cm.records],
+            [
+                (22, "SAFE", "Disarm ok: clean"),
+                (25, "PROMPT", "Takeover: T/SAS"),
+                (45, "ABORT", "Safety abort: station"),
+            ],
+        )
+
+        # Console formatter (plain + color) handles all custom levels cleanly
+        plain_fmt = fsw_log.ColorConsoleFormatter(use_color=False)
+        color_fmt = fsw_log.ColorConsoleFormatter(use_color=True)
+        for rec in cm.records:
+            plain = plain_fmt.format(rec)
+            colored = color_fmt.format(rec)
+            self.assertIn(rec.levelname, plain)
+            self.assertIn(rec.getMessage(), plain)
+            self.assertIn("\033[", colored)
+
+    def test_mc_runner_and_status_parse_semantic_levels(self) -> None:
+        import logging
+        from fsw import log as fsw_log
+        from mc.server import runner
+        from tools import status
+
+        file_fmt = logging.Formatter(
+            "%(asctime)s %(levelname)-6s [%(name)s] %(message)s",
+            datefmt="%Y-%m-%d %H:%M:%S",
+        )
+        console_fmt = fsw_log.ColorConsoleFormatter(use_color=False)
+
+        samples = [
+            (logging.DEBUG, "DEBUG", "debug tick"),
+            (logging.INFO, "INFO", "nominal info"),
+            (fsw_log.SAFE, "SAFE", "Mission finished cleanly."),
+            (fsw_log.PROMPT, "PROMPT", "PLAYER ACTION REQUIRED: Confirm."),
+            (logging.WARNING, "WARN", "low margin"),
+            (logging.ERROR, "ERROR", "burn failed"),
+            (fsw_log.ABORT, "ABORT", "Mission aborted: station guard"),
+        ]
+        file_lines: list[str] = []
+        for levelno, expected_norm, msg in samples:
+            rec = logging.LogRecord("oops.mission", levelno, __file__, 1, msg, (), None)
+            fline = file_fmt.format(rec)
+            file_lines.append(fline)
+            m = runner.LOG_LINE_RE.match(fline)
+            self.assertIsNotNone(m, f"LOG_LINE_RE failed on: {fline!r}")
+            assert m is not None
+            self.assertEqual(runner._normalize_level(m.group(2)), expected_norm)
+            self.assertEqual(m.group(4), msg)
+
+            cline = console_fmt.format(rec)
+            self.assertIsNotNone(runner.CONSOLE_LOG_RE.match(cline), f"CONSOLE_LOG_RE failed on: {cline!r}")
+
+        # Verify _LEVEL_ORDER respects custom level ordering
+        self.assertLess(runner._LEVEL_ORDER["INFO"], runner._LEVEL_ORDER["SAFE"])
+        self.assertLess(runner._LEVEL_ORDER["SAFE"], runner._LEVEL_ORDER["PROMPT"])
+        self.assertLess(runner._LEVEL_ORDER["PROMPT"], runner._LEVEL_ORDER["WARN"])
+        self.assertLess(runner._LEVEL_ORDER["ERROR"], runner._LEVEL_ORDER["ABORT"])
+
+        # Verify tools/status.py --events filtering keeps all non-DEBUG semantic lines
+        events = status._filter_event_lines(file_lines)
+        self.assertEqual(len(events), len(samples) - 1)
+        self.assertTrue(all("DEBUG" not in ln for ln in events))
+        for lvl in ("INFO", "SAFE", "PROMPT", "WARNING", "ERROR", "ABORT"):
+            self.assertTrue(any(lvl in ln for ln in events), f"Missing {lvl} in filtered events: {events}")
+
+
 if __name__ == "__main__":
     unittest.main()

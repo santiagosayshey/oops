@@ -166,7 +166,7 @@ class Mission:
                 if self.ctx is not None:
                     record_event(self.ctx, infer_phase(self.ctx), "Operator Detach", category="system")
                 self.disarm_all()
-                self.log.warning("Detached by operator (all MechJeb modules disarmed, throttle cut).")
+                self.log.abort("Detached by operator (all MechJeb modules disarmed, throttle cut).")
                 return True
             if exc_type is MissionAbort:
                 if self.ctx is not None:
@@ -174,7 +174,7 @@ class Mission:
                     record_event(self.ctx, infer_phase(self.ctx), f"Abort: {exc}", category="system")
                 self.disarm_all()
                 play_jingle("abort_warn")
-                self.log.error("Mission aborted: %s", exc)
+                self.log.abort("Mission aborted: %s", exc)
                 exit_code = 1
             elif exc_type is None:
                 if self.start_from is not None and not self._started:
@@ -187,7 +187,7 @@ class Mission:
                 else:
                     if self.ctx is not None:
                         record_sample(self.ctx, infer_phase(self.ctx), force=True)
-                    self.log.info("Mission '%s' finished cleanly.", self.name)
+                    self.log.safe("Mission '%s' finished cleanly.", self.name)
             else:
                 if self.ctx is not None:
                     self.log.debug("%s", self.ctx.diagnostic_line("EXCEPTION"))
@@ -303,6 +303,6 @@ class Mission:
             warp.stop(self.ctx)
         _drain_stdin()
         play_jingle("handover")
-        self.log.info("PLAYER ACTION REQUIRED: %s", prompt)
+        self.log.prompt("PLAYER ACTION REQUIRED: %s", prompt)
         sys.stdout.flush()
         _wait_for_enter()

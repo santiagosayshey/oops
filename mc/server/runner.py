@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from .models import LogEntry, MissionScriptInfo, RunInfo, StartRunRequest
+from .models import LogEntry, LogLevel, MissionScriptInfo, RunInfo, StartRunRequest
 from .telemetry import TelemetryBroker
 
 PYTHON = str(ROOT / ".venv" / "bin" / "python")
@@ -34,10 +34,10 @@ CONTINUE_DEBOUNCE_S = 1.0
 HANDOVER_DEDUP_S = 3.0
 
 LOG_LINE_RE = re.compile(
-    r"^(?:\d{4}-\d{2}-\d{2}\s+)?(\d{2}:\d{2}:\d{2})\s+(DEBUG|INFO|WARNING|WARN|ERROR|CRITICAL|CRIT)\s+\[([^\]]+)\]\s*(.*)$"
+    r"^(?:\d{4}-\d{2}-\d{2}\s+)?(\d{2}:\d{2}:\d{2})\s+(DEBUG|INFO|SAFE|PROMPT|WARNING|WARN|ERROR|ABORT|CRITICAL|CRIT)\s+\[([^\]]+)\]\s*(.*)$"
 )
 CONSOLE_LOG_RE = re.compile(
-    r"^\d{2}:\d{2}:\d{2}\s+(DEBUG|INFO|WARNING|WARN|ERROR|CRITICAL|CRIT)\s+"
+    r"^\d{2}:\d{2}:\d{2}\s+(DEBUG|INFO|SAFE|PROMPT|WARNING|WARN|ERROR|ABORT|CRITICAL|CRIT)\s+"
 )
 STEP_RE = re.compile(r"^===\s+(.+?)\s+===$")
 ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
@@ -46,8 +46,11 @@ HANDOVER_COMPANION_DEDUP_S = 15.0
 _LEVEL_ORDER: dict[str, int] = {
     "DEBUG": 10,
     "INFO": 20,
+    "SAFE": 22,
+    "PROMPT": 25,
     "WARN": 30,
     "ERROR": 40,
+    "ABORT": 45,
 }
 
 
@@ -85,12 +88,18 @@ def extract_mission_metadata(path: Path) -> tuple[list[str], str]:
     return [name for _, name in ordered], doc
 
 
-def _normalize_level(raw: str) -> Literal["DEBUG", "INFO", "WARN", "ERROR"]:
+def _normalize_level(raw: str) -> LogLevel:
     up = raw.strip().upper()
     if up == "DEBUG":
         return "DEBUG"
+    if up == "SAFE":
+        return "SAFE"
+    if up == "PROMPT":
+        return "PROMPT"
     if up in ("WARN", "WARNING"):
         return "WARN"
+    if up == "ABORT":
+        return "ABORT"
     if up in ("ERROR", "CRITICAL", "CRIT"):
         return "ERROR"
     return "INFO"
@@ -358,7 +367,7 @@ class RunManager:
         self,
         mr: _ManagedRun,
         *,
-        level: Literal["DEBUG", "INFO", "WARN", "ERROR"],
+        level: LogLevel,
         source: str,
         message: str,
         ts: str | None = None,
@@ -670,7 +679,7 @@ class RunManager:
                 mr.info.status = "MANUAL"
                 exit_entry, _ = self._append_log_locked(
                     mr,
-                    level="WARN",
+                    level="PROMPT",
                     source="mc",
                     message=(
                         f"Manual control active (paused at '{mr.last_step or 'start'}'). "
@@ -685,7 +694,7 @@ class RunManager:
                 mr.info.ended_at = time.time()
                 exit_entry, _ = self._append_log_locked(
                     mr,
-                    level="INFO",
+                    level="SAFE",
                     source="mc",
                     message=f"{mr.info.script} finished cleanly (exit 0).",
                 )
@@ -772,7 +781,7 @@ class RunManager:
             proc = mr.proc
             entry, _ = self._append_log_locked(
                 mr,
-                level="WARN",
+                level="PROMPT",
                 source="mc",
                 message=f"Taking manual control (disarming FSW at step '{mr.last_step or 'start'}')...",
             )
@@ -851,7 +860,7 @@ class RunManager:
             proc = mr.proc
             abort_entry, _ = self._append_log_locked(
                 mr,
-                level="ERROR",
+                level="ABORT",
                 source="mc",
                 message="ABORT & SAFE triggered — stopping mission and disarming vessel...",
             )
@@ -871,7 +880,7 @@ class RunManager:
             mr.info.handover_prompt = None
             disarm_entry, _ = self._append_log_locked(
                 mr,
-                level="WARN" if disarm_ok else "ERROR",
+                level="SAFE" if disarm_ok else "ERROR",
                 source="mc",
                 message=disarm_msg,
             )

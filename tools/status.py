@@ -12,7 +12,7 @@ Examples:
   .venv/bin/python tools/status.py --science             # Offline banked + pending lab science (sandboxed)
   .venv/bin/python tools/status.py --biomes Minmus       # Offline per-biome science audit (sandboxed)
   .venv/bin/python tools/status.py --log 20              # Offline tail of logs/latest.log (sandboxed)
-  .venv/bin/python tools/status.py --events              # Offline INFO/WARN/ERROR transitions from logs/latest.log
+  .venv/bin/python tools/status.py --events              # Offline INFO/SAFE/PROMPT/WARN/ERROR/ABORT transitions from logs/latest.log
 """
 
 from __future__ import annotations
@@ -108,6 +108,14 @@ KEY_BIOME_EXPERIMENTS: tuple[tuple[str, tuple[str, ...], bool], ...] = (
 )
 
 
+_DEBUG_LINE_RE = re.compile(r"^(?:\d{4}-\d{2}-\d{2}\s+)?\d{2}:\d{2}:\d{2}\s+DEBUG\b")
+
+
+def _filter_event_lines(lines: list[str]) -> list[str]:
+    """Filter out DEBUG lines while preserving INFO, SAFE, PROMPT, WARN, ERROR, ABORT, and unprefixed lines."""
+    return [ln for ln in lines if not _DEBUG_LINE_RE.match(ln) and " DEBUG " not in ln]
+
+
 def _print_latest_log(n_lines: int, events_only: bool) -> int:
     if not LATEST_LOG.exists():
         print(f"No flight log found at {LATEST_LOG}")
@@ -116,7 +124,7 @@ def _print_latest_log(n_lines: int, events_only: bool) -> int:
     lines = LATEST_LOG.read_text(encoding="utf-8", errors="replace").splitlines()
     total = len(lines)
     if events_only:
-        lines = [ln for ln in lines if " DEBUG " not in ln]
+        lines = _filter_event_lines(lines)
     count = max(1, n_lines)
     shown = lines[-count:]
     mode = "events" if events_only else "all"
@@ -632,7 +640,7 @@ def main() -> int:
     parser.add_argument("--science", action="store_true", help="Offline banked + pending lab science (no kRPC)")
     parser.add_argument("--biomes", type=str, default=None, metavar="BODY", help="Offline per-biome science audit for BODY from persistent.sfs (no kRPC)")
     parser.add_argument("--log", nargs="?", const=20, type=int, default=None, metavar="N", help="Offline tail of logs/latest.log (default 20 lines, no kRPC)")
-    parser.add_argument("--events", action="store_true", help="Offline INFO/WARN/ERROR transitions from logs/latest.log (combine with --log N, default 30)")
+    parser.add_argument("--events", action="store_true", help="Offline INFO/SAFE/PROMPT/WARN/ERROR/ABORT transitions from logs/latest.log (combine with --log N, default 30)")
     args = parser.parse_args()
 
     if args.log is not None or args.events:

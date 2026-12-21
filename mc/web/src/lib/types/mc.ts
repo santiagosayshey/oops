@@ -4,6 +4,7 @@
  */
 
 export type RunStatus = "RUNNING" | "HANDOVER" | "MANUAL" | "DONE" | "ABORTED" | "ERROR";
+export type LogLevel = "DEBUG" | "INFO" | "SAFE" | "PROMPT" | "WARN" | "ERROR" | "ABORT";
 
 export interface MissionScriptInfo {
   name: string;
@@ -122,7 +123,7 @@ export interface TelemetryMessage {
 export interface LogEntry {
   seq: number;
   ts: string;
-  level: "DEBUG" | "INFO" | "WARN" | "ERROR";
+  level: LogLevel;
   source: string;
   message: string;
 }

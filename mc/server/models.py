@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 RunStatus = Literal["RUNNING", "HANDOVER", "MANUAL", "DONE", "ABORTED", "ERROR"]
+LogLevel = Literal["DEBUG", "INFO", "SAFE", "PROMPT", "WARN", "ERROR", "ABORT"]
 
 
 class MissionScriptInfo(BaseModel):
@@ -128,7 +129,7 @@ class TelemetryMessage(BaseModel):
 class LogEntry(BaseModel):
     seq: int
     ts: str
-    level: Literal["DEBUG", "INFO", "WARN", "ERROR"]
+    level: LogLevel
     source: str
     message: str
 

@@ -207,5 +207,5 @@ class FlightContext:
             input(f"\n{prompt} (Press ENTER to proceed, Ctrl+C to abort)... ")
             return True
         except KeyboardInterrupt:
-            log.warning("Aborted by operator.")
+            log.abort("Aborted by operator.")
             return False

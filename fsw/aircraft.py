@@ -867,7 +867,7 @@ def check_pilot_takeover(
     disarm_aircraft(ctx, cut_throttle=False)
     publish_guidance_status("Pilot Takeover", warp_ok=False, warp_reason="Manual flight", max_warp=1)
     record_event(ctx, "takeover", f"Pilot Takeover ({reason})", kind="aircraft", category="behavior")
-    log.warning("Pilot takeover detected (%s) — warp stopped & autopilots released; controls & throttle remain yours.", reason)
+    log.prompt("Pilot takeover detected (%s) — warp stopped & autopilots released; controls & throttle remain yours.", reason)
     log.debug("%s", ctx.diagnostic_line("TAKEOVER"))
 
     prompt = (
@@ -878,7 +878,7 @@ def check_pilot_takeover(
         wait_fn(prompt)
     else:
         beep(1, tone="alert")
-        log.info("PLAYER ACTION REQUIRED: %s", prompt)
+        log.prompt("PLAYER ACTION REQUIRED: %s", prompt)
         input("Press ENTER when ready to continue... ")
     return True
 
@@ -1193,7 +1193,7 @@ def takeoff_runway(
         cruise_speed_ms,
         climb_vs_ms,
     )
-    log.info("Instant takeover: tap T (SAS) in KSP at any time to immediately release autopilot.")
+    log.prompt("Instant takeover: tap T (SAS) in KSP at any time to immediately release autopilot.")
 
     if dry_run:
         log.info("Dry-run complete (not taking off).")
@@ -1210,7 +1210,7 @@ def takeoff_runway(
                 f"Nose heading {att.heading:.1f} deg differs from runway centerline {target_hdg:.1f} deg "
                 f"by {hdg_err:.1f} deg (> 12 deg). Straighten onto centerline and press ENTER to roll..."
             )
-            log.warning("%s", prompt)
+            log.prompt("%s", prompt)
             if wait_fn is not None:
                 wait_fn(prompt)
             else:
@@ -1349,7 +1349,7 @@ def takeoff_runway(
                         bank_angle=min(roll_limit, 25.0) if roll_limits_restored else 0.0,
                         pid_config=pid_config,
                     )
-                log.info("Resuming automated takeoff/climb -> %.0f m.", climb_alt_m)
+                log.prompt("Resuming automated takeoff/climb -> %.0f m.", climb_alt_m)
                 continue
 
             v = ctx.vessel
@@ -1465,7 +1465,7 @@ def takeoff_runway(
                     v.control.gear = False
                 record_sample(ctx, "climb", kind="aircraft", force=True, srf_frame=srf_frame)
                 record_event(ctx, "climb", "Climb Complete", kind="aircraft", srf_frame=srf_frame)
-                log.info("Climb complete: Alt %.0f m | Spd %.0f m/s | Hdg %.1f deg.", alt_m, fl.speed, att.heading)
+                log.safe("Climb complete: Alt %.0f m | Spd %.0f m/s | Hdg %.1f deg.", alt_m, fl.speed, att.heading)
                 return Ok(detail=f"Alt {alt_m:.0f} m, {fl.speed:.0f} m/s")
 
             if v.resources.amount("LiquidFuel") <= 0.01:
@@ -1524,7 +1524,7 @@ def takeoff_runway(
 
             time.sleep(0.15)
     except KeyboardInterrupt:
-        log.warning("KeyboardInterrupt — releasing aircraft autopilot.")
+        log.abort("KeyboardInterrupt — releasing aircraft autopilot.")
         disarm_aircraft(ctx, cut_throttle=True)
         raise
     finally:
@@ -1661,7 +1661,7 @@ def cruise_to_coords(
                     roll_limit=roll_limit,
                     pid_config=pid_config,
                 )
-                log.info("Resuming automated cruise (dist %.1f km, hdg %.1f deg).", dist_m / 1000.0, bearing_deg)
+                log.prompt("Resuming automated cruise (dist %.1f km, hdg %.1f deg).", dist_m / 1000.0, bearing_deg)
                 last_nav = time.monotonic()
                 continue
 
@@ -1810,7 +1810,7 @@ def cruise_to_coords(
 
             time.sleep(0.15)
     except KeyboardInterrupt:
-        log.warning("KeyboardInterrupt — releasing aircraft autopilot.")
+        log.abort("KeyboardInterrupt — releasing aircraft autopilot.")
         disarm_aircraft(ctx, cut_throttle=True)
         raise
     finally:
@@ -1996,7 +1996,7 @@ def align_approach_gate(
                     return Ok(detail=f"Gate {gate.name} aligned (manual takeover)")
                 _configure_gate_hold()
                 t0 = time.monotonic()
-                log.info("Resuming gate '%s' alignment.", gate.name)
+                log.prompt("Resuming gate '%s' alignment.", gate.name)
                 continue
 
             v = ctx.vessel
@@ -2089,7 +2089,7 @@ def align_approach_gate(
 
             time.sleep(0.15)
     except KeyboardInterrupt:
-        log.warning("KeyboardInterrupt — releasing aircraft autopilot.")
+        log.abort("KeyboardInterrupt — releasing aircraft autopilot.")
         disarm_aircraft(ctx, cut_throttle=True)
         raise
     finally:
@@ -2334,7 +2334,7 @@ def autoland_runway(
                         clear_guidance_status()
                         record_sample(ctx, "rollout", kind="aircraft", force=True, srf_frame=srf_frame)
                         record_event(ctx, "rollout", "Full Stop", kind="aircraft", srf_frame=srf_frame)
-                        log.info("Landed and stopped at '%s' after pilot takeover.", matched)
+                        log.safe("Landed and stopped at '%s' after pilot takeover.", matched)
                         return Ok(detail=f"Stopped on {matched} (manual takeover)")
                     v.control.sas = False
                     v.control.abort = False
@@ -2345,7 +2345,7 @@ def autoland_runway(
                     )
                     continue
                 _engage_approach()
-                log.info("Resuming automated approach -> '%s'.", matched)
+                log.prompt("Resuming automated approach -> '%s'.", matched)
                 continue
 
             v = ctx.vessel
@@ -2459,7 +2459,7 @@ def autoland_runway(
                         clear_guidance_status()
                         record_sample(ctx, "rollout", kind="aircraft", force=True, srf_frame=srf_frame)
                         record_event(ctx, "rollout", "Full Stop", kind="aircraft", srf_frame=srf_frame)
-                        log.info(
+                        log.safe(
                             "Full stop on '%s' (lat=%+.3f lon=%+.3f, parts=%d).",
                             matched,
                             fl.latitude,
@@ -2549,7 +2549,7 @@ def autoland_runway(
 
             time.sleep(0.15)
     except KeyboardInterrupt:
-        log.warning("KeyboardInterrupt — aborting aircraft autoland.")
+        log.abort("KeyboardInterrupt — aborting aircraft autoland.")
         disarm_aircraft(ctx, cut_throttle=True)
         try:
             ctx.vessel.control.thrust_reversers = False

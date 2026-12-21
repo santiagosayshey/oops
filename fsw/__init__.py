@@ -21,7 +21,7 @@ from .connection import FlightContext, connect, stage_dv_ms
 from .craft import Craft
 from .fleet import HELIOS2_AUTH, HELIOS2_PID, Helios2, Spaceplane
 from .landing import airless_liftoff_to_orbit, land_on_body, pick_flat_site, wait_until_settled
-from .log import beep, countdown, get_logger, play_jingle, setup_logging, teardown_logging
+from .log import ABORT, PROMPT, SAFE, OopsLogger, beep, countdown, get_logger, play_jingle, setup_logging, teardown_logging
 from .maneuver import (
     change_apoapsis,
     change_inclination,
@@ -77,6 +77,7 @@ from .warp import (
 )
 
 __all__ = [
+    "ABORT",
     "ALL",
     "ATMOSPHERE",
     "AeroWarpGovernor",
@@ -105,9 +106,12 @@ __all__ = [
     "Mission",
     "MissionAbort",
     "Ok",
+    "OopsLogger",
     "Outcome",
+    "PROMPT",
     "RUNWAY_GATES",
     "RunwayGate",
+    "SAFE",
     "SEISMOMETER",
     "SPACEPLANE_DESCENT_ANGLES",
     "ScienceResult",
