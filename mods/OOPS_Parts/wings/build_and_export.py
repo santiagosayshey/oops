@@ -1302,27 +1302,63 @@ def synthesize_and_save_textures(ao_3d: np.ndarray, nrm_3d: np.ndarray) -> None:
         c11 = img_arr[y1, x1, :]
         return (c00 * (1.0 - fx) + c10 * fx) * (1.0 - fy) + (c01 * (1.0 - fx) + c11 * fx) * fy
 
-    # 2. STOCK-SAMPLED RCC LEADING-EDGE SKIRT (exact ShuttleWings.dds Row 1 de-skewed!)
-    # Row 1 of ShuttleWings.dds IS stock ShuttleDeltaWing's own RCC skirt:
-    #   - u in [0.009..0.6987] = 6 complete hand-painted stock RCC blocks (seam-to-seam)
-    #   - v_collar(u) = (170.0 - 102.0 * u) / 2048.0 = crisp top edge of segmented RCC blocks (ZERO flat black gutter!)
-    #   - v_nose      = 20.0 / 2048.0                = exact stock leading-edge nose
-    # Calibrated 0.83x luminance matches stock DeltaWing's raking-sunlight RCC skirt brightness 1:1.
+    # 2. STOCK-SAMPLED RCC LEADING EDGE + ICONIC STOCK JET-BLACK FLUSH SKIRT
+    # Ground-truth measurements from stock ShuttleDeltaWing.mu + ShuttleWings.dds:
+    #   - Inner ~23% of rcc_le (`lv in [0.00..0.23]`, ~11.2 cm perp): sleek jet-black flush trim skirt
+    #     (`RGB 19..26`, crisp `RGB 40` outer bevel lip, dark seam lines at both edges, satin-matte `A ~68..80`)
+    #     matching stock Swept Ogive (`wingShuttleDelta`) & `wingShuttleRudder` identically!
+    #   - Outer ~77% (`lv in [0.23..1.00]`): de-skewed ShuttleWings.dds Row 1 segmented weathered RCC blocks
+    #     (`u in [0.009..0.6987]` = 6 complete blocks, `v_collar = (168 - 102*u)/2048` -> `v_nose = 20/2048`)
+    #     at calibrated 0.83x luminance and matte alpha matching stock 1:1.
     m_le, lu, lv = _region_coords("rcc_le", pad=0.012)
+    skirt_split = 0.230
+    lv_rcc = np.clip((lv - skirt_split) / (1.0 - skirt_split), 0.0, 1.0)
     u_src = 0.0090 + lu * (0.6987 - 0.0090)
-    v_collar_src = (170.0 - 102.0 * u_src) / 2048.0
+    v_collar_src = (168.0 - 102.0 * u_src) / 2048.0
     v_nose_src = 20.0 / 2048.0
-    v_src = v_collar_src * (1.0 - lv) + v_nose_src * lv
+    v_src = v_collar_src * (1.0 - lv_rcc) + v_nose_src * lv_rcc
 
     stock_rcc_w = _sample_bilinear_rgba(dds_ksp, u_src, v_src)
     stock_rcc_d = _sample_bilinear_rgba(dark_stock_ksp, u_src, v_src)
 
-    white_rgb[m_le, :3] = np.clip(stock_rcc_w[m_le, :3] * 0.83, 0.0, 1.0)
-    # Keep stock's authentic weathered per-tile alpha profile, softened for clean matte finish under Deferred
-    white_sm[m_le] = np.clip(stock_rcc_w[m_le, 3] * 0.78, 0.06, 0.24)
+    # Stock Swept Ogive flush jet-black skirt profile across lv in [0.00 .. 0.23]:
+    #   0.000..0.022 : crisp black groove at white-skin border (RGB ~14)
+    #   0.022..0.185 : sleek dark charcoal-black flush skirt (RGB ~21 -> 26, subtle grain)
+    #   0.185..0.215 : subtle stock beveled lip highlight (RGB ~39)
+    #   0.215..0.235 : crisp black seam dividing skirt from grey RCC blocks (RGB ~13)
+    skirt_grain = _fbm_2d(lu, lv, base_u=64.0, base_v=24.0, seed=613, octaves=3)
+    t_sk = np.clip(lv / skirt_split, 0.0, 1.0)
+    sk_border_in = np.clip(1.0 - t_sk / 0.10, 0.0, 1.0)
+    sk_lip_hl = np.clip(1.0 - np.abs(t_sk - 0.86) / 0.09, 0.0, 1.0)
+    sk_seam_out = np.clip(1.0 - np.abs(lv - skirt_split) / 0.014, 0.0, 1.0)
+    sk_val_w = (
+        0.088 + 0.016 * t_sk + 0.055 * sk_lip_hl + 0.010 * (skirt_grain - 0.5)
+    ) * (1.0 - 0.45 * sk_border_in) * (1.0 - 0.48 * sk_seam_out)
+    sk_val_d = (
+        0.078 + 0.014 * t_sk + 0.048 * sk_lip_hl + 0.009 * (skirt_grain - 0.5)
+    ) * (1.0 - 0.45 * sk_border_in) * (1.0 - 0.48 * sk_seam_out)
+    # Stock black skirt alpha (satin-matte ~65..78/255, dropping to ~10 in grooves)
+    sk_sm = (0.28 + 0.04 * sk_lip_hl) * (1.0 - 0.85 * np.maximum(sk_border_in, sk_seam_out))
 
-    dark_rgb[m_le, :3] = np.clip(stock_rcc_d[m_le, :3] * 0.88, 0.0, 1.0)
-    dark_sm[m_le] = np.clip(stock_rcc_d[m_le, 3] * 0.78, 0.06, 0.25)
+    in_skirt = lv < skirt_split
+    rcc_blend = np.clip((lv - (skirt_split - 0.008)) / 0.016, 0.0, 1.0)
+    rcc_blend3 = rcc_blend[:, :, np.newaxis]
+
+    rcc_w_rgb = np.clip(stock_rcc_w[:, :, :3] * 0.83, 0.0, 1.0) * (1.0 - 0.45 * sk_seam_out[:, :, np.newaxis])
+    sk_w_rgb = np.stack([sk_val_w, sk_val_w, sk_val_w], axis=2)
+    final_le_w = sk_w_rgb * (1.0 - rcc_blend3) + rcc_w_rgb * rcc_blend3
+    final_le_w_sm = sk_sm * (1.0 - rcc_blend) + np.clip(stock_rcc_w[:, :, 3] * 0.78, 0.06, 0.24) * rcc_blend
+
+    rcc_d_rgb = np.clip(stock_rcc_d[:, :, :3] * 0.88, 0.0, 1.0) * (1.0 - 0.45 * sk_seam_out[:, :, np.newaxis])
+    sk_d_rgb = np.stack([sk_val_d * 0.98, sk_val_d * 1.00, sk_val_d * 1.03], axis=2)
+    final_le_d = sk_d_rgb * (1.0 - rcc_blend3) + rcc_d_rgb * rcc_blend3
+    final_le_d_sm = sk_sm * (1.0 - rcc_blend) + np.clip(stock_rcc_d[:, :, 3] * 0.78, 0.06, 0.25) * rcc_blend
+
+    white_rgb[m_le, :3] = final_le_w[m_le, :3]
+    white_sm[m_le] = np.clip(final_le_w_sm, 0.04, 0.32)[m_le]
+
+    dark_rgb[m_le, :3] = final_le_d[m_le, :3]
+    dark_sm[m_le] = np.clip(final_le_d_sm, 0.04, 0.32)[m_le]
 
     # Keep RCC skirt normal map completely flush/smooth (0.50) matching stock KSP/Specular (zero artificial ridge!)
     height[m_le] = 0.50
@@ -1904,11 +1940,13 @@ def build_delta_mesh(
                 )
             elif zone == "rcc_le":
                 if use_phys_rcc:
-                    # Physical distance from LE -> zero black V-pinch at corner, matches Connector FlushBlend 1:1!
-                    t0_i = _t_rcc_physical(y_le0 - prof0[i][0])
-                    t1_i = _t_rcc_physical(y_le1 - prof1[i][0])
-                    t1_in = _t_rcc_physical(y_le1 - prof1[inext][0])
-                    t0_in = _t_rcc_physical(y_le0 - prof0[inext][0])
+                    # Physical sweep-scaled distance from LE -> zero black V-pinch & exact 0.000m match
+                    # with Connector FlushBlend on BOTH Type A (6x6, k=1) AND Type B (3x6, k=2)!
+                    k_sw = spec.sweep_ratio
+                    t0_i = _t_rcc_physical((y_le0 - prof0[i][0]) / k_sw)
+                    t1_i = _t_rcc_physical((y_le1 - prof1[i][0]) / k_sw)
+                    t1_in = _t_rcc_physical((y_le1 - prof1[inext][0]) / k_sw)
+                    t0_in = _t_rcc_physical((y_le0 - prof0[inext][0]) / k_sw)
                 else:
                     u_i = i if i < n_upper else (2 * n_upper - 2 - i)
                     u_in = inext if inext < n_upper else (2 * n_upper - 2 - inext)
@@ -2874,25 +2912,30 @@ def render_showcases(
         bpy.ops.render.render(write_still=True)
         _clear(b1b)
 
-        # Panel 1C: B / AC Corner Underside 180-deg flip (proving zero inverted normals & flush underside curve!)
-        floor_obj.hide_render = True
-        b1c = _spawn_bac_assembly("FlushBlend", "stock", 0.0, True)
-        _aim_camera(cam_obj, (-3.4, -8.5, 3.2), (0.2, -3.4, 0.0), lens=50.0)
-        p_b1c = v3_dir / "v3_1c_bac_underside.png"
+        # Panel 1C: Top Type B (3x6) -> Rect (3x6, FlushBlend) -> Type A (6x6) Junction Closeup!
+        # Reproduces the exact forward Helios 2 wing junction from the user's live SPH screenshot!
+        b1c = [
+            _spawn("oopsBigSWingRect", "FlatFront:FlatBack:FlushBlend", "stock", (2.975, 0.0, 0.0)),
+            _spawn("oopsBigSDelta3x6", "StraightDelta:FlushBack:TaperedTip", "stock", (2.975, 5.9469, 0.0)),
+            _spawn("oopsBigSDelta6x6", "StraightDelta:FlushBack:TaperedTip", "stock", (0.0, 0.0, 0.0)),
+        ]
+        _aim_camera(cam_obj, (-3.6, 8.2, 3.2), (0.0, 3.6, 0.0), lens=50.0)
+        p_b1c = v3_dir / "v3_1c_top_typeb_junction.png"
         bpy.context.scene.render.filepath = str(p_b1c)
         bpy.ops.render.render(write_still=True)
         _clear(b1c)
-        floor_obj.hide_render = False
 
-        # Panel 1D: Connector Front x Back x Corner 4-way matrix (Type C 3.75m for crisp close framing)
+        # Panel 1D: Full Helios 2 Port Compound Wing (Type B 3x6 -> Rect FlushBlend -> Type A 6x6 -> Square FlushBlend -> Stock Delta A)
         b1d = [
-            _spawn("oopsBigSWingSquare375", "CurvedFront:ElevonBack:SquareCorner", "stock", (4.5, +2.6, 0.0)),
-            _spawn("oopsBigSWingSquare375", "CurvedFront:FlatBack:SquareCorner", "stock", (-0.6, +2.6, 0.0)),
-            _spawn("oopsBigSWingSquare375", "FlatFront:ElevonBack:SquareCorner", "stock", (4.5, -2.5, 0.0)),
-            _spawn("oopsBigSWingSquare375", "FlatFront:FlatBack:FlushBlend", "stock", (-0.6, -2.5, 0.0)),
+            _spawn("oopsBigSWingRect", "FlatFront:ElevonBack:SquareCorner", "stock", (8.925, 0.0, 0.0)),
+            _spawn("oopsBigSWingSquare", "FlatFront:ElevonBack:FlushBlend", "stock", (5.95, 0.0, 0.0)),
+            _spawn_m_v3(st_delta_v3["stock"], "V3_FullH2_StockA", (0.0, 0.0, 0.0)),
+            _spawn("oopsBigSWingRect", "FlatFront:FlatBack:FlushBlend", "stock", (8.925, 5.9469, 0.0)),
+            _spawn("oopsBigSDelta6x6", "StraightDelta:FlushBack:TaperedTip", "stock", (5.95, 5.9469, 0.0)),
+            _spawn("oopsBigSDelta3x6", "StraightDelta:FlushBack:TaperedTip", "stock", (8.925, 11.8938, 0.0)),
         ]
-        _aim_camera(cam_obj, (-3.8, 12.0, 7.6), (0.0, 0.1, 0.0), lens=40.0)
-        p_b1d = v3_dir / "v3_1d_connector_matrix.png"
+        _aim_camera(cam_obj, (-9.4, 15.8, 12.6), (3.0, 3.8, 0.0), lens=36.0)
+        p_b1d = v3_dir / "v3_1d_helios2_full_wing.png"
         bpy.context.scene.render.filepath = str(p_b1d)
         bpy.ops.render.render(write_still=True)
         _clear(b1d)
@@ -2900,13 +2943,13 @@ def render_showcases(
         _composite_2x2_sheet(
             [p_b1a, p_b1b, p_b1c, p_b1d],
             [
-                "HELIOS 2 B / AC LAYOUT - DELTA B (FWD) + DELTA A (OUT) + CONNECTOR C (FlushBlend)",
-                "CORNER MACRO - ZERO PROTRUDING BOX & CONTINUOUS MATTE RCC FLOW ACROSS B / A / C",
-                "CORNER UNDERSIDE (180-DEG FLIP) - OUTWARD NORMALS & CONTINUOUS CURVED BLEND",
-                "CONNECTOR SWITCHES - Curved+Elevon / Curved+Flat (FWD) | Flat+Elevon / Flat+Flat+FlushBlend (AFT)",
+                "HELIOS 2 B / AC LAYOUT - DELTA B (FWD) + STOCK DELTA A (OUT) + CONNECTOR C (FlushBlend)",
+                "REAR CORNER MACRO - STOCK BLACK SKIRT + RCC FLOWING CONTINUOUSLY ACROSS B / C / STOCK A",
+                "TOP JUNCTION MACRO - TYPE B (3x6) + RECT (FlushBlend) + TYPE A (6x6) [ZERO SKIRT BREAK!]",
+                "FULL HELIOS 2 PORT WING - UNBROKEN STOCK BLACK SKIRT FROM TYPE B NOSE TO STOCK DELTA TIP",
             ],
-            "BIG-S V3 - HELIOS 2 B/AC FLUSH BLEND CORNER & CONNECTOR SWITCH MATRIX",
-            "Exact z(X,Y) = z_base(Y)*g(d_side+d_front) | RCC on d<=0.640m, Skin on 0.640<d<=1.330m | Zero Protruding Cube",
+            "BIG-S V3 - STOCK BLACK SKIRT & ZERO-BREAK TOP (3x6) + REAR (6x6) JUNCTIONS",
+            "Exact Stock Swept Ogive Black Skirt (11cm) on ALL Variants | Exact 0.000m Type B (63.4 deg) -> FlushBlend Alignment",
             SCRATCH_V3_RENDERS_DIR / "01_helios2_bac_corner.png",
         )
 

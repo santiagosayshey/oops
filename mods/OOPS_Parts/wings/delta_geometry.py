@@ -132,6 +132,11 @@ class DeltaWingPartSpec:
         return math.degrees(math.atan2(self.chord_m, self.span_m))
 
     @property
+    def sweep_ratio(self) -> float:
+        """Chord-to-span sweep ratio (`~1.0` on 45-deg Type A, `~2.0` on 63.4-deg Type B)."""
+        return self.chord_m / self.span_m
+
+    @property
     def com_offset(self) -> tuple[float, float, float]:
         """Exact right-triangle planform centroid `((0 + 0 - span)/3, (y_min + y_max + y_min)/3, 0)`."""
         return (
@@ -361,27 +366,36 @@ def build_delta_station_profile(
             le_zone="rcc_le",
         )
 
-    # FlushBack: swept dark RCC leading edge + squared full-depth rear splice face
+    # FlushBack: swept dark RCC leading edge + squared full-depth rear splice face.
+    # Scale the chordwise LE/RCC envelope by `k_sw = spec.sweep_ratio` (`1.0` on 45-deg Type A,
+    # `2.0` on 63.4-deg Type B) so along the trailing splice edge (`Y = y_min`), BOTH the 3D thickness
+    # `z(d_side) = HALF_THICKNESS * g(d_side)` AND the dark RCC + black skirt collar (`d_side = 0.6403 m`)
+    # align to 0.0000 m with any `FlatFront + FlushBlend` Wing Connector behind it!
+    k_sw = spec.sweep_ratio
+    w_le_flush = w_le_root * k_sw
+    w_le_full_flush = w_le_full * k_sw
     bev = min(FLAT_EDGE_BEVEL_M, 0.08 * chord)
     avail = max(chord - bev, 1e-4)
     y_skin_start = y_te + bev
 
     if flush_corner:
         # Hold full 0.648 m trailing depth all the way to the corner
-        w_le = min(w_le_root, 0.68 * avail)
+        w_le = min(w_le_flush, 0.68 * avail)
         y_le_start = y_le - w_le
-        le_scale = min(1.0, avail / max(w_le_full, 1e-6))
+        le_scale = min(1.0, avail / max(w_le_full_flush, 1e-6))
 
         def _z_flush(yv: float) -> float:
-            return HALF_THICKNESS_M * scale_z * _interp_curve((y_le - yv) / max(le_scale, 1e-6), le_curve)
+            return HALF_THICKNESS_M * scale_z * _interp_curve(
+                ((y_le - yv) / k_sw) / max(le_scale, 1e-6), le_curve
+            )
     else:
-        # TaperedTip: exact unscaled Big-S leading-edge thickness curve g(y_le - y) + full 0.6403 m RCC width
-        # so at y_te the rear splice matches Connector `FlushBlend` point-for-point with ZERO white sliver!
-        w_le = min(w_le_root, avail)
+        # TaperedTip: exact Big-S leading-edge thickness curve g((y_le - y) / k_sw) + full sweep-matched RCC width
+        # so at y_te the rear splice matches Connector `FlushBlend` point-for-point with ZERO break or white sliver!
+        w_le = min(w_le_flush, avail)
         y_le_start = y_le - w_le
 
         def _z_flush(yv: float) -> float:
-            return HALF_THICKNESS_M * scale_z * _interp_curve(y_le - yv, le_curve)
+            return HALF_THICKNESS_M * scale_z * _interp_curve((y_le - yv) / k_sw, le_curve)
 
     z_aft = _z_flush(y_skin_start)
     z_chamf = max(0.001, z_aft - min(bev, 0.25 * z_aft))
@@ -479,11 +493,16 @@ def build_delta_stations(
             stations.append(
                 build_delta_station_profile(spec, x_tip, c_cap, back_style, scale_z=1.0, flush_corner=False)
             )
-            # Sample densely through the 0..1.33 m RCC + crest transition so FlushBack matches FlushBlend cleanly
-            u_collar = max(0.0, min(0.995, 1.0 - 0.6403 / spec.chord_m))
-            u_crest = max(0.0, min(0.990, 1.0 - 1.3301 / spec.chord_m))
+            # Sample densely through the 0..1.33 m spanwise RCC + crest transition so FlushBack matches FlushBlend cleanly
+            # Note: on FlushBack, collar is at spanwise d_side = 0.6403 m (u = 1 - 0.6403/span_m) for BOTH Type A & B!
+            if back_style == "FlushBack":
+                u_collar = max(0.0, min(0.995, 1.0 - 0.6403 / spec.span_m))
+                u_crest = max(0.0, min(0.990, 1.0 - 1.3301 / spec.span_m))
+            else:
+                u_collar = max(0.0, min(0.995, 1.0 - 0.6403 / spec.chord_m))
+                u_crest = max(0.0, min(0.990, 1.0 - 1.3301 / spec.chord_m))
             raw_fracs = sorted(
-                {0.994, 0.985, 0.970, 0.945, round(u_collar, 4), 0.860, round(u_crest, 4), 0.720},
+                {0.994, 0.985, 0.970, 0.945, round(u_collar, 4), 0.860, round(u_crest, 4), 0.720, 0.550},
                 reverse=True,
             )
             fracs = tuple(f for f in raw_fracs if 0.05 < f < 0.996)

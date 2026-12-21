@@ -300,6 +300,22 @@ class TestBigSDeltaGeometry(unittest.TestCase):
                 self.assertAlmostEqual(max(z for _, z in st.upper), HALF_THICKNESS_M, places=4)
                 self.assertTrue(is_upper_profile_convex(st.upper))
 
+        # Regression: BOTH Type A (6x6, 45 deg) AND Type B (3x6, 63.4 deg) on FlushBack+TaperedTip
+        # must match Connector FlushBlend's exact d_side=0.6403 m RCC collar and z(d_side)=HALF_THICKNESS*g(d_side)!
+        for pid in ("oopsBigSDelta6x6", "oopsBigSDelta3x6"):
+            spec = DELTA_SPECS_BY_ID[pid]
+            x_collar = -spec.span_m + LE_BLEND_RCC_WIDTH_M
+            st_col = build_delta_station_profile(
+                spec, x_collar, spec.local_chord(x_collar, "StraightDelta"), "FlushBack", flush_corner=False
+            )
+            self.assertAlmostEqual(st_col.upper[2][1], HALF_THICKNESS_M * 0.9241, places=2)
+            # Just outboard of d_side=0.6403 m, entire station is inside rcc_le (0 white sliver!)
+            x_out = -spec.span_m + 0.50
+            st_out = build_delta_station_profile(
+                spec, x_out, spec.local_chord(x_out, "StraightDelta"), "FlushBack", flush_corner=False
+            )
+            self.assertEqual(st_out.skin_end, 2)
+
     def test_all_delta_shapes_backs_corners_convex(self) -> None:
         for spec in DELTA_SPECS:
             for shape in spec.shapes:
