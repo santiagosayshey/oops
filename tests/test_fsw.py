@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import krpc
 
-from fsw import ascent, bodies, connection, geo, hopper, maneuver, payload, reentry, rendezvous, science
+from fsw import ascent, bodies, connection, geo, hopper, landing, maneuver, payload, reentry, rendezvous, science
 from fsw.craft import Craft
 from fsw.mission import MissionAbort
 from fsw.outcomes import Failed, Ok
@@ -843,6 +843,172 @@ class TestManeuver(unittest.TestCase):
         self.assertAlmostEqual(mock_warp.call_args.args[1], 27_200.0)
         mock_exec.assert_called_once()
 
+    @patch("fsw.maneuver.time.sleep", return_value=None)
+    @patch("fsw.maneuver.execute_next_node", return_value=Ok(detail="burned"))
+    @patch("fsw.maneuver.warp.warp_to")
+    def test_interplanetary_transfer_avoids_moon_photobomb_and_aborts_when_blocked(
+        self,
+        mock_warp: MagicMock,
+        mock_exec: MagicMock,
+        _mock_sleep: MagicMock,
+    ) -> None:
+        sun = SimpleNamespace(name="Sun", orbit=None)
+        duna = SimpleNamespace(name="Duna", orbit=SimpleNamespace(body=sun))
+        ike = SimpleNamespace(name="Ike", orbit=SimpleNamespace(body=duna))
+        kerbin = SimpleNamespace(name="Kerbin", orbit=SimpleNamespace(body=sun))
+        bodies_map = {"Sun": sun, "Duna": duna, "Ike": ike, "Kerbin": kerbin}
+
+        def _make_ip_node(ctx_obj, next_body, *, dv: float = 510.0, time_to: float = 600.0):
+            nxt_patch = SimpleNamespace(body=next_body, next_orbit=None) if next_body is not None else None
+            node = MagicMock()
+            node.delta_v = dv
+            node.time_to = time_to
+            node.ut = ctx_obj.sc.ut + time_to
+            node.orbit = SimpleNamespace(body=duna, next_orbit=nxt_patch)
+            node.remove.side_effect = lambda: (
+                ctx_obj.vessel.control.nodes.remove(node) if node in ctx_obj.vessel.control.nodes else None
+            )
+            return node
+
+        # 1. Duna -> Kerbin escape clips Ike SOI -> clears node, warps +2 h, replans cleanly to Sun SOI.
+        ctx = _make_ctx()
+        ctx.sc.ut = 10_000.0
+        ctx.sc.bodies = bodies_map
+        ctx.vessel.orbit = SimpleNamespace(body=duna, period=4_500.0)
+        op = ctx.mj.maneuver_planner.operation_interplanetary_transfer
+        op.error_message = ""
+        n_ike = _make_ip_node(ctx, ike)
+        n_sun = _make_ip_node(ctx, sun)
+        planned = [n_ike, n_sun]
+        idx = {"i": 0}
+
+        def _make_nodes() -> None:
+            ctx.vessel.control.nodes = [planned[min(idx["i"], len(planned) - 1)]]
+            idx["i"] += 1
+
+        def _warp_advance(_ctx, target_ut: float, **_kw) -> None:
+            ctx.sc.ut = target_ut
+
+        op.make_nodes.side_effect = _make_nodes
+        mock_warp.side_effect = _warp_advance
+
+        res = maneuver.interplanetary_transfer_to(
+            ctx,
+            "Kerbin",
+            execute=True,
+            wait_comms=False,
+            avoid_obstruction=True,
+        )
+        self.assertIsInstance(res, Ok)
+        self.assertEqual(op.make_nodes.call_count, 2)
+        mock_warp.assert_called_once()
+        self.assertAlmostEqual(mock_warp.call_args.args[1], 17_200.0)
+        n_ike.remove.assert_called_once()
+        mock_exec.assert_called_once()
+
+        # 2. Clean escape directly to Sun -> no warp, executes immediately.
+        mock_warp.reset_mock()
+        mock_exec.reset_mock()
+        ctx_ok = _make_ctx()
+        ctx_ok.sc.bodies = bodies_map
+        ctx_ok.vessel.orbit = SimpleNamespace(body=duna, period=4_500.0)
+        op_ok = ctx_ok.mj.maneuver_planner.operation_interplanetary_transfer
+        op_ok.error_message = ""
+        op_ok.make_nodes.side_effect = lambda: setattr(ctx_ok.vessel.control, "nodes", [_make_ip_node(ctx_ok, sun)])
+
+        res_ok = maneuver.interplanetary_transfer_to(
+            ctx_ok,
+            "Kerbin",
+            execute=True,
+            wait_comms=False,
+            avoid_obstruction=True,
+        )
+        self.assertIsInstance(res_ok, Ok)
+        self.assertEqual(op_ok.make_nodes.call_count, 1)
+        mock_warp.assert_not_called()
+        mock_exec.assert_called_once()
+
+        # 3. Persistent Ike obstruction exhausts max_avoid_attempts -> clears node and returns Failed.
+        mock_warp.reset_mock()
+        mock_exec.reset_mock()
+        ctx_fail = _make_ctx()
+        ctx_fail.sc.ut = 10_000.0
+        ctx_fail.sc.bodies = bodies_map
+        ctx_fail.vessel.orbit = SimpleNamespace(body=duna, period=9_000.0)
+        op_fail = ctx_fail.mj.maneuver_planner.operation_interplanetary_transfer
+        op_fail.error_message = ""
+        op_fail.make_nodes.side_effect = lambda: setattr(
+            ctx_fail.vessel.control, "nodes", [_make_ip_node(ctx_fail, ike)]
+        )
+
+        res_fail = maneuver.interplanetary_transfer_to(
+            ctx_fail,
+            "Kerbin",
+            execute=True,
+            wait_comms=False,
+            avoid_obstruction=True,
+            max_avoid_attempts=2,
+        )
+        self.assertIsInstance(res_fail, Failed)
+        assert isinstance(res_fail, Failed)
+        self.assertIn("Ike", res_fail.reason)
+        self.assertEqual(op_fail.make_nodes.call_count, 2)
+        # Warped once with step_s = max(7200, orb_period=9000) = 9000 s.
+        mock_warp.assert_called_once()
+        self.assertAlmostEqual(mock_warp.call_args.args[1], 19_000.0)
+        self.assertEqual(ctx_fail.vessel.control.nodes, [])
+        mock_exec.assert_not_called()
+
+        # 4. autowarp=False while obstructed -> clears node and returns Failed without warping.
+        mock_warp.reset_mock()
+        mock_exec.reset_mock()
+        ctx_nw = _make_ctx()
+        ctx_nw.autowarp = False
+        ctx_nw.sc.bodies = bodies_map
+        ctx_nw.vessel.orbit = SimpleNamespace(body=duna, period=4_500.0)
+        op_nw = ctx_nw.mj.maneuver_planner.operation_interplanetary_transfer
+        op_nw.error_message = ""
+        op_nw.make_nodes.side_effect = lambda: setattr(
+            ctx_nw.vessel.control, "nodes", [_make_ip_node(ctx_nw, ike)]
+        )
+
+        res_nw = maneuver.interplanetary_transfer_to(
+            ctx_nw,
+            "Kerbin",
+            execute=True,
+            wait_comms=False,
+            avoid_obstruction=True,
+        )
+        self.assertIsInstance(res_nw, Failed)
+        assert isinstance(res_nw, Failed)
+        self.assertIn("autowarp is disabled", res_nw.reason)
+        mock_warp.assert_not_called()
+        mock_exec.assert_not_called()
+        self.assertEqual(ctx_nw.vessel.control.nodes, [])
+
+        # 5. avoid_obstruction=False skips moon check and executes directly.
+        mock_warp.reset_mock()
+        mock_exec.reset_mock()
+        ctx_off = _make_ctx()
+        ctx_off.sc.bodies = bodies_map
+        ctx_off.vessel.orbit = SimpleNamespace(body=duna, period=4_500.0)
+        op_off = ctx_off.mj.maneuver_planner.operation_interplanetary_transfer
+        op_off.error_message = ""
+        op_off.make_nodes.side_effect = lambda: setattr(
+            ctx_off.vessel.control, "nodes", [_make_ip_node(ctx_off, ike)]
+        )
+
+        res_off = maneuver.interplanetary_transfer_to(
+            ctx_off,
+            "Kerbin",
+            execute=True,
+            wait_comms=False,
+            avoid_obstruction=False,
+        )
+        self.assertIsInstance(res_off, Ok)
+        mock_warp.assert_not_called()
+        mock_exec.assert_called_once()
+
 
 class TestConnection(unittest.TestCase):
     def test_stage_dv_ms_falls_through_when_current_stage_is_zero(self) -> None:
@@ -1489,7 +1655,7 @@ class TestAscent(unittest.TestCase):
 
         return ctx, _advance_sleep
 
-    def test_coast_physics_warp_gating_and_milestones(self) -> None:
+    def test_ascent_telemetry_and_milestones(self) -> None:
         fairing = MagicMock(jettisoned=False)
         fairing.jettison.side_effect = lambda: setattr(fairing, "jettisoned", True)
         les = MagicMock()
@@ -1563,7 +1729,7 @@ class TestAscent(unittest.TestCase):
                 "thrust": 300_000.0,
                 "stage": 3,
             },
-            # 4: MECO at 52 km, but fairing (< 55 km) & LES (< 60 km) still attached -> NO warp
+            # 4: MECO at 52 km
             {
                 "alt_m": 52_000.0,
                 "ap_m": 100_200.0,
@@ -1579,7 +1745,7 @@ class TestAscent(unittest.TestCase):
                 "thrust": 0.0,
                 "stage": 3,
             },
-            # 5: Fairing pops at 57 km, but LES (< 60 km) still attached -> NO warp
+            # 5: Fairing pops at 57 km
             {
                 "alt_m": 57_000.0,
                 "ap_m": 100_100.0,
@@ -1595,7 +1761,7 @@ class TestAscent(unittest.TestCase):
                 "thrust": 0.0,
                 "stage": 3,
             },
-            # 6: LES drops at 61 km -> ALL conditions hold -> engages 4x physics warp
+            # 6: LES drops at 61 km
             {
                 "alt_m": 61_000.0,
                 "ap_m": 100_000.0,
@@ -1611,39 +1777,7 @@ class TestAscent(unittest.TestCase):
                 "thrust": 0.0,
                 "stage": 3,
             },
-            # 7: Throttle pulses during coast -> stops physics warp immediately
-            {
-                "alt_m": 64_000.0,
-                "ap_m": 99_900.0,
-                "pe_m": -8_000.0,
-                "status": "Coasting to edge of atmosphere",
-                "pitch": 2.5,
-                "roll": 0.0,
-                "heading": 90.0,
-                "speed": 2135.0,
-                "mach": 6.30,
-                "q_pa": 5.0,
-                "throttle": 0.15,
-                "thrust": 45_000.0,
-                "stage": 3,
-            },
-            # 8: Zero thrust again at 66 km (< 69 km) -> re-engages 4x physics warp
-            {
-                "alt_m": 66_000.0,
-                "ap_m": 100_050.0,
-                "pe_m": -6_000.0,
-                "status": "Coasting to edge of atmosphere",
-                "pitch": 2.0,
-                "roll": 0.0,
-                "heading": 90.0,
-                "speed": 2130.0,
-                "mach": 6.20,
-                "q_pa": 2.0,
-                "throttle": 0.0,
-                "thrust": 0.0,
-                "stage": 3,
-            },
-            # 9: Reached 69.1 km (>= atm_alt - 1000) -> exits physics warp cleanly
+            # 7: Upper atmospheric coast near edge
             {
                 "alt_m": 69_100.0,
                 "ap_m": 100_000.0,
@@ -1662,7 +1796,6 @@ class TestAscent(unittest.TestCase):
         ]
 
         ctx, advance = self._setup_ascent_run(ticks, fairing=fairing, les_part=les)
-        warp_ops: list[tuple] = []
         recorded_events: list[str] = []
         clock = {"t": 100.0}
 
@@ -1685,8 +1818,6 @@ class TestAscent(unittest.TestCase):
             patch("fsw.ascent.time.sleep", side_effect=advance),
             patch("fsw.ascent.time.monotonic", side_effect=_fake_mono),
             patch("fsw.ascent.play_jingle"),
-            patch("fsw.ascent.warp.hold", side_effect=lambda _c, rails=0, physics=0: warp_ops.append(("hold", rails, physics))),
-            patch("fsw.ascent.warp.stop", side_effect=lambda _c: warp_ops.append(("stop",))),
             patch("fsw.ascent.record_sample"),
             patch("fsw.ascent.record_event", side_effect=lambda _c, _ph, lbl, **_kw: recorded_events.append(lbl)),
             self.assertLogs(ascent.log, level="DEBUG") as cm,
@@ -1696,10 +1827,8 @@ class TestAscent(unittest.TestCase):
         self.assertTrue(ok)
         self.assertFalse(ctx.mj.ascent_guidance.classic_path.auto_path)
         self.assertEqual(ctx.mj.ascent_guidance.classic_path.turn_start_velocity, 95.0)
-        self.assertEqual(
-            warp_ops,
-            [("hold", 0, 3), ("stop",), ("hold", 0, 3), ("stop",)],
-        )
+        fairing.jettison.assert_called_once()
+        les.decoupler.decouple.assert_called_once()
 
         info_msgs = [r.getMessage() for r in cm.records if r.levelname == "INFO"]
         debug_msgs = [r.getMessage() for r in cm.records if r.levelname == "DEBUG"]
@@ -1727,7 +1856,7 @@ class TestAscent(unittest.TestCase):
         self.assertIn("Stage Sep (4 -> 3)", recorded_events)
         self.assertEqual(recorded_events.count("MECO"), 1)
 
-    def test_coast_physics_warp_exit_cleanup_timed_launch_autowarp_and_resilience(self) -> None:
+    def test_ascent_timed_launch_autowarp_airless_and_minimal_stub_resilience(self) -> None:
         coast_tick = {
             "alt_m": 64_000.0,
             "ap_m": 100_000.0,
@@ -1743,43 +1872,32 @@ class TestAscent(unittest.TestCase):
             "thrust": 0.0,
             "stage": 3,
         }
+        cfg1 = ascent.AscentConfig(
+            alt_km=100.0,
+            stop_stage=3,
+            les_alt_km=None,
+            countdown_s=0,
+            deploy_panels=False,
+            deploy_antennas=False,
+        )
 
-        # 1. Loop exits while physics_warping is True -> warp.stop called before circularization.
-        ctx1, adv1 = self._setup_ascent_run([coast_tick])
-        ops1: list[str] = []
-        cfg1 = ascent.AscentConfig(alt_km=100.0, stop_stage=3, les_alt_km=None, countdown_s=0, deploy_panels=False, deploy_antennas=False)
+        # 1. KeyboardInterrupt disarms MechJeb and cuts throttle cleanly.
+        ctx_kb, adv_kb = self._setup_ascent_run(
+            [coast_tick, coast_tick],
+            raise_on_tick=(1, KeyboardInterrupt()),
+        )
         with (
-            patch("fsw.ascent.time.sleep", side_effect=adv1),
+            patch("fsw.ascent.time.sleep", side_effect=adv_kb),
             patch("fsw.ascent.play_jingle"),
-            patch("fsw.ascent.warp.hold", side_effect=lambda _c, **_kw: ops1.append("hold")),
-            patch("fsw.ascent.warp.stop", side_effect=lambda _c: ops1.append("stop")),
             patch("fsw.ascent.record_sample"),
             patch("fsw.ascent.record_event"),
         ):
-            self.assertTrue(ascent.launch_to_orbit(ctx1, cfg1, auto_yes=True))
-        self.assertEqual(ops1, ["hold", "stop"])
+            with self.assertRaises(KeyboardInterrupt):
+                ascent.launch_to_orbit(ctx_kb, cfg1, auto_yes=True)
+        self.assertFalse(ctx_kb.mj.ascent_guidance.enabled)
+        self.assertEqual(ctx_kb.vessel.control.throttle, 0.0)
 
-        # 2. KeyboardInterrupt & RuntimeError while physics_warping -> finally calls warp.stop.
-        for exc_obj in (KeyboardInterrupt(), RuntimeError("rpc drop")):
-            with self.subTest(exc=type(exc_obj).__name__):
-                ctx_ex, adv_ex = self._setup_ascent_run(
-                    [coast_tick, coast_tick],
-                    raise_on_tick=(1, exc_obj),
-                )
-                ops_ex: list[str] = []
-                with (
-                    patch("fsw.ascent.time.sleep", side_effect=adv_ex),
-                    patch("fsw.ascent.play_jingle"),
-                    patch("fsw.ascent.warp.hold", side_effect=lambda _c, **_kw: ops_ex.append("hold")),
-                    patch("fsw.ascent.warp.stop", side_effect=lambda _c: ops_ex.append("stop")),
-                    patch("fsw.ascent.record_sample"),
-                    patch("fsw.ascent.record_event"),
-                ):
-                    with self.assertRaises(type(exc_obj)):
-                        ascent.launch_to_orbit(ctx_ex, cfg1, auto_yes=True)
-                self.assertEqual(ops_ex, ["hold", "stop"])
-
-        # 3. Timed launch "Awaiting liftoff" never calls warp.stop while MechJeb rails-warps.
+        # 2. Timed launch "Awaiting liftoff" transitions cleanly to liftoff.
         timed_ticks = [
             {**coast_tick, "alt_m": 75.0, "pitch": 90.0, "status": "Awaiting liftoff", "rails_warp": 3, "stage": 5, "sit": "pre_launch"},
             {**coast_tick, "alt_m": 75.0, "pitch": 90.0, "status": "Awaiting liftoff", "rails_warp": 3, "stage": 5, "sit": "pre_launch"},
@@ -1787,7 +1905,6 @@ class TestAscent(unittest.TestCase):
         ]
         ctx_t, adv_t = self._setup_ascent_run(timed_ticks)
         ctx_t.mj.target_controller.normal_target_exists = True
-        ops_t: list[str] = []
         cfg_t = ascent.AscentConfig(
             alt_km=100.0,
             stop_stage=3,
@@ -1801,19 +1918,15 @@ class TestAscent(unittest.TestCase):
             patch("fsw.ascent.find_vessel_in_soi", return_value=SimpleNamespace(name="Hestia 1")),
             patch("fsw.ascent.time.sleep", side_effect=adv_t),
             patch("fsw.ascent.play_jingle"),
-            patch("fsw.ascent.warp.hold", side_effect=lambda _c, **_kw: ops_t.append("hold")),
-            patch("fsw.ascent.warp.stop", side_effect=lambda _c: ops_t.append("stop")),
             patch("fsw.ascent.record_sample"),
             patch("fsw.ascent.record_event"),
         ):
             self.assertTrue(ascent.launch_to_orbit(ctx_t, cfg_t, auto_yes=True))
-        self.assertEqual(ops_t, [])
 
-        # 4. Respects autowarp=False (both AscentConfig.autowarp and ctx.autowarp).
+        # 3. Respects autowarp=False (both AscentConfig.autowarp and ctx.autowarp).
         for cfg_aw, ctx_aw in ((False, True), (True, False)):
             with self.subTest(cfg_autowarp=cfg_aw, ctx_autowarp=ctx_aw):
                 ctx_nw, adv_nw = self._setup_ascent_run([coast_tick], ctx_autowarp=ctx_aw)
-                ops_nw: list[str] = []
                 cfg_nw = ascent.AscentConfig(
                     alt_km=100.0,
                     stop_stage=3,
@@ -1826,15 +1939,13 @@ class TestAscent(unittest.TestCase):
                 with (
                     patch("fsw.ascent.time.sleep", side_effect=adv_nw),
                     patch("fsw.ascent.play_jingle"),
-                    patch("fsw.ascent.warp.hold", side_effect=lambda _c, **_kw: ops_nw.append("hold")),
-                    patch("fsw.ascent.warp.stop", side_effect=lambda _c: ops_nw.append("stop")),
                     patch("fsw.ascent.record_sample"),
                     patch("fsw.ascent.record_event"),
                 ):
                     self.assertTrue(ascent.launch_to_orbit(ctx_nw, cfg_nw, auto_yes=True))
-                self.assertEqual(ops_nw, [])
+                self.assertFalse(ctx_nw.mj.ascent_guidance.settings.autowarp)
 
-        # 5. Airless body skips physics warp & aero milestones, and logs fallback MECO after loop.
+        # 4. Airless body skips aero milestones and logs fallback MECO after loop.
         airless_ticks = [
             {**coast_tick, "alt_m": 5_000.0, "status": "Gravity turn", "throttle": 1.0, "thrust": 50_000.0, "pitch": 30.0, "q_pa": 0.0},
         ]
@@ -1847,33 +1958,152 @@ class TestAscent(unittest.TestCase):
             post_pe_m=30_000.0,
             post_ap_m=30_000.0,
         )
-        ops_al: list[str] = []
         ev_al: list[str] = []
         cfg_al = ascent.AscentConfig(alt_km=30.0, stop_stage=0, les_alt_km=None, countdown_s=0, deploy_panels=False, deploy_antennas=False)
         with (
             patch("fsw.ascent.time.sleep", side_effect=adv_al),
             patch("fsw.ascent.play_jingle"),
-            patch("fsw.ascent.warp.hold", side_effect=lambda _c, **_kw: ops_al.append("hold")),
-            patch("fsw.ascent.warp.stop", side_effect=lambda _c: ops_al.append("stop")),
             patch("fsw.ascent.record_sample"),
             patch("fsw.ascent.record_event", side_effect=lambda _c, _ph, lbl, **_kw: ev_al.append(lbl)),
         ):
             self.assertTrue(ascent.launch_to_orbit(ctx_al, cfg_al, auto_yes=True))
-        self.assertEqual(ops_al, [])
         self.assertEqual(ev_al.count("MECO"), 1)
         self.assertNotIn("Pitch 45 deg", ev_al)
 
-        # 6. Minimal flight stub lacking pitch/roll/speed/mach/dynamic_pressure does not crash.
+        # 5. Minimal flight stub lacking pitch/roll/speed/mach/dynamic_pressure does not crash.
         ctx_min, adv_min = self._setup_ascent_run([coast_tick], minimal_flight=True)
         with (
             patch("fsw.ascent.time.sleep", side_effect=adv_min),
             patch("fsw.ascent.play_jingle"),
-            patch("fsw.ascent.warp.hold"),
-            patch("fsw.ascent.warp.stop"),
             patch("fsw.ascent.record_sample"),
             patch("fsw.ascent.record_event"),
         ):
             self.assertTrue(ascent.launch_to_orbit(ctx_min, cfg1, auto_yes=True))
+
+
+class TestLandingChuteTrigger(unittest.TestCase):
+    def test_land_on_body_arms_only_matching_chute_when_alt_speed_vspd_gate_met(self) -> None:
+        ctx = _make_ctx()
+        ctx.ec.return_value = (1000.0, 1000.0)
+        v = ctx.vessel
+        v.orbit.body.name = "Duna"
+        v.orbit.body.reference_frame = "srf"
+        v.comms.signal_strength = 0.9
+        v.parts.legs = []
+
+        lg = ctx.mj.landing_guidance
+        lg.enabled = False
+        lg.status = "Braking burn"
+        lg.land_at_target.side_effect = lambda: setattr(lg, "enabled", True)
+
+        rc_mod = SimpleNamespace(name="RealChuteModule", action_list=[], event_list=[])
+
+        rc1 = MagicMock()
+        rc1.state = SimpleNamespace(name="stowed")
+        rc1.armed = False
+        rc1.deployed = False
+        rc1.part = SimpleNamespace(name="RC.radial", title="RealChute Radial 1", modules=[rc_mod])
+
+        rc2 = MagicMock()
+        rc2.state = SimpleNamespace(name="stowed")
+        rc2.armed = False
+        rc2.deployed = False
+        rc2.part = SimpleNamespace(name="RC.radial", title="RealChute Radial 2", modules=[rc_mod])
+
+        kerbin_chute = MagicMock()
+        kerbin_chute.state = SimpleNamespace(name="stowed")
+        kerbin_chute.armed = False
+        kerbin_chute.deployed = False
+        kerbin_chute.part = SimpleNamespace(name="parachuteSingle", title="Mk16 Parachute", modules=[])
+
+        # First arm attempt arms only rc1 (forcing retry after 2.0 s); second attempt arms rc2.
+        rc1_calls = {"n": 0}
+        rc2_calls = {"n": 0}
+
+        def _deploy_rc1() -> None:
+            rc1_calls["n"] += 1
+            rc1.armed = True
+
+        def _deploy_rc2() -> None:
+            rc2_calls["n"] += 1
+            if rc2_calls["n"] >= 2:
+                rc2.armed = True
+
+        rc1.deploy.side_effect = _deploy_rc1
+        rc2.deploy.side_effect = _deploy_rc2
+        v.parts.parachutes = [rc1, rc2, kerbin_chute]
+
+        # Sequence of ticks: (mono_t, alt_m, radar_m, speed, vspd, sit)
+        ticks = [
+            (10.0, 15_000.0, 14_000.0, 380.0, -90.0, "flying"),   # too high (> 12 km) -> skip
+            (10.5, 11_000.0, 10_000.0, 520.0, -90.0, "flying"),   # too fast (>= 450 m/s) -> skip
+            (11.0, 10_500.0, 9_500.0, 300.0, +5.0, "flying"),     # climbing (vspd >= 0) -> skip
+            (11.5, 10_000.0, 9_000.0, 390.0, -80.0, "flying"),    # PASS -> attempt #1 (arms rc1, rc2 still stowed)
+            (12.5, 9_000.0, 8_000.0, 350.0, -70.0, "flying"),     # < 2.0 s since attempt #1 -> throttled
+            (14.0, 7_500.0, 6_500.0, 280.0, -60.0, "flying"),     # >= 2.0 s -> attempt #2 (arms rc2; now all armed)
+            (17.0, 4_000.0, 3_000.0, 140.0, -40.0, "flying"),     # already armed -> must NOT call arm_parachutes again
+            (20.0, 1_000.0, 0.0, 0.0, 0.0, "landed"),             # touchdown
+        ]
+        idx = {"i": 0}
+        arm_calls: list[str | None] = []
+        orig_arm = reentry.arm_parachutes
+
+        def _spy_arm(c_ctx, *, part_name: str | None = None) -> int:
+            arm_calls.append(part_name)
+            return orig_arm(c_ctx, part_name=part_name)
+
+        def _cur():
+            return ticks[min(idx["i"], len(ticks) - 1)]
+
+        class _Sit:
+            @property
+            def name(self) -> str:
+                return _cur()[5]
+
+        v.situation = _Sit()
+        v.flight.side_effect = lambda _rf=None: SimpleNamespace(
+            mean_altitude=_cur()[1],
+            surface_altitude=_cur()[2],
+            speed=_cur()[3],
+            vertical_speed=_cur()[4],
+            horizontal_speed=10.0,
+            latitude=6.60,
+            longitude=89.70,
+        )
+
+        def _advance(dt: float) -> None:
+            if dt >= 0.4:
+                idx["i"] += 1
+
+        with (
+            patch("fsw.landing.arm_parachutes", side_effect=_spy_arm),
+            patch("fsw.landing.time.monotonic", side_effect=lambda: _cur()[0]),
+            patch("fsw.landing.time.sleep", side_effect=_advance),
+            patch("fsw.landing.play_jingle"),
+            patch("fsw.landing.record_sample"),
+            patch("fsw.landing.record_event"),
+            patch("fsw.landing.wait_until_settled", return_value=Ok("settled")),
+        ):
+            res = landing.land_on_body(
+                ctx,
+                lat=6.60,
+                lon=89.70,
+                touchdown_speed=1.0,
+                wait_comms=False,
+                chute_part="RC.radial",
+                chute_max_alt_km=12.0,
+                chute_max_speed_ms=450.0,
+            )
+
+        self.assertIsInstance(res, Ok)
+        self.assertFalse(lg.deploy_chutes)
+        self.assertEqual(arm_calls, ["RC.radial", "RC.radial"])
+        self.assertTrue(rc1.armed)
+        self.assertTrue(rc2.armed)
+        # Kerbin parachuteSingle must NEVER be armed or deployed during Duna landing.
+        kerbin_chute.arm.assert_not_called()
+        kerbin_chute.deploy.assert_not_called()
+        self.assertFalse(kerbin_chute.armed)
 
 
 if __name__ == "__main__":

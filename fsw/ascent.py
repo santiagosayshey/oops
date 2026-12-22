@@ -13,7 +13,6 @@ from .outcomes import BurnedOut, Failed, Ok, Outcome
 from .payload import deploy_solar_and_antennas
 from .recorder import record_event, record_sample
 from .rendezvous import find_vessel_in_soi
-from . import warp
 
 log = get_logger("ascent")
 
@@ -247,7 +246,6 @@ def launch_to_orbit(
     last_debug = 0.0
     t_awaiting: float | None = None
     last_t_minus: int | None = None
-    physics_warping = False
     pitch_45_logged = False
     max_q_logged = False
     peak_q_kpa = 0.0
@@ -299,7 +297,6 @@ def launch_to_orbit(
             if heading is None:
                 heading = _safe_num(fl_srf, "heading")
             throttle = _safe_num(v.control, "throttle")
-            thrust = _safe_num(v, "thrust")
             cur_stage = _safe_int(v.control, "current_stage")
             cur_stage_log = cur_stage if cur_stage is not None else -1
             status = str(ascent.status or "")
@@ -472,34 +469,8 @@ def launch_to_orbit(
                 record_event(ctx, "coast", "MECO", kind="rocket", srf_frame=srf_frame)
                 meco_logged = True
 
-            want_physics_warp = (
-                bool(cfg.autowarp and getattr(ctx, "autowarp", True))
-                and not is_airless
-                and is_coasting
-                and alt_m < (atm_alt - 1000.0)
-                and throttle is not None
-                and throttle <= 0.01
-                and thrust is not None
-                and thrust <= 1.0
-                and fairings_popped
-                and les_jettisoned
-            )
-            if want_physics_warp:
-                warp.hold(ctx, physics=3)
-                if not physics_warping:
-                    log.info("Engaging 4x physics warp for atmospheric coast (Alt %.1f km).", alt_km)
-                physics_warping = True
-            elif physics_warping:
-                warp.stop(ctx)
-                log.info("Exiting coast physics warp (Alt %.1f km | %s).", alt_km, status)
-                physics_warping = False
-
             record_sample(ctx, "coast" if meco_logged else "ascent", kind="rocket", srf_frame=srf_frame)
             time.sleep(0.5)
-
-        if physics_warping:
-            warp.stop(ctx)
-            physics_warping = False
 
         if not meco_logged:
             record_sample(ctx, "coast", kind="rocket", force=True, srf_frame=srf_frame)
@@ -570,10 +541,6 @@ def launch_to_orbit(
         except Exception:
             pass
         raise
-    finally:
-        if physics_warping:
-            warp.stop(ctx)
-            physics_warping = False
 
 
 def suborbital_hop(

@@ -10,6 +10,7 @@ from .log import get_logger, play_jingle
 from .maneuver import circularize, clear_nodes, set_smart_ass
 from .outcomes import BurnedOut, Failed, Ok, Outcome, Tipped
 from .recorder import record_event, record_sample
+from .reentry import _is_chute_cut, arm_parachutes
 
 log = get_logger("landing")
 
@@ -195,6 +196,10 @@ def land_on_body(
     use_rcs: bool = False,
     autowarp: bool = True,
     wait_comms: bool = True,
+    *,
+    chute_part: str | None = None,
+    chute_max_alt_km: float = 12.0,
+    chute_max_speed_ms: float = 450.0,
 ) -> Outcome:
     """Execute an automated powered landing via MechJeb Landing Guidance (MechJeb owns warp & gears)."""
     if wait_comms:
@@ -225,6 +230,8 @@ def land_on_body(
     last_info = 0.0
     last_debug = 0.0
     gears_forced = False
+    chutes_armed = chute_part is None
+    last_chute_try: float | None = None
     srf_frame = body.reference_frame
     record_sample(ctx, "landing", force=True, srf_frame=srf_frame)
     record_event(ctx, "landing", f"Landing Start ({body.name})", srf_frame=srf_frame)
@@ -240,6 +247,32 @@ def land_on_body(
             status = " | ".join(line.strip() for line in lg.status.splitlines() if line.strip())
             phase = status.split(":", 1)[0].split(" of about ", 1)[0].split(" | ", 1)[0].strip()
             now = time.monotonic()
+
+            if not chutes_armed and chute_part is not None:
+                alt_km = fl.mean_altitude / 1000.0
+                spd = fl.speed
+                if (
+                    alt_km <= chute_max_alt_km
+                    and spd < chute_max_speed_ms
+                    and vspd < 0.0
+                    and (last_chute_try is None or (now - last_chute_try) >= 2.0)
+                ):
+                    last_chute_try = now
+                    log.info(
+                        "Arming '%s' landing chute(s) at %.1f km (%.0f m/s, Vspd %+.1f m/s).",
+                        chute_part,
+                        alt_km,
+                        spd,
+                        vspd,
+                    )
+                    arm_parachutes(ctx, part_name=chute_part)
+                    matching = [
+                        c
+                        for c in getattr(v.parts, "parachutes", ()) or ()
+                        if c.part.name == chute_part and not _is_chute_cut(c)
+                    ]
+                    if not matching or all(c.armed or c.deployed for c in matching):
+                        chutes_armed = True
 
             if deploy_gears and not gears_forced and radar_m < 250.0 and vspd < 0.0:
                 gears_forced = True

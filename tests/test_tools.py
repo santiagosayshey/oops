@@ -969,8 +969,12 @@ class TestLint(unittest.TestCase):
                 mission_src = (
                     '"""Contract validation fixture."""\n'
                     "from fsw import Mission\n"
-                    "from fsw.specs import ATHENA_3, KRONOS_1, MissionContract\n\n"
-                    f'CONTRACT = MissionContract(craft="VAB/Kronos Athena", stages=(*KRONOS_1, *ATHENA_3), crew=(0, 4){contract_extra}){comment}\n'
+                    "from fsw.specs import ATHENA_3_CM, ATHENA_3_SM, KRONOS_1_S1, KRONOS_1_S2, MissionContract\n\n"
+                    'CONTRACT = MissionContract(\n'
+                    '    craft="VAB/Kronos Athena",\n'
+                    '    stages=(KRONOS_1_S1, KRONOS_1_S2, ATHENA_3_SM, ATHENA_3_CM),\n'
+                    f'    crew=(0, 4){contract_extra},\n'
+                    f'){comment}\n'
                     'with Mission("Test", contract=CONTRACT) as mission:\n'
                     "    _ = mission\n"
                 )
@@ -1020,6 +1024,68 @@ class TestLint(unittest.TestCase):
 
         errs_sbox = _run_contract(_build_kronos_athena_craft(science_boxes=1))
         self.assertTrue(any("ScienceBox" in e for e in errs_sbox), errs_sbox)
+
+    def test_bare_multi_stage_bundle_rule(self) -> None:
+        bad_src = (
+            '"""Bare bundle names."""\n'
+            "from fsw import Mission, phases, specs\n"
+            "from fsw.specs import ARES_3, ATLAS_2, ATLAS_2_S2, MissionContract\n\n"
+            'CONTRACT = MissionContract(craft="VAB/Missing", stages=(*ATLAS_2, *ARES_3))\n'
+            'with Mission("Test", contract=CONTRACT) as mission:\n'
+            "    craft = mission.craft()\n"
+            '    phases.liftoff(craft, "Kerbin", stages=ATLAS_2, payload=specs.ATHENA_3, deploy=ATLAS_2_S2)\n'
+        )
+        errs_bad, _ = self._lint_mission_source(bad_src)
+        self.assertTrue(any("bare multi-stage bundle 'ATLAS_2' in MissionContract()" in e for e in errs_bad), errs_bad)
+        self.assertTrue(any("bare multi-stage bundle 'ARES_3' in MissionContract()" in e for e in errs_bad), errs_bad)
+        self.assertTrue(any("bare multi-stage bundle 'ATLAS_2' in phases.liftoff()" in e for e in errs_bad), errs_bad)
+        self.assertTrue(any("bare multi-stage bundle 'ATHENA_3' in phases.liftoff()" in e for e in errs_bad), errs_bad)
+
+        ok_src = (
+            '"""Explicit stages pass."""\n'
+            "from fsw import Mission, phases\n"
+            "from fsw.specs import ARES_3_ASCENT, ARES_3_CAPSULE, ARES_3_DESCENT, ATLAS_2_S1, ATLAS_2_S2\n\n"
+            'with Mission("Test") as mission:\n'
+            "    craft = mission.craft()\n"
+            '    phases.liftoff(\n'
+            '        craft,\n'
+            '        "Kerbin",\n'
+            "        stages=(ATLAS_2_S1, ATLAS_2_S2),\n"
+            "        payload=(ARES_3_DESCENT, ARES_3_ASCENT, ARES_3_CAPSULE),\n"
+            "        deploy=ATLAS_2_S2,\n"
+            "    )\n"
+        )
+        errs_ok, warns_ok = self._lint_mission_source(ok_src)
+        self.assertEqual(errs_ok, [])
+        self.assertEqual(warns_ok, [])
+
+    def test_raw_orbital_and_krpc_plumbing_rule(self) -> None:
+        cases = [
+            ("craft.ctx.sc.target_body = None\n", "raw .ctx.sc access"),
+            ("nxt = craft.vessel.orbit.next_orbit\n_ = nxt\n", "raw .next_orbit access"),
+            ("time.sleep(0.2)\n", "raw time.sleep() call"),
+        ]
+        for snippet, expected_substr in cases:
+            with self.subTest(snippet=snippet.strip()):
+                src = (
+                    '"""Raw plumbing."""\n'
+                    "import time\n"
+                    "from fsw import Mission\n\n"
+                    'with Mission("Test") as mission:\n'
+                    "    craft = mission.craft()\n"
+                    f"    {snippet}"
+                )
+                errs, _ = self._lint_mission_source(src)
+                self.assertTrue(any(expected_substr in e for e in errs), (expected_substr, errs))
+
+        # Also catch `from time import sleep; sleep(...)`
+        src_from_sleep = (
+            '"""From time import sleep."""\n'
+            "from time import sleep\n\n"
+            "sleep(1.0)\n"
+        )
+        errs_sl, _ = self._lint_mission_source(src_from_sleep)
+        self.assertTrue(any("raw time.sleep() call" in e for e in errs_sl), errs_sl)
 
 
 class TestTransferWindowPreview(unittest.TestCase):
@@ -1310,11 +1376,15 @@ class TestMissionsLayout(unittest.TestCase):
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
 
-        self.assertEqual(mod._matched_pipeline_target("missions/ares_3.py"), "missions/ares_3.py")
-        self.assertEqual(mod._matched_pipeline_target("missions/ares_3/orbiter.py"), "missions/ares_3/orbiter.py")
+        self.assertEqual(mod._matched_pipeline_target("missions/example_active.py"), "missions/example_active.py")
+        self.assertEqual(
+            mod._matched_pipeline_target("missions/example_active_mission/orbiter.py"),
+            "missions/example_active_mission/orbiter.py",
+        )
+        self.assertIsNone(mod._matched_pipeline_target("missions/ares_3/ares_3.py"))
         self.assertIsNone(mod._matched_pipeline_target("missions/archive/athena_3_ft1.py"))
         self.assertIsNone(mod._matched_pipeline_target("missions/_helper.py"))
-        self.assertIsNone(mod._matched_pipeline_target("missions/ares_3/sub/deep.py"))
+        self.assertIsNone(mod._matched_pipeline_target("missions/example_active_mission/sub/deep.py"))
         self.assertEqual(mod._matched_pipeline_target("docs/blueprints/test.json"), "docs/blueprints/test.json")
 
     def test_runner_safe_log_stem_display_and_resolve(self) -> None:

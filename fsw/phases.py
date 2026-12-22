@@ -927,6 +927,58 @@ def liftoff(
         launch_cap = first.launch
         assert launch_cap is not None
         upper_stage = stage_list[-1]
+        launch_countdown_s = countdown_s
+
+        if drop is not None:
+            if is_stage_attached(craft, drop):
+                craft.ctx.wait_for_comms()
+                if countdown_s > 0:
+                    craft.mission.countdown(countdown_s, label=f"Launching {craft.vessel.name}")
+                for ctrl_stage in (*payload_list, upper_stage):
+                    if _set_stage_control(craft, ctrl_stage):
+                        break
+                if not craft.mission.dry_run:
+                    try:
+                        raw_pitch = getattr(craft.vessel.flight(), "pitch", None)
+                    except Exception:
+                        raw_pitch = None
+                    if (
+                        isinstance(raw_pitch, (int, float))
+                        and not isinstance(raw_pitch, bool)
+                        and math.isfinite(float(raw_pitch))
+                        and float(raw_pitch) < 45.0
+                    ):
+                        craft.abort(
+                            f"Cannot separate '{drop.name}' for liftoff: vessel pitch "
+                            f"{float(raw_pitch):.1f} deg < 45.0 deg (tipped on surface)."
+                        )
+                    try:
+                        craft.vessel.control.throttle = 0.0
+                    except Exception:
+                        pass
+                    try:
+                        craft.vessel.control.sas = True
+                    except Exception:
+                        pass
+                safe_stages(craft, drop)
+                dec_part = upper_stage.interstage_decoupler or drop.interstage_decoupler
+                dec_nb = (
+                    upper_stage.decoupler_neighbor
+                    if upper_stage.interstage_decoupler
+                    else drop.decoupler_neighbor
+                )
+                if dec_part is None:
+                    craft.abort(
+                        f"Cannot decouple '{drop.name}': neither '{upper_stage.name}' nor '{drop.name}' "
+                        "defines interstage_decoupler."
+                    )
+                assert dec_part is not None
+                craft.decouple_part(dec_part, neighbor_name=dec_nb, settle_s=0.15)
+                if not craft.mission.dry_run and is_stage_attached(craft, drop):
+                    craft.abort(f"Stage '{drop.name}' is still attached after decoupling '{dec_part}'.")
+                launch_countdown_s = 0
+            arm_stage(craft, upper_stage, disable_crossfeed=True)
+
         stop_stage = resolve_stop_stage(craft, upper_stage)
 
         for ctrl_stage in (*payload_list, upper_stage):
@@ -949,7 +1001,7 @@ def liftoff(
                 deploy_panels=auto_deploy,
                 deploy_antennas=auto_deploy,
                 open_bays=False,
-                countdown_s=countdown_s,
+                countdown_s=launch_countdown_s,
                 hold_down_s=hd_s,
                 rendezvous_target=rendezvous_target,
                 turn_start_vel=tsv,
@@ -1022,6 +1074,7 @@ def separate(
     retain: StageSpec,
     passive: StageSpec | Sequence[StageSpec] = (),
     prompt: str | None = None,
+    deploy: StageSpec | Sequence[StageSpec] | None = None,
     deploy_retained: bool = True,
     next_script: str | None = None,
 ) -> None:
@@ -1047,7 +1100,9 @@ def separate(
             break
 
     arm_stage(craft, retain, passive=passive, disable_crossfeed=True)
-    if deploy_retained:
+    if deploy is not None:
+        deploy_stages(craft, deploy)
+    elif deploy_retained:
         deploy_stages(craft, retain)
 
 
@@ -1139,6 +1194,14 @@ def capture(
     arm_stage(craft, actor, passive=passive, disable_crossfeed=True)
 
     if warp_to_soi and craft.body_name.lower() != bspec.name.lower():
+        cur_bspec = body_spec(craft.body_name)
+        if (
+            cur_bspec is not None
+            and cur_bspec.parent == "Sun"
+            and bspec.parent == "Sun"
+            and cur_bspec.name != bspec.name
+        ):
+            craft.warp_to_soi("Sun")
         nxt = getattr(craft.vessel.orbit, "next_orbit", None)
         nxt_body = getattr(getattr(nxt, "body", None), "name", None)
         if nxt_body is None or nxt_body.lower() != bspec.name.lower():
@@ -1264,6 +1327,91 @@ def capture(
             )
 
 
+def approach(
+    craft: Craft,
+    body: str,
+    *,
+    actor: StageSpec,
+    capsule: StageSpec | None = None,
+    passive: StageSpec | Sequence[StageSpec] = (),
+    pe_km: float | None = None,
+    pe_tolerance_km: float = 5.0,
+    max_dv_ms: float = 300.0,
+) -> None:
+    """Coast interplanetary transit and trim encounter and SOI periapsis for direct atmospheric entry."""
+    tgt_spec = body_spec(body)
+    if tgt_spec is None:
+        craft.abort(f"Unknown body '{body}' for approach.")
+    assert tgt_spec is not None
+
+    if pe_km is not None:
+        target_pe_km = float(pe_km)
+    elif capsule is not None and capsule.reentry is not None:
+        target_pe_km = float(capsule.reentry.pe_km)
+    elif tgt_spec.reentry_pe_km is not None:
+        target_pe_km = float(tgt_spec.reentry_pe_km)
+    else:
+        target_pe_km = float(tgt_spec.default_orbit_km)
+
+    tol_km = max(0.0, float(pe_tolerance_km))
+    pe_lo = target_pe_km - tol_km
+    pe_hi = target_pe_km + tol_km
+
+    arm_stage(craft, actor, passive=passive, disable_crossfeed=True)
+
+    cur_spec = body_spec(craft.body_name)
+    if (
+        cur_spec is not None
+        and cur_spec.parent == "Sun"
+        and tgt_spec.parent == "Sun"
+        and cur_spec.name != tgt_spec.name
+    ):
+        craft.warp_to_soi("Sun")
+
+    if craft.body_name.lower() != tgt_spec.name.lower():
+        nxt = getattr(craft.vessel.orbit, "next_orbit", None)
+        nxt_body = getattr(getattr(nxt, "body", None), "name", None)
+        has_enc = nxt_body is not None and nxt_body.lower() == tgt_spec.name.lower()
+        nxt_pe_km: float | None = None
+        if has_enc:
+            raw_nxt_pe = getattr(nxt, "periapsis_altitude", None)
+            if (
+                isinstance(raw_nxt_pe, (int, float))
+                and not isinstance(raw_nxt_pe, bool)
+                and math.isfinite(float(raw_nxt_pe))
+            ):
+                nxt_pe_km = float(raw_nxt_pe) / 1000.0
+
+        if not has_enc or nxt_pe_km is None or nxt_pe_km < pe_lo or nxt_pe_km > pe_hi:
+            log.info(
+                "Targeting %s Pe %.1f km (current encounter=%s, Pe=%s) via mid-course correction.",
+                tgt_spec.name,
+                target_pe_km,
+                nxt_body or "None",
+                f"{nxt_pe_km:.1f} km" if nxt_pe_km is not None else "None",
+            )
+            sc_bodies = getattr(craft.ctx.sc, "bodies", None)
+            if isinstance(sc_bodies, dict) and tgt_spec.name in sc_bodies:
+                craft.ctx.sc.target_body = sc_bodies[tgt_spec.name]
+                if not craft.mission.dry_run:
+                    time.sleep(0.2)
+            craft.require(
+                craft.course_correction(target_pe_km, max_dv_ms=max_dv_ms),
+                f"{actor.name} course correction to {tgt_spec.name} Pe {target_pe_km:.0f} km",
+            )
+        craft.warp_to_soi(tgt_spec.name)
+
+    if craft.body_name.lower() != tgt_spec.name.lower():
+        craft.abort(f"Expected {tgt_spec.name} SOI for approach, currently in {craft.body_name}.")
+
+    cur_pe_km = float(craft.vessel.orbit.periapsis_altitude) / 1000.0
+    if cur_pe_km < pe_lo or cur_pe_km > pe_hi:
+        craft.require(
+            craft.change_periapsis(target_pe_km, at="x_from_now", lead_time=60.0, max_dv_ms=max_dv_ms),
+            f"{actor.name} SOI periapsis trim to {target_pe_km:.0f} km ({tgt_spec.name})",
+        )
+
+
 def land(
     craft: Craft,
     body: str,
@@ -1277,6 +1425,10 @@ def land(
     daylight: str = "prefer",
     touchdown_speed: float | None = None,
     use_rcs: bool = False,
+    targeted: bool = True,
+    chute_part: str | None = None,
+    chute_max_alt_km: float = 12.0,
+    chute_max_speed_ms: float = 450.0,
 ) -> None:
     """Validate landability and surface gravity, arm `actor`, and execute powered landing via MechJeb."""
     bspec = body_spec(body)
@@ -1297,6 +1449,11 @@ def land(
 
     arm_stage(craft, actor, passive=passive, disable_crossfeed=True, rcs=use_rcs)
     td_speed = float(touchdown_speed) if touchdown_speed is not None else actor.lander.touchdown_speed_ms
+    resolved_chute = (
+        chute_part
+        if chute_part is not None
+        else (actor.lander.chute_part if bspec.has_atmosphere else None)
+    )
     craft.require(
         craft.land(
             lat=lat,
@@ -1306,6 +1463,10 @@ def land(
             daylight=daylight,
             touchdown_speed=td_speed,
             use_rcs=use_rcs,
+            targeted=targeted,
+            chute_part=resolved_chute,
+            chute_max_alt_km=chute_max_alt_km,
+            chute_max_speed_ms=chute_max_speed_ms,
         ),
         f"{actor.name} landing on {bspec.name}",
     )
@@ -1527,17 +1688,19 @@ def reenter(
 
     # Rule 4: lock retained capsule control point BEFORE decoupling the Service Module.
     _set_stage_control(craft, actor)
-    if (
-        drop is not None
-        and drop.interstage_decoupler is not None
-        and (is_stage_attached(craft, drop) or _has_part(craft.vessel, drop.interstage_decoupler))
-    ):
-        safe_stages(craft, drop)
-        craft.decouple_part(
-            drop.interstage_decoupler,
-            neighbor_name=drop.decoupler_neighbor,
-            settle_s=1.5,
-        )
+    # Pre-arm capsule chutes while orbital comms are live so RealChutes open autonomously through blackout.
+    for chute_part in reentry_spec.chute_parts:
+        craft.arm_parachutes(part_name=chute_part)
+    if drop is not None:
+        dec_part = actor.interstage_decoupler or drop.interstage_decoupler
+        dec_nb = actor.decoupler_neighbor if actor.interstage_decoupler else drop.decoupler_neighbor
+        if dec_part is not None and (is_stage_attached(craft, drop) or _has_part(craft.vessel, dec_part)):
+            safe_stages(craft, drop)
+            craft.decouple_part(
+                dec_part,
+                neighbor_name=dec_nb,
+                settle_s=1.5,
+            )
 
     craft.require(
         craft.reenter_and_land(

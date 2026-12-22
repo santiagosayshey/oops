@@ -66,6 +66,7 @@ class LanderCapable:
     prop_density_t_per_unit: float = 0.005
     prop_resources: tuple[str, ...] = ("LiquidFuel", "Oxidizer")
     tank_parts: tuple[str, ...] = ()
+    chute_part: str | None = None
 
 
 @dataclass(frozen=True)
@@ -156,6 +157,8 @@ class StageSpec:
             parts.add(self.docking.port_part)
         if self.lander is not None:
             parts.update(p for p in self.lander.tank_parts if p)
+            if self.lander.chute_part:
+                parts.add(self.lander.chute_part)
         if self.reentry is not None:
             if self.reentry.heat_shield_part:
                 parts.add(self.reentry.heat_shield_part)
@@ -341,6 +344,7 @@ ATLAS_2_S2 = StageSpec(
     fairing_part="fairingSize2",
     wet_mass_t=45.176,
     dry_mass_t=10.654,
+    transfer=TransferCapable(),
     disposable=DisposableCapable(),
 )
 ATLAS_2: tuple[StageSpec, StageSpec] = (ATLAS_2_S1, ATLAS_2_S2)
@@ -492,6 +496,80 @@ PHOEBE_3_ASCENT = StageSpec(
     ),
 )
 PHOEBE_3: tuple[StageSpec, StageSpec] = (PHOEBE_3_DESCENT, PHOEBE_3_ASCENT)
+
+ARES_3_DESCENT = StageSpec(
+    name="Ares 3 Descent",
+    control_part="probeStackSmall",
+    engine_part="liquidEngine3.v2",
+    engine_parent="EnginePlate2",
+    interstage_decoupler="EnginePlate2",
+    decoupler_neighbor="oops-alr-250",
+    marker_parts=("oops-alr-250", "Rockomax8BW", "liquidEngine3.v2"),
+    wet_mass_t=5.795,
+    dry_mass_t=1.795,
+    lander=LanderCapable(
+        max_surface_g=0.6,
+        touchdown_speed_ms=1.0,
+        dry_mass_t=5.137,
+        vac_isp_s=345.0,
+        prop_density_t_per_unit=0.005,
+        tank_parts=("Rockomax8BW",),
+        chute_part="RC.radial",
+    ),
+)
+ARES_3_ASCENT = StageSpec(
+    name="Ares 3 Ascent",
+    control_part="probeStackSmall",
+    engine_part="liquidEngineMini.v2",
+    engine_parent="EnginePlate1p5",
+    interstage_decoupler="EnginePlate1p5",
+    decoupler_neighbor="Size1p5.Tank.01",
+    marker_parts=("liquidEngineMini.v2", "Size1p5.Tank.01", "commDish"),
+    deploy_parent_parts=("Size1p5.Tank.01",),
+    wet_mass_t=2.702,
+    dry_mass_t=0.802,
+    launch=LaunchCapable(
+        max_payload_t=1.0,
+        min_payload_t=0.0,
+        max_s1_vac_dv_ms=3250.0,
+        min_lko_dv_ms=1300.0,
+        fairing_alt_km=None,
+        hold_down_s=0,
+    ),
+    transfer=TransferCapable(min_disposal_reserve_dv_ms=0.0),
+    lander=LanderCapable(
+        max_surface_g=0.6,
+        dry_mass_t=1.442,
+        vac_isp_s=320.0,
+        prop_density_t_per_unit=0.005,
+        tank_parts=("Size1p5.Tank.01", "Size1p5.Size1.Adapter.02"),
+    ),
+)
+ARES_3_CAPSULE = StageSpec(
+    name="Ares 3 Capsule",
+    control_part="probeStackSmall",
+    interstage_decoupler="Decoupler.1",
+    decoupler_neighbor="HeatShield1",
+    marker_parts=("HeatShield1", "restock-sciencebox-stack-1"),
+    wet_mass_t=0.640,
+    dry_mass_t=0.440,
+    reentry=ReentryCapable(
+        profile="capsule",
+        pe_km=32.0,
+        heat_shield_part="HeatShield1",
+        chute_parts=("parachuteSingle",),
+        arm_chutes_alt_km=15.0,
+        warp_alt_km=120.0,
+        collect_science=True,
+        science_box_count=1,
+        retract_antennas=True,
+    ),
+)
+ARES_3: tuple[StageSpec, StageSpec, StageSpec] = (
+    ARES_3_DESCENT,
+    ARES_3_ASCENT,
+    ARES_3_CAPSULE,
+)
 
 HELIOS_1 = StageSpec(
     name="Helios 1",

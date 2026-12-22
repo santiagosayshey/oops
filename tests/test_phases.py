@@ -621,6 +621,122 @@ class TestPhaseOperations(unittest.TestCase):
         self.assertTrue(asc_eng.active)
         mock_lo.assert_called_once_with(alt_km=20.0, heading_deg=90.0, stage_on_liftoff=False)
 
+    def test_liftoff_atmospheric_duna_fith_countdown_decouple_arm_and_stop_stage(self) -> None:
+        probe = _make_part("probeStackSmall")
+        hs = _make_part("HeatShield1", parent=probe)
+        cap_dec = _make_part("Decoupler.1", stage=0, parent=hs)
+        cap_chute = _make_part("parachuteSingle", stage=0, parent=probe)
+        ascent_tank = _make_part("Size1p5.Tank.01", parent=cap_dec)
+        ascent_plate = _make_part("EnginePlate1p5", stage=1, parent=ascent_tank)
+        asc_eng = _make_engine("liquidEngineMini.v2", parent_name="EnginePlate1p5", stage=1, active=False)
+        asc_eng.part.parent = ascent_plate
+        ascent_plate.children.append(asc_eng.part)
+
+        descent_tank = _make_part("Rockomax8BW", parent=ascent_plate)
+        ascent_plate.children.append(descent_tank)
+        alr = _make_part("oops-alr-250", parent=descent_tank)
+        desc_eng = _make_engine("liquidEngine3.v2", parent_name="EnginePlate2", stage=3, active=True)
+
+        sp_asc = SimpleNamespace(
+            deployable=True,
+            deployed=False,
+            part=SimpleNamespace(parent=SimpleNamespace(name="Size1p5.Tank.01")),
+        )
+        ant_asc = SimpleNamespace(
+            deployable=True,
+            deployed=False,
+            part=SimpleNamespace(parent=SimpleNamespace(name="Size1p5.Tank.01")),
+        )
+
+        craft, mission, ctx = _make_craft(
+            body_name="Duna",
+            situation="landed",
+            parts=[probe, hs, cap_dec, cap_chute, ascent_tank, ascent_plate, descent_tank, alr],
+            engines=[desc_eng, asc_eng],
+            solar_panels=[sp_asc],
+            antennas=[ant_asc],
+            pitch_deg=89.0,
+            current_stage=3,
+        )
+
+        # Verify resolve_stop_stage returns 1 (strictly above stage 0 Decoupler.1 + parachuteSingle) before decouple.
+        self.assertEqual(phases.resolve_stop_stage(craft, specs.ARES_3_ASCENT), 1)
+
+        call_order: list[str] = []
+        ctx.wait_for_comms.side_effect = lambda: call_order.append("wait_for_comms")
+        mission.countdown.side_effect = lambda secs, label="": call_order.append(f"countdown:{secs}")
+
+        def _track_decouple(part_name: str, *, neighbor_name=None, settle_s=1.0) -> bool:
+            self.assertTrue(ctx.vessel.control.sas)
+            call_order.append(f"decouple:{part_name}:{neighbor_name}:{settle_s}")
+            # Remove descent stage markers while retaining EnginePlate1p5 + Spark on Ascent Stage.
+            ctx.vessel.parts.all = [
+                p for p in ctx.vessel.parts.all if p not in (descent_tank, alr, desc_eng.part)
+            ]
+            ctx.vessel.parts.engines = [asc_eng]
+            return True
+
+        with (
+            patch.object(craft, "decouple_part", side_effect=_track_decouple),
+            patch.object(craft, "launch_to_orbit", return_value=Ok("duna orbit")) as mock_launch,
+        ):
+            phases.liftoff(
+                craft,
+                "Duna",
+                stages=(specs.ARES_3_ASCENT,),
+                drop=specs.ARES_3_DESCENT,
+                payload=(specs.ARES_3_CAPSULE,),
+                alt_km=410.0,
+                deploy=specs.ARES_3_ASCENT,
+                countdown_s=5,
+            )
+
+        # Countdown must run BEFORE decoupling; stop_stage remains 1 strictly above stage 0 after decouple.
+        self.assertEqual(
+            call_order,
+            ["wait_for_comms", "countdown:5", "decouple:EnginePlate1p5:Size1p5.Tank.01:0.15"],
+        )
+        self.assertEqual(phases.resolve_stop_stage(craft, specs.ARES_3_ASCENT), 1)
+        self.assertFalse(desc_eng.active)
+        self.assertTrue(asc_eng.active)
+        self.assertIs(ctx.vessel.parts.controlling, probe)
+
+        launch_kw = mock_launch.call_args.kwargs
+        self.assertEqual(launch_kw["alt_km"], 410.0)
+        self.assertEqual(launch_kw["stop_at"], 1)
+        self.assertEqual(launch_kw["countdown_s"], 0)
+        self.assertFalse(launch_kw["deploy_panels"])
+        self.assertFalse(launch_kw["deploy_antennas"])
+        self.assertTrue(sp_asc.deployed)
+        self.assertTrue(ant_asc.deployed)
+
+        # Tipped vessel on Duna surface (pitch < 45 deg) aborts BEFORE decoupling drop stage.
+        craft_tipped, _, _ = _make_craft(
+            body_name="Duna",
+            situation="landed",
+            parts=[probe, ascent_tank, ascent_plate, descent_tank, alr],
+            engines=[desc_eng, asc_eng],
+            pitch_deg=18.0,
+            current_stage=3,
+        )
+        with (
+            patch.object(craft_tipped, "decouple_part") as m_dec_tip,
+            patch.object(craft_tipped, "launch_to_orbit") as m_lo_tip,
+        ):
+            with self.assertRaises(MissionAbort) as cm_tip:
+                phases.liftoff(
+                    craft_tipped,
+                    "Duna",
+                    stages=(specs.ARES_3_ASCENT,),
+                    drop=specs.ARES_3_DESCENT,
+                    payload=(specs.ARES_3_CAPSULE,),
+                    alt_km=410.0,
+                    countdown_s=0,
+                )
+        self.assertIn("tipped on surface", str(cm_tip.exception))
+        m_dec_tip.assert_not_called()
+        m_lo_tip.assert_not_called()
+
     def test_flyby_dispatches_moon_return_and_interplanetary(self) -> None:
         # 1. Kerbin -> Mun (transfer_to + optional course_correction on encounter)
         craft_k, _, ctx_k = _make_craft(body_name="Kerbin")
@@ -829,6 +945,134 @@ class TestPhaseOperations(unittest.TestCase):
         m_cc_in.assert_not_called()
         m_warp_in.assert_called_once_with("Minmus")
 
+    @patch("fsw.phases.time.sleep", return_value=None)
+    def test_capture_auto_exits_interplanetary_departure_soi(self, _mock_sleep: MagicMock) -> None:
+        craft, _, ctx = _make_craft(body_name="Kerbin", pe_m=70_000.0, ap_m=-200_000.0, ecc=1.3)
+        duna_body = MagicMock(name="DunaBody")
+        ctx.sc.bodies = {"Duna": duna_body}
+        ctx.vessel.orbit.next_orbit = SimpleNamespace(body=SimpleNamespace(name="Sun"))
+
+        order: list[str] = []
+
+        def _do_warp(body: str) -> None:
+            order.append(f"warp:{body}")
+            ctx.vessel.orbit.body.name = body
+            if body == "Sun":
+                ctx.vessel.orbit.next_orbit = None
+
+        def _do_cc(pe_km: float, *, max_dv_ms=None, max_wait_s=None):
+            order.append(f"cc:{pe_km}:{max_dv_ms}")
+            ctx.vessel.orbit.next_orbit = SimpleNamespace(
+                body=SimpleNamespace(name="Duna"),
+                periapsis_altitude=pe_km * 1000.0,
+            )
+            return Ok("cc")
+
+        with (
+            patch.object(craft, "warp_to_soi", side_effect=_do_warp),
+            patch.object(craft, "course_correction", side_effect=_do_cc),
+            patch.object(craft, "change_apoapsis", return_value=Ok("ap")),
+            patch.object(craft, "circularize", return_value=Ok("circ")),
+        ):
+            phases.capture(
+                craft,
+                "Duna",
+                actor=specs.ARES_3_DESCENT,
+                passive=(specs.ARES_3_ASCENT,),
+                alt_km=70.0,
+                ellipse_ap_km=600.0,
+                max_dv_ms=1200.0,
+            )
+
+        self.assertIs(ctx.sc.target_body, duna_body)
+        self.assertEqual(order, ["warp:Sun", "cc:70.0:1200.0", "warp:Duna"])
+
+    @patch("fsw.phases.time.sleep", return_value=None)
+    def test_approach_interplanetary_exit_midcourse_and_soi_pe_trim(self, _mock_sleep: MagicMock) -> None:
+        from fsw import approach as top_level_approach
+
+        self.assertIs(top_level_approach, phases.approach)
+
+        # 1. Departing Duna SOI -> Sun -> no Kerbin encounter -> course_correction(32) -> Kerbin SOI -> drifted Pe 48 km -> trim to 32 km.
+        craft, _, ctx = _make_craft(body_name="Duna", pe_m=48_000.0, ap_m=-200_000.0, ecc=1.25)
+        kerbin_body = MagicMock(name="KerbinBody")
+        ctx.sc.bodies = {"Kerbin": kerbin_body}
+        ctx.vessel.orbit.next_orbit = SimpleNamespace(body=SimpleNamespace(name="Sun"))
+
+        order: list[str] = []
+
+        def _warp(body: str) -> None:
+            order.append(f"warp:{body}")
+            ctx.vessel.orbit.body.name = body
+            if body == "Sun":
+                ctx.vessel.orbit.next_orbit = None
+
+        def _cc(pe_km: float, *, max_dv_ms=None, max_wait_s=None):
+            order.append(f"cc:{pe_km}:{max_dv_ms}")
+            ctx.vessel.orbit.next_orbit = SimpleNamespace(
+                body=SimpleNamespace(name="Kerbin"),
+                periapsis_altitude=pe_km * 1000.0,
+            )
+            return Ok("cc")
+
+        def _pe(pe_km: float, *, at="apoapsis", lead_time=30.0, max_dv_ms=None, max_wait_s=None):
+            order.append(f"pe:{pe_km}:{at}:{lead_time}:{max_dv_ms}")
+            ctx.vessel.orbit.periapsis_altitude = pe_km * 1000.0
+            return Ok("pe")
+
+        with (
+            patch.object(craft, "warp_to_soi", side_effect=_warp),
+            patch.object(craft, "course_correction", side_effect=_cc),
+            patch.object(craft, "change_periapsis", side_effect=_pe),
+        ):
+            phases.approach(
+                craft,
+                "Kerbin",
+                actor=specs.ARES_3_ASCENT,
+                capsule=specs.ARES_3_CAPSULE,
+                pe_tolerance_km=3.0,
+                max_dv_ms=300.0,
+            )
+
+        self.assertIs(ctx.sc.target_body, kerbin_body)
+        self.assertEqual(
+            order,
+            ["warp:Sun", "cc:32.0:300.0", "warp:Kerbin", "pe:32.0:x_from_now:60.0:300.0"],
+        )
+
+        # 2. Already in Sun SOI with Kerbin encounter Pe 33 km (within 32 +- 3) and Kerbin SOI Pe 31 km -> zero burns!
+        craft_ok, _, ctx_ok = _make_craft(body_name="Sun", pe_m=31_000.0, ap_m=-200_000.0, ecc=1.2)
+        ctx_ok.vessel.orbit.next_orbit = SimpleNamespace(
+            body=SimpleNamespace(name="Kerbin"),
+            periapsis_altitude=33_000.0,
+        )
+
+        def _warp_k(body: str) -> None:
+            ctx_ok.vessel.orbit.body.name = body
+
+        with (
+            patch.object(craft_ok, "warp_to_soi", side_effect=_warp_k) as m_wk,
+            patch.object(craft_ok, "course_correction") as m_cc_ok,
+            patch.object(craft_ok, "change_periapsis") as m_pe_ok,
+        ):
+            phases.approach(
+                craft_ok,
+                "Kerbin",
+                actor=specs.ARES_3_ASCENT,
+                capsule=specs.ARES_3_CAPSULE,
+                pe_tolerance_km=3.0,
+            )
+
+        m_wk.assert_called_once_with("Kerbin")
+        m_cc_ok.assert_not_called()
+        m_pe_ok.assert_not_called()
+
+        # 3. No capsule & no pe_km falls back to tgt_spec.reentry_pe_km (Kerbin 36.0 km).
+        craft_fb, _, ctx_fb = _make_craft(body_name="Kerbin", pe_m=15_000.0, ap_m=-200_000.0, ecc=1.2)
+        with patch.object(craft_fb, "change_periapsis", return_value=Ok("pe")) as m_pe_fb:
+            phases.approach(craft_fb, "Kerbin", actor=specs.ARES_3_ASCENT, max_dv_ms=250.0)
+        m_pe_fb.assert_called_once_with(36.0, at="x_from_now", lead_time=60.0, max_dv_ms=250.0)
+
     def test_land_rejects_jool_high_g_and_non_lander(self) -> None:
         craft, _, _ = _make_craft(body_name="Jool")
         with self.assertRaises(MissionAbort):
@@ -855,7 +1099,24 @@ class TestPhaseOperations(unittest.TestCase):
             daylight="prefer",
             touchdown_speed=0.5,
             use_rcs=False,
+            targeted=True,
+            chute_part=None,
+            chute_max_alt_km=12.0,
+            chute_max_speed_ms=450.0,
         )
+
+        # Atmospheric landing on Duna resolves LanderCapable.chute_part automatically; airless omits it.
+        craft_d, _, _ = _make_craft(body_name="Duna")
+        with patch.object(craft_d, "land", return_value=Ok("landed")) as m_duna:
+            phases.land(craft_d, "Duna", actor=specs.ARES_3_DESCENT, targeted=False)
+        self.assertFalse(m_duna.call_args.kwargs["targeted"])
+        self.assertEqual(m_duna.call_args.kwargs["chute_part"], "RC.radial")
+        self.assertEqual(m_duna.call_args.kwargs["touchdown_speed"], 1.0)
+
+        craft_i, _, _ = _make_craft(body_name="Ike")
+        with patch.object(craft_i, "land", return_value=Ok("landed")) as m_ike:
+            phases.land(craft_i, "Ike", actor=specs.ARES_3_DESCENT, lat=0.0, lon=0.0)
+        self.assertIsNone(m_ike.call_args.kwargs["chute_part"])
 
     def test_hop_nominal_and_rejects_atmosphere_high_g_and_non_lander(self) -> None:
         from fsw import hop as top_level_hop
@@ -1057,6 +1318,57 @@ class TestPhaseOperations(unittest.TestCase):
             phases.reenter(craft_sp, "Kerbin", actor=specs.HELIOS_2, runway_end="09")
         m_ret.assert_called_once_with(runway_end="09")
 
+        # 3-stage stack (Ares 3): actor.interstage_decoupler (Decoupler.1) takes priority over drop's EnginePlate1p5.
+        a_probe = _make_part("probeStackSmall")
+        a_hs = _make_part("HeatShield1", parent=a_probe)
+        a_dec = _make_part("Decoupler.1", parent=a_hs)
+        a_tank = _make_part("Size1p5.Tank.01")
+        a_eng = _make_engine("liquidEngineMini.v2", parent_name="EnginePlate1p5", active=True)
+        craft_a3, _, _ = _make_craft(
+            pe_m=34_000.0,
+            ecc=1.25,
+            parts=[a_probe, a_hs, a_dec, a_tank],
+            engines=[a_eng],
+        )
+        a3_order: list[str] = []
+
+        def _a3_ctrl(name: str) -> bool:
+            a3_order.append(f"control:{name}")
+            return True
+
+        def _a3_arm(*, part_name: str | None = None) -> int:
+            a3_order.append(f"arm:{part_name}")
+            return 1
+
+        def _a3_dec(part_name: str, *, neighbor_name=None, settle_s=1.0) -> bool:
+            a3_order.append(f"decouple:{part_name}:{neighbor_name}")
+            return True
+
+        with (
+            patch.object(craft_a3, "warp_to_altitude") as m_a3_warp,
+            patch.object(craft_a3, "stow_payload"),
+            patch.object(craft_a3, "lock_sas_retrograde"),
+            patch.object(craft_a3, "set_control_from", side_effect=_a3_ctrl),
+            patch.object(craft_a3, "arm_parachutes", side_effect=_a3_arm),
+            patch.object(craft_a3, "decouple_part", side_effect=_a3_dec),
+            patch.object(craft_a3, "reenter_and_land", return_value=Ok("splashed")) as m_a3_land,
+        ):
+            phases.reenter(craft_a3, "Kerbin", actor=specs.ARES_3_CAPSULE, drop=specs.ARES_3_ASCENT)
+
+        m_a3_warp.assert_called_once_with(120.0, falling=True)
+        self.assertEqual(
+            a3_order,
+            ["control:probeStackSmall", "arm:parachuteSingle", "decouple:Decoupler.1:HeatShield1"],
+        )
+        self.assertFalse(a_eng.active)
+        m_a3_land.assert_called_once_with(collect_science=True, arm_chutes_alt_km=15.0)
+        self.assertAlmostEqual(specs.ARES_3_DESCENT.wet_mass_t, 5.795, places=3)
+        self.assertAlmostEqual(specs.ARES_3_ASCENT.wet_mass_t, 2.702, places=3)
+        assert specs.ARES_3_ASCENT.lander is not None
+        self.assertAlmostEqual(specs.ARES_3_ASCENT.lander.dry_mass_t, 1.442, places=3)
+        assert specs.ARES_3_CAPSULE.reentry is not None
+        self.assertEqual(specs.ARES_3_CAPSULE.reentry.pe_km, 32.0)
+
     def test_separate_and_handover_revalidating_loops(self) -> None:
         s2_marker = _make_part("nflv-drone-core-5-1")
         s2_eng = _make_engine("cryoengine-vesuvius-1", parent_name="nflv-cluster-mount-upper-5-3", active=True)
@@ -1169,35 +1481,45 @@ class TestPhaseOperations(unittest.TestCase):
         self.assertEqual(seen_h2, ["missions/orion_3/orion_3_phoebe.py"])
 
     def test_separate_default_disposal_prompt_for_transfer_vs_lko_boosters(self) -> None:
-        # Transfer + disposable upper stage (Kronos 1 S2) gets Fine Tune / Kerbin Pe disposal cue.
-        s2_marker = _make_part("cryoengine-vulture-1")
+        # Transfer + disposable upper stages (Kronos 1 S2, Atlas 2 S2) get Fine Tune / Kerbin Pe disposal cue.
         pod = _make_part("command-25-1")
-        craft, mission, ctx = _make_craft(parts=[s2_marker, pod])
-        seen_prompts: list[str] = []
+        for xfer_stage, marker_name in (
+            (specs.KRONOS_1_S2, "cryoengine-vulture-1"),
+            (specs.ATLAS_2_S2, "cryoengine-iguanodon-1"),
+        ):
+            with self.subTest(stage=xfer_stage.name):
+                s2_marker = _make_part(marker_name)
+                craft, mission, ctx = _make_craft(parts=[s2_marker, pod])
+                seen_prompts: list[str] = []
 
-        def _wait_sep(prompt_text: str, *, next_script: str | None = None) -> None:
-            self.assertIsNone(next_script)
-            seen_prompts.append(prompt_text)
-            ctx.vessel.parts.all = [pod]
+                def _wait_sep(
+                    prompt_text: str,
+                    *,
+                    next_script: str | None = None,
+                    _c=ctx,
+                    _buf=seen_prompts,
+                ) -> None:
+                    self.assertIsNone(next_script)
+                    _buf.append(prompt_text)
+                    _c.vessel.parts.all = [pod]
 
-        mission.wait_for_player.side_effect = _wait_sep
-        phases.separate(mission, craft, drop=specs.KRONOS_1_S2, retain=specs.ATHENA_3_SM)
+                mission.wait_for_player.side_effect = _wait_sep
+                phases.separate(mission, craft, drop=xfer_stage, retain=specs.ATHENA_3_SM)
 
-        self.assertEqual(len(seen_prompts), 1)
-        prompt = seen_prompts[0]
-        self.assertEqual(
-            prompt,
-            "Separate Kronos 1 S2, dispose it (target body -> MechJeb Fine Tune -15 km, "
-            "or retrograde to Kerbin Pe < 25 km), then focus Athena 3 SM.\n"
-            "Press Continue once clear.",
-        )
-        self.assertLessEqual(len(prompt.splitlines()), 2)
-        self.assertLessEqual(len(prompt), 200)
+                self.assertEqual(len(seen_prompts), 1)
+                prompt = seen_prompts[0]
+                self.assertEqual(
+                    prompt,
+                    f"Separate {xfer_stage.name}, dispose it (target body -> MechJeb Fine Tune -15 km, "
+                    "or retrograde to Kerbin Pe < 25 km), then focus Athena 3 SM.\n"
+                    "Press Continue once clear.",
+                )
+                self.assertLessEqual(len(prompt.splitlines()), 2)
+                self.assertLessEqual(len(prompt), 200)
 
         # Standard LKO boosters without TransferCapable keep the standard LKO prompt unchanged.
         for lko_stage, marker_name in (
             (specs.HYPERION_1_S2, "cryoengine-buzzard-1"),
-            (specs.ATLAS_2_S2, "cryoengine-iguanodon-1"),
             (specs.TITAN_2_S2, "nflv-drone-core-5-1"),
         ):
             with self.subTest(stage=lko_stage.name):
@@ -1222,6 +1544,40 @@ class TestPhaseOperations(unittest.TestCase):
                     lko_prompts,
                     [f"Decouple {lko_stage.name} in orbit and focus Athena 3 SM.\nPress Continue once clear."],
                 )
+
+    def test_separate_explicit_deploy_list_overrides_deploy_retained(self) -> None:
+        s2_marker = _make_part("cryoengine-iguanodon-1")
+        probe = _make_part("probeStackSmall")
+        sp_asc = SimpleNamespace(
+            deployable=True,
+            deployed=False,
+            part=SimpleNamespace(parent=SimpleNamespace(name="Size1p5.Tank.01")),
+        )
+        ant_asc = SimpleNamespace(
+            deployable=True,
+            deployed=False,
+            part=SimpleNamespace(parent=SimpleNamespace(name="Size1p5.Tank.01")),
+        )
+        craft, mission, ctx = _make_craft(
+            parts=[s2_marker, probe],
+            solar_panels=[sp_asc],
+            antennas=[ant_asc],
+        )
+
+        def _wait(_prompt: str, *, next_script: str | None = None) -> None:
+            ctx.vessel.parts.all = [probe]
+
+        mission.wait_for_player.side_effect = _wait
+        phases.separate(
+            mission,
+            craft,
+            drop=specs.ATLAS_2_S2,
+            retain=specs.ARES_3_DESCENT,
+            passive=(specs.ARES_3_ASCENT,),
+            deploy=(specs.ARES_3_DESCENT, specs.ARES_3_ASCENT),
+        )
+        self.assertTrue(sp_asc.deployed)
+        self.assertTrue(ant_asc.deployed)
 
 
 class TestFswPolishEdits(unittest.TestCase):

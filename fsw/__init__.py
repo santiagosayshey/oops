@@ -42,6 +42,7 @@ from .outcomes import BurnedOut, Failed, Ok, Outcome, ScienceResult, Tipped
 from . import phases, specs
 from .payload import deploy_solar_and_antennas, start_fuel_cells, start_scansat_scanners, stow_solar_and_antennas
 from .phases import (
+    approach,
     arm_stage,
     capture,
     deorbit,
@@ -88,6 +89,10 @@ from .science import (
 )
 from .spaceplane import land_spaceplane_at_ksc, set_multimodal_engine_mode, ssto_to_orbit
 from .specs import (
+    ARES_3,
+    ARES_3_ASCENT,
+    ARES_3_CAPSULE,
+    ARES_3_DESCENT,
     ATHENA_3,
     ATHENA_3_CM,
     ATHENA_3_SM,
@@ -136,6 +141,10 @@ from .warp import (
 __all__ = [
     "ABORT",
     "ALL",
+    "ARES_3",
+    "ARES_3_ASCENT",
+    "ARES_3_CAPSULE",
+    "ARES_3_DESCENT",
     "ATHENA_3",
     "ATHENA_3_CM",
     "ATHENA_3_SM",
@@ -214,6 +223,7 @@ __all__ = [
     "airless_liftoff_to_orbit",
     "align_approach_gate",
     "apply_aircraft_pid",
+    "approach",
     "arm_parachutes",
     "arm_stage",
     "autoland_runway",

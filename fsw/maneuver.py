@@ -560,32 +560,84 @@ def interplanetary_transfer_to(
     wait_for_phase_angle: bool = True,
     execute: bool = True,
     wait_comms: bool = True,
+    avoid_obstruction: bool = True,
+    max_avoid_attempts: int = 8,
     *,
     max_dv_ms: float | None = None,
     max_wait_s: float | None = None,
 ) -> Outcome:
-    """Plan (and optionally execute) a MechJeb OperationInterplanetaryTransfer burn to `body_name`."""
+    """Plan/execute MechJeb OperationInterplanetaryTransfer to `body_name`, auto-warping >= 2 h if a moon obstructs escape."""
     bodies = ctx.sc.bodies
     if body_name not in bodies:
         raise ValueError(f"Unknown body '{body_name}'.")
     target_body = bodies[body_name]
+    cur_body = ctx.vessel.orbit.body
 
     ctx.sc.target_body = target_body
     time.sleep(0.2)
-    clear_nodes(ctx)
     op = ctx.mj.maneuver_planner.operation_interplanetary_transfer
     op.wait_for_phase_angle = wait_for_phase_angle
-    op.make_nodes()
 
-    nodes = ctx.vessel.control.nodes
-    err = (op.error_message or "").strip()
-    if err:
-        if nodes and err.lower().startswith("warning:"):
-            log.warning("MechJeb interplanetary_transfer_to(%s): %s", body_name, err)
-        else:
-            raise RuntimeError(f"MechJeb interplanetary_transfer_to({body_name}) failed: {err}")
-    if not nodes:
-        raise RuntimeError(f"MechJeb interplanetary_transfer_to({body_name}) created no maneuver node.")
+    attempts = max(1, max_avoid_attempts) if (avoid_obstruction and execute) else 1
+    nodes = []
+    for attempt in range(attempts):
+        clear_nodes(ctx)
+        op.make_nodes()
+
+        nodes = ctx.vessel.control.nodes
+        err = (op.error_message or "").strip()
+        if err:
+            if nodes and err.lower().startswith("warning:"):
+                log.warning("MechJeb interplanetary_transfer_to(%s): %s", body_name, err)
+            else:
+                raise RuntimeError(f"MechJeb interplanetary_transfer_to({body_name}) failed: {err}")
+        if not nodes:
+            raise RuntimeError(f"MechJeb interplanetary_transfer_to({body_name}) created no maneuver node.")
+
+        if not (avoid_obstruction and execute):
+            break
+
+        time.sleep(0.1)
+        obs_body = _obstructing_escape_moon(nodes[0], cur_body, target_body)
+        if obs_body is None:
+            break
+
+        obs_name = _body_name(obs_body) or "moon"
+        if attempt + 1 >= attempts:
+            log.error(
+                "Interplanetary transfer to %s still obstructed by %s after %d attempts — clearing node and aborting transfer.",
+                body_name,
+                obs_name,
+                attempts,
+            )
+            clear_nodes(ctx)
+            return Failed(
+                reason=f"Interplanetary transfer to {body_name} still obstructed by {obs_name} after {attempts} attempts."
+            )
+
+        if not getattr(ctx, "autowarp", True):
+            log.error(
+                "Planned interplanetary transfer to %s clips %s SOI and autowarp is disabled — clearing node.",
+                body_name,
+                obs_name,
+            )
+            clear_nodes(ctx)
+            return Failed(
+                reason=f"Interplanetary transfer to {body_name} obstructed by {obs_name} while autowarp is disabled."
+            )
+
+        orb_period = _finite_float(getattr(ctx.vessel.orbit, "period", None)) or 0.0
+        step_s = max(7200.0, orb_period)
+        log.warning(
+            "Planned interplanetary transfer #%d to %s clips %s SOI — clearing node and warping %.1f h to clear %s.",
+            attempt + 1,
+            body_name,
+            obs_name,
+            step_s / 3600.0,
+            obs_name,
+        )
+        clear_nodes(ctx)
+        warp.warp_to(ctx, ctx.sc.ut + step_s, lead_s=0.0, label=f"clear {obs_name} phase")
 
     log.info(
         "Planned interplanetary transfer to %s (dV=%.1f m/s, T-%.1f Kerbin d).",
@@ -625,6 +677,30 @@ def _finite_float(val: object) -> float | None:
 def _body_name(body: object) -> str | None:
     name = getattr(body, "name", None)
     return name if isinstance(name, str) and name else None
+
+
+def _obstructing_escape_moon(node, cur_body, target_body):
+    """Return an obstructing moon Body if an interplanetary escape node enters a satellite of `cur_body` before Sun."""
+    cur_name = _body_name(cur_body)
+    if cur_name is None or cur_name == "Sun":
+        return None
+
+    n_nxt = getattr(getattr(node, "orbit", None), "next_orbit", None)
+    if n_nxt is None:
+        return None
+
+    n_body = getattr(n_nxt, "body", None)
+    n_name = _body_name(n_body)
+    target_name = _body_name(target_body)
+    if n_name is None or n_name == "Sun" or n_name == cur_name or n_name == target_name:
+        return None
+
+    n_parent = getattr(getattr(n_body, "orbit", None), "body", None)
+    if n_parent is None:
+        return None
+    if n_parent == cur_body or (_body_name(n_parent) is not None and _body_name(n_parent) == cur_name):
+        return n_body
+    return None
 
 
 def _soi_change_before_periapsis(ctx: FlightContext, node, parent_patch) -> bool:

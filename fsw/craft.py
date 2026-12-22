@@ -455,17 +455,21 @@ class Craft:
         body_name: str,
         wait_for_phase_angle: bool = True,
         execute: bool = True,
+        avoid_obstruction: bool = True,
         *,
+        max_avoid_attempts: int = 8,
         max_dv_ms: float | None = None,
         max_wait_s: float | None = None,
     ) -> Outcome:
-        """Plan (and optionally execute) a MechJeb interplanetary Hohmann transfer burn to `body_name`."""
+        """Plan (and optionally execute) a MechJeb interplanetary transfer burn (auto-avoids departure moon SOI)."""
         return _interplanetary_transfer_to(
             self.ctx,
             body_name,
             wait_for_phase_angle=wait_for_phase_angle,
             execute=execute,
             wait_comms=True,
+            avoid_obstruction=avoid_obstruction,
+            max_avoid_attempts=max_avoid_attempts,
             max_dv_ms=max_dv_ms,
             max_wait_s=max_wait_s,
         )
@@ -645,14 +649,28 @@ class Craft:
         daylight: str = "prefer",
         touchdown_speed: float = 0.5,
         use_rcs: bool = False,
+        *,
+        targeted: bool = True,
+        chute_part: str | None = None,
+        chute_max_alt_km: float = 12.0,
+        chute_max_speed_ms: float = 450.0,
     ) -> Outcome:
         """Execute MechJeb powered landing (auto-picks flat/sunlit site if lat/lon omitted; verifies upright settle)."""
-        if lat is None or lon is None:
+        if targeted and (lat is None or lon is None):
             try:
                 lat, lon = pick_flat_site(self.ctx, biome=biome, exclude_biomes=exclude_biomes, daylight=daylight)
             except RuntimeError as exc:
                 return Failed(reason=str(exc))
-        return land_on_body(self.ctx, lat=lat, lon=lon, touchdown_speed=touchdown_speed, use_rcs=use_rcs)
+        return land_on_body(
+            self.ctx,
+            lat=lat if targeted else None,
+            lon=lon if targeted else None,
+            touchdown_speed=touchdown_speed,
+            use_rcs=use_rcs,
+            chute_part=chute_part,
+            chute_max_alt_km=chute_max_alt_km,
+            chute_max_speed_ms=chute_max_speed_ms,
+        )
 
     def liftoff_to_orbit(
         self,

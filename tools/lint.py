@@ -92,6 +92,22 @@ _SPECS_NAMESPACE: dict[str, object] = {
     )
 }
 
+_STAGE_SPEC_NAME_BY_ID: dict[int, str] = {
+    id(getattr(_fsw_specs, name)): name
+    for name in dir(_fsw_specs)
+    if not name.startswith("_") and isinstance(getattr(_fsw_specs, name), _fsw_specs.StageSpec)
+}
+
+_MULTI_STAGE_BUNDLES: dict[str, tuple[str, ...]] = {
+    name: tuple(_STAGE_SPEC_NAME_BY_ID.get(id(st), st.name) for st in getattr(_fsw_specs, name))
+    for name in dir(_fsw_specs)
+    if not name.startswith("_")
+    and name != "CANONICAL_STAGES"
+    and isinstance(getattr(_fsw_specs, name), tuple)
+    and len(getattr(_fsw_specs, name)) >= 2
+    and all(isinstance(x, _fsw_specs.StageSpec) for x in getattr(_fsw_specs, name))
+}
+
 # Functions whose `at=` / `time_ref=` string argument must match MechJeb TimeReference.
 _TIME_REF_FUNCS = frozenset({
     "circularize",
@@ -1036,6 +1052,24 @@ def lint_file(
         outcome_craft_methods = {name for name, sig in craft_methods.items() if sig.returns_outcome}
         doc_ids = _docstring_node_ids(tree)
 
+        bundle_aliases: dict[str, str] = {name: name for name in _MULTI_STAGE_BUNDLES}
+        time_mod_aliases: set[str] = set()
+        sleep_aliases: set[str] = set()
+        for top in tree.body:
+            if isinstance(top, ast.Import):
+                for alias in top.names:
+                    if alias.name == "time":
+                        time_mod_aliases.add(alias.asname or "time")
+            elif isinstance(top, ast.ImportFrom):
+                if top.module == "time":
+                    for alias in top.names:
+                        if alias.name == "sleep":
+                            sleep_aliases.add(alias.asname or "sleep")
+                elif top.module in ("fsw", "fsw.specs"):
+                    for alias in top.names:
+                        if alias.name in _MULTI_STAGE_BUNDLES:
+                            bundle_aliases[alias.asname or alias.name] = alias.name
+
         def _node_text(n: ast.AST) -> str:
             ln = getattr(n, "lineno", 1)
             end_ln = getattr(n, "end_lineno", ln) or ln
@@ -1058,7 +1092,7 @@ def lint_file(
                         f"{rel}:{node.lineno}: raw .control.{tgt.attr} assignment in mission (use fsw/Craft ops)"
                     )
 
-            # 2b. Raw ctx.mj.* and .auto_pilot access
+            # 2b. Raw ctx.mj.*, .auto_pilot, *.ctx.*, and .next_orbit access
             if isinstance(node, ast.Attribute):
                 if node.attr == "mj":
                     errors.append(
@@ -1068,12 +1102,71 @@ def lint_file(
                     errors.append(
                         f"{rel}:{node.lineno}: raw .auto_pilot access in mission (use Craft/fsw wrappers)"
                     )
+                elif isinstance(node.value, ast.Attribute) and node.value.attr == "ctx":
+                    errors.append(
+                        f"{rel}:{node.lineno}: raw .ctx.{node.attr} access in mission (use fsw/phases.py wrappers)"
+                    )
+                elif node.attr == "next_orbit":
+                    errors.append(
+                        f"{rel}:{node.lineno}: raw .next_orbit access in mission (use fsw/phases.py wrappers)"
+                    )
 
-            # 2c. Raw .add_node(...) calls
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add_node":
-                errors.append(
-                    f"{rel}:{node.lineno}: raw .add_node() call in mission (use Craft/fsw maneuver wrappers)"
-                )
+            # 2c. Raw .add_node(...) and time.sleep(...) calls
+            if isinstance(node, ast.Call):
+                if isinstance(node.func, ast.Attribute) and node.func.attr == "add_node":
+                    errors.append(
+                        f"{rel}:{node.lineno}: raw .add_node() call in mission (use Craft/fsw maneuver wrappers)"
+                    )
+                elif (
+                    isinstance(node.func, ast.Attribute)
+                    and isinstance(node.func.value, ast.Name)
+                    and node.func.value.id in time_mod_aliases
+                    and node.func.attr == "sleep"
+                ) or (isinstance(node.func, ast.Name) and node.func.id in sleep_aliases):
+                    errors.append(
+                        f"{rel}:{node.lineno}: raw time.sleep() call in mission (use fsw/phases.py wrappers)"
+                    )
+
+                # 2c-ii. Ban bare multi-stage bundle names in MissionContract(...) and phases.*(...)
+                bundle_callee: str | None = None
+                if (isinstance(node.func, ast.Name) and node.func.id == "MissionContract") or (
+                    isinstance(node.func, ast.Attribute) and node.func.attr == "MissionContract"
+                ):
+                    bundle_callee = "MissionContract"
+                elif isinstance(node.func, ast.Attribute):
+                    if (
+                        isinstance(node.func.value, ast.Name)
+                        and imported_fsw_mods.get(node.func.value.id) == "phases"
+                    ) or (
+                        isinstance(node.func.value, ast.Attribute)
+                        and isinstance(node.func.value.value, ast.Name)
+                        and node.func.value.value.id == "fsw"
+                        and node.func.value.attr == "phases"
+                    ):
+                        bundle_callee = f"phases.{node.func.attr}"
+                elif isinstance(node.func, ast.Name) and node.func.id in imported_fsw:
+                    submod_b, orig_b = imported_fsw[node.func.id]
+                    if submod_b == "phases" or (submod_b is None and orig_b in fsw_mod_funcs.get("phases", {})):
+                        bundle_callee = f"phases.{orig_b}"
+
+                if bundle_callee is not None:
+                    seen_bundles: set[tuple[int, str]] = set()
+                    for expr in (*node.args, *(kw.value for kw in node.keywords)):
+                        for sub in ast.walk(expr):
+                            bname: str | None = None
+                            if isinstance(sub, ast.Name) and sub.id in bundle_aliases:
+                                bname = bundle_aliases[sub.id]
+                            elif isinstance(sub, ast.Attribute) and sub.attr in _MULTI_STAGE_BUNDLES:
+                                bname = sub.attr
+                            if bname is not None:
+                                key = (getattr(sub, "lineno", node.lineno), bname)
+                                if key not in seen_bundles:
+                                    seen_bundles.add(key)
+                                    members = ", ".join(_MULTI_STAGE_BUNDLES[bname])
+                                    errors.append(
+                                        f"{rel}:{key[0]}: bare multi-stage bundle '{bname}' in {bundle_callee}() "
+                                        f"— pass explicit stages ({members})"
+                                    )
 
             # 2d. Unchecked Outcome-returning bare expression calls (craft.*, fleet.*, imported fsw, mod.fn)
             if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
