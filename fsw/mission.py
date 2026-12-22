@@ -17,6 +17,7 @@ from .connection import FlightContext, connect
 from .log import countdown as _countdown, get_logger, play_jingle, setup_logging, teardown_logging
 from .photo import convert_mission_screenshots, take_screenshot
 from .recorder import FlightRecorder, clear_guidance_status, infer_phase, record_event, record_sample
+from .specs import MissionContract
 from . import warp
 
 
@@ -102,6 +103,7 @@ class Mission:
         warp: bool = True,
         parse_cli: bool = True,
         require_mechjeb: bool = True,
+        contract: MissionContract | None = None,
     ) -> None:
         self.name = name
         self.host = host
@@ -109,6 +111,7 @@ class Mission:
         self.verbose = verbose
         self.warp = warp
         self.require_mechjeb = require_mechjeb
+        self.contract = contract
         self.start_from: str | None = None
         self.dry_run: bool = False
         self.extra_args: list[str] = []
@@ -153,6 +156,8 @@ class Mission:
         self.ctx.recorder = self.recorder
         self.ctx.require_flight(require_mechjeb=self.require_mechjeb)
         self.log.info("Connected to %s -> %s", self.ctx.vessel.name, self.ctx.status_line())
+        if self.contract is not None:
+            self.log.info("Contract: %s", self.contract.summary())
         self.log.debug("%s", self.ctx.diagnostic_line("CONNECT"))
         if not self.dry_run and self.recorder is not None:
             self.recorder.start(self.ctx, kind="mission")

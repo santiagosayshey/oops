@@ -254,6 +254,32 @@ class Craft:
             log.info("Activated %d engine(s) on %s.", count, self.vessel.name)
         return count
 
+    def shutdown_engines(
+        self,
+        *,
+        stage: str | int | None = None,
+        part_name: str | None = None,
+        parent_name: str | None = None,
+    ) -> int:
+        """Shut down active engines on the active vessel (optional `stage`, `part_name`, or `parent_name` filter)."""
+        target_stage = self.stage_number(stage) if stage is not None else None
+        count = 0
+        for eng in self.vessel.parts.engines:
+            if target_stage is not None and eng.part.stage != target_stage:
+                continue
+            if part_name is not None and eng.part.name != part_name:
+                continue
+            if parent_name is not None:
+                parent = eng.part.parent
+                if parent is None or parent.name != parent_name:
+                    continue
+            if eng.active:
+                eng.active = False
+                count += 1
+        if count:
+            log.info("Shut down %d engine(s) on %s.", count, self.vessel.name)
+        return count
+
     def set_engine_mode(self, mode: str, *, auto_switch: bool = False) -> int:
         """Synchronously set all multimodal engines on the active vessel to `mode` and configure auto-switching."""
         return _set_multimodal_engine_mode(self.vessel, mode, auto_switch=auto_switch)

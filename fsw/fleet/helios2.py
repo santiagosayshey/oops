@@ -9,6 +9,7 @@ from ..craft import Craft
 from ..log import get_logger
 from ..outcomes import Outcome
 from ..spaceplane import _disable_auto_mode_switch
+from ..specs import HELIOS_2, StageSpec
 
 log = get_logger("fleet.helios2")
 
@@ -214,6 +215,7 @@ def _retract_solar_panels_and_wait(
 class Helios2:
     """Helios 2 Mk4 SSTO Spaceplane controller satisfying the `Spaceplane` protocol."""
 
+    SPEC: StageSpec = HELIOS_2
     DRONE_CORE_PART: str = "mk4drone-1"
     COCKPIT_PART: str = "mk4cockpit-1"
     DOCKING_NOSE_PART: str = "mk4nose-docking"

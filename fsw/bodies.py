@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class BodySpec:
-    """Operational orbital and atmospheric reference constants for a KSP celestial body."""
+    """Operational orbital, physical, and atmospheric reference constants for a KSP celestial body."""
 
     name: str
     atmo_depth_km: float
@@ -16,11 +16,25 @@ class BodySpec:
     chute_arm_km: float | None = None
     chute_deploy_m: float | None = None
     reentry_pe_km: float | None = None
+    parent: str | None = None
+    surface_gravity: float = 0.0
+    surface_pressure_atm: float = 0.0
+    landable: bool = True
 
     @property
     def has_atmosphere(self) -> bool:
         """Return True if this body has a sensible atmosphere."""
         return self.atmo_depth_km > 0.0
+
+    @property
+    def thrust_pressure_atm(self) -> float:
+        """Return surface atmospheric pressure clamped to [0, 1] atm for KSP engine thrust curves."""
+        return min(1.0, max(0.0, self.surface_pressure_atm))
+
+    @property
+    def entry_warp_km(self) -> float | None:
+        """Return pre-entry warp altitude (`atmo_depth_km + 25 km`), or None for airless bodies."""
+        return self.atmo_depth_km + 25.0 if self.has_atmosphere else None
 
 
 BODIES: dict[str, BodySpec] = {
@@ -32,18 +46,30 @@ BODIES: dict[str, BodySpec] = {
         chute_arm_km=15.0,
         chute_deploy_m=2600.0,
         reentry_pe_km=36.0,
+        parent="Sun",
+        surface_gravity=9.80665,
+        surface_pressure_atm=1.0,
+        landable=True,
     ),
     "mun": BodySpec(
         name="Mun",
         atmo_depth_km=0.0,
         safe_warp_km=62.0,
         default_orbit_km=30.0,
+        parent="Kerbin",
+        surface_gravity=1.63,
+        surface_pressure_atm=0.0,
+        landable=True,
     ),
     "minmus": BodySpec(
         name="Minmus",
         atmo_depth_km=0.0,
         safe_warp_km=31.0,
         default_orbit_km=25.0,
+        parent="Kerbin",
+        surface_gravity=0.491,
+        surface_pressure_atm=0.0,
+        landable=True,
     ),
     "duna": BodySpec(
         name="Duna",
@@ -53,12 +79,20 @@ BODIES: dict[str, BodySpec] = {
         chute_arm_km=15.0,
         chute_deploy_m=1500.0,
         reentry_pe_km=18.0,
+        parent="Sun",
+        surface_gravity=2.94,
+        surface_pressure_atm=0.067,
+        landable=True,
     ),
     "ike": BodySpec(
         name="Ike",
         atmo_depth_km=0.0,
         safe_warp_km=52.0,
         default_orbit_km=25.0,
+        parent="Duna",
+        surface_gravity=1.10,
+        surface_pressure_atm=0.0,
+        landable=True,
     ),
     "eve": BodySpec(
         name="Eve",
@@ -68,30 +102,50 @@ BODIES: dict[str, BodySpec] = {
         chute_arm_km=30.0,
         chute_deploy_m=3000.0,
         reentry_pe_km=65.0,
+        parent="Sun",
+        surface_gravity=16.7,
+        surface_pressure_atm=5.0,
+        landable=True,
     ),
     "gilly": BodySpec(
         name="Gilly",
         atmo_depth_km=0.0,
         safe_warp_km=12.0,
         default_orbit_km=12.0,
+        parent="Eve",
+        surface_gravity=0.049,
+        surface_pressure_atm=0.0,
+        landable=True,
     ),
     "moho": BodySpec(
         name="Moho",
         atmo_depth_km=0.0,
         safe_warp_km=102.0,
         default_orbit_km=40.0,
+        parent="Sun",
+        surface_gravity=2.70,
+        surface_pressure_atm=0.0,
+        landable=True,
     ),
     "dres": BodySpec(
         name="Dres",
         atmo_depth_km=0.0,
         safe_warp_km=52.0,
         default_orbit_km=30.0,
+        parent="Sun",
+        surface_gravity=1.13,
+        surface_pressure_atm=0.0,
+        landable=True,
     ),
     "jool": BodySpec(
         name="Jool",
         atmo_depth_km=200.0,
         safe_warp_km=402.0,
         default_orbit_km=250.0,
+        parent="Sun",
+        surface_gravity=7.85,
+        surface_pressure_atm=15.0,
+        landable=False,
     ),
     "laythe": BodySpec(
         name="Laythe",
@@ -101,36 +155,60 @@ BODIES: dict[str, BodySpec] = {
         chute_arm_km=15.0,
         chute_deploy_m=2000.0,
         reentry_pe_km=30.0,
+        parent="Jool",
+        surface_gravity=7.85,
+        surface_pressure_atm=0.60,
+        landable=True,
     ),
     "vall": BodySpec(
         name="Vall",
         atmo_depth_km=0.0,
         safe_warp_km=92.0,
         default_orbit_km=40.0,
+        parent="Jool",
+        surface_gravity=2.31,
+        surface_pressure_atm=0.0,
+        landable=True,
     ),
     "tylo": BodySpec(
         name="Tylo",
         atmo_depth_km=0.0,
         safe_warp_km=122.0,
         default_orbit_km=50.0,
+        parent="Jool",
+        surface_gravity=7.85,
+        surface_pressure_atm=0.0,
+        landable=True,
     ),
     "bop": BodySpec(
         name="Bop",
         atmo_depth_km=0.0,
         safe_warp_km=27.0,
         default_orbit_km=25.0,
+        parent="Jool",
+        surface_gravity=0.589,
+        surface_pressure_atm=0.0,
+        landable=True,
     ),
     "pol": BodySpec(
         name="Pol",
         atmo_depth_km=0.0,
         safe_warp_km=24.0,
         default_orbit_km=20.0,
+        parent="Jool",
+        surface_gravity=0.373,
+        surface_pressure_atm=0.0,
+        landable=True,
     ),
     "eeloo": BodySpec(
         name="Eeloo",
         atmo_depth_km=0.0,
         safe_warp_km=62.0,
         default_orbit_km=30.0,
+        parent="Sun",
+        surface_gravity=1.69,
+        surface_pressure_atm=0.0,
+        landable=True,
     ),
 }
 

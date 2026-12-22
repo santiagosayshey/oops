@@ -40,6 +40,8 @@ _CROSS_CUTTING_INVARIANTS = (
 
 # Current thin Gen-2 canonical reference missions (do NOT mimic older pre-refactor archive scripts).
 _CANONICAL_MISSIONS = (
+    ("missions/archive/athena_3_ft1.py", "Uncrewed Athena 3 on Titan 2, 5 m interstage stop_stage, LKO capsule reentry calibration, RealChute splashdown"),
+    ("missions/archive/helios_2_ft2b.py", "Uncrewed Helios 2 Mk4 SSTO via fsw/fleet/Helios2, 100 km orbit, solar bay test, KSC lifting reentry & autoland"),
     ("missions/archive/hestia_exp_4.py", "Crewed Athena 2 on Atlas 2, hold-down ramp, LES drop, rendezvous/dock Hestia 1, RealChute reentry, photo ops"),
     ("missions/archive/hermes_3.py", "Autonomous uncrewed tanker on Hyperion 1, rendezvous/dock, refuel handover, self-deorbit"),
     ("missions/archive/cadmus_minmus.py", "Multi-payload Atlas 1 carrier + manual PAW separation + child scripts (iris_minmus_sat.py, argus_minmus.py)"),
@@ -100,16 +102,53 @@ def _parse_fsw_codemap() -> str:
     ascent_fields: list[str] = []
     outcomes: list[str] = []
     exports: dict[str, str] = {}
+    spec_contract_sig = ""
+    spec_stage_methods: list[str] = []
+    spec_capabilities: list[str] = []
+    spec_canonical_names: list[str] = []
+    spec_helpers: list[str] = []
+    phase_funcs: list[str] = []
+    fleet_vehicles: list[str] = []
 
-    for py in sorted(FSW_DIR.glob("*.py")):
-        if py.name == "__init__.py":
-            continue
+    py_files = sorted(
+        (
+            p
+            for p in FSW_DIR.rglob("*.py")
+            if p.is_file() and "__pycache__" not in p.parts and p.name != "__init__.py"
+        ),
+        key=lambda p: p.relative_to(ROOT).as_posix(),
+    )
+
+    for py in py_files:
+        rel_posix = py.relative_to(ROOT).as_posix()
         tree = ast.parse(py.read_text(encoding="utf-8"), filename=str(py))
         mod_doc = _doc_summary(tree)
-        modules.append(f"  - `fsw/{py.name}` — {mod_doc}" if mod_doc else f"  - `fsw/{py.name}`")
+        modules.append(f"  - `{rel_posix}` — {mod_doc}" if mod_doc else f"  - `{rel_posix}`")
+
+        is_specs = rel_posix == "fsw/specs.py"
+        is_phases = rel_posix == "fsw/phases.py"
+        is_fleet = rel_posix.startswith("fsw/fleet/")
+
         for node in tree.body:
-            if isinstance(node, ast.FunctionDef) and node.name in _KEY_FSW_EXPORTS:
-                exports[node.name] = _format_entry(f"{py.stem}.", node, drop_self=False)
+            if isinstance(node, ast.FunctionDef) and not node.name.startswith("_"):
+                if node.name in _KEY_FSW_EXPORTS:
+                    exports[node.name] = _format_entry(f"{py.stem}.", node, drop_self=False)
+                if is_phases:
+                    phase_funcs.append(_format_entry("phases.", node, drop_self=False))
+                elif is_specs:
+                    spec_helpers.append(f"`specs.{_format_sig(node, drop_self=False)}`")
+            elif is_specs and isinstance(node, (ast.Assign, ast.AnnAssign)):
+                tgt = node.targets[0] if isinstance(node, ast.Assign) and len(node.targets) == 1 else (
+                    node.target if isinstance(node, ast.AnnAssign) else None
+                )
+                if isinstance(tgt, ast.Name) and tgt.id.isupper() and not tgt.id.startswith("_"):
+                    name = tgt.id
+                    is_sub_stage = any(
+                        name.endswith(sfx)
+                        for sfx in ("_S1", "_S2", "_SM", "_CM", "_DESCENT", "_ASCENT")
+                    )
+                    if not is_sub_stage and name != "CANONICAL_STAGES":
+                        spec_canonical_names.append(name)
             elif isinstance(node, ast.ClassDef):
                 if node.name == "Mission":
                     for item in node.body:
@@ -137,14 +176,68 @@ def _parse_fsw_codemap() -> str:
                             val = f"={ast.unparse(item.value)}" if item.value is not None else ""
                             flds.append(f"{item.target.id}{val}")
                     outcomes.append(f"{node.name}({', '.join(flds)})")
+                elif is_specs and not node.name.startswith("_"):
+                    if node.name == "MissionContract":
+                        flds = [
+                            f"{item.target.id}={ast.unparse(item.value)}"
+                            if item.value is not None
+                            else item.target.id
+                            for item in node.body
+                            if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name)
+                        ]
+                        spec_contract_sig = f"MissionContract({', '.join(flds)})"
+                    elif node.name == "StageSpec":
+                        for item in node.body:
+                            if isinstance(item, ast.FunctionDef) and not item.name.startswith("_"):
+                                is_prop = any(
+                                    isinstance(d, ast.Name) and d.id == "property" for d in item.decorator_list
+                                )
+                                spec_stage_methods.append(item.name if is_prop else f"{item.name}()")
+                    else:
+                        spec_capabilities.append(node.name)
+                elif is_fleet and not node.name.startswith("_"):
+                    meths = [
+                        item.name
+                        for item in node.body
+                        if isinstance(item, ast.FunctionDef)
+                        and not item.name.startswith("_")
+                        and not any(
+                            isinstance(d, ast.Name) and d.id == "property" for d in item.decorator_list
+                        )
+                    ]
+                    meth_s = ", ".join(f"`{m}()`" for m in meths)
+                    fleet_vehicles.append(f"  - `{node.name}` (`{rel_posix}`): {meth_s}")
+
+    spec_lines: list[str] = []
+    if spec_contract_sig:
+        spec_lines.append(f"  - `{spec_contract_sig}`")
+    if spec_capabilities:
+        stage_m = f" (helpers: {', '.join(spec_stage_methods)})" if spec_stage_methods else ""
+        spec_lines.append(
+            f"  - `StageSpec`{stage_m} + capabilities: {', '.join(spec_capabilities)}"
+        )
+    if spec_canonical_names:
+        spec_lines.append(
+            f"  - Canonical specs/tuples: {', '.join(spec_canonical_names)} (plus individual `*_S1`/`*_S2`/`*_SM`/`*_CM`/`*_DESCENT`/`*_ASCENT` & `CANONICAL_STAGES`)"
+        )
+    if spec_helpers:
+        spec_lines.append(f"  - Helpers: {', '.join(spec_helpers)}")
 
     lines = [
-        "### FSW API & Contract Codemap (AST-derived from fsw/*.py — single source of truth, lint-enforced)",
+        "### FSW API & Contract Codemap (AST-derived from fsw/**/*.py — single source of truth, lint-enforced)",
         "- **Modules:**",
         *modules,
         f"- **Outcomes:** {', '.join(outcomes)}",
         "- **Science constants:** ALL, KEEP, TRANSMIT, COLLECT, ATMOSPHERE, THERMOMETER, BAROMETER, SEISMOMETER, GRAVIOLI, GOO, MATERIALS, TELEMETRY, CREW_REPORT",
         f"- **AscentConfig defaults:** {', '.join(ascent_fields)}",
+    ]
+    if spec_lines:
+        lines.extend(["- **Specs (`fsw/specs.py`):**", *spec_lines])
+    if phase_funcs:
+        lines.extend(["- **Mission Phases (`fsw/phases.py`):**", *phase_funcs])
+    if fleet_vehicles:
+        lines.extend(["- **Fleet Vehicles (`fsw/fleet/`):**", *fleet_vehicles])
+    lines.extend([
         "- **Mission:**",
         *mission_methods,
         f"- **Craft properties:** {', '.join(craft_props)}",
@@ -152,7 +245,7 @@ def _parse_fsw_codemap() -> str:
         *craft_methods,
         "- **Key direct fsw exports:**",
         *[exports[name] for name in _KEY_FSW_EXPORTS if name in exports],
-    ]
+    ])
     return "\n".join(lines)
 
 

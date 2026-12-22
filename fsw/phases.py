@@ -1,0 +1,1386 @@
+"""Thin phase-first mission orchestration over `Craft` and `fsw.specs` (`1 actor = 1 stage`)."""
+
+from __future__ import annotations
+
+import math
+import time
+from typing import Sequence
+
+from .bodies import body_spec
+from .craft import Craft
+from .log import get_logger
+from .mission import Mission
+from .rendezvous import find_vessel_in_soi
+from .specs import (
+    CANONICAL_STAGES,
+    MissionContract,
+    StageSpec,
+    compute_sm_sep_bias_deg,
+)
+from . import warp
+
+log = get_logger("phases")
+
+_G0 = 9.80665
+_SURFACE_PLANE_ALIGN_MAX_DEG = 1.5
+_RESOURCE_DENSITY_T: dict[str, float] = {
+    "LiquidFuel": 0.005,
+    "Oxidizer": 0.005,
+    "SolidFuel": 0.0075,
+    "MonoPropellant": 0.004,
+    "Ablator": 0.001,
+    "LqdHydrogen": 0.00007085,
+    "LqdMethane": 0.0004256,
+    "XenonGas": 0.0001,
+    "Ore": 0.01,
+    "Snacks": 0.001,
+}
+
+
+def _as_stages(stages: StageSpec | Sequence[StageSpec] | None) -> tuple[StageSpec, ...]:
+    if stages is None:
+        return ()
+    if isinstance(stages, StageSpec):
+        return (stages,)
+    return tuple(stages)
+
+
+def _has_part(vessel, part_name: str) -> bool:
+    return bool(vessel.parts.with_name(part_name))
+
+
+def _set_stage_control(craft: Craft, stage: StageSpec) -> bool:
+    """Set vessel control point to `stage.control_part`, falling back to `fallback_probe_part`."""
+    if stage.control_part is not None and craft.set_control_from(stage.control_part):
+        return True
+    if stage.fallback_probe_part is not None and craft.set_control_from(stage.fallback_probe_part):
+        return True
+    return False
+
+
+def _live_propellant_mass_t(vessel, resource_names: tuple[str, ...]) -> float:
+    """Return total mass (t) of `resource_names` currently onboard `vessel`."""
+    if not resource_names:
+        return 0.0
+    total_t = 0.0
+    res = vessel.resources
+    for rname in resource_names:
+        try:
+            amt = float(res.amount(rname))
+        except Exception:
+            amt = 0.0
+        if amt > 0.0:
+            total_t += amt * _RESOURCE_DENSITY_T.get(rname, 0.005)
+    return total_t
+
+
+def _open_shielded_docking_port(vessel, port_part: str) -> bool:
+    """Idempotently open a shielded docking port matching `port_part` (or any shielded port)."""
+    changed = False
+    ports = list(getattr(vessel.parts, "docking_ports", ()) or ())
+    matching = [dp for dp in ports if getattr(getattr(dp, "part", None), "name", None) == port_part]
+    targets = matching if matching else ports
+    for dp in targets:
+        if getattr(dp, "has_shield", False) and getattr(dp, "shielded", False):
+            dp.shielded = False
+            changed = True
+            log.info("Opened shielded docking port (%s).", getattr(dp.part, "title", port_part))
+    if not changed:
+        for part in vessel.parts.with_name(port_part):
+            for mod in getattr(part, "modules", ()) or ():
+                if mod.name != "ModuleAnimateGeneric":
+                    continue
+                for ev in getattr(mod, "event_list", ()) or ():
+                    if "open" in ev.gui_name.lower() and ev.active:
+                        ev.trigger()
+                        changed = True
+                        log.info("Opened docking shield via PAW event on %s.", part.title)
+                        break
+    if changed:
+        time.sleep(1.5)
+    return changed
+
+
+def _dot3(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _cross3(a: tuple[float, float, float], b: tuple[float, float, float]) -> tuple[float, float, float]:
+    return (
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    )
+
+
+def _norm3(vec: tuple[float, float, float]) -> tuple[float, float, float]:
+    mag = math.sqrt(_dot3(vec, vec))
+    return (0.0, 0.0, 0.0) if mag < 1e-12 else (vec[0] / mag, vec[1] / mag, vec[2] / mag)
+
+
+def _surface_launch_heading(
+    craft: Craft,
+    *,
+    target: str | None,
+    body_name: str,
+    inc_deg: float,
+) -> float:
+    """Compute airless surface liftoff heading (deg), optionally warping to an in-plane window under `target`."""
+    ctx = craft.ctx
+    v = ctx.vessel
+    body = v.orbit.body
+    srf = body.reference_frame
+
+    if target is None:
+        if abs(inc_deg) < 0.05:
+            return 90.0
+        try:
+            lat_deg = float(v.flight(srf).latitude)
+        except Exception:
+            lat_deg = 0.0
+        cos_lat = max(1e-6, math.cos(math.radians(lat_deg)))
+        ratio = max(-1.0, min(1.0, math.cos(math.radians(abs(inc_deg))) / cos_lat))
+        beta = math.degrees(math.asin(ratio))
+        return (beta if inc_deg >= 0.0 else (180.0 - beta)) % 360.0
+
+    tgt = find_vessel_in_soi(ctx, target, body_name=body_name)
+    non_rot = body.non_rotating_reference_frame
+    tgt_inc_deg = math.degrees(float(tgt.orbit.inclination))
+    eff_inc = min(tgt_inc_deg, 180.0 - tgt_inc_deg)
+    h_hat = _norm3(_cross3(tuple(tgt.position(non_rot)), tuple(tgt.velocity(non_rot))))
+    if h_hat == (0.0, 0.0, 0.0):
+        return 90.0
+
+    if getattr(getattr(v, "situation", None), "name", "") == "landed" and not craft.mission.dry_run:
+        fl = v.flight(srf)
+        lat, lon = float(fl.latitude), float(fl.longitude)
+        effective_max_err = max(_SURFACE_PLANE_ALIGN_MAX_DEG, max(0.0, abs(lat) - eff_inc) + 1.0)
+        r_hat = _norm3(tuple(v.position(non_rot)))
+        err_now = math.degrees(math.asin(min(1.0, abs(_dot3(r_hat, h_hat)))))
+        if err_now > effective_max_err and getattr(ctx, "autowarp", True):
+            k_hat = _norm3(tuple(body.surface_position(90.0, 0.0, non_rot)))
+            r_z = _dot3(r_hat, k_hat)
+            r_eq = (r_hat[0] - r_z * k_hat[0], r_hat[1] - r_z * k_hat[1], r_hat[2] - r_z * k_hat[2])
+            rho = math.sqrt(_dot3(r_eq, r_eq))
+            if rho >= 1e-4:
+                e1 = (r_eq[0] / rho, r_eq[1] / rho, r_eq[2] / rho)
+                p_here = tuple(body.surface_position(lat, lon, non_rot))
+                p_east = tuple(body.surface_position(lat, lon + 1.0, non_rot))
+                d_east = (p_east[0] - p_here[0], p_east[1] - p_here[1], p_east[2] - p_here[2])
+                dk = _dot3(d_east, k_hat)
+                de1 = _dot3(d_east, e1)
+                e2 = _norm3(
+                    (
+                        d_east[0] - dk * k_hat[0] - de1 * e1[0],
+                        d_east[1] - dk * k_hat[1] - de1 * e1[1],
+                        d_east[2] - dk * k_hat[2] - de1 * e1[2],
+                    )
+                )
+                rot_period = float(body.rotational_period)
+                if rot_period > 60.0 and e2 != (0.0, 0.0, 0.0):
+                    omega = (2.0 * math.pi) / rot_period
+                    best_dt = 0
+                    best_err = err_now
+                    for dt in range(30, int(rot_period) + 1, 30):
+                        ang = omega * dt
+                        c, s = math.cos(ang), math.sin(ang)
+                        r_dt = (
+                            r_z * k_hat[0] + rho * (c * e1[0] + s * e2[0]),
+                            r_z * k_hat[1] + rho * (c * e1[1] + s * e2[1]),
+                            r_z * k_hat[2] + rho * (c * e1[2] + s * e2[2]),
+                        )
+                        err_dt = math.degrees(math.asin(min(1.0, abs(_dot3(r_dt, h_hat)))))
+                        if err_dt < best_err:
+                            best_err = err_dt
+                            best_dt = dt
+                        elif best_err <= effective_max_err and err_dt > best_err:
+                            break
+                    if best_dt > 20:
+                        log.info(
+                            "Warping %.1f min on %s surface for in-plane window under '%s' (%.2f -> %.2f deg).",
+                            best_dt / 60.0,
+                            body_name,
+                            tgt.name,
+                            err_now,
+                            best_err,
+                        )
+                        warp.warp_to(ctx, ctx.sc.ut + float(best_dt), lead_s=10.0, label=f"{body_name} launch window")
+
+    fl = v.flight(srf)
+    lat, lon = float(fl.latitude), float(fl.longitude)
+    r_hat = _norm3(tuple(v.position(non_rot)))
+    t_hat = _norm3(_cross3(h_hat, r_hat))
+    if r_hat == (0.0, 0.0, 0.0) or t_hat == (0.0, 0.0, 0.0):
+        return 90.0
+    p_here = tuple(body.surface_position(lat, lon, non_rot))
+    p_east = tuple(body.surface_position(lat, lon + 0.5, non_rot))
+    d_e = (p_east[0] - p_here[0], p_east[1] - p_here[1], p_east[2] - p_here[2])
+    er = _dot3(d_e, r_hat)
+    east_hat = _norm3((d_e[0] - er * r_hat[0], d_e[1] - er * r_hat[1], d_e[2] - er * r_hat[2]))
+    p_n = (
+        tuple(body.surface_position(lat + 0.5, lon, non_rot))
+        if lat <= 89.0
+        else tuple(body.surface_position(lat - 0.5, lon, non_rot))
+    )
+    sign_n = 1.0 if lat <= 89.0 else -1.0
+    d_n = (sign_n * (p_n[0] - p_here[0]), sign_n * (p_n[1] - p_here[1]), sign_n * (p_n[2] - p_here[2]))
+    nr = _dot3(d_n, r_hat)
+    ne = _dot3(d_n, east_hat)
+    north_hat = _norm3(
+        (
+            d_n[0] - nr * r_hat[0] - ne * east_hat[0],
+            d_n[1] - nr * r_hat[1] - ne * east_hat[1],
+            d_n[2] - nr * r_hat[2] - ne * east_hat[2],
+        )
+    )
+    if east_hat == (0.0, 0.0, 0.0) or north_hat == (0.0, 0.0, 0.0):
+        return 90.0
+    heading = math.degrees(math.atan2(_dot3(t_hat, east_hat), _dot3(t_hat, north_hat))) % 360.0
+    log.info(
+        "Target '%s' (inc=%.1f deg) at lat=%+.2f deg -> inertial tangent liftoff heading %.1f deg.",
+        tgt.name,
+        tgt_inc_deg,
+        lat,
+        heading,
+    )
+    return heading
+
+
+# --- Stage query & propulsion helpers ---
+
+
+def is_stage_attached(craft: Craft, stage: StageSpec) -> bool:
+    """Return True if any unambiguous identity marker part of `stage` is present on the active vessel."""
+    parts = stage.identity_parts()
+    if not parts:
+        return False
+    v = craft.vessel
+    return any(_has_part(v, name) for name in parts)
+
+
+def is_solo(
+    craft: Craft,
+    stages: StageSpec | Sequence[StageSpec] = (),
+    *,
+    forbid: StageSpec | Sequence[StageSpec] = (),
+) -> bool:
+    """Return True when zero docking ports are docked and no external or forbidden stage markers are attached."""
+    v = craft.vessel
+    docked_state = getattr(getattr(craft.ctx.sc, "DockingPortState", None), "docked", None)
+    for dp in getattr(v.parts, "docking_ports", ()) or ():
+        state = getattr(dp, "state", None)
+        if docked_state is not None and state == docked_state:
+            return False
+        if str(getattr(state, "name", "")).lower() == "docked":
+            return False
+
+    for bad in _as_stages(forbid):
+        if is_stage_attached(craft, bad):
+            return False
+
+    allowed = _as_stages(stages)
+    if allowed:
+        allowed_names = {st.name for st in allowed}
+        allowed_identity = {p for st in allowed for p in st.identity_parts()}
+        for ext in CANONICAL_STAGES:
+            if ext.name in allowed_names:
+                continue
+            exclusive = [p for p in ext.identity_parts() if p not in allowed_identity]
+            if any(_has_part(v, p) for p in exclusive):
+                return False
+    return True
+
+
+def safe_stages(craft: Craft, stages: StageSpec | Sequence[StageSpec]) -> int:
+    """Shut down active engines belonging to `stages` (filtered by engine_part and engine_parent)."""
+    total = 0
+    for st in _as_stages(stages):
+        if st.engine_part is None:
+            continue
+        total += craft.shutdown_engines(part_name=st.engine_part, parent_name=st.engine_parent)
+    return total
+
+
+def arm_stage(
+    craft: Craft,
+    actor: StageSpec,
+    *,
+    passive: StageSpec | Sequence[StageSpec] = (),
+    disable_crossfeed: bool = True,
+) -> None:
+    """Safe passive stages, lock docking crossfeed, set `actor` control point, and activate only `actor` engines."""
+    if not craft.mission.dry_run:
+        try:
+            craft.vessel.control.throttle = 0.0
+        except Exception:
+            pass
+    safe_stages(craft, passive)
+    if disable_crossfeed:
+        craft.disable_docking_crossfeed()
+    _set_stage_control(craft, actor)
+    if actor.engine_part is not None:
+        craft.activate_engines(part_name=actor.engine_part, parent_name=actor.engine_parent)
+
+
+def deploy_stages(craft: Craft, stages: StageSpec | Sequence[StageSpec]) -> tuple[int, int]:
+    """Extend deployable solar panels and antennas parented to `stages`' `deploy_parent_parts`."""
+    stage_list = _as_stages(stages)
+    allowed_parents = {parent for st in stage_list for parent in st.deploy_parent_parts}
+    if not allowed_parents:
+        return 0, 0
+    v = craft.vessel
+    panels = 0
+    for sp in getattr(v.parts, "solar_panels", ()) or ():
+        parent = getattr(sp.part, "parent", None)
+        if sp.deployable and not sp.deployed and parent is not None and parent.name in allowed_parents:
+            sp.deployed = True
+            panels += 1
+    antennas = 0
+    for ant in getattr(v.parts, "antennas", ()) or ():
+        parent = getattr(ant.part, "parent", None)
+        if ant.deployable and not ant.deployed and parent is not None and parent.name in allowed_parents:
+            ant.deployed = True
+            antennas += 1
+    if panels or antennas:
+        names = ", ".join(st.name for st in stage_list)
+        log.info("Deployed %d solar panel(s) and %d antenna(s) on [%s].", panels, antennas, names)
+    return panels, antennas
+
+
+def stage_dv_ms(craft: Craft, stage: StageSpec) -> float:
+    """Return vacuum delta-v (m/s) for `stage` via KER, or Tsiolkovsky fallback when KER reports 0."""
+    v = craft.vessel
+    stage_engines = []
+    if stage.engine_part is not None:
+        for eng in getattr(v.parts, "engines", ()) or ():
+            if eng.part.name != stage.engine_part:
+                continue
+            if stage.engine_parent is not None:
+                parent = getattr(eng.part, "parent", None)
+                if parent is None or parent.name != stage.engine_parent:
+                    continue
+            stage_engines.append(eng)
+
+    stage_nums = {int(eng.part.stage) for eng in stage_engines}
+    stage_is_inactive = bool(stage_engines) and not any(bool(eng.active) for eng in stage_engines)
+
+    if stage_nums:
+        try:
+            ker = getattr(craft.ctx.conn, "kerbal_engineer_redux", None)
+            if ker is not None and ker.available:
+                for row in list(ker.stages(v)):
+                    if int(row.number) in stage_nums and float(row.delta_v) > 1.0:
+                        return float(row.delta_v)
+        except Exception:
+            pass
+
+    if not stage_is_inactive:
+        ker_dv = float(craft.stage_dv_ms)
+        if ker_dv > 1.0:
+            return ker_dv
+
+    lander = stage.lander
+    if lander is not None and lander.dry_mass_t > 0.0 and lander.vac_isp_s > 0.0 and lander.tank_parts:
+        tank_set = set(lander.tank_parts)
+        prop_t = 0.0
+        for part in getattr(v.parts, "all", ()) or ():
+            if part.name not in tank_set:
+                continue
+            for res_name in lander.prop_resources:
+                try:
+                    amt = float(part.resources.amount(res_name))
+                except Exception:
+                    amt = 0.0
+                if amt > 0.0:
+                    density = _RESOURCE_DENSITY_T.get(res_name, lander.prop_density_t_per_unit)
+                    prop_t += amt * density
+        if prop_t > 0.0:
+            dry = float(lander.dry_mass_t)
+            return float(lander.vac_isp_s) * _G0 * math.log((dry + prop_t) / dry)
+
+    return 0.0
+
+
+def _resolve_stop_stage_optional(craft: Craft, upper_stage: StageSpec) -> int | None:
+    """Resolve MechJeb `stop_stage` candidate for `upper_stage`, or None if no matching parts exist."""
+    v = craft.vessel
+    dec_matches = []
+    if upper_stage.interstage_decoupler is not None:
+        raw_decs = list(v.parts.with_name(upper_stage.interstage_decoupler))
+        if upper_stage.decoupler_neighbor is not None:
+            for part in raw_decs:
+                neighbors = {c.name for c in (getattr(part, "children", ()) or ())}
+                parent = getattr(part, "parent", None)
+                if parent is not None:
+                    neighbors.add(parent.name)
+                if upper_stage.decoupler_neighbor in neighbors:
+                    dec_matches.append(part)
+        else:
+            dec_matches = raw_decs
+
+    eng_matches = []
+    if upper_stage.engine_part is not None:
+        for eng in getattr(v.parts, "engines", ()) or ():
+            part = eng.part
+            if part.name != upper_stage.engine_part:
+                continue
+            if upper_stage.engine_parent is not None:
+                parent = getattr(part, "parent", None)
+                if parent is None or parent.name != upper_stage.engine_parent:
+                    continue
+            eng_matches.append(part)
+
+    candidates = [int(p.stage) for p in (*dec_matches, *eng_matches)]
+    if candidates:
+        return max(0, min(candidates))
+    return None
+
+
+def _stage_engine_stages(
+    vessel,
+    stage: StageSpec,
+    *,
+    allow_unparented_fallback: bool = False,
+) -> set[int]:
+    """Return KSP stage indices of engines belonging to `stage` on `vessel`."""
+    if stage.engine_part is None:
+        return set()
+    engines = list(getattr(vessel.parts, "engines", ()) or ())
+    by_part = [eng for eng in engines if getattr(getattr(eng, "part", None), "name", None) == stage.engine_part]
+    if not by_part:
+        return set()
+    if stage.engine_parent is not None:
+        parent_matched = [
+            eng
+            for eng in by_part
+            if getattr(getattr(eng.part, "parent", None), "name", None) == stage.engine_parent
+        ]
+        if parent_matched or not allow_unparented_fallback:
+            by_part = parent_matched
+    return {int(eng.part.stage) for eng in by_part}
+
+
+def _docking_port_crossfeed_enabled(dp) -> bool:
+    """Return True if fuel crossfeed is enabled on docking port `dp` (PAW event check with Part.crossfeed fallback)."""
+    part = getattr(dp, "part", None)
+    if part is None:
+        return False
+    saw_cf_event = False
+    for mod in getattr(part, "modules", ()) or ():
+        if getattr(mod, "name", "") not in ("ModuleDockingNode", "ModuleToggleCrossfeed"):
+            continue
+        for ev in getattr(mod, "event_list", ()) or ():
+            gui = str(getattr(ev, "gui_name", "") or "").lower()
+            if "disable crossfeed" in gui:
+                saw_cf_event = True
+                if bool(getattr(ev, "active", False)):
+                    return True
+            elif "enable crossfeed" in gui:
+                saw_cf_event = True
+                if bool(getattr(ev, "active", False)):
+                    return False
+    if saw_cf_event:
+        return False
+    return getattr(part, "crossfeed", False) is True
+
+
+def resolve_stop_stage(craft: Craft, upper_stage: StageSpec) -> int:
+    """Resolve MechJeb `stop_stage` for `upper_stage` from interstage decoupler/neighbor and engine/parent."""
+    resolved = _resolve_stop_stage_optional(craft, upper_stage)
+    if resolved is not None:
+        return resolved
+
+    if getattr(getattr(craft.vessel, "situation", None), "name", "") == "pre_launch":
+        craft.abort(
+            f"Cannot resolve stop_stage for '{upper_stage.name}' on launch pad "
+            f"(decoupler={upper_stage.interstage_decoupler}, engine={upper_stage.engine_part})."
+        )
+    return max(0, int(craft.current_stage))
+
+
+def verify_contract(
+    craft: Craft,
+    contract: MissionContract | None = None,
+    *,
+    check_staging: bool = True,
+    abort_on_fail: bool = True,
+) -> list[str]:
+    """Run live pre-launch pad verification against `contract` (hardware, mass, staging, dV, crew, RCS/EC, attitude)."""
+    resolved = contract if contract is not None else getattr(craft.mission, "contract", None)
+    if not isinstance(resolved, MissionContract):
+        return []
+    contract = resolved
+
+    v = craft.vessel
+    sit = str(getattr(getattr(v, "situation", None), "name", "") or "")
+    if sit != "pre_launch":
+        log.info("Pre-launch contract check skipped for '%s' (in flight: %s).", contract.craft, sit or "unknown")
+        return []
+
+    issues: list[str] = []
+    lv = contract.launch_stage
+    lv_stages = contract.lv_stages
+    is_ssto = bool(lv is not None and lv.is_ssto)
+
+    # 1. Stage hardware presence (control/fallback, engine, decoupler, identity markers).
+    for st in contract.stages:
+        reported: set[str] = set()
+        safety_owned = {
+            p
+            for p in (
+                st.les_part,
+                st.reentry.heat_shield_part if st.reentry is not None else None,
+            )
+            if p
+        }
+        if st.control_part is not None and not _has_part(v, st.control_part):
+            if not (st.fallback_probe_part is not None and _has_part(v, st.fallback_probe_part)):
+                fb = f" (or fallback '{st.fallback_probe_part}')" if st.fallback_probe_part else ""
+                issues.append(f"Stage '{st.name}' missing control part '{st.control_part}'{fb}")
+                reported.add(st.control_part)
+                if st.fallback_probe_part is not None:
+                    reported.add(st.fallback_probe_part)
+        for role, part_name in (
+            ("engine", st.engine_part),
+            ("interstage decoupler", st.interstage_decoupler),
+        ):
+            if part_name is not None and part_name not in reported and not _has_part(v, part_name):
+                issues.append(f"Stage '{st.name}' missing {role} part '{part_name}'")
+                reported.add(part_name)
+        for ident in st.identity_parts():
+            if ident in reported or ident in safety_owned:
+                continue
+            if st.control_part is not None and ident in (st.control_part, st.fallback_probe_part):
+                continue
+            if not _has_part(v, ident):
+                issues.append(f"Stage '{st.name}' missing identity part '{ident}'")
+                reported.add(ident)
+
+    # 2. Live payload mass bounds (accounting for 0.1 t per launch clamp).
+    raw_mass = getattr(v, "mass", 0.0)
+    live_mass_kg = float(raw_mass) if isinstance(raw_mass, (int, float)) and not isinstance(raw_mass, bool) else 0.0
+    live_vessel_mass_t = live_mass_kg / 1000.0
+    if lv is not None and lv.launch is not None and live_vessel_mass_t > 0.0:
+        clamps = list(getattr(v.parts, "launch_clamps", ()) or ())
+        clamp_mass_t = 0.1 * len(clamps)
+        booster_wet_t = sum(st.wet_mass_t for st in lv_stages)
+        if booster_wet_t > 0.0:
+            est_payload_t = max(0.0, live_vessel_mass_t - clamp_mass_t - booster_wet_t)
+            if est_payload_t > lv.launch.max_payload_t + 0.5:
+                issues.append(
+                    f"Payload mass {est_payload_t:.1f} t exceeds {lv.name} max {lv.launch.max_payload_t:.1f} t"
+                )
+            if (
+                contract.require_suborbital_s1
+                and not contract.allow_orbital_s1
+                and lv.launch.min_payload_t > 0.0
+                and est_payload_t < lv.launch.min_payload_t - 0.5
+            ):
+                issues.append(
+                    f"Payload mass {est_payload_t:.1f} t below {lv.name} min {lv.launch.min_payload_t:.1f} t "
+                    "— S1 may reach orbit without staging"
+                )
+
+    # 3. Live staging order (catches merged S1/S2 subassemblies).
+    stop_stage: int | None = None
+    if check_staging and lv is not None and not is_ssto and len(lv_stages) >= 2:
+        s1_spec = lv_stages[0]
+        upper_stage = lv_stages[-1]
+        stop_stage = _resolve_stop_stage_optional(craft, upper_stage)
+        cur_stage = int(craft.current_stage)
+        if stop_stage is None:
+            issues.append(
+                f"Cannot resolve stop_stage for '{upper_stage.name}' on launch pad "
+                f"(decoupler={upper_stage.interstage_decoupler}, engine={upper_stage.engine_part})"
+            )
+        else:
+            s1_eng_stages = _stage_engine_stages(
+                v,
+                s1_spec,
+                allow_unparented_fallback=(s1_spec.engine_part != upper_stage.engine_part),
+            )
+            if stop_stage >= cur_stage:
+                issues.append(
+                    f"Staging order invalid: {upper_stage.name} stop_stage ({stop_stage}) >= current_stage ({cur_stage})"
+                )
+            elif s1_eng_stages and stop_stage in s1_eng_stages:
+                issues.append(
+                    f"Staging order invalid: {s1_spec.name} and {upper_stage.name} appear merged in stage {stop_stage}"
+                )
+            elif s1_eng_stages and stop_stage > min(s1_eng_stages):
+                issues.append(
+                    f"Staging order invalid: {upper_stage.name} (stage {stop_stage}) fires before "
+                    f"{s1_spec.name} (stage {min(s1_eng_stages)})"
+                )
+            elif not s1_eng_stages and stop_stage == cur_stage - 1:
+                issues.append(
+                    f"Staging order invalid: {upper_stage.name} stop_stage ({stop_stage}) equals liftoff stage "
+                    f"{cur_stage - 1} — S1 and S2 appear merged in the same stage"
+                )
+            elif stop_stage <= 0 and any(
+                st.engine_part is not None
+                or st.interstage_decoupler is not None
+                or st.les_part is not None
+                or (st.reentry is not None and bool(st.reentry.chute_parts))
+                for st in contract.payload_stages
+            ):
+                issues.append(
+                    f"Staging order invalid: {upper_stage.name} stop_stage ({stop_stage}) <= 0 with staged payload above it"
+                )
+
+    # 4. Live KER delta-v closure (non-SSTO rockets).
+    rem_dv = 0.0
+    if lv is not None and lv.launch is not None and not is_ssto:
+        try:
+            rem_dv = float(craft.remaining_dv_ms)
+        except Exception:
+            rem_dv = 0.0
+        req_dv = lv.launch.min_lko_dv_ms + contract.extra_lv_dv_ms
+        if rem_dv > 0.0 and rem_dv < req_dv:
+            issues.append(
+                f"Total KER dV {rem_dv:.0f} m/s below required {req_dv:.0f} m/s "
+                f"({lv.launch.min_lko_dv_ms:.0f} + {contract.extra_lv_dv_ms:.0f} extra)"
+            )
+        if len(lv_stages) >= 2 and contract.require_suborbital_s1 and not contract.allow_orbital_s1:
+            try:
+                s1_dv = float(craft.stage_dv_ms)
+            except Exception:
+                s1_dv = 0.0
+            if stop_stage is not None:
+                try:
+                    ker = getattr(craft.ctx.conn, "kerbal_engineer_redux", None)
+                    if ker is not None and ker.available:
+                        ker_s1_dv = sum(
+                            float(r.delta_v)
+                            for r in list(ker.stages(v))
+                            if int(r.number) > stop_stage
+                            and math.isfinite(float(r.delta_v))
+                            and float(r.delta_v) > 0.0
+                        )
+                        s1_dv = max(s1_dv, ker_s1_dv)
+                except Exception:
+                    pass
+            if s1_dv > lv.launch.max_s1_vac_dv_ms:
+                issues.append(
+                    f"Stage 1 dV {s1_dv:.0f} m/s exceeds suborbital limit {lv.launch.max_s1_vac_dv_ms:.0f} m/s"
+                )
+
+    # 5. Crew manifest & passenger pod seating.
+    raw_crew_count = getattr(v, "crew_count", None)
+    if isinstance(raw_crew_count, (int, float)) and not isinstance(raw_crew_count, bool):
+        crew_count = int(raw_crew_count)
+    else:
+        crew_count = len(list(getattr(v, "crew", ()) or ()))
+    if crew_count < contract.min_crew or crew_count > contract.max_crew:
+        issues.append(
+            f"Crew count {crew_count} outside contract range [{contract.min_crew}, {contract.max_crew}]"
+        )
+
+    primary_pod_name: str | None = None
+    for st in contract.stages:
+        if (
+            st.control_part is not None
+            and (st.reentry is not None or st.les_part is not None or st.spaceplane is not None)
+            and _has_part(v, st.control_part)
+        ):
+            primary_pod_name = st.control_part
+            break
+    if primary_pod_name is None:
+        root_part = getattr(v.parts, "root", None)
+        root_name = getattr(root_part, "name", None)
+        if isinstance(root_name, str) and root_name:
+            root_cap = getattr(root_part, "crew_capacity", 0)
+            root_crew = list(getattr(root_part, "crew", ()) or ())
+            if (isinstance(root_cap, int) and root_cap > 0) or root_crew:
+                primary_pod_name = root_name
+
+    if primary_pod_name is not None:
+        checked_passenger_parts: set[str] = set()
+        for st in contract.stages:
+            if st.control_part is None or st.control_part == primary_pod_name:
+                continue
+            if st.control_part in checked_passenger_parts:
+                continue
+            checked_passenger_parts.add(st.control_part)
+            for part in v.parts.with_name(st.control_part):
+                seated = list(getattr(part, "crew", ()) or ())
+                if len(seated) > 0:
+                    issues.append(
+                        f"Unexpected crew ({len(seated)}) seated in passenger stage '{st.name}' on launch pad"
+                    )
+                    break
+
+    # 6. Docking crossfeed guard.
+    forbids_crossfeed = any(
+        st.docking is not None and not st.docking.allow_crossfeed for st in contract.stages
+    )
+    if forbids_crossfeed:
+        cf_ports = [
+            getattr(dp.part, "title", None) or getattr(dp.part, "name", "docking port")
+            for dp in (getattr(v.parts, "docking_ports", ()) or ())
+            if _docking_port_crossfeed_enabled(dp)
+        ]
+        if cf_ports:
+            issues.append(
+                f"Docking port crossfeed ENABLED on {', '.join(cf_ports)} (disable crossfeed in VAB PAW)"
+            )
+
+    # 7. RCS monopropellant & EC charge.
+    needs_rcs = any(st.docking is not None and st.docking.has_rcs for st in contract.stages)
+    if needs_rcs:
+        try:
+            raw_mp = v.resources.amount("MonoPropellant")
+            mp = float(raw_mp) if isinstance(raw_mp, (int, float)) and not isinstance(raw_mp, bool) else 0.0
+        except Exception:
+            mp = 0.0
+        if mp <= 0.0:
+            issues.append("Docking stage requires RCS (has_rcs=True) but MonoPropellant is empty")
+
+    try:
+        raw_ec = v.resources.amount("ElectricCharge")
+        raw_ec_max = v.resources.max("ElectricCharge")
+        ec = float(raw_ec) if isinstance(raw_ec, (int, float)) and not isinstance(raw_ec, bool) else 0.0
+        ec_max = (
+            float(raw_ec_max)
+            if isinstance(raw_ec_max, (int, float)) and not isinstance(raw_ec_max, bool)
+            else 0.0
+        )
+    except Exception:
+        ec, ec_max = 0.0, 0.0
+    if ec_max > 0.0 and (ec / ec_max) < 0.90:
+        issues.append(
+            f"ElectricCharge {ec:.0f}/{ec_max:.0f} ({(ec / ec_max) * 100.0:.0f}%) below 90% pad minimum"
+        )
+
+    # 8. Declared safety hardware (LES, heat shield, reentry parachutes).
+    for st in contract.stages:
+        if st.les_part is not None and not _has_part(v, st.les_part):
+            issues.append(f"Stage '{st.name}' missing declared LES part '{st.les_part}'")
+        if st.reentry is not None:
+            if st.reentry.heat_shield_part is not None and not _has_part(v, st.reentry.heat_shield_part):
+                issues.append(
+                    f"Stage '{st.name}' missing declared heat shield '{st.reentry.heat_shield_part}'"
+                )
+            for chute in st.reentry.chute_parts:
+                if chute and not _has_part(v, chute):
+                    issues.append(f"Stage '{st.name}' missing declared chute part '{chute}'")
+
+    # 9. Upright pad attitude (vertical rockets only, not SSTOs).
+    if not is_ssto:
+        try:
+            fl = v.flight()
+            raw_pitch = getattr(fl, "pitch", None)
+            if isinstance(raw_pitch, (int, float)) and not isinstance(raw_pitch, bool):
+                pad_pitch = float(raw_pitch)
+                if math.isfinite(pad_pitch) and pad_pitch < 60.0:
+                    ctrl_part = getattr(v.parts, "controlling", None)
+                    ctrl_name = getattr(ctrl_part, "title", None) or getattr(ctrl_part, "name", "unknown")
+                    issues.append(
+                        f"Pad control point '{ctrl_name}' is not upright (pitch {pad_pitch:.1f} deg < 60.0 deg)"
+                    )
+        except Exception:
+            pass
+
+    if not issues:
+        dv_str = "SSTO" if is_ssto else (f"{rem_dv:.0f} m/s" if rem_dv > 0.0 else "-")
+        log.info(
+            "PAD PREFLIGHT GO [%s]: stages=%d | mass=%.1f t | dV=%s | crew=%d (%d..%d) | stop_stage=%s",
+            contract.craft,
+            len(contract.stages),
+            live_vessel_mass_t,
+            dv_str,
+            crew_count,
+            contract.min_crew,
+            contract.max_crew,
+            stop_stage if stop_stage is not None else "-",
+        )
+        return []
+
+    checklist = "\n".join(f"  - {item}" for item in issues)
+    log.error(
+        "PAD PREFLIGHT NO-GO [%s] (%d issue(s)):\n%s",
+        contract.craft,
+        len(issues),
+        checklist,
+    )
+    if abort_on_fail and not craft.mission.dry_run:
+        craft.abort(
+            f"Pad preflight NO-GO for '{contract.craft}' ({len(issues)} issue(s)): " + "; ".join(issues)
+        )
+    return issues
+
+
+# --- Mission phase functions (never hide mission.step(...)) ---
+
+
+def liftoff(
+    craft: Craft,
+    body: str,
+    *,
+    stages: StageSpec | Sequence[StageSpec],
+    alt_km: float | None = None,
+    inc_deg: float = 0.0,
+    payload: StageSpec | Sequence[StageSpec] = (),
+    target: str | None = None,
+    drop: StageSpec | None = None,
+    deploy: StageSpec | Sequence[StageSpec] | None = None,
+    stowed: StageSpec | Sequence[StageSpec] = (),
+    countdown_s: int = 10,
+    hold_down_s: int | None = None,
+    rendezvous_target: str | None = None,
+) -> None:
+    """Launch from a surface into orbit (dispatches spaceplane, atmospheric rocket, or airless/FITH liftoff)."""
+    stage_list = _as_stages(stages)
+    payload_list = _as_stages(payload)
+    stowed_list = _as_stages(stowed)
+    if not stage_list:
+        craft.abort("liftoff() requires at least one StageSpec in stages=.")
+
+    bspec = body_spec(body)
+    if bspec is None:
+        craft.abort(f"Unknown body '{body}' for liftoff.")
+    assert bspec is not None
+
+    mc = getattr(craft.mission, "contract", None)
+    if isinstance(mc, MissionContract) and getattr(getattr(craft.vessel, "situation", None), "name", "") == "pre_launch":
+        verify_contract(craft, mc)
+
+    target_alt_km = float(alt_km) if alt_km is not None else bspec.default_orbit_km
+    les_alts = [st.les_alt_km for st in (*payload_list, *stage_list) if st.les_alt_km is not None]
+    resolved_les_alt_km: float | None = min(les_alts) if les_alts else None
+
+    first = stage_list[0]
+    if first.spaceplane is not None:
+        if first.launch is None:
+            craft.abort(f"Spaceplane stage '{first.name}' is missing LaunchCapable.")
+        if first.spaceplane.fleet_class_name == "Helios2":
+            from .fleet.helios2 import Helios2
+
+            outcome = Helios2(craft).to_orbit(alt_km=target_alt_km, inc_deg=inc_deg)
+        else:
+            outcome = craft.ssto_to_orbit(alt_km=target_alt_km, inc_deg=inc_deg)
+        craft.require(outcome, f"{first.name} SSTO ascent to {target_alt_km:.0f} km")
+        return
+
+    if bspec.has_atmosphere:
+        if first.launch is None:
+            craft.abort(f"Stage '{first.name}' is not LaunchCapable for atmospheric liftoff on {bspec.name}.")
+        launch_cap = first.launch
+        assert launch_cap is not None
+        upper_stage = stage_list[-1]
+        stop_stage = resolve_stop_stage(craft, upper_stage)
+
+        for ctrl_stage in (*payload_list, upper_stage):
+            if _set_stage_control(craft, ctrl_stage):
+                break
+
+        selective_deploy = deploy is not None or bool(stowed_list)
+        auto_deploy = not selective_deploy
+        fairing_km = launch_cap.fairing_alt_km if launch_cap.fairing_alt_km is not None else 55.0
+        hd_s = launch_cap.hold_down_s if hold_down_s is None else hold_down_s
+
+        craft.require(
+            craft.launch_to_orbit(
+                alt_km=target_alt_km,
+                inc_deg=inc_deg,
+                stop_at=stop_stage,
+                fairing_alt_km=fairing_km,
+                les_alt_km=resolved_les_alt_km,
+                deploy_panels=auto_deploy,
+                deploy_antennas=auto_deploy,
+                open_bays=False,
+                countdown_s=countdown_s,
+                hold_down_s=hd_s,
+                rendezvous_target=rendezvous_target,
+            ),
+            f"{first.name} ascent to {target_alt_km:.0f} km ({bspec.name})",
+        )
+        if selective_deploy:
+            if deploy is not None:
+                deploy_stages(craft, deploy)
+            else:
+                stowed_names = {st.name for st in stowed_list}
+                deploy_targets = tuple(
+                    st for st in (upper_stage, *payload_list) if st.name not in stowed_names
+                )
+                deploy_stages(craft, deploy_targets)
+        return
+
+    # Airless-body liftoff (with optional Fire-in-the-Hole separation from `drop`).
+    actor = stage_list[-1]
+    if actor.lander is None:
+        craft.abort(f"Stage '{actor.name}' is not LanderCapable for airless liftoff on {bspec.name}.")
+    assert actor.lander is not None
+    if not bspec.landable:
+        craft.abort(f"Body '{bspec.name}' is not landable.")
+    body_g = bspec.surface_gravity / _G0
+    if body_g > actor.lander.max_surface_g:
+        craft.abort(
+            f"Body '{bspec.name}' gravity ({body_g:.2f} g) exceeds {actor.name} limit ({actor.lander.max_surface_g:.2f} g)."
+        )
+
+    heading_deg = _surface_launch_heading(craft, target=target, body_name=bspec.name, inc_deg=inc_deg)
+
+    if drop is not None:
+        t_comms = time.monotonic()
+        craft.ctx.wait_for_comms()
+        if target is not None and (time.monotonic() - t_comms) > 30.0:
+            log.info("CommNet wait > 30 s — recomputing launch window heading before FITH separation.")
+            heading_deg = _surface_launch_heading(craft, target=target, body_name=bspec.name, inc_deg=inc_deg)
+
+        _set_stage_control(craft, actor)
+        if not craft.mission.dry_run:
+            try:
+                craft.vessel.control.throttle = 0.0
+            except Exception:
+                pass
+        safe_stages(craft, drop)
+
+        if is_stage_attached(craft, drop):
+            dec_part = actor.interstage_decoupler or drop.interstage_decoupler
+            dec_nb = actor.decoupler_neighbor if actor.interstage_decoupler else drop.decoupler_neighbor
+            if dec_part is None:
+                craft.abort(f"Cannot decouple '{drop.name}': neither '{actor.name}' nor '{drop.name}' defines interstage_decoupler.")
+            assert dec_part is not None
+            craft.decouple_part(dec_part, neighbor_name=dec_nb, settle_s=0.15)
+            if not craft.mission.dry_run and is_stage_attached(craft, drop):
+                craft.abort(f"Stage '{drop.name}' is still attached after decoupling '{dec_part}'.")
+
+    arm_stage(craft, actor, disable_crossfeed=True)
+    craft.require(
+        craft.liftoff_to_orbit(alt_km=target_alt_km, heading_deg=heading_deg, stage_on_liftoff=False),
+        f"{actor.name} liftoff to {target_alt_km:.0f} km ({bspec.name})",
+    )
+
+
+def separate(
+    mission: Mission,
+    craft: Craft,
+    *,
+    drop: StageSpec,
+    retain: StageSpec,
+    passive: StageSpec | Sequence[StageSpec] = (),
+    prompt: str | None = None,
+    deploy_retained: bool = True,
+) -> None:
+    """Pause in a re-validating loop until `drop` separates cleanly, then unconditionally arm `retain`."""
+    msg = prompt or (
+        f"Decouple {drop.name} in orbit and focus {retain.name}.\n"
+        "Press Continue once clear."
+    )
+    while is_stage_attached(craft, drop):
+        safe_stages(craft, drop)
+        mission.disarm_all()
+        mission.wait_for_player(msg)
+        if mission.dry_run:
+            break
+
+    arm_stage(craft, retain, passive=passive, disable_crossfeed=True)
+    if deploy_retained:
+        deploy_stages(craft, retain)
+
+
+def flyby(
+    craft: Craft,
+    body: str,
+    *,
+    actor: StageSpec,
+    passive: StageSpec | Sequence[StageSpec] = (),
+    pe_km: float | None = None,
+    align_polar: bool = False,
+    max_dv_ms: float | None = None,
+    max_wait_s: float | None = None,
+) -> None:
+    """Plan and execute a Hohmann moon transfer, moon return, or interplanetary transfer via `BodySpec.parent`."""
+    if actor.transfer is None:
+        craft.abort(f"Stage '{actor.name}' is not TransferCapable for flyby to '{body}'.")
+
+    tgt_spec = body_spec(body)
+    if tgt_spec is None:
+        craft.abort(f"Unknown target body '{body}' for flyby.")
+    assert tgt_spec is not None
+
+    cur_spec = body_spec(craft.body_name)
+    if cur_spec is None:
+        craft.abort(f"Unknown current body '{craft.body_name}' for flyby.")
+    assert cur_spec is not None
+
+    if cur_spec.name == tgt_spec.name:
+        log.info("Already in %s SOI — skipping flyby burn.", tgt_spec.name)
+        return
+
+    arm_stage(craft, actor, passive=passive, disable_crossfeed=True)
+
+    if tgt_spec.parent == cur_spec.name:
+        outcome = craft.transfer_to(tgt_spec.name, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
+    elif cur_spec.parent == tgt_spec.name:
+        ret_pe = (
+            float(pe_km)
+            if pe_km is not None
+            else (tgt_spec.reentry_pe_km if tgt_spec.reentry_pe_km is not None else tgt_spec.default_orbit_km)
+        )
+        outcome = craft.return_to_kerbin(
+            pe_km=ret_pe,
+            align_polar=align_polar,
+            max_dv_ms=max_dv_ms,
+            max_wait_s=max_wait_s,
+        )
+    elif tgt_spec.parent == "Sun" and cur_spec.parent == "Sun":
+        outcome = craft.interplanetary_transfer_to(tgt_spec.name, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
+    else:
+        craft.abort(
+            f"Unsupported single-hop flyby route: {cur_spec.name} (parent={cur_spec.parent}) -> "
+            f"{tgt_spec.name} (parent={tgt_spec.parent})."
+        )
+        return
+
+    craft.require(outcome, f"{actor.name} flyby {cur_spec.name} -> {tgt_spec.name}")
+
+    if pe_km is not None and cur_spec.parent != tgt_spec.name:
+        nxt = getattr(craft.vessel.orbit, "next_orbit", None)
+        nxt_body = getattr(getattr(nxt, "body", None), "name", None)
+        if nxt_body is not None and nxt_body.lower() == tgt_spec.name.lower():
+            craft.require(
+                craft.course_correction(float(pe_km), max_dv_ms=max_dv_ms, max_wait_s=max_wait_s),
+                f"{actor.name} course correction to {tgt_spec.name} Pe {pe_km:.0f} km",
+            )
+
+
+def capture(
+    craft: Craft,
+    body: str,
+    *,
+    actor: StageSpec,
+    passive: StageSpec | Sequence[StageSpec] = (),
+    alt_km: float | None = None,
+    inc_deg: float | None = None,
+    ellipse_ap_km: float | None = None,
+    max_dv_ms: float | None = None,
+    warp_to_soi: bool = True,
+) -> None:
+    """Warp into `body` SOI, optionally trim Pe and adjust inclination economically, and circularize."""
+    bspec = body_spec(body)
+    if bspec is None:
+        craft.abort(f"Unknown body '{body}' for capture.")
+    assert bspec is not None
+
+    target_alt_km = float(alt_km) if alt_km is not None else bspec.default_orbit_km
+    arm_stage(craft, actor, passive=passive, disable_crossfeed=True)
+
+    if warp_to_soi and craft.body_name.lower() != bspec.name.lower():
+        craft.warp_to_soi(bspec.name)
+
+    if craft.body_name.lower() != bspec.name.lower():
+        craft.abort(f"Expected {bspec.name} SOI for capture, currently in {craft.body_name}.")
+
+    orb = craft.vessel.orbit
+    pe_km = float(orb.periapsis_altitude) / 1000.0
+    ecc = float(orb.eccentricity)
+    if ecc >= 1.0 and (pe_km < bspec.atmo_depth_km + 5.0 or abs(pe_km - target_alt_km) > max(5.0, 0.15 * target_alt_km)):
+        craft.require(
+            craft.change_periapsis(target_alt_km, at="x_from_now", lead_time=60.0, max_dv_ms=max_dv_ms),
+            f"{actor.name} SOI periapsis trim to {target_alt_km:.0f} km ({bspec.name})",
+        )
+
+    if ellipse_ap_km is not None:
+        orb = craft.vessel.orbit
+        ap_km = float(orb.apoapsis_altitude) / 1000.0
+        if float(orb.eccentricity) >= 1.0 or ap_km > float(ellipse_ap_km) * 1.15:
+            craft.require(
+                craft.change_apoapsis(float(ellipse_ap_km), at="periapsis", max_dv_ms=max_dv_ms),
+                f"{actor.name} capture to {ellipse_ap_km:.0f} km Ap ellipse ({bspec.name})",
+            )
+        if inc_deg is not None:
+            cur_inc = math.degrees(float(craft.vessel.orbit.inclination))
+            if abs(cur_inc - float(inc_deg)) > 1.0:
+                craft.require(
+                    craft.change_inclination(float(inc_deg), at="eq_highest_ad", max_dv_ms=max_dv_ms),
+                    f"{actor.name} plane change to {inc_deg:.1f} deg ({bspec.name})",
+                )
+        craft.require(
+            craft.circularize(at="periapsis", max_dv_ms=max_dv_ms),
+            f"{actor.name} circularize at {bspec.name} periapsis",
+        )
+        return
+
+    craft.require(
+        craft.circularize(at="periapsis", max_dv_ms=max_dv_ms),
+        f"{actor.name} circularize at {bspec.name} periapsis",
+    )
+    if inc_deg is not None:
+        cur_inc = math.degrees(float(craft.vessel.orbit.inclination))
+        if abs(cur_inc - float(inc_deg)) > 1.0:
+            craft.require(
+                craft.change_inclination(float(inc_deg), at="eq_highest_ad", max_dv_ms=max_dv_ms),
+                f"{actor.name} plane change to {inc_deg:.1f} deg ({bspec.name})",
+            )
+
+
+def land(
+    craft: Craft,
+    body: str,
+    *,
+    actor: StageSpec,
+    passive: StageSpec | Sequence[StageSpec] = (),
+    lat: float | None = None,
+    lon: float | None = None,
+    biome: str | None = None,
+    exclude_biomes: tuple[str, ...] = (),
+    daylight: str = "prefer",
+    touchdown_speed: float | None = None,
+    use_rcs: bool = False,
+) -> None:
+    """Validate landability and surface gravity, arm `actor`, and execute powered landing via MechJeb."""
+    bspec = body_spec(body)
+    if bspec is None:
+        craft.abort(f"Unknown body '{body}' for landing.")
+    assert bspec is not None
+    if not bspec.landable:
+        craft.abort(f"Body '{bspec.name}' is not landable.")
+    if actor.lander is None:
+        craft.abort(f"Stage '{actor.name}' is not LanderCapable for landing on {bspec.name}.")
+    assert actor.lander is not None
+
+    body_g = bspec.surface_gravity / _G0
+    if body_g > actor.lander.max_surface_g:
+        craft.abort(
+            f"Body '{bspec.name}' gravity ({body_g:.2f} g) exceeds {actor.name} limit ({actor.lander.max_surface_g:.2f} g)."
+        )
+
+    arm_stage(craft, actor, passive=passive, disable_crossfeed=True)
+    td_speed = float(touchdown_speed) if touchdown_speed is not None else actor.lander.touchdown_speed_ms
+    craft.require(
+        craft.land(
+            lat=lat,
+            lon=lon,
+            biome=biome,
+            exclude_biomes=exclude_biomes,
+            daylight=daylight,
+            touchdown_speed=td_speed,
+            use_rcs=use_rcs,
+        ),
+        f"{actor.name} landing on {bspec.name}",
+    )
+
+
+def rendezvous(
+    craft: Craft,
+    target: str,
+    *,
+    actor: StageSpec,
+    passive: StageSpec | Sequence[StageSpec] = (),
+    body: str | None = None,
+    distance_m: float = 100.0,
+    dock: bool = False,
+    speed_limit: float = 0.5,
+    auto_select_port: bool = False,
+) -> None:
+    """Arm `actor`, open any shielded port, rendezvous to `distance_m`, and optionally dock or hold SAS Target."""
+    arm_stage(craft, actor, passive=passive, disable_crossfeed=True)
+    if actor.docking is not None and actor.docking.shielded:
+        _open_shielded_docking_port(craft.vessel, actor.docking.port_part)
+
+    craft.require(
+        craft.rendezvous(target, body=body, distance_m=distance_m),
+        f"{actor.name} rendezvous with '{target}'",
+    )
+
+    if not dock:
+        return
+
+    if actor.docking is None:
+        craft.abort(f"Stage '{actor.name}' is not DockingCapable (cannot dock with '{target}').")
+    assert actor.docking is not None
+
+    if actor.docking.has_rcs:
+        craft.set_control_from(actor.docking.port_part)
+        safe_stages(craft, actor)
+        craft.require(
+            craft.dock_with(target, body=body, speed_limit=speed_limit, auto_select_port=auto_select_port),
+            f"{actor.name} docking with '{target}'",
+        )
+    else:
+        safe_stages(craft, actor)
+        tgt_vessel = find_vessel_in_soi(craft.ctx, target, body_name=body or craft.body_name)
+        craft.ctx.sc.target_vessel = tgt_vessel
+        craft.vessel.control.throttle = 0.0
+        craft.vessel.control.sas = True
+        try:
+            craft.vessel.control.sas_mode = craft.ctx.sc.SASMode.target
+        except Exception:
+            pass
+        log.info("%s has no RCS — holding passive SAS Target attitude at %.0f m off '%s'.", actor.name, distance_m, target)
+
+
+def deorbit(
+    craft: Craft,
+    body: str,
+    *,
+    actor: StageSpec,
+    capsule: StageSpec | None = None,
+    sm_sep_bias_deg: float | None = None,
+    daylight: bool = True,
+) -> None:
+    """Verify solo configuration and execute a calibrated capsule or spaceplane deorbit burn."""
+    bspec = body_spec(body)
+    if bspec is None or not bspec.has_atmosphere:
+        craft.abort(f"Body '{body}' has no atmosphere for deorbit.")
+    assert bspec is not None
+
+    reentry_stage = capsule or actor
+    reentry_spec = reentry_stage.reentry
+    if reentry_spec is None:
+        craft.abort(f"Stage '{reentry_stage.name}' is not ReentryCapable.")
+    assert reentry_spec is not None
+
+    allowed = (actor, capsule) if capsule is not None else (actor,)
+    if not is_solo(craft, allowed):
+        craft.abort(f"Cannot deorbit {reentry_stage.name}: vessel is not solo (undock or separate external stages first).")
+
+    pe_km = float(craft.vessel.orbit.periapsis_altitude) / 1000.0
+    if pe_km <= bspec.atmo_depth_km:
+        craft.abort(f"Periapsis {pe_km:.1f} km <= {bspec.atmo_depth_km:.0f} km; vessel is already suborbital.")
+
+    if reentry_spec.profile == "spaceplane":
+        if reentry_stage.spaceplane is not None and reentry_stage.spaceplane.fleet_class_name == "Helios2":
+            from .fleet.helios2 import Helios2
+
+            Helios2(craft).prepare_for_reentry()
+        craft.require(
+            craft.deorbit_to_ksc(
+                pe_km=reentry_spec.pe_km,
+                target_lon=reentry_spec.target_lon_deg,
+                profile="spaceplane",
+                daylight=daylight,
+            ),
+            f"{actor.name} spaceplane deorbit ({bspec.name})",
+        )
+        return
+
+    arm_stage(craft, actor, disable_crossfeed=True)
+    if sm_sep_bias_deg is not None:
+        bias_deg = float(sm_sep_bias_deg)
+    else:
+        live_prop_t = _live_propellant_mass_t(craft.vessel, reentry_spec.sm_prop_resources)
+        bias_deg = compute_sm_sep_bias_deg(reentry_spec, live_prop_t)
+        log.info(
+            "Computed SM-separation bias %.2f deg for %s (live SM propellant %.2f / %.2f t).",
+            bias_deg,
+            reentry_stage.name,
+            live_prop_t,
+            reentry_spec.full_sm_prop_mass_t,
+        )
+
+    craft.require(
+        craft.deorbit_to_ksc(
+            pe_km=reentry_spec.pe_km,
+            target_lon=reentry_spec.target_lon_deg,
+            sm_sep_bias_deg=bias_deg,
+            profile="capsule",
+            daylight=daylight,
+        ),
+        f"{actor.name} capsule deorbit ({bspec.name})",
+    )
+
+    post_pe_km = float(craft.vessel.orbit.periapsis_altitude) / 1000.0
+    if post_pe_km >= bspec.atmo_depth_km:
+        craft.abort(
+            f"Post-deorbit periapsis {post_pe_km:.1f} km >= {bspec.atmo_depth_km:.0f} km; refusing to proceed to reentry."
+        )
+
+
+def reenter(
+    craft: Craft,
+    body: str,
+    *,
+    actor: StageSpec,
+    drop: StageSpec | None = None,
+    runway_end: str = "auto",
+) -> None:
+    """Fly spaceplane reentry/KSC autoland or capsule entry warp, stow, SM separation, and splashdown."""
+    bspec = body_spec(body)
+    if bspec is None or not bspec.has_atmosphere:
+        craft.abort(f"Body '{body}' has no atmosphere for reentry.")
+    assert bspec is not None
+
+    reentry_spec = actor.reentry
+    if reentry_spec is None:
+        craft.abort(f"Stage '{actor.name}' is not ReentryCapable.")
+    assert reentry_spec is not None
+
+    if reentry_spec.profile == "spaceplane":
+        if actor.spaceplane is not None and actor.spaceplane.fleet_class_name == "Helios2":
+            from .fleet.helios2 import Helios2
+
+            outcome = Helios2(craft).return_to_ksc(runway_end=runway_end)
+        else:
+            outcome = craft.land_spaceplane_at_ksc(runway_end=runway_end)
+        craft.require(outcome, f"{actor.name} spaceplane reentry & landing ({bspec.name})")
+        return
+
+    pe_km = float(craft.vessel.orbit.periapsis_altitude) / 1000.0
+    if pe_km >= bspec.atmo_depth_km:
+        craft.abort(
+            f"Periapsis {pe_km:.1f} km >= {bspec.atmo_depth_km:.0f} km; complete deorbit burn before reentry."
+        )
+
+    warp_km = reentry_spec.warp_alt_km if reentry_spec.warp_alt_km > 0.0 else (bspec.entry_warp_km or (bspec.atmo_depth_km + 25.0))
+    craft.warp_to_altitude(warp_km, falling=True)
+    craft.stow_payload(retract_panels=True, retract_antennas=reentry_spec.retract_antennas, close_bays=True)
+    craft.lock_sas_retrograde(settle_s=4.0, retract_antennas=reentry_spec.retract_antennas)
+
+    # Rule 4: lock retained capsule control point BEFORE decoupling the Service Module.
+    _set_stage_control(craft, actor)
+    if (
+        drop is not None
+        and drop.interstage_decoupler is not None
+        and (is_stage_attached(craft, drop) or _has_part(craft.vessel, drop.interstage_decoupler))
+    ):
+        safe_stages(craft, drop)
+        craft.decouple_part(
+            drop.interstage_decoupler,
+            neighbor_name=drop.decoupler_neighbor,
+            settle_s=1.5,
+        )
+
+    craft.require(
+        craft.reenter_and_land(
+            collect_science=reentry_spec.collect_science,
+            arm_chutes_alt_km=reentry_spec.arm_chutes_alt_km,
+        ),
+        f"{actor.name} reentry & landing ({bspec.name})",
+    )
+
+
+def handover(
+    mission: Mission,
+    craft: Craft,
+    *,
+    prompt: str,
+    safe: StageSpec | Sequence[StageSpec] = (),
+    until_absent: StageSpec | Sequence[StageSpec] = (),
+    until_solo: bool = False,
+) -> None:
+    """Safe specified stages, disarm MechJeb, and pause until operator handover (re-validating postconditions)."""
+    safe_list = _as_stages(safe)
+    absent_list = _as_stages(until_absent)
+
+    if not absent_list and not until_solo:
+        safe_stages(craft, safe_list)
+        mission.disarm_all()
+        mission.wait_for_player(prompt)
+        return
+
+    def _needs_wait() -> bool:
+        if any(is_stage_attached(craft, st) for st in absent_list):
+            return True
+        if until_solo and not is_solo(craft):
+            return True
+        return False
+
+    while _needs_wait():
+        safe_stages(craft, safe_list)
+        mission.disarm_all()
+        mission.wait_for_player(prompt)
+        if mission.dry_run:
+            break

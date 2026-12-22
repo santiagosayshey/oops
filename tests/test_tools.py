@@ -1,4 +1,4 @@
-"""Offline unit tests for OOPS tools (career_state.py, lint.py)."""
+"""Offline unit tests for OOPS tools (career_state.py, inspect_craft.py, lint.py)."""
 
 from __future__ import annotations
 
@@ -6,8 +6,366 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from tools import career_state, lint
+from tools import career_state, inspect_craft, lint
+
+
+def _part_block(
+    uid: str,
+    *,
+    istg: int = 0,
+    y: float = 10.0,
+    links: list[str] | None = None,
+    att_nodes: dict[str, str] | None = None,
+    modules: list[tuple[str, dict[str, str]]] | None = None,
+    resources: dict[str, float] | None = None,
+) -> str:
+    lines = [
+        "PART",
+        "{",
+        f"\tpart = {uid}",
+        f"\tpos = 0,{y},0",
+        f"\tistg = {istg}",
+    ]
+    for lk in links or ():
+        lines.append(f"\tlink = {lk}")
+    for aname, target in (att_nodes or {}).items():
+        lines.append(f"\tattN = {aname},{target}_0|0|0_0|1|0")
+    for mname, kv in modules or ():
+        lines.extend(["\tMODULE", "\t{", f"\t\tname = {mname}"])
+        for k, v in kv.items():
+            lines.append(f"\t\t{k} = {v}")
+        lines.append("\t}")
+    for rname, amt in (resources or {}).items():
+        lines.extend(["\tRESOURCE", "\t{", f"\t\tname = {rname}", f"\t\tamount = {amt}", "\t}"])
+    lines.append("}")
+    return "\n".join(lines)
+
+
+def _craft_text(ship: str, blocks: list[str], *, ship_type: str = "VAB") -> str:
+    header = f"ship = {ship}\nversion = 1.12.5\ntype = {ship_type}\n"
+    return header + "\n".join(blocks) + "\n"
+
+
+def _synthetic_catalog() -> dict[str, dict]:
+    return {
+        "command-25-1": {"mass": 3.0, "torque": 15.0, "category": "Pods"},
+        "probestacksmall": {"mass": 0.1, "torque": 1.0, "category": "Pods"},
+        "restock-drone-core-375-1": {"mass": 0.5, "torque": 15.0, "category": "Pods"},
+        "heatshield2": {"mass": 0.5, "category": "Thermal"},
+        "launchescapesystem": {
+            "mass": 1.0,
+            "engine": {
+                "thrust_vac": 750.0,
+                "isp_vac": 180.0,
+                "isp_sl": 160.0,
+                "propellants": {"SolidFuel": 1.0},
+                "is_srb": True,
+            },
+        },
+        "sciencebox": {"mass": 0.05},
+        "dockingport2": {"mass": 0.05},
+        "rcsblock-aero-5way-1": {"mass": 0.05},
+        "solarpanelsp10l": {"mass": 0.1},
+        "mediumdishantenna": {"mass": 0.05},
+        "battery-rad-125": {"mass": 0.04},
+        "decoupler.2": {"mass": 0.16, "is_decoupler": True},
+        "decoupler.1p5": {"mass": 0.09, "is_decoupler": True},
+        "hydrogen-25-2": {"mass": 1.5},
+        "cryoengine-pavonis-1": {
+            "mass": 1.2,
+            "gimbal": 3.0,
+            "engine": {
+                "thrust_vac": 120.0,
+                "isp_vac": 455.0,
+                "isp_sl": 120.0,
+                "propellants": {"LqdHydrogen": 15.0, "Oxidizer": 1.0},
+                "is_srb": False,
+            },
+        },
+        "service-tank-375": {"mass": 2.0},
+        "size3mediumtank": {"mass": 4.0},
+        "size3smalltank": {"mass": 2.0},
+        "engineplate3": {"mass": 0.5, "is_decoupler": True},
+        "cryoengine-vulture-1": {
+            "mass": 6.5,
+            "gimbal": 4.0,
+            "engine": {
+                "thrust_vac": 1000.0,
+                "isp_vac": 386.0,
+                "isp_sl": 100.0,
+                "propellants": {"LqdMethane": 3.0, "Oxidizer": 1.0},
+                "is_srb": False,
+            },
+        },
+        "size3largetank": {"mass": 18.0},
+        "nflv-engine-ar1c-1": {
+            "mass": 10.0,
+            "gimbal": 5.0,
+            "engine": {
+                "thrust_vac": 4000.0,
+                "isp_vac": 315.0,
+                "isp_sl": 285.0,
+                "propellants": {"LiquidFuel": 0.9, "Oxidizer": 1.1},
+                "is_srb": False,
+            },
+        },
+        "clydesdale": {
+            "mass": 21.0,
+            "gimbal": 1.0,
+            "engine": {
+                "thrust_vac": 3300.0,
+                "isp_vac": 235.0,
+                "isp_sl": 210.0,
+                "propellants": {"SolidFuel": 1.0},
+                "is_srb": True,
+            },
+        },
+        "nflv-decoupler-radial-1": {"mass": 0.4, "is_decoupler": True},
+        "mk4cockpit-1": {"mass": 5.0, "torque": 25.0, "category": "Pods"},
+        "nfa-multimodal-25-2": {
+            "mass": 4.0,
+            "gimbal": 3.0,
+            "engine": {
+                "thrust_vac": 500.0,
+                "isp_vac": 320.0,
+                "isp_sl": 300.0,
+                "propellants": {"LiquidFuel": 0.9, "Oxidizer": 1.1},
+                "is_srb": False,
+            },
+        },
+    }
+
+
+def _build_kronos_athena_craft(
+    *,
+    payload_extra_lf: float = 0.0,
+    s1_lf: float = 12000.0,
+    s1_ox: float = 14667.0,
+    s2_lch4: float = 19000.0,
+    s2_ox: float = 6333.0,
+    include_srb: bool = False,
+    top_decoupler_enabled: bool = True,
+    crossfeed_on: bool = False,
+    include_rcs: bool = True,
+    include_heatshield: bool = True,
+    include_les: bool = True,
+    science_boxes: int = 2,
+    include_vulture: bool = True,
+) -> str:
+    """Build a synthetic Kronos 1 + Athena 3 craft for offline inspect_craft and MissionContract tests."""
+    s1_stage = 5 if include_srb else 4
+    srb_sep_stage = 4
+    s2_stage = 3
+    sm_stage = 2
+    cm_sep_stage = 1
+
+    pod_links = ["dockingPort2_101", "solarPanelSP10L_102", "mediumDishAntenna_103"]
+    if include_les:
+        pod_links.append("LaunchEscapeSystem_104")
+    for idx in range(science_boxes):
+        pod_links.append(f"ScienceBox_{110 + idx}")
+    if include_heatshield:
+        pod_links.append("HeatShield2_120")
+    else:
+        pod_links.append("Decoupler.2_130")
+
+    blocks: list[str] = [
+        _part_block(
+            "command-25-1_100",
+            istg=0,
+            y=50.0,
+            links=pod_links,
+            modules=[("ModuleCommand", {})],
+            resources={"ElectricCharge": 4000.0},
+        ),
+        _part_block(
+            "dockingPort2_101",
+            istg=0,
+            y=51.0,
+            modules=[("ModuleDockingNode", {"crossfeed": "True" if crossfeed_on else "False"})],
+        ),
+        _part_block(
+            "solarPanelSP10L_102",
+            istg=0,
+            y=50.2,
+            modules=[("ModuleDeployableSolarPanel", {})],
+        ),
+        _part_block("mediumDishAntenna_103", istg=0, y=50.5),
+    ]
+    if include_les:
+        blocks.append(
+            _part_block(
+                "LaunchEscapeSystem_104",
+                istg=0,
+                y=53.0,
+                att_nodes={"bottom": "command-25-1_100"},
+                modules=[
+                    (
+                        "ModuleEnginesFX",
+                        {"ACTIONS": ""},
+                    )
+                ],
+                resources={"SolidFuel": 30.0},
+            ).replace(
+                "\t\tACTIONS = ",
+                "\t\tACTIONS\n\t\t{\n\t\t\tActivateAction\n\t\t\t{\n\t\t\t\tactionGroup = Abort\n\t\t\t}\n\t\t}",
+            )
+        )
+    for idx in range(science_boxes):
+        blocks.append(_part_block(f"ScienceBox_{110 + idx}", istg=0, y=50.1))
+
+    if include_heatshield:
+        blocks.append(
+            _part_block(
+                "HeatShield2_120",
+                istg=0,
+                y=49.0,
+                links=["Decoupler.2_130"],
+                modules=[("ModuleAblator", {})],
+                resources={"Ablator": 800.0},
+            )
+        )
+
+    sm_links = ["cryoengine-pavonis-1_141", "Decoupler.1p5_150"]
+    if include_rcs:
+        sm_links.append("rcsblock-aero-5way-1_142")
+
+    blocks.extend([
+        _part_block(
+            "Decoupler.2_130",
+            istg=cm_sep_stage,
+            y=48.0,
+            links=["hydrogen-25-2_140"],
+            att_nodes={"top": "HeatShield2_120" if include_heatshield else "command-25-1_100", "bottom": "hydrogen-25-2_140"},
+            modules=[
+                (
+                    "ModuleDecouple",
+                    {
+                        "stagingEnabled": "True",
+                        "ACTIONS": "",
+                    },
+                )
+            ],
+        ).replace(
+            "\t\tACTIONS = ",
+            "\t\tACTIONS\n\t\t{\n\t\t\tDecoupleAction\n\t\t\t{\n\t\t\t\tactionGroup = Abort\n\t\t\t}\n\t\t}",
+        ),
+        _part_block(
+            "hydrogen-25-2_140",
+            istg=sm_stage,
+            y=45.0,
+            links=sm_links,
+            resources={
+                "LqdHydrogen": 15984.0,
+                "Oxidizer": 1066.0,
+                **({"LiquidFuel": payload_extra_lf} if payload_extra_lf > 0.0 else {}),
+            },
+        ),
+        _part_block("cryoengine-pavonis-1_141", istg=sm_stage, y=42.0),
+    ])
+    if include_rcs:
+        blocks.append(
+            _part_block(
+                "rcsblock-aero-5way-1_142",
+                istg=sm_stage,
+                y=45.0,
+                modules=[("ModuleRCSFX", {})],
+            )
+        )
+
+    s2_ep_links = ["Size3LargeTank_300"]
+    if include_vulture:
+        s2_ep_links.append("cryoengine-vulture-1_240")
+
+    s1_tank_links = ["nflv-engine-ar1c-1_310"]
+    if include_srb:
+        s1_tank_links.append("nflv-decoupler-radial-1_320")
+
+    blocks.extend([
+        _part_block(
+            "Decoupler.1p5_150",
+            istg=sm_stage,
+            y=40.0,
+            links=["restock-drone-core-375-1_200"],
+            att_nodes={"top": "hydrogen-25-2_140", "bottom": "restock-drone-core-375-1_200"},
+            modules=[
+                (
+                    "ModuleDecouple",
+                    {"stagingEnabled": "True" if top_decoupler_enabled else "False"},
+                )
+            ],
+        ),
+        _part_block(
+            "restock-drone-core-375-1_200",
+            istg=s2_stage,
+            y=38.0,
+            links=["service-tank-375_210"],
+            modules=[("ModuleCommand", {})],
+            resources={"ElectricCharge": 4000.0},
+        ),
+        _part_block(
+            "service-tank-375_210",
+            istg=s2_stage,
+            y=35.0,
+            links=["Size3MediumTank_220"],
+            resources={"LqdMethane": s2_lch4 * 0.25, "Oxidizer": s2_ox * 0.25},
+        ),
+        _part_block(
+            "Size3MediumTank_220",
+            istg=s2_stage,
+            y=30.0,
+            links=["Size3SmallTank_225"],
+            resources={"LqdMethane": s2_lch4 * 0.5, "Oxidizer": s2_ox * 0.5},
+        ),
+        _part_block(
+            "Size3SmallTank_225",
+            istg=s2_stage,
+            y=26.0,
+            links=["EnginePlate3_230"],
+            resources={"LqdMethane": s2_lch4 * 0.25, "Oxidizer": s2_ox * 0.25},
+        ),
+        _part_block(
+            "EnginePlate3_230",
+            istg=s2_stage,
+            y=24.0,
+            links=s2_ep_links,
+            att_nodes={"top": "Size3SmallTank_225", "bottom": "Size3LargeTank_300"},
+            modules=[("ModuleDecouple", {"stagingEnabled": "True"})],
+        ),
+    ])
+    if include_vulture:
+        blocks.append(_part_block("cryoengine-vulture-1_240", istg=s2_stage, y=23.0))
+
+    blocks.extend([
+        _part_block(
+            "Size3LargeTank_300",
+            istg=s1_stage,
+            y=15.0,
+            links=s1_tank_links,
+            resources={"LiquidFuel": s1_lf, "Oxidizer": s1_ox},
+        ),
+        _part_block("nflv-engine-ar1c-1_310", istg=s1_stage, y=5.0),
+    ])
+    if include_srb:
+        blocks.extend([
+            _part_block(
+                "nflv-decoupler-radial-1_320",
+                istg=srb_sep_stage,
+                y=16.0,
+                links=["Clydesdale_321"],
+                modules=[("ModuleAnchoredDecoupler", {"stagingEnabled": "True"})],
+            ),
+            _part_block(
+                "Clydesdale_321",
+                istg=s1_stage,
+                y=12.0,
+                resources={"SolidFuel": 16400.0},
+            ),
+        ])
+
+    return _craft_text("Kronos Athena Test", blocks)
 
 
 class TestCareerState(unittest.TestCase):
@@ -103,6 +461,212 @@ class TestCareerState(unittest.TestCase):
             self.assertEqual(merged_live["career"]["vessels_debris"], 3)
 
 
+class TestInspectCraft(unittest.TestCase):
+    def test_resolve_craft_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            vab = root / "VAB"
+            sph = root / "SPH"
+            subs = root / "Subassemblies"
+            for d in (vab, sph, subs):
+                d.mkdir()
+            rocket = vab / "Kronos Test.craft"
+            plane = sph / "Helios Test.craft"
+            core = subs / "Titan Core.craft"
+            for p in (rocket, plane, core):
+                p.write_text("ship = test\n", encoding="utf-8")
+
+            with (
+                patch.object(inspect_craft, "VAB_DIR", vab),
+                patch.object(inspect_craft, "SPH_DIR", sph),
+                patch.object(inspect_craft, "SUBASSEMBLIES_DIR", subs),
+            ):
+                self.assertEqual(inspect_craft.resolve_craft_path("VAB/Kronos Test"), rocket)
+                self.assertEqual(inspect_craft.resolve_craft_path("vab/kronos test.craft"), rocket)
+                self.assertEqual(inspect_craft.resolve_craft_path("SPH/Helios Test"), plane)
+                self.assertEqual(inspect_craft.resolve_craft_path("Subassemblies/Titan Core"), core)
+                self.assertEqual(inspect_craft.resolve_craft_path("Kronos Test"), rocket)
+                self.assertEqual(inspect_craft.resolve_craft_path("Helios Test.craft"), plane)
+                self.assertEqual(inspect_craft.resolve_craft_path(str(rocket)), rocket)
+                self.assertIsNone(inspect_craft.resolve_craft_path("VAB/Nonexistent"))
+                self.assertIsNone(inspect_craft.resolve_craft_path(""))
+
+    def test_analyze_craft_snapshot_and_multi_burn_s1(self) -> None:
+        cat = _synthetic_catalog()
+        with tempfile.TemporaryDirectory() as tmp:
+            vab = Path(tmp) / "VAB"
+            vab.mkdir()
+            cpath = vab / "Kronos MultiBurn.craft"
+            cpath.write_text(
+                _build_kronos_athena_craft(include_srb=True, crossfeed_on=True),
+                encoding="utf-8",
+            )
+            snap = inspect_craft.analyze_craft(cpath, catalog=cat)
+
+        self.assertEqual(snap.name, "Kronos MultiBurn")
+        self.assertEqual(snap.body, "Kerbin")
+        self.assertFalse(snap.is_sph)
+        self.assertEqual(snap.blockers, [])
+        self.assertTrue(snap.has_solar)
+        self.assertTrue(snap.has_antenna)
+        self.assertTrue(snap.has_science_box)
+        self.assertEqual(snap.science_box_count, 2)
+        self.assertTrue(snap.has_heatshield)
+        self.assertTrue(snap.has_les)
+        self.assertTrue(snap.has_rcs)
+        self.assertEqual(len(snap.crossfeed_ports), 1)
+        self.assertTrue(snap.has_part("command-25-1"))
+        self.assertTrue(snap.has_part("Decoupler.2"))
+        self.assertTrue(snap.has_part("Decoupler_2"))
+        self.assertEqual(snap.part_counts["ScienceBox"], 2)
+        self.assertEqual(snap.stages_for_part("cryoengine-vulture-1"), (3,))
+
+        # Multi-burn S1: Stage 5 (SRB + core) + Stage 4 (core solo) > either stage alone.
+        dv_s5 = snap.stage_dv_sum(5, 5)
+        dv_s4 = snap.stage_dv_sum(4, 4)
+        dv_s1 = snap.stage_dv_sum(4)
+        self.assertGreater(dv_s5, 500.0)
+        self.assertGreater(dv_s4, 500.0)
+        self.assertAlmostEqual(dv_s1, dv_s5 + dv_s4, places=3)
+        self.assertGreater(snap.stage_dv_sum(3), dv_s1 + 1000.0)
+
+        pay_t = snap.payload_mass_above_stage(3)
+        self.assertIsNotNone(pay_t)
+        assert pay_t is not None
+        self.assertGreater(pay_t, 12.0)
+        self.assertLess(pay_t, 20.0)
+
+    def test_payload_mass_above_stage_disabled_decoupler_fallback(self) -> None:
+        cat = _synthetic_catalog()
+        with tempfile.TemporaryDirectory() as tmp:
+            vab = Path(tmp) / "VAB"
+            vab.mkdir()
+            c_en = vab / "Enabled.craft"
+            c_dis = vab / "Disabled.craft"
+            c_en.write_text(_build_kronos_athena_craft(top_decoupler_enabled=True), encoding="utf-8")
+            c_dis.write_text(_build_kronos_athena_craft(top_decoupler_enabled=False), encoding="utf-8")
+
+            snap_en = inspect_craft.analyze_craft(c_en, catalog=cat)
+            snap_dis = inspect_craft.analyze_craft(c_dis, catalog=cat)
+
+        pay_en = snap_en.payload_mass_above_stage(3)
+        pay_dis = snap_dis.payload_mass_above_stage(3)
+        self.assertIsNotNone(pay_en)
+        self.assertIsNotNone(pay_dis)
+        assert pay_en is not None and pay_dis is not None
+        self.assertAlmostEqual(pay_en, pay_dis, places=2)
+
+    def test_sph_skips_vertical_pad_twr_blockers(self) -> None:
+        cat = _synthetic_catalog()
+        # Mass ~80 t, single 500 kN engine -> TWR SL ~ 0.64 (< 1.15).
+        blocks = [
+            _part_block(
+                "mk4cockpit-1_1",
+                istg=0,
+                y=10.0,
+                links=["Size3LargeTank_2", "solarPanelSP10L_3", "mediumDishAntenna_4"],
+                modules=[("ModuleCommand", {})],
+            ),
+            _part_block(
+                "Size3LargeTank_2",
+                istg=0,
+                y=10.0,
+                links=["nfa-multimodal-25-2_5"],
+                resources={"LiquidFuel": 4500.0, "Oxidizer": 5500.0},
+            ),
+            _part_block("solarPanelSP10L_3", istg=0, y=10.0, modules=[("ModuleDeployableSolarPanel", {})]),
+            _part_block("mediumDishAntenna_4", istg=0, y=10.0),
+            _part_block("nfa-multimodal-25-2_5", istg=0, y=10.0),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            sph_dir = Path(tmp) / "SPH"
+            vab_dir = Path(tmp) / "VAB"
+            sph_dir.mkdir()
+            vab_dir.mkdir()
+            sph_path = sph_dir / "LowTwrPlane.craft"
+            vab_path = vab_dir / "LowTwrRocket.craft"
+            sph_path.write_text(_craft_text("Plane", blocks, ship_type="SPH"), encoding="utf-8")
+            vab_path.write_text(_craft_text("Rocket", blocks, ship_type="VAB"), encoding="utf-8")
+
+            snap_sph = inspect_craft.analyze_craft(sph_path, catalog=cat)
+            snap_vab = inspect_craft.analyze_craft(vab_path, catalog=cat)
+
+        self.assertTrue(snap_sph.is_sph)
+        self.assertEqual(snap_sph.blockers, [])
+        self.assertFalse(snap_vab.is_sph)
+        self.assertTrue(any("pad TWR SL" in b for b in snap_vab.blockers), snap_vab.blockers)
+
+    def test_cryo_eclipse_ec_warning(self) -> None:
+        cat = _synthetic_catalog()
+
+        def _make_probe(*, ec: float, with_solar_and_probe: bool) -> str:
+            if with_solar_and_probe:
+                blocks = [
+                    _part_block(
+                        "command-25-1_1",
+                        istg=0,
+                        y=10.0,
+                        links=["hydrogen-25-2_2", "solarPanelSP10L_3", "mediumDishAntenna_4"],
+                        modules=[("ModuleCommand", {})],
+                        resources={"ElectricCharge": ec},
+                    ),
+                    _part_block(
+                        "hydrogen-25-2_2",
+                        istg=0,
+                        y=7.0,
+                        links=["cryoengine-pavonis-1_5"],
+                        resources={"LqdHydrogen": 15984.0, "Oxidizer": 1066.0},
+                    ),
+                    _part_block("solarPanelSP10L_3", istg=0, y=10.0, modules=[("ModuleDeployableSolarPanel", {})]),
+                    _part_block("mediumDishAntenna_4", istg=0, y=10.0),
+                    _part_block("cryoengine-pavonis-1_5", istg=0, y=5.0),
+                ]
+            else:
+                blocks = [
+                    _part_block(
+                        "hydrogen-25-2_2",
+                        istg=0,
+                        y=7.0,
+                        links=["cryoengine-pavonis-1_5"],
+                        resources={"LqdHydrogen": 15984.0, "Oxidizer": 1066.0},
+                    ),
+                    _part_block("cryoengine-pavonis-1_5", istg=0, y=5.0),
+                ]
+            return _craft_text("CryoProbe", blocks)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp) / "VAB"
+            d.mkdir()
+            p_low = d / "LowEC.craft"
+            p_ok = d / "OkEC.craft"
+            p_dumb = d / "DumbBooster.craft"
+            p_low.write_text(_make_probe(ec=500.0, with_solar_and_probe=True), encoding="utf-8")
+            p_ok.write_text(_make_probe(ec=4000.0, with_solar_and_probe=True), encoding="utf-8")
+            p_dumb.write_text(_make_probe(ec=0.0, with_solar_and_probe=False), encoding="utf-8")
+
+            snap_low = inspect_craft.analyze_craft(p_low, catalog=cat)
+            snap_ok = inspect_craft.analyze_craft(p_ok, catalog=cat)
+            snap_dumb = inspect_craft.analyze_craft(p_dumb, catalog=cat)
+
+        self.assertIsNotNone(snap_low.cryo_eclipse_warning)
+        self.assertIn(snap_low.cryo_eclipse_warning, snap_low.warnings)
+        self.assertFalse(any("CryoTanks" in b for b in snap_low.blockers))
+        self.assertIsNone(snap_ok.cryo_eclipse_warning)
+        self.assertIsNone(snap_dumb.cryo_eclipse_warning)
+
+    def test_load_catalog_optional_returns_none_when_missing(self) -> None:
+        orig_cat = inspect_craft._OPTIONAL_CATALOG
+        orig_loaded = inspect_craft._OPTIONAL_CATALOG_LOADED
+        try:
+            inspect_craft._OPTIONAL_CATALOG = None
+            inspect_craft._OPTIONAL_CATALOG_LOADED = False
+            with patch.object(inspect_craft, "load_part_catalog", side_effect=FileNotFoundError("no mm")):
+                self.assertIsNone(inspect_craft._load_catalog_optional())
+        finally:
+            inspect_craft._OPTIONAL_CATALOG = orig_cat
+            inspect_craft._OPTIONAL_CATALOG_LOADED = orig_loaded
+
+
 class TestLint(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -112,9 +676,17 @@ class TestLint(unittest.TestCase):
             cls.fsw_funcs,
             cls.fsw_mod_funcs,
         ) = lint._load_fsw_signatures()
+        cls.fleet_class_methods = lint._load_fleet_signatures()
         cls.krpc_enums = lint._load_krpc_enums()
 
-    def _lint_mission_source(self, src: str) -> tuple[list[str], list[str]]:
+    def _lint_mission_source(
+        self,
+        src: str,
+        *,
+        craft_catalog: dict[str, dict] | None = None,
+        craft_resolver=None,
+        rel_path: Path | None = None,
+    ) -> tuple[list[str], list[str]]:
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "synthetic_mission.py"
             p.write_text(src, encoding="utf-8")
@@ -124,8 +696,11 @@ class TestLint(unittest.TestCase):
                 mission_methods=self.mission_methods,
                 fsw_funcs=self.fsw_funcs,
                 fsw_mod_funcs=self.fsw_mod_funcs,
+                fleet_class_methods=self.fleet_class_methods,
+                craft_catalog=craft_catalog,
+                craft_resolver=craft_resolver,
                 krpc_enums=self.krpc_enums,
-                rel_path=Path("missions/synthetic_mission.py"),
+                rel_path=rel_path or Path("missions/synthetic_mission.py"),
             )
 
     def test_private_fsw_funcs_filtered_out(self) -> None:
@@ -251,6 +826,200 @@ class TestLint(unittest.TestCase):
         )
         errs_bad, _ = self._lint_mission_source(bad_src)
         self.assertTrue(any("standoff must be 100 m" in e for e in errs_bad), errs_bad)
+
+    def test_recursive_fsw_fleet_and_phases_signatures_and_outcomes(self) -> None:
+        self.assertIn("phases", self.fsw_mod_funcs)
+        self.assertIn("liftoff", self.fsw_mod_funcs["phases"])
+        self.assertIn("fleet.helios2", self.fsw_mod_funcs)
+        self.assertIn("Helios2", self.fleet_class_methods)
+        self.assertIn("Spaceplane", self.fleet_class_methods)
+
+        src = (
+            '"""Fleet and phases checks."""\n'
+            "from fsw import Helios2, Mission, maneuver, phases\n"
+            "from fsw.maneuver import circularize\n\n"
+            'with Mission("Test") as mission:\n'
+            "    craft = mission.craft()\n"
+            "    ship = Helios2(craft)\n"
+            "    ship.to_orbit(bad_kw=1)\n"
+            "    ship.nonexistent()\n"
+            '    phases.liftoff(craft, "Kerbin", stages=(), bogus_kw=1)\n'
+            "    maneuver.circularize(mission.ctx)\n"
+            "    circularize(mission.ctx)\n"
+        )
+        errs, _ = self._lint_mission_source(src)
+        self.assertTrue(any("Helios2.to_orbit() got unexpected keyword argument 'bad_kw'" in e for e in errs), errs)
+        self.assertTrue(any("unchecked Outcome from ship.to_orbit()" in e for e in errs), errs)
+        self.assertTrue(any("unknown Helios2 method 'ship.nonexistent()'" in e for e in errs), errs)
+        self.assertTrue(any("phases.liftoff() got unexpected keyword argument 'bogus_kw'" in e for e in errs), errs)
+        self.assertTrue(any("unchecked Outcome from maneuver.circularize()" in e for e in errs), errs)
+        self.assertTrue(any("unchecked Outcome from circularize()" in e for e in errs), errs)
+
+        fleet_missing_doc = (
+            '"""Fleet fixture."""\n'
+            "class TestPlane:\n"
+            "    def fly(self) -> None:\n"
+            "        pass\n"
+        )
+        errs_doc, _ = self._lint_mission_source(fleet_missing_doc, rel_path=Path("fsw/fleet/test_plane.py"))
+        self.assertTrue(any("TestPlane.fly() missing docstring" in e for e in errs_doc), errs_doc)
+
+    def test_nested_defs_counted_in_max_mission_helpers(self) -> None:
+        src = (
+            '"""Nested helper count."""\n'
+            "def outer_a():\n"
+            "    def inner_a():\n"
+            "        return 1\n"
+            "    return inner_a()\n\n"
+            "def outer_b():\n"
+            "    def inner_b():\n"
+            "        return 2\n"
+            "    return inner_b()\n"
+        )
+        errs, warns = self._lint_mission_source(src)
+        self.assertEqual(errs, [])
+        self.assertTrue(any("4 helper functions" in w for w in warns), warns)
+
+    def test_step_jargon_acronym_rule(self) -> None:
+        bad_src = (
+            '"""Jargon step names."""\n'
+            "from fsw import Mission\n\n"
+            'with Mission("Test") as mission:\n'
+            '    if mission.step("tmi_burn"):\n'
+            "        pass\n"
+            '    if mission.step("s2_sep"):\n'
+            "        pass\n"
+            '    if mission.step("fith-liftoff"):\n'
+            "        pass\n"
+            '    if mission.step("lko_circ"):\n'
+            "        pass\n"
+        )
+        errs_bad, _ = self._lint_mission_source(bad_src)
+        for tok in ("'tmi'", "'s2'", "'fith'", "'lko'"):
+            self.assertTrue(any(tok in e and "jargon/acronym" in e for e in errs_bad), (tok, errs_bad))
+
+        ok_src = (
+            '"""Plain English step names."""\n'
+            "from fsw import Mission\n\n"
+            'with Mission("Test") as mission:\n'
+            '    if mission.step("kerbin_launch"):\n'
+            "        pass\n"
+            '    if mission.step("mun_transfer"):\n'
+            "        pass\n"
+            '    if mission.step("tmi_burn"):  # lint: ignore step-jargon\n'
+            "        pass\n"
+        )
+        errs_ok, _ = self._lint_mission_source(ok_src)
+        self.assertEqual(errs_ok, [])
+
+    def test_hardcoded_fleet_part_literal_rule(self) -> None:
+        bad_src = (
+            '"""Docstring mentioning command-25-1 is ignored."""\n'
+            'POD = "command-25-1"\n'
+            'ENG = "cryoengine-vesuvius-1"\n'
+        )
+        errs_bad, _ = self._lint_mission_source(bad_src)
+        self.assertTrue(any("hardcoded fleet part 'command-25-1'" in e for e in errs_bad), errs_bad)
+        self.assertTrue(any("hardcoded fleet part 'cryoengine-vesuvius-1'" in e for e in errs_bad), errs_bad)
+
+        ok_src = (
+            '"""command-25-1"""\n'
+            'def helper():\n'
+            '    """cryoengine-vesuvius-1"""\n'
+            '    pod = "command-25-1"  # lint: ignore fleet-part\n'
+            "    return pod\n"
+        )
+        errs_ok, _ = self._lint_mission_source(ok_src)
+        self.assertEqual(errs_ok, [])
+
+    def test_magic_reentry_override_rule(self) -> None:
+        bad_src = (
+            '"""Raw reentry overrides."""\n'
+            "from fsw import Mission\n\n"
+            'with Mission("Test") as mission:\n'
+            "    craft = mission.craft()\n"
+            '    craft.require(craft.deorbit_to_ksc(pe_km=24.0, target_lon=-66.0, sm_sep_bias_deg=2.0), "deorb")\n'
+            '    craft.require(craft.deorbit_to_ksc(descent_angles=(35.0, 25.0, 15.0, 5.0)), "sp")\n'
+            '    craft.require(craft.reenter_and_land(collect_science=False), "reent")\n'
+        )
+        errs_bad, _ = self._lint_mission_source(bad_src)
+        for arg in ("pe_km", "target_lon", "sm_sep_bias_deg", "descent_angles", "collect_science"):
+            self.assertTrue(any(f"raw reentry override '{arg}'" in e for e in errs_bad), (arg, errs_bad))
+
+        ok_src = (
+            '"""Allowed reentry calls."""\n'
+            "from fsw import Mission\n\n"
+            'with Mission("Test") as mission:\n'
+            "    craft = mission.craft()\n"
+            '    craft.require(craft.deorbit_to_ksc(), "deorb")\n'
+            '    craft.require(craft.reenter_and_land(), "reent")\n'
+            '    craft.require(craft.deorbit_to_ksc(pe_km=24.0), "override")  # lint: ignore reentry-override\n'
+        )
+        errs_ok, _ = self._lint_mission_source(ok_src)
+        self.assertEqual(errs_ok, [])
+
+    def test_mission_contract_static_craft_validation(self) -> None:
+        cat = _synthetic_catalog()
+
+        def _run_contract(craft_src: str, contract_extra: str = "", comment: str = "") -> list[str]:
+            with tempfile.TemporaryDirectory() as tmp:
+                cpath = Path(tmp) / "VAB" / "Kronos Athena.craft"
+                cpath.parent.mkdir(parents=True)
+                cpath.write_text(craft_src, encoding="utf-8")
+                mission_src = (
+                    '"""Contract validation fixture."""\n'
+                    "from fsw import Mission\n"
+                    "from fsw.specs import ATHENA_3, KRONOS_1, MissionContract\n\n"
+                    f'CONTRACT = MissionContract(craft="VAB/Kronos Athena", stages=(*KRONOS_1, *ATHENA_3), crew=(0, 4){contract_extra}){comment}\n'
+                    'with Mission("Test", contract=CONTRACT) as mission:\n'
+                    "    _ = mission\n"
+                )
+                errs, _ = self._lint_mission_source(
+                    mission_src,
+                    craft_catalog=cat,
+                    craft_resolver=lambda _ref, _p=cpath: _p,
+                )
+                return errs
+
+        # 1. Clean nominal Kronos 1 + Athena 3 craft passes with 0 errors.
+        self.assertEqual(_run_contract(_build_kronos_athena_craft()), [])
+
+        # 2. Overweight payload (> 57.0 t max_payload_t on Kronos 1 S1).
+        errs_heavy = _run_contract(_build_kronos_athena_craft(payload_extra_lf=10000.0))
+        self.assertTrue(any("max_payload_t" in e for e in errs_heavy), errs_heavy)
+
+        # 3. Underloaded orbital S1 (> 3,250 m/s Vac) caught; allow_orbital_s1=True & ignore comment waive it.
+        orbital_s1_craft = _build_kronos_athena_craft(include_srb=True, s1_lf=18000.0, s1_ox=22000.0)
+        errs_orb = _run_contract(orbital_s1_craft)
+        self.assertTrue(any("exceeds suborbital limit" in e for e in errs_orb), errs_orb)
+        self.assertEqual(_run_contract(orbital_s1_craft, contract_extra=", allow_orbital_s1=True"), [])
+        self.assertEqual(_run_contract(orbital_s1_craft, comment="  # lint: ignore s1-suborbital"), [])
+
+        # 4. Under-dV LV (< 3,650 m/s).
+        errs_lowdv = _run_contract(_build_kronos_athena_craft(s1_lf=4000.0, s1_ox=4889.0, s2_lch4=5000.0, s2_ox=1667.0))
+        self.assertTrue(any("LV total Vac dV" in e for e in errs_lowdv), errs_lowdv)
+
+        # 5. Missing stage part.
+        errs_missing = _run_contract(_build_kronos_athena_craft(include_vulture=False))
+        self.assertTrue(any("cryoengine-vulture-1" in e for e in errs_missing), errs_missing)
+
+        # 6. Docking crossfeed ON caught; ignore comment waives it.
+        errs_cf = _run_contract(_build_kronos_athena_craft(crossfeed_on=True))
+        self.assertTrue(any("crossfeed ENABLED" in e for e in errs_cf), errs_cf)
+        self.assertEqual(_run_contract(_build_kronos_athena_craft(crossfeed_on=True), comment="  # lint: ignore docking-crossfeed"), [])
+
+        # 7. Hardware-capability bijection: missing RCS, heat shield, LES, and 2nd ScienceBox.
+        errs_rcs = _run_contract(_build_kronos_athena_craft(include_rcs=False))
+        self.assertTrue(any("no RCS thrusters" in e for e in errs_rcs), errs_rcs)
+
+        errs_hs = _run_contract(_build_kronos_athena_craft(include_heatshield=False))
+        self.assertTrue(any("no heat shield" in e for e in errs_hs), errs_hs)
+
+        errs_les = _run_contract(_build_kronos_athena_craft(include_les=False))
+        self.assertTrue(any("no LaunchEscapeSystem" in e for e in errs_les), errs_les)
+
+        errs_sbox = _run_contract(_build_kronos_athena_craft(science_boxes=1))
+        self.assertTrue(any("ScienceBox" in e for e in errs_sbox), errs_sbox)
 
 
 class TestTransferWindowPreview(unittest.TestCase):

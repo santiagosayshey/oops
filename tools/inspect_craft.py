@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
+from dataclasses import dataclass
+import importlib.util
 import math
 from pathlib import Path
 import re
@@ -14,6 +16,16 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+try:
+    from fsw.bodies import BODIES as FSW_BODIES, body_spec as fsw_body_spec
+except ImportError:
+    _bodies_spec = importlib.util.spec_from_file_location("_fsw_bodies_standalone", ROOT / "fsw" / "bodies.py")
+    assert _bodies_spec is not None and _bodies_spec.loader is not None
+    _bodies_mod = importlib.util.module_from_spec(_bodies_spec)
+    sys.modules["_fsw_bodies_standalone"] = _bodies_mod
+    _bodies_spec.loader.exec_module(_bodies_mod)
+    FSW_BODIES = _bodies_mod.BODIES
+    fsw_body_spec = _bodies_mod.body_spec
 from tools.parts import (
     RESOURCE_DENSITY,
     SAVE_DIR,
@@ -27,28 +39,27 @@ SUBASSEMBLIES_DIR = SAVE_DIR / "Subassemblies"
 SPH_DIR = SAVE_DIR / "Ships" / "SPH"
 
 G0 = 9.80665
-G_MUN = 1.628
+G_MUN = FSW_BODIES["mun"].surface_gravity
 
-# Stock KSP celestial bodies: (surface_gravity_ms2, has_atmosphere, surface_atm_clamped_for_thrust)
+# CryoTanks ZBO conservative cooling rates (EC/s per 1,000 units) & Kerbin LKO eclipse duration.
+_CRYO_LH2_EC_PER_1K = 0.072
+_CRYO_LCH4_EC_PER_1K = 0.050
+_CRYO_ECLIPSE_MIN_S = 720.0
+
+_OPTIONAL_CATALOG: dict[str, dict] | None = None
+_OPTIONAL_CATALOG_LOADED = False
+
+# Stock KSP celestial bodies derived from fsw.bodies: (surface_gravity_ms2, has_atmosphere, surface_atm_clamped)
 BODY_SPECS: dict[str, tuple[float, bool, float]] = {
-    "Kerbin": (9.80665, True, 1.0),
-    "Mun": (1.628, False, 0.0),
-    "Minmus": (0.49033, False, 0.0),
-    "Duna": (2.942, True, 0.067),
-    "Ike": (1.0983, False, 0.0),
-    "Eve": (16.6713, True, 1.0),
-    "Laythe": (7.8453, True, 0.60),
-    "Dres": (1.1278, False, 0.0),
-    "Moho": (2.6968, False, 0.0),
-    "Eeloo": (1.6867, False, 0.0),
-    "Vall": (2.3046, False, 0.0),
-    "Tylo": (7.8453, False, 0.0),
-    "Pol": (0.3727, False, 0.0),
-    "Bop": (0.5884, False, 0.0),
+    spec.name: (spec.surface_gravity, spec.has_atmosphere, spec.thrust_pressure_atm)
+    for spec in FSW_BODIES.values()
 }
 
 
 def _resolve_body(name: str) -> tuple[str, float, bool, float]:
+    spec = fsw_body_spec(name)
+    if spec is not None:
+        return spec.name, spec.surface_gravity, spec.has_atmosphere, spec.thrust_pressure_atm
     q = name.strip().lower()
     for canonical, (g, atmo, p_atm) in BODY_SPECS.items():
         if canonical.lower() == q:
@@ -56,11 +67,89 @@ def _resolve_body(name: str) -> tuple[str, float, bool, float]:
     raise ValueError(f"Unknown body '{name}'. Supported: {', '.join(BODY_SPECS.keys())}")
 
 
+def _load_catalog_optional() -> dict[str, dict] | None:
+    """Load the ModuleManager part catalog once per process, returning None if KSP/cache is absent."""
+    global _OPTIONAL_CATALOG, _OPTIONAL_CATALOG_LOADED
+    if _OPTIONAL_CATALOG_LOADED:
+        return _OPTIONAL_CATALOG
+    try:
+        _OPTIONAL_CATALOG = load_part_catalog()
+    except (FileNotFoundError, OSError):
+        _OPTIONAL_CATALOG = None
+    _OPTIONAL_CATALOG_LOADED = True
+    return _OPTIONAL_CATALOG
+
+
+def _match_craft_in_dir(directory: Path, stem_or_name: str) -> Path | None:
+    if not directory.is_dir():
+        return None
+    raw = stem_or_name.strip()
+    if not raw:
+        return None
+    filename = raw if raw.lower().endswith(".craft") else f"{raw}.craft"
+    direct = directory / filename
+    if direct.is_file():
+        return direct
+    target_stem = Path(filename).stem.lower()
+    for cand in sorted(directory.glob("*.craft"), key=lambda p: p.stat().st_mtime, reverse=True):
+        if cand.name == "Auto-Saved Ship.craft":
+            continue
+        if cand.stem.lower() == target_stem:
+            return cand
+    return None
+
+
+def resolve_craft_path(ref: str) -> Path | None:
+    """Resolve 'VAB/<name>', 'SPH/<name>', 'Subassemblies/<name>', direct paths, or bare stems to a .craft file."""
+    if not ref or not ref.strip():
+        return None
+    raw = ref.strip()
+
+    direct = Path(raw)
+    if direct.is_file():
+        return direct
+    if not raw.lower().endswith(".craft"):
+        direct_ext = Path(f"{raw}.craft")
+        if direct_ext.is_file():
+            return direct_ext
+
+    norm = raw.replace("\\", "/")
+    if "/" in norm:
+        prefix, rest = norm.split("/", 1)
+        prefix_map = {
+            "vab": VAB_DIR,
+            "sph": SPH_DIR,
+            "subassemblies": SUBASSEMBLIES_DIR,
+            "subassembly": SUBASSEMBLIES_DIR,
+        }
+        target_dir = prefix_map.get(prefix.lower())
+        if target_dir is not None:
+            return _match_craft_in_dir(target_dir, rest)
+        rel_root = ROOT / norm
+        if rel_root.is_file():
+            return rel_root
+        if not norm.lower().endswith(".craft"):
+            rel_ext = ROOT / f"{norm}.craft"
+            if rel_ext.is_file():
+                return rel_ext
+        return None
+
+    for directory in (VAB_DIR, SPH_DIR, SUBASSEMBLIES_DIR):
+        hit = _match_craft_in_dir(directory, norm)
+        if hit is not None:
+            return hit
+    return None
+
+
 def pick_craft(query: str | None) -> Path:
     if query:
         direct = Path(query)
         if direct.is_file():
             return direct
+        if "/" in query.replace("\\", "/"):
+            resolved = resolve_craft_path(query)
+            if resolved is not None:
+                return resolved
     crafts = sorted(VAB_DIR.glob("*.craft"), key=lambda p: p.stat().st_mtime, reverse=True)
     crafts = [c for c in crafts if c.name != "Auto-Saved Ship.craft"]
     subs = sorted(SUBASSEMBLIES_DIR.glob("*.craft"), key=lambda p: p.stat().st_mtime, reverse=True) if SUBASSEMBLIES_DIR.is_dir() else []
@@ -304,16 +393,8 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
     return parsed
 
 
-def _simulate_stages(
-    parts: list[dict],
-    payload_t: float = 0.0,
-    *,
-    body_g: float = G_MUN,
-    body_p_atm: float = 0.0,
-) -> list[dict]:
-    """Walk the part tree and compute per-stage wet/dry mass, TWR (SL/Vac/body), and delta-v."""
-    if not parts:
-        return []
+def _compute_dropped_at(parts: list[dict]) -> tuple[dict[str, dict], dict[str, str], dict[str, int]]:
+    """Build part-tree maps and determine the stage index at which each part leaves the vessel."""
     by_uid = {p["uid"]: p for p in parts}
     parent_of: dict[str, str] = {}
     for p in parts:
@@ -321,8 +402,6 @@ def _simulate_stages(
             if ch in by_uid:
                 parent_of[ch] = p["uid"]
 
-    # Determine when each part leaves the vessel (highest ancestor decoupler/clamp istg).
-    # Engine plates stay with the upper stage and only drop the subtree attached to their `bottom` node.
     dropped_at: dict[str, int] = {}
     for p in parts:
         uid = p["uid"]
@@ -342,6 +421,20 @@ def _simulate_stages(
             child_prev = cur
             cur = parent_of.get(cur)
         dropped_at[uid] = drop
+    return by_uid, parent_of, dropped_at
+
+
+def _simulate_stages(
+    parts: list[dict],
+    payload_t: float = 0.0,
+    *,
+    body_g: float = G_MUN,
+    body_p_atm: float = 0.0,
+) -> list[dict]:
+    """Walk the part tree and compute per-stage wet/dry mass, TWR (SL/Vac/body), and delta-v."""
+    if not parts:
+        return []
+    by_uid, parent_of, dropped_at = _compute_dropped_at(parts)
 
     max_stage = max((p["istg"] for p in parts if p["istg"] >= 0), default=0)
     # Track remaining propellant mass per part & resource across stages.
@@ -797,7 +890,12 @@ def _audit_realchutes(
         base = p["base"]
         stg = p["istg"]
         go_down = rc["must_go_down"]
-        if not go_down:
+        is_ground_drag = (
+            bool(rc["canopies"])
+            and all(c["type"] == "drag" for c in rc["canopies"])
+            and rc["deploy_on_ground"]
+        )
+        if not go_down and not is_ground_drag:
             blocker_counts[(base, stg, "mustGoDown = False — parachute can pre-deploy on ascent!")] += 1
 
         for can in rc["canopies"]:
@@ -899,58 +997,281 @@ def _fuel_label(resources: dict[str, float]) -> str:
     return "Other"
 
 
-def inspect_craft(path: Path, payload_t: float = 0.0, body: str = "Kerbin") -> int:
+def _part_wet_mass_t(part: dict) -> float:
+    return part["dry_mass"] + sum(amt * RESOURCE_DENSITY.get(rn, 0.0) for rn, amt in part["resources"].items())
+
+
+def _is_rcs_part(part: dict) -> bool:
+    if "ModuleRCSFX" in part["modules"] or "ModuleRCS" in part["modules"]:
+        return True
+    key = part["key"]
+    return any(tok in key for tok in ("rcsblock", "linearrcs", "vernier", "rcsjet", "rcsthruster"))
+
+
+def _check_cryo_eclipse(parts: list[dict], burn_rows: list[dict]) -> str | None:
+    """Estimate CryoTanks ZBO EC endurance over a 720 s Kerbin LKO eclipse for orbital/loiter stages."""
+    if not parts:
+        return None
+    _, _, dropped_at = _compute_dropped_at(parts)
+
+    candidate_stages: list[tuple[str, list[dict]]] = []
+    if len(burn_rows) >= 2:
+        cum_dv = 0.0
+        for idx_r, r in enumerate(burn_rows):
+            is_last = idx_r == len(burn_rows) - 1
+            if cum_dv >= 2400.0 or is_last:
+                st = r["stage"]
+                present = [p for p in parts if not p["is_clamp"] and dropped_at[p["uid"]] < st]
+                if present:
+                    candidate_stages.append((f"Stage {st}", present))
+            cum_dv += r["dv_vac"]
+        final_parts = [p for p in parts if not p["is_clamp"] and dropped_at[p["uid"]] < 0]
+        if final_parts:
+            candidate_stages.append(("Final stage", final_parts))
+    else:
+        all_non_clamp = [p for p in parts if not p["is_clamp"]]
+        if all_non_clamp:
+            lbl = f"Stage {burn_rows[0]['stage']}" if burn_rows else "Vessel"
+            candidate_stages.append((lbl, all_non_clamp))
+
+    worst: tuple[float, str, float, float] | None = None
+    for lbl, present in candidate_stages:
+        lh2 = sum(p["resources"].get("LqdHydrogen", 0.0) for p in present)
+        lch4 = sum(p["resources"].get("LqdMethane", 0.0) for p in present)
+        if lh2 <= 0.0 and lch4 <= 0.0:
+            continue
+        has_solar_or_probe = any(
+            "solar" in p["uid"].lower()
+            or "ModuleDeployableSolarPanel" in p["modules"]
+            or "ModuleCommand" in p["modules"]
+            or "probe" in p["uid"].lower()
+            or p.get("category", "").lower() == "pods"
+            for p in present
+        )
+        if not has_solar_or_probe:
+            continue
+        cool_ec_s = (lh2 / 1000.0) * _CRYO_LH2_EC_PER_1K + (lch4 / 1000.0) * _CRYO_LCH4_EC_PER_1K
+        if cool_ec_s <= 0.0:
+            continue
+        total_ec = sum(p["resources"].get("ElectricCharge", 0.0) for p in present)
+        endurance_s = total_ec / cool_ec_s
+        if endurance_s < _CRYO_ECLIPSE_MIN_S:
+            if worst is None or endurance_s < worst[0]:
+                worst = (endurance_s, lbl, total_ec, cool_ec_s)
+
+    if worst is None:
+        return None
+    endurance_s, lbl, total_ec, cool_ec_s = worst
+    return (
+        f"CryoTanks ZBO eclipse risk ({lbl}): {total_ec:.0f} EC / {cool_ec_s:.2f} EC/s "
+        f"= {endurance_s:.0f} s (< {_CRYO_ECLIPSE_MIN_S:.0f} s Kerbin LKO eclipse) "
+        "— add batteries to prevent LH2/LCH4 boiloff."
+    )
+
+
+@dataclass(frozen=True)
+class CraftSnapshot:
+    """Structured offline pre-flight analysis snapshot of a saved KSP .craft file."""
+
+    name: str
+    path: Path
+    body: str
+    payload_t: float
+    is_sph: bool
+    parts: list[dict]
+    root_part: dict | None
+    part_names: frozenset[str]
+    part_counts: dict[str, int]
+    rows: list[dict]
+    burn_rows: list[dict]
+    wet_mass_t: float
+    total_dv_vac: float
+    blockers: list[str]
+    warnings: list[str]
+    has_solar: bool
+    has_antenna: bool
+    has_science_box: bool
+    science_box_count: int
+    has_heatshield: bool
+    has_legs: bool
+    has_les: bool
+    has_rcs: bool
+    crossfeed_ports: list[str]
+    les_summary: str | None
+    realchute_lines: list[str]
+    cryo_eclipse_warning: str | None
+
+    def has_part(self, name: str) -> bool:
+        """Return True if a part matching `name` (exact or dot-normalized) exists in this craft."""
+        if name in self.part_names:
+            return True
+        needle = norm_name(name)
+        return any(norm_name(pn) == needle for pn in self.part_names)
+
+    def stages_for_part(self, name: str) -> tuple[int, ...]:
+        """Return sorted non-negative KSP stage numbers containing parts matching `name`."""
+        needle = norm_name(name)
+        stages = {
+            int(p["istg"])
+            for p in self.parts
+            if (p["base"] == name or p["key"] == needle) and int(p["istg"]) >= 0
+        }
+        return tuple(sorted(stages))
+
+    def stage_dv_sum(self, min_stage: int, max_stage: int | None = None) -> float:
+        """Return total vacuum delta-v (m/s) across burn stages in `[min_stage, max_stage]`."""
+        return sum(
+            float(r["dv_vac"])
+            for r in self.burn_rows
+            if int(r["stage"]) >= min_stage and (max_stage is None or int(r["stage"]) <= max_stage)
+        )
+
+    def payload_mass_above_stage(self, s2_stage: int) -> float | None:
+        """Estimate payload wet mass (t) sitting above `s2_stage` (with part-tree walk fallback for disabled decouplers)."""
+        if not self.parts:
+            return None
+        by_uid, parent_of, dropped_at = _compute_dropped_at(self.parts)
+        s2_present = {
+            p["uid"] for p in self.parts if not p["is_clamp"] and dropped_at[p["uid"]] < s2_stage
+        }
+        if not s2_present:
+            return None
+
+        s2_engines = [
+            p for p in self.parts if p["uid"] in s2_present and p["engine"] and int(p["istg"]) == s2_stage
+        ]
+        if not s2_engines:
+            s2_engines = [
+                p for p in self.parts if p["uid"] in s2_present and p["engine"] and int(p["istg"]) >= s2_stage
+            ]
+        if not s2_engines:
+            return None
+
+        adj: dict[str, set[str]] = defaultdict(set)
+        for p in self.parts:
+            u = p["uid"]
+            if u not in s2_present:
+                continue
+            for ch in p["links"]:
+                if ch in s2_present:
+                    adj[u].add(ch)
+                    adj[ch].add(u)
+
+        s2_engine_parents = {
+            parent_of[e["uid"]] for e in s2_engines if e["uid"] in parent_of
+        }
+
+        def _is_stack_sep(part: dict) -> bool:
+            if "ModuleAblator" in part["modules"]:
+                return False
+            if "ModuleDockingNode" in part["modules"]:
+                return True
+            if "ModuleDecouple" in part["modules"] and not part["is_engine_plate"]:
+                return True
+            return False
+
+        def _is_payload_engine_plate(part: dict) -> bool:
+            if not part["is_engine_plate"]:
+                return False
+            if part["uid"] in s2_engine_parents:
+                return False
+            dc = part.get("decoupled_child")
+            return bool(dc and dc in s2_present)
+
+        visited: set[str] = set()
+        stack: list[str] = [e["uid"] for e in s2_engines]
+        while stack:
+            u = stack.pop()
+            if u in visited:
+                continue
+            visited.add(u)
+            up = by_uid[u]
+
+            # Entering a stack decoupler or docking port marks the S2-side separator without crossing into payload.
+            if _is_stack_sep(up):
+                continue
+
+            is_fairing = up["is_fairing"] or ("ModuleProceduralFairing" in up["modules"])
+            bottom_uid = up["att_nodes"].get("bottom")
+
+            for nb in adj.get(u, ()):
+                if nb in visited:
+                    continue
+                nbp = by_uid[nb]
+                # Do not step into a payload-side EnginePlate across its decoupled bottom node.
+                if _is_payload_engine_plate(nbp) and nbp.get("decoupled_child") == u:
+                    continue
+                # From a fairing base, stay inside S2/adjacent fairings; do not cross out the upper side into payload.
+                if is_fairing:
+                    nb_is_fairing = nbp["is_fairing"] or ("ModuleProceduralFairing" in nbp["modules"])
+                    if not nb_is_fairing and nb != bottom_uid and nbp["y"] >= up["y"] - 0.15:
+                        continue
+                stack.append(nb)
+
+        payload_uids = s2_present - visited
+        payload_wet = sum(_part_wet_mass_t(by_uid[u]) for u in payload_uids)
+        return round(payload_wet + self.payload_t, 3)
+
+
+def analyze_craft(
+    path: Path,
+    *,
+    payload_t: float = 0.0,
+    body: str = "Kerbin",
+    catalog: dict[str, dict] | None = None,
+) -> CraftSnapshot:
+    """Run full offline pre-flight analysis on a .craft file and return a structured `CraftSnapshot`."""
     body_name, body_g, body_atmo, body_p_atm = _resolve_body(body)
     is_kerbin = body_name == "Kerbin"
     text = path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
-    catalog = load_part_catalog()
-    parts = _parse_craft_parts(text, catalog)
+    cat = catalog if catalog is not None else (_load_catalog_optional() or {})
+    parts = _parse_craft_parts(text, cat)
 
-    pay_note = f", +{payload_t:.1f}t dummy payload" if payload_t > 0 else ""
-    body_note = "" if is_kerbin else f", body={body_name} (g={body_g:.2f} m/s^2)"
-    print(f"=== CRAFT PRE-FLIGHT: {path.stem} ({len(parts)} parts{pay_note}{body_note}) ===")
-    stages: dict[int, list[tuple[float, str, str]]] = {}
-    tanks: list[tuple[float, str, str]] = []
-    payload_parts: list[tuple[float, str]] = []
+    is_sph = (
+        path.parent == SPH_DIR
+        or path.parent.name.upper() == "SPH"
+        or bool(re.search(r"^\s*type\s*=\s*SPH\b", text[:600], re.M))
+    )
+    is_subassembly = path.parent == SUBASSEMBLIES_DIR
+
     blockers: list[str] = []
     warnings: list[str] = []
-
-    has_rnd = False
-    has_rw = False
-    has_solar = False
-    has_antenna = False
-    has_container = False
-    has_heatshield = False
-    has_legs = False
 
     all_children = {ch for p in parts for ch in p["links"]}
     roots = [p for p in parts if p["uid"] not in all_children]
     root_part = roots[0] if roots else (parts[0] if parts else None)
-    is_subassembly = path.parent == SUBASSEMBLIES_DIR
-    if root_part is not None:
-        print(f"  ROOT : {root_part['uid']} (y={root_part['y']:.2f} m)")
-        if payload_t <= 0.0 and not is_subassembly:
-            root_is_cmd = (
-                "ModuleCommand" in root_part["modules"]
-                or root_part.get("category", "").lower() == "pods"
+    if root_part is not None and payload_t <= 0.0 and not is_subassembly:
+        root_is_cmd = (
+            "ModuleCommand" in root_part["modules"]
+            or root_part.get("category", "").lower() == "pods"
+        )
+        if not root_is_cmd:
+            warnings.append(
+                f"ROOT part '{root_part['base']}' ({root_part['uid']}) has no ModuleCommand — "
+                "non-command roots break staging/dV calculation and post-separation focus retention "
+                "(re-root to the primary command pod or probe core)."
             )
-            if not root_is_cmd:
-                warnings.append(
-                    f"ROOT part '{root_part['base']}' ({root_part['uid']}) has no ModuleCommand — "
-                    "non-command roots break staging/dV calculation and post-separation focus retention "
-                    "(re-root to the primary command pod or probe core)."
-                )
+
+    part_counts: dict[str, int] = defaultdict(int)
+    has_rnd = False
+    has_rw = False
+    has_solar = False
+    has_antenna = False
+    science_box_count = 0
+    has_heatshield = False
+    has_legs = False
+    has_les = False
+    has_rcs = False
+    has_tanks = False
 
     for p in parts:
-        uid = p["uid"]
-        low = uid.lower()
-        y = p["y"]
+        base = p["base"]
+        part_counts[base] += 1
+        low = p["uid"].lower()
 
         is_prop_tank = any(r in p["resources"] for r in ("LiquidFuel", "LqdMethane", "LqdHydrogen")) and not p["engine"]
         if is_prop_tank or "fueltank" in low or "adapter" in low or "rockomax" in low or "size1p5" in low:
-            tanks.append((y, p["base"], f"{_fuel_label(p['resources']):7s} prio={p['fprio'] or '0'}"))
-        if any(k in low for k in ("antenna", "relay", "dish", "solar", "battery", "scansat", "science")):
-            payload_parts.append((y, p["base"]))
+            has_tanks = True
 
         if "probe-rnd" in low:
             has_rnd = True
@@ -961,11 +1282,183 @@ def inspect_craft(path: Path, payload_t: float = 0.0, body: str = "Kerbin") -> i
         if "antenna" in low or "relay" in low or "dish" in low:
             has_antenna = True
         if "sciencebox" in low:
-            has_container = True
-        if "heatshield" in low:
+            science_box_count += 1
+        if "heatshield" in low or "ModuleAblator" in p["modules"]:
             has_heatshield = True
-        if "landingleg" in low:
+        if "landingleg" in low or "restock-leg" in low:
             has_legs = True
+        if p["key"] == "launchescapesystem":
+            has_les = True
+        if _is_rcs_part(p):
+            has_rcs = True
+
+    has_science_box = science_box_count > 0
+
+    rows: list[dict] = []
+    burn_rows: list[dict] = []
+    if cat:
+        sim_g = G_MUN if is_kerbin else body_g
+        sim_p = 0.0 if is_kerbin else body_p_atm
+        rows = _simulate_stages(parts, payload_t=payload_t, body_g=sim_g, body_p_atm=sim_p)
+        burn_rows = [r for r in rows if r["engines"]]
+        cum_dv = 0.0
+        for idx_r, r in enumerate(burn_rows):
+            eng_summary = ", ".join(sorted(set(f"{r['engines'].count(e)}x {e}" for e in r["engines"])))
+            trq = r.get("torque", 0.0)
+            twr_col_val = r["twr_mun"] if is_kerbin else r["twr_body"]
+            if is_kerbin:
+                if not is_sph:
+                    if idx_r == 0 and r["twr_sl"] < 1.15:
+                        blockers.append(
+                            f"Stage {r['stage']} pad TWR SL is {r['twr_sl']:.2f} (< 1.15 — insufficient liftoff thrust)."
+                        )
+                    elif idx_r == 0 and r["twr_sl"] < 1.25:
+                        warnings.append(
+                            f"Stage {r['stage']} pad TWR SL is {r['twr_sl']:.2f} (< 1.25 — sluggish liftoff)."
+                        )
+                    if idx_r == 0 and r["twr_sl"] > 2.50:
+                        warnings.append(
+                            f"Stage {r['stage']} pad TWR SL is {r['twr_sl']:.2f} (> 2.50 — high Max-Q)."
+                        )
+                    if idx_r > 0 and cum_dv < 2400.0 and r["twr_vac"] < 0.85:
+                        blockers.append(
+                            f"Stage {r['stage']} lower-atmosphere sustainer TWR Vac is {r['twr_vac']:.2f} "
+                            f"(< 0.85 after {cum_dv:.0f} m/s ascent — WILL STALL in gravity turn; use larger booster/engine)."
+                        )
+                    elif idx_r > 0 and cum_dv < 2400.0 and r["twr_vac"] < 1.15:
+                        warnings.append(
+                            f"Stage {r['stage']} lower-atmosphere sustainer TWR Vac is {r['twr_vac']:.2f} "
+                            f"(< 1.15 after {cum_dv:.0f} m/s ascent — marginal climb margin)."
+                        )
+            else:
+                min_body_twr = 1.2 if body_atmo else 1.3
+                if r["twr_body"] < min_body_twr:
+                    kind = "atmospheric" if body_atmo else "airless landing/ascent"
+                    blockers.append(
+                        f"Stage {r['stage']} {body_name} TWR is {r['twr_body']:.2f} "
+                        f"(< {min_body_twr:.1f} — insufficient {kind} thrust on {body_name})."
+                    )
+            if cum_dv >= 2400.0 or idx_r == len(burn_rows) - 1:
+                trq_ratio = trq / max(0.1, r["m_wet"])
+                if trq <= 0.0:
+                    warnings.append(
+                        f"Stage {r['stage']} orbital stage has ZERO reaction-wheel torque — uncontrollable in vacuum!"
+                    )
+                elif trq_ratio < 0.25:
+                    warnings.append(
+                        f"Stage {r['stage']} orbital attitude torque is {trq:.1f} kNm ({trq_ratio:.2f} kNm/t < 0.25 kNm/t "
+                        f"on {r['m_wet']:.2f}t) — slow slews; add Small Inline Reaction Wheel (5 kNm) or Advanced Inline Stabilizer (15 kNm)."
+                    )
+            if has_legs and idx_r == len(burn_rows) - 1:
+                lander_body = "Mun" if is_kerbin else body_name
+                if twr_col_val < 2.0:
+                    warnings.append(f"Final lander Stage {r['stage']} {lander_body} TWR is {twr_col_val:.2f} (< 2.0).")
+                if r["min_gimbal"] == 0.0:
+                    warnings.append(
+                        f"Final lander Stage {r['stage']} uses a 0-deg gimbal engine ({eng_summary}) — unstable if asymmetric."
+                    )
+            cum_dv += r["dv_vac"]
+
+    total_dv_vac = sum(float(r["dv_vac"]) for r in burn_rows)
+    wet_mass_t = (
+        float(rows[0]["m_wet"])
+        if rows
+        else sum(_part_wet_mass_t(p) for p in parts if not p["is_clamp"]) + payload_t
+    )
+
+    realchute_lines = _audit_realchutes(parts, body_name, blockers, warnings)
+
+    fairing_parts = [p for p in parts if "fairing" in p["uid"].lower()]
+    decoupler_parts = [p for p in parts if p["is_decoupler"] and "radial" not in p["uid"].lower()]
+    for fp in fairing_parts:
+        above_decs = [d for d in decoupler_parts if d["y"] > fp["y"] + 0.2 and d["istg"] > 0]
+        if above_decs:
+            warnings.append(
+                f"Fairing {fp['base']} (y={fp['y']:.2f}m) sits BELOW decoupler {above_decs[0]['base']} "
+                f"(y={above_decs[0]['y']:.2f}m, stage {above_decs[0]['istg']}) — mount fairing above core decoupler "
+                f"or set fairing_alt_km below core-burnout altitude!"
+            )
+
+    if has_rnd and not has_rw:
+        warnings.append("Probodobodyne RND has NO built-in reaction wheel — add a sasModule!")
+    if not has_solar:
+        warnings.append("No solar panels detected — verify battery lasts the entire mission!")
+    if not has_antenna:
+        warnings.append("No external antenna detected (probe core internal 5k only).")
+
+    cf_ports = [p for p in parts if p.get("docking_crossfeed") is True]
+    crossfeed_ports = [
+        f"{p['base']} (y={p['y']:.2f}m)" for p in sorted(cf_ports, key=lambda x: -x["y"])
+    ]
+    if has_tanks and crossfeed_ports:
+        port_list = ", ".join(crossfeed_ports)
+        warnings.append(
+            f"Docking port crossfeed ENABLED on fueled craft: {port_list} — "
+            "disable crossfeed in VAB PAW to prevent cross-draining propellant across docked stages."
+        )
+
+    cryo_eclipse_warning = _check_cryo_eclipse(parts, burn_rows)
+    if cryo_eclipse_warning:
+        warnings.append(cryo_eclipse_warning)
+
+    les_summary = _check_les_abort(parts, burn_rows, blockers, warnings) if (is_kerbin and not is_sph) else None
+
+    return CraftSnapshot(
+        name=path.stem,
+        path=path,
+        body=body_name,
+        payload_t=payload_t,
+        is_sph=is_sph,
+        parts=parts,
+        root_part=root_part,
+        part_names=frozenset(part_counts.keys()),
+        part_counts=dict(part_counts),
+        rows=rows,
+        burn_rows=burn_rows,
+        wet_mass_t=wet_mass_t,
+        total_dv_vac=total_dv_vac,
+        blockers=blockers,
+        warnings=warnings,
+        has_solar=has_solar,
+        has_antenna=has_antenna,
+        has_science_box=has_science_box,
+        science_box_count=science_box_count,
+        has_heatshield=has_heatshield,
+        has_legs=has_legs,
+        has_les=has_les,
+        has_rcs=has_rcs,
+        crossfeed_ports=crossfeed_ports,
+        les_summary=les_summary,
+        realchute_lines=realchute_lines,
+        cryo_eclipse_warning=cryo_eclipse_warning,
+    )
+
+
+def inspect_craft(path: Path, payload_t: float = 0.0, body: str = "Kerbin") -> int:
+    catalog = load_part_catalog()
+    snap = analyze_craft(path, payload_t=payload_t, body=body, catalog=catalog)
+    body_name, body_g, _, _ = _resolve_body(snap.body)
+    is_kerbin = body_name == "Kerbin"
+
+    pay_note = f", +{payload_t:.1f}t dummy payload" if payload_t > 0 else ""
+    body_note = "" if is_kerbin else f", body={body_name} (g={body_g:.2f} m/s^2)"
+    print(f"=== CRAFT PRE-FLIGHT: {snap.name} ({len(snap.parts)} parts{pay_note}{body_note}) ===")
+    if snap.root_part is not None:
+        print(f"  ROOT : {snap.root_part['uid']} (y={snap.root_part['y']:.2f} m)")
+
+    stages: dict[int, list[tuple[float, str, str]]] = {}
+    tanks: list[tuple[float, str, str]] = []
+    payload_parts: list[tuple[float, str]] = []
+    for p in snap.parts:
+        uid = p["uid"]
+        low = uid.lower()
+        y = p["y"]
+
+        is_prop_tank = any(r in p["resources"] for r in ("LiquidFuel", "LqdMethane", "LqdHydrogen")) and not p["engine"]
+        if is_prop_tank or "fueltank" in low or "adapter" in low or "rockomax" in low or "size1p5" in low:
+            tanks.append((y, p["base"], f"{_fuel_label(p['resources']):7s} prio={p['fprio'] or '0'}"))
+        if any(k in low for k in ("antenna", "relay", "dish", "solar", "battery", "scansat", "science")):
+            payload_parts.append((y, p["base"]))
 
         interesting = (
             "fairing",
@@ -1005,20 +1498,13 @@ def inspect_craft(path: Path, payload_t: float = 0.0, body: str = "Kerbin") -> i
         for y, uid, extra in sorted(stages[st], reverse=True):
             print(f"    y={y:6.2f}  {uid:38s} {extra}")
 
-    burn_rows: list[dict] = []
-    if catalog:
-        sim_g = G_MUN if is_kerbin else body_g
-        sim_p = 0.0 if is_kerbin else body_p_atm
-        rows = _simulate_stages(parts, payload_t=payload_t, body_g=sim_g, body_p_atm=sim_p)
-        burn_rows = [r for r in rows if r["engines"]]
-        total_dv_vac = sum(r["dv_vac"] for r in burn_rows)
+    if snap.burn_rows:
         body_col_lbl = "TWR Mun" if is_kerbin else f"TWR {body_name}"
         body_col_w = max(7, len(body_col_lbl))
         print("\nStage Performance (ModuleManager part specs):")
         print(f"  Stg | Wet (t) | Dry (t) | TWR SL | TWR Vac | {body_col_lbl:>{body_col_w}s} | dV SL  | dV Vac | Burn | RW (kNm) | Engines")
         print(f"  ----+---------+---------+--------+---------+{'-' * (body_col_w + 2)}+--------+--------+------+----------+--------")
-        cum_dv = 0.0
-        for idx_r, r in enumerate(burn_rows):
+        for r in snap.burn_rows:
             eng_summary = ", ".join(sorted(set(f"{r['engines'].count(e)}x {e}" for e in r["engines"])))
             trq = r.get("torque", 0.0)
             twr_col_val = r["twr_mun"] if is_kerbin else r["twr_body"]
@@ -1027,52 +1513,7 @@ def inspect_craft(path: Path, payload_t: float = 0.0, body: str = "Kerbin") -> i
                 f"{r['twr_sl']:6.2f} | {r['twr_vac']:7.2f} | {twr_col_val:{body_col_w}.2f} | "
                 f"{r['dv_sl']:6.0f} | {r['dv_vac']:6.0f} | {r['burn_s']:4.0f}s | {trq:8.1f} | {eng_summary}"
             )
-            if is_kerbin:
-                if idx_r == 0 and r["twr_sl"] < 1.15:
-                    blockers.append(f"Stage {r['stage']} pad TWR SL is {r['twr_sl']:.2f} (< 1.15 — insufficient liftoff thrust).")
-                elif idx_r == 0 and r["twr_sl"] < 1.25:
-                    warnings.append(f"Stage {r['stage']} pad TWR SL is {r['twr_sl']:.2f} (< 1.25 — sluggish liftoff).")
-                if idx_r == 0 and r["twr_sl"] > 2.50:
-                    warnings.append(f"Stage {r['stage']} pad TWR SL is {r['twr_sl']:.2f} (> 2.50 — high Max-Q).")
-                if idx_r > 0 and cum_dv < 2400.0 and r["twr_vac"] < 0.85:
-                    blockers.append(
-                        f"Stage {r['stage']} lower-atmosphere sustainer TWR Vac is {r['twr_vac']:.2f} "
-                        f"(< 0.85 after {cum_dv:.0f} m/s ascent — WILL STALL in gravity turn; use larger booster/engine)."
-                    )
-                elif idx_r > 0 and cum_dv < 2400.0 and r["twr_vac"] < 1.15:
-                    warnings.append(
-                        f"Stage {r['stage']} lower-atmosphere sustainer TWR Vac is {r['twr_vac']:.2f} "
-                        f"(< 1.15 after {cum_dv:.0f} m/s ascent — marginal climb margin)."
-                    )
-            else:
-                min_body_twr = 1.2 if body_atmo else 1.3
-                if r["twr_body"] < min_body_twr:
-                    kind = "atmospheric" if body_atmo else "airless landing/ascent"
-                    blockers.append(
-                        f"Stage {r['stage']} {body_name} TWR is {r['twr_body']:.2f} "
-                        f"(< {min_body_twr:.1f} — insufficient {kind} thrust on {body_name})."
-                    )
-            if cum_dv >= 2400.0 or idx_r == len(burn_rows) - 1:
-                trq_ratio = trq / max(0.1, r["m_wet"])
-                if trq <= 0.0:
-                    warnings.append(
-                        f"Stage {r['stage']} orbital stage has ZERO reaction-wheel torque — uncontrollable in vacuum!"
-                    )
-                elif trq_ratio < 0.25:
-                    warnings.append(
-                        f"Stage {r['stage']} orbital attitude torque is {trq:.1f} kNm ({trq_ratio:.2f} kNm/t < 0.25 kNm/t "
-                        f"on {r['m_wet']:.2f}t) — slow slews; add Small Inline Reaction Wheel (5 kNm) or Advanced Inline Stabilizer (15 kNm)."
-                    )
-            if has_legs and idx_r == len(burn_rows) - 1:
-                lander_body = "Mun" if is_kerbin else body_name
-                if twr_col_val < 2.0:
-                    warnings.append(f"Final lander Stage {r['stage']} {lander_body} TWR is {twr_col_val:.2f} (< 2.0).")
-                if r["min_gimbal"] == 0.0:
-                    warnings.append(
-                        f"Final lander Stage {r['stage']} uses a 0-deg gimbal engine ({eng_summary}) — unstable if asymmetric."
-                    )
-            cum_dv += r["dv_vac"]
-        print(f"  TOTAL VAC dV: {total_dv_vac:.0f} m/s")
+        print(f"  TOTAL VAC dV: {snap.total_dv_vac:.0f} m/s")
 
     if tanks:
         print("\nFuel Tanks (top -> bottom):")
@@ -1084,59 +1525,28 @@ def inspect_craft(path: Path, payload_t: float = 0.0, body: str = "Kerbin") -> i
         for y, name in sorted(payload_parts, reverse=True):
             print(f"    y={y:6.2f}  {name}")
 
-    rc_lines = _audit_realchutes(parts, body_name, blockers, warnings)
-    if rc_lines:
+    if snap.realchute_lines:
         print("\nRealChute Audit:")
-        for line in rc_lines:
+        for line in snap.realchute_lines:
             print(line)
 
-    fairing_parts = [p for p in parts if "fairing" in p["uid"].lower()]
-    decoupler_parts = [p for p in parts if p["is_decoupler"] and "radial" not in p["uid"].lower()]
-    for fp in fairing_parts:
-        above_decs = [d for d in decoupler_parts if d["y"] > fp["y"] + 0.2 and d["istg"] > 0]
-        if above_decs:
-            warnings.append(
-                f"Fairing {fp['base']} (y={fp['y']:.2f}m) sits BELOW decoupler {above_decs[0]['base']} "
-                f"(y={above_decs[0]['y']:.2f}m, stage {above_decs[0]['istg']}) — mount fairing above core decoupler "
-                f"or set fairing_alt_km below core-burnout altitude!"
-            )
-
-    if has_rnd and not has_rw:
-        warnings.append("Probodobodyne RND has NO built-in reaction wheel — add a sasModule!")
-    if not has_solar:
-        warnings.append("No solar panels detected — verify battery lasts the entire mission!")
-    if not has_antenna:
-        warnings.append("No external antenna detected (probe core internal 5k only).")
-
-    cf_ports = [p for p in parts if p.get("docking_crossfeed") is True]
-    if tanks and cf_ports:
-        port_list = ", ".join(
-            f"{p['base']} (y={p['y']:.2f}m)" for p in sorted(cf_ports, key=lambda x: -x["y"])
-        )
-        warnings.append(
-            f"Docking port crossfeed ENABLED on fueled craft: {port_list} — "
-            "disable crossfeed in VAB PAW to prevent cross-draining propellant across docked stages."
-        )
-
-    les_summary = _check_les_abort(parts, burn_rows, blockers, warnings) if is_kerbin else None
-
     print(
-        f"\nSubsystems: Solar={'YES' if has_solar else 'NO'} | Antenna={'YES' if has_antenna else 'NO'} | "
-        f"ReturnUnit={'YES' if has_container else 'NO'} | HeatShield={'YES' if has_heatshield else 'NO'}"
+        f"\nSubsystems: Solar={'YES' if snap.has_solar else 'NO'} | Antenna={'YES' if snap.has_antenna else 'NO'} | "
+        f"ReturnUnit={'YES' if snap.has_science_box else 'NO'} | HeatShield={'YES' if snap.has_heatshield else 'NO'}"
     )
-    if les_summary:
-        print(f"Abort Group (LES): {les_summary}")
-    if blockers:
+    if snap.les_summary:
+        print(f"Abort Group (LES): {snap.les_summary}")
+    if snap.blockers:
         print("\nCRITICAL BLOCKERS (DO NOT LAUNCH):")
-        for b in blockers:
+        for b in snap.blockers:
             print(f"  X {b}")
-    if warnings:
+    if snap.warnings:
         print("\nWARNINGS:")
-        for w in warnings:
+        for w in snap.warnings:
             print(f"  ! {w}")
-    if not blockers and not warnings:
+    if not snap.blockers and not snap.warnings:
         print("\nNo obvious pre-flight hazards detected.")
-    return 1 if blockers else 0
+    return 1 if snap.blockers else 0
 
 
 def _print_parts_table(craft_path: Path) -> int:

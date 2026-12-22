@@ -26,6 +26,14 @@ def clear_nodes(ctx: FlightContext) -> None:
 
 def set_smart_ass(ctx: FlightContext, mode: str) -> None:
     """Set MechJeb Smart A.S.S. autopilot mode (e.g. 'retrograde', 'prograde', 'off')."""
+    if mode == "off":
+        try:
+            sa = ctx.mj.smart_ass
+            sa.autopilot_mode = ctx.mj.SmartASSAutopilotMode.off
+            sa.update(False)
+        except Exception as exc:
+            log.debug("Ignoring Smart A.S.S. off error (e.g. EVA or no MechJeb core): %s", exc)
+        return
     sa = ctx.mj.smart_ass
     sa.autopilot_mode = getattr(ctx.mj.SmartASSAutopilotMode, mode)
     sa.update(False)

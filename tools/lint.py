@@ -5,11 +5,29 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass
+import importlib.util
 import json
 from pathlib import Path
 import re
+import sys
+from typing import Callable
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+try:
+    from fsw import specs as _fsw_specs
+except ImportError:
+    _specs_s = importlib.util.spec_from_file_location("_fsw_specs_standalone", ROOT / "fsw" / "specs.py")
+    assert _specs_s is not None and _specs_s.loader is not None
+    _fsw_specs = importlib.util.module_from_spec(_specs_s)
+    sys.modules["_fsw_specs_standalone"] = _fsw_specs
+    _specs_s.loader.exec_module(_fsw_specs)
+
+from tools import inspect_craft as _inspect_craft
+from tools.parts import norm_name as _norm_part_name
+
 KRPC_SCHEMA_DIR = Path(
     "/mnt/c/Program Files (x86)/Steam/steamapps/common/Kerbal Space Program/GameData/kRPC"
 )
@@ -19,6 +37,59 @@ MAX_PROMPT_LINES = 2
 MAX_PROMPT_CHARS = 220
 STANDARD_RENDEZVOUS_DISTANCE_M = 100.0
 _RENDEZVOUS_IGNORE_MARKER = "lint: ignore rendezvous-distance"
+_STEP_JARGON_IGNORE_MARKER = "lint: ignore step-jargon"
+_FLEET_PART_IGNORE_MARKER = "lint: ignore fleet-part"
+_REENTRY_OVERRIDE_IGNORE_MARKER = "lint: ignore reentry-override"
+_S1_SUBORBITAL_IGNORE_MARKER = "lint: ignore s1-suborbital"
+_CROSSFEED_IGNORE_MARKER = "lint: ignore docking-crossfeed"
+
+_STEP_JARGON_TOKENS = frozenset({
+    "tmi",
+    "tli",
+    "tei",
+    "loi",
+    "tand",
+    "fith",
+    "lor",
+    "iaf",
+    "agl",
+    "vrot",
+    "vapp",
+    "vtd",
+    "mtow",
+    "sm",
+    "cm",
+    "csm",
+    "les",
+    "ssto",
+    "lko",
+    "s1",
+    "s2",
+})
+
+_MAGIC_REENTRY_ARGS = frozenset({
+    "pe_km",
+    "target_lon",
+    "sm_sep_bias_deg",
+    "descent_angles",
+    "collect_science",
+})
+
+_FLEET_PART_LITERALS: frozenset[str] = _fsw_specs.fleet_part_literals()
+
+_SPECS_NAMESPACE: dict[str, object] = {
+    name: getattr(_fsw_specs, name)
+    for name in dir(_fsw_specs)
+    if not name.startswith("_")
+    and (
+        isinstance(getattr(_fsw_specs, name), _fsw_specs.StageSpec)
+        or (
+            isinstance(getattr(_fsw_specs, name), tuple)
+            and getattr(_fsw_specs, name)
+            and all(isinstance(x, _fsw_specs.StageSpec) for x in getattr(_fsw_specs, name))
+        )
+    )
+}
 
 # Functions whose `at=` / `time_ref=` string argument must match MechJeb TimeReference.
 _TIME_REF_FUNCS = frozenset({
@@ -102,7 +173,7 @@ def _load_fsw_signatures() -> tuple[
     dict[str, FuncSig],
     dict[str, dict[str, FuncSig]],
 ]:
-    """Extract (craft_methods, mission_methods, fsw_public_funcs, fsw_mod_funcs) from fsw/*.py via AST."""
+    """Extract (craft_methods, mission_methods, fsw_public_funcs, fsw_mod_funcs) recursively from fsw/**/*.py via AST."""
     craft_methods: dict[str, FuncSig] = {}
     mission_methods: dict[str, FuncSig] = {}
     fsw_funcs: dict[str, FuncSig] = {}
@@ -111,20 +182,27 @@ def _load_fsw_signatures() -> tuple[
     if not fsw_dir.is_dir():
         return craft_methods, mission_methods, fsw_funcs, fsw_mod_funcs
 
-    for py in sorted(fsw_dir.glob("*.py")):
-        if py.name == "__init__.py":
-            continue
+    py_files = sorted(
+        (
+            p
+            for p in fsw_dir.rglob("*.py")
+            if p.is_file() and "__pycache__" not in p.parts and p.name != "__init__.py"
+        ),
+        key=lambda p: (len(p.relative_to(fsw_dir).parts), p.relative_to(fsw_dir).as_posix()),
+    )
+    for py in py_files:
         try:
             tree = ast.parse(py.read_text(encoding="utf-8"), filename=str(py))
         except (OSError, SyntaxError):
             continue
+        rel_mod = ".".join(py.relative_to(fsw_dir).with_suffix("").parts)
         mod_map: dict[str, FuncSig] = {}
         for node in tree.body:
             if isinstance(node, ast.FunctionDef):
                 if node.name.startswith("_"):
                     continue
                 sig = _sig_from_funcdef(node, drop_self=False)
-                fsw_funcs[node.name] = sig
+                fsw_funcs.setdefault(node.name, sig)
                 mod_map[node.name] = sig
             elif isinstance(node, ast.ClassDef) and node.name in ("Craft", "Mission"):
                 target_map = craft_methods if node.name == "Craft" else mission_methods
@@ -136,8 +214,40 @@ def _load_fsw_signatures() -> tuple[
                         )
                         if not is_prop:
                             target_map[item.name] = _sig_from_funcdef(item, drop_self=True)
-        fsw_mod_funcs[py.stem] = mod_map
+        fsw_mod_funcs[rel_mod] = mod_map
+        if "." in rel_mod:
+            fsw_mod_funcs.setdefault(py.stem, mod_map)
     return craft_methods, mission_methods, fsw_funcs, fsw_mod_funcs
+
+
+def _load_fleet_signatures() -> dict[str, dict[str, FuncSig]]:
+    """Index public classes and their public methods in fsw/fleet/*.py via AST."""
+    fleet_classes: dict[str, dict[str, FuncSig]] = {}
+    fleet_dir = ROOT / "fsw" / "fleet"
+    if not fleet_dir.is_dir():
+        return fleet_classes
+    for py in sorted(fleet_dir.rglob("*.py")):
+        if not py.is_file() or "__pycache__" in py.parts or py.name == "__init__.py":
+            continue
+        try:
+            tree = ast.parse(py.read_text(encoding="utf-8"), filename=str(py))
+        except (OSError, SyntaxError):
+            continue
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef) and not node.name.startswith("_"):
+                methods: dict[str, FuncSig] = {}
+                for item in node.body:
+                    if isinstance(item, ast.FunctionDef) and not item.name.startswith("_"):
+                        dec_names = {
+                            dec.id for dec in item.decorator_list if isinstance(dec, ast.Name)
+                        }
+                        if "property" in dec_names:
+                            continue
+                        methods[item.name] = _sig_from_funcdef(
+                            item, drop_self=("staticmethod" not in dec_names)
+                        )
+                fleet_classes[node.name] = methods
+    return fleet_classes
 
 
 def _load_krpc_enums() -> dict[str, frozenset[str]]:
@@ -280,9 +390,9 @@ def _fsw_import_maps(
     fsw_mod_funcs: dict[str, dict[str, FuncSig]],
     *,
     is_fsw: bool = False,
-) -> tuple[dict[str, str], dict[str, str]]:
+) -> tuple[dict[str, tuple[str | None, str]], dict[str, str]]:
     """Return (func_map, mod_map) for names imported from `fsw`."""
-    func_map: dict[str, str] = {}
+    func_map: dict[str, tuple[str | None, str]] = {}
     mod_map: dict[str, str] = {}
     for node in tree.body:
         if isinstance(node, ast.ImportFrom):
@@ -291,14 +401,22 @@ def _fsw_import_maps(
             is_fsw_rel = is_fsw and node.level >= 1
             if not (is_fsw_abs or is_fsw_rel):
                 continue
+            submod: str | None = None
+            if mod.startswith("fsw."):
+                submod = mod.split(".", 1)[1]
+            elif is_fsw_rel and mod:
+                submod = mod
             for alias in node.names:
                 if alias.name == "*":
                     continue
                 bound = alias.asname or alias.name
+                candidate_submod = f"{submod}.{alias.name}" if submod else alias.name
                 if (mod == "fsw" or (is_fsw_rel and mod == "")) and alias.name in fsw_mod_funcs:
                     mod_map[bound] = alias.name
+                elif candidate_submod in fsw_mod_funcs:
+                    mod_map[bound] = candidate_submod
                 else:
-                    func_map[bound] = alias.name
+                    func_map[bound] = (submod, alias.name)
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name.startswith("fsw."):
@@ -357,6 +475,462 @@ def _iter_assign_targets(node: ast.AST):
         yield node.target
 
 
+def _docstring_node_ids(tree: ast.AST) -> set[int]:
+    """Return AST node ids of module, class, and function docstring literals."""
+    ids: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            if (
+                node.body
+                and isinstance(node.body[0], ast.Expr)
+                and isinstance(node.body[0].value, ast.Constant)
+                and isinstance(node.body[0].value.value, str)
+            ):
+                ids.add(id(node.body[0].value))
+    return ids
+
+
+def _is_explicit_literal(expr: ast.expr) -> bool:
+    """Return True if `expr` is a concrete non-None scalar or tuple/list of scalar literals."""
+    if isinstance(expr, ast.Constant):
+        return expr.value is not None
+    if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, (ast.UAdd, ast.USub)):
+        return _is_explicit_literal(expr.operand)
+    if isinstance(expr, (ast.Tuple, ast.List)):
+        return bool(expr.elts) and all(_is_explicit_literal(elt) for elt in expr.elts)
+    return False
+
+
+def _literal_value(expr: ast.expr) -> tuple[bool, object]:
+    """Safely evaluate a static constant/tuple/number literal AST expression."""
+    try:
+        return True, ast.literal_eval(expr)
+    except Exception:
+        return False, None
+
+
+def _ann_class_name(ann: ast.expr | None) -> str | None:
+    if isinstance(ann, ast.Name):
+        return ann.id
+    if isinstance(ann, ast.Attribute):
+        return ann.attr
+    if isinstance(ann, ast.Constant) and isinstance(ann.value, str):
+        return ann.value.split(".")[-1].strip()
+    return None
+
+
+def _collect_fleet_vars(
+    tree: ast.AST,
+    fleet_class_methods: dict[str, dict[str, FuncSig]],
+) -> dict[str, str]:
+    """Map local variable / parameter names bound to `fsw/fleet/` class instances."""
+    fleet_vars: dict[str, str] = {}
+    if not fleet_class_methods:
+        return fleet_vars
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
+            callee = (
+                node.value.func.id
+                if isinstance(node.value.func, ast.Name)
+                else (node.value.func.attr if isinstance(node.value.func, ast.Attribute) else None)
+            )
+            if callee in fleet_class_methods:
+                for tgt in node.targets:
+                    if isinstance(tgt, ast.Name):
+                        fleet_vars[tgt.id] = callee
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            cls_name = _ann_class_name(node.annotation)
+            if cls_name in fleet_class_methods:
+                fleet_vars[node.target.id] = cls_name
+            elif isinstance(node.value, ast.Call):
+                callee = (
+                    node.value.func.id
+                    if isinstance(node.value.func, ast.Name)
+                    else (node.value.func.attr if isinstance(node.value.func, ast.Attribute) else None)
+                )
+                if callee in fleet_class_methods:
+                    fleet_vars[node.target.id] = callee
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for arg in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs):
+                cls_name = _ann_class_name(arg.annotation)
+                if cls_name in fleet_class_methods:
+                    fleet_vars[arg.arg] = cls_name
+    return fleet_vars
+
+
+def _resolve_stage_expr(
+    expr: ast.expr,
+    spec_env: dict[str, object],
+) -> list[_fsw_specs.StageSpec]:
+    """Resolve an AST expression referencing fsw.specs StageSpec(s) or tuples (including `*TUPLE`)."""
+    if isinstance(expr, ast.Name):
+        val = spec_env.get(expr.id)
+        if isinstance(val, _fsw_specs.StageSpec):
+            return [val]
+        if isinstance(val, tuple):
+            return [x for x in val if isinstance(x, _fsw_specs.StageSpec)]
+        return []
+    if isinstance(expr, ast.Attribute):
+        val = _SPECS_NAMESPACE.get(expr.attr)
+        if isinstance(val, _fsw_specs.StageSpec):
+            return [val]
+        if isinstance(val, tuple):
+            return [x for x in val if isinstance(x, _fsw_specs.StageSpec)]
+        return []
+    if isinstance(expr, ast.Starred):
+        return _resolve_stage_expr(expr.value, spec_env)
+    if isinstance(expr, (ast.Tuple, ast.List)):
+        out: list[_fsw_specs.StageSpec] = []
+        for elt in expr.elts:
+            out.extend(_resolve_stage_expr(elt, spec_env))
+        return out
+    if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add):
+        return _resolve_stage_expr(expr.left, spec_env) + _resolve_stage_expr(expr.right, spec_env)
+    return []
+
+
+def _build_mission_spec_env(tree: ast.Module) -> tuple[dict[str, object], dict[str, str]]:
+    """Build local spec & string constant lookup tables from imports and top-level assignments."""
+    spec_env: dict[str, object] = dict(_SPECS_NAMESPACE)
+    str_consts: dict[str, str] = {}
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.module in ("fsw", "fsw.specs"):
+            for alias in node.names:
+                if alias.name in _SPECS_NAMESPACE:
+                    spec_env[alias.asname or alias.name] = _SPECS_NAMESPACE[alias.name]
+        elif isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            var = node.targets[0].id
+            if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                str_consts[var] = node.value.value
+            else:
+                resolved = _resolve_stage_expr(node.value, spec_env)
+                if resolved:
+                    spec_env[var] = tuple(resolved)
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            var = node.target.id
+            if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                str_consts[var] = node.value.value
+            else:
+                resolved = _resolve_stage_expr(node.value, spec_env)
+                if resolved:
+                    spec_env[var] = tuple(resolved)
+    return spec_env, str_consts
+
+
+def _extract_mission_contracts(
+    tree: ast.Module,
+) -> list[tuple[ast.Call, _fsw_specs.MissionContract]]:
+    """Extract statically declared `MissionContract(...)` instances from a mission AST."""
+    spec_env, str_consts = _build_mission_spec_env(tree)
+    contracts: list[tuple[ast.Call, _fsw_specs.MissionContract]] = []
+    field_order = (
+        "craft",
+        "stages",
+        "crew",
+        "body",
+        "extra_lv_dv_ms",
+        "allow_orbital_s1",
+        "require_suborbital_s1",
+    )
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        is_mc = (
+            (isinstance(node.func, ast.Name) and node.func.id == "MissionContract")
+            or (isinstance(node.func, ast.Attribute) and node.func.attr == "MissionContract")
+        )
+        if not is_mc:
+            continue
+
+        bound: dict[str, ast.expr] = {}
+        for idx, arg in enumerate(node.args):
+            if idx < len(field_order):
+                bound[field_order[idx]] = arg
+        for kw in node.keywords:
+            if kw.arg is not None:
+                bound[kw.arg] = kw.value
+
+        craft_expr = bound.get("craft")
+        craft_ref: str | None = None
+        if isinstance(craft_expr, ast.Constant) and isinstance(craft_expr.value, str):
+            craft_ref = craft_expr.value
+        elif isinstance(craft_expr, ast.Name) and craft_expr.id in str_consts:
+            craft_ref = str_consts[craft_expr.id]
+        if not craft_ref:
+            continue
+
+        stages_expr = bound.get("stages")
+        stages = tuple(_resolve_stage_expr(stages_expr, spec_env)) if stages_expr is not None else ()
+
+        crew = (0, 0)
+        if "crew" in bound:
+            ok_c, val_c = _literal_value(bound["crew"])
+            if ok_c and isinstance(val_c, (tuple, list)) and len(val_c) == 2:
+                crew = (int(val_c[0]), int(val_c[1]))
+
+        body = "Kerbin"
+        if "body" in bound:
+            ok_b, val_b = _literal_value(bound["body"])
+            if ok_b and isinstance(val_b, str):
+                body = val_b
+
+        extra_lv_dv_ms = 0.0
+        if "extra_lv_dv_ms" in bound:
+            ok_dv, val_dv = _literal_value(bound["extra_lv_dv_ms"])
+            if ok_dv and isinstance(val_dv, (int, float)) and not isinstance(val_dv, bool):
+                extra_lv_dv_ms = float(val_dv)
+
+        allow_orbital_s1 = False
+        if "allow_orbital_s1" in bound:
+            ok_ao, val_ao = _literal_value(bound["allow_orbital_s1"])
+            if ok_ao and isinstance(val_ao, bool):
+                allow_orbital_s1 = val_ao
+
+        require_suborbital_s1 = True
+        if "require_suborbital_s1" in bound:
+            ok_rs, val_rs = _literal_value(bound["require_suborbital_s1"])
+            if ok_rs and isinstance(val_rs, bool):
+                require_suborbital_s1 = val_rs
+
+        contracts.append(
+            (
+                node,
+                _fsw_specs.MissionContract(
+                    craft=craft_ref,
+                    stages=stages,
+                    crew=crew,
+                    body=body,
+                    extra_lv_dv_ms=extra_lv_dv_ms,
+                    allow_orbital_s1=allow_orbital_s1,
+                    require_suborbital_s1=require_suborbital_s1,
+                ),
+            )
+        )
+    return contracts
+
+
+def _find_stage_burn_num(
+    snapshot: _inspect_craft.CraftSnapshot,
+    stage_spec: _fsw_specs.StageSpec,
+) -> int | None:
+    """Resolve the KSP burn stage index of `stage_spec` in `snapshot` (parent-aware for shared engines)."""
+    burn_stage_set = {int(r["stage"]) for r in snapshot.burn_rows}
+    if stage_spec.engine_part is not None:
+        by_uid = {p["uid"]: p for p in snapshot.parts}
+        parent_of: dict[str, str] = {}
+        for p in snapshot.parts:
+            for ch in p["links"]:
+                if ch in by_uid:
+                    parent_of[ch] = p["uid"]
+
+        eng_needle = _norm_part_name(stage_spec.engine_part)
+        matching = [
+            p
+            for p in snapshot.parts
+            if (p["base"] == stage_spec.engine_part or p["key"] == eng_needle) and int(p["istg"]) >= 0
+        ]
+        if stage_spec.engine_parent is not None and matching:
+            par_needle = _norm_part_name(stage_spec.engine_parent)
+            parent_filtered = [
+                p
+                for p in matching
+                if p["uid"] in parent_of
+                and (
+                    by_uid[parent_of[p["uid"]]]["base"] == stage_spec.engine_parent
+                    or by_uid[parent_of[p["uid"]]]["key"] == par_needle
+                )
+            ]
+            if parent_filtered:
+                matching = parent_filtered
+        stgs = {int(p["istg"]) for p in matching}
+        if burn_stage_set and (stgs & burn_stage_set):
+            stgs &= burn_stage_set
+        if stgs:
+            return min(stgs)
+
+    if stage_spec.interstage_decoupler is not None:
+        dec_stgs = snapshot.stages_for_part(stage_spec.interstage_decoupler)
+        if dec_stgs:
+            return min(dec_stgs)
+    return None
+
+
+def _validate_mission_contract(
+    call_node: ast.Call,
+    contract: _fsw_specs.MissionContract,
+    *,
+    rel: Path,
+    src_lines: list[str],
+    craft_catalog: dict[str, dict] | None,
+    craft_resolver: Callable[[str], Path | None] | None,
+) -> list[str]:
+    """Validate a mission's `MissionContract` statically against its saved `.craft` file."""
+    errs: list[str] = []
+    lineno = call_node.lineno
+    end_line = getattr(call_node, "end_lineno", lineno) or lineno
+    call_text = "\n".join(src_lines[lineno - 1 : end_line]).lower()
+
+    if craft_resolver is not None:
+        catalog = craft_catalog
+        if catalog is None:
+            return errs
+        craft_path = craft_resolver(contract.craft)
+        if craft_path is None or not craft_path.is_file():
+            errs.append(f"{rel}:{lineno}: MissionContract craft '{contract.craft}' not found")
+            return errs
+    else:
+        direct_candidate = Path(contract.craft)
+        ksp_present = _inspect_craft.VAB_DIR.is_dir() or _inspect_craft.SPH_DIR.is_dir()
+        catalog = (
+            craft_catalog
+            if craft_catalog is not None
+            else _inspect_craft._load_catalog_optional()
+        )
+        if catalog is None:
+            return errs
+        if not ksp_present and not direct_candidate.is_file():
+            return errs
+        craft_path = _inspect_craft.resolve_craft_path(contract.craft)
+        if craft_path is None:
+            errs.append(f"{rel}:{lineno}: MissionContract craft '{contract.craft}' not found")
+            return errs
+
+    try:
+        snapshot = _inspect_craft.analyze_craft(craft_path, body=contract.body, catalog=catalog)
+    except Exception as exc:
+        errs.append(f"{rel}:{lineno}: MissionContract failed analyzing '{contract.craft}': {exc}")
+        return errs
+
+    # 1. Zero craft blockers.
+    for blocker in snapshot.blockers:
+        errs.append(f"{rel}:{lineno}: MissionContract '{contract.craft}' craft blocker: {blocker}")
+
+    # 2. Required stage parts presence (allowing fallback_probe_part when control_part absent).
+    for st in contract.stages:
+        reported: set[str] = set()
+        if st.control_part is not None and not snapshot.has_part(st.control_part):
+            if not (st.fallback_probe_part is not None and snapshot.has_part(st.fallback_probe_part)):
+                errs.append(
+                    f"{rel}:{lineno}: MissionContract '{contract.craft}' missing control part "
+                    f"'{st.control_part}' for stage '{st.name}'"
+                )
+                reported.add(st.control_part)
+        for role, part_name in (
+            ("engine", st.engine_part),
+            ("interstage decoupler", st.interstage_decoupler),
+        ):
+            if part_name is not None and part_name not in reported and not snapshot.has_part(part_name):
+                errs.append(
+                    f"{rel}:{lineno}: MissionContract '{contract.craft}' missing {role} part "
+                    f"'{part_name}' for stage '{st.name}'"
+                )
+                reported.add(part_name)
+        for ident in st.identity_parts():
+            if ident in reported:
+                continue
+            if st.control_part is not None and ident in (st.control_part, st.fallback_probe_part):
+                continue
+            if not snapshot.has_part(ident):
+                errs.append(
+                    f"{rel}:{lineno}: MissionContract '{contract.craft}' missing identity part "
+                    f"'{ident}' for stage '{st.name}'"
+                )
+                reported.add(ident)
+
+    # 3. Launch vehicle payload cap, suborbital S1 limit, and LV total Vac dV.
+    lv = contract.launch_stage
+    if lv is not None and lv.launch is not None:
+        lv_stages = contract.lv_stages
+        if lv.is_ssto:
+            if contract.payload_stages:
+                pay_t = contract.expected_payload_wet_mass_t
+                if pay_t > lv.launch.max_payload_t:
+                    errs.append(
+                        f"{rel}:{lineno}: MissionContract '{contract.craft}' payload mass {pay_t:.2f} t "
+                        f"exceeds {lv.name} max_payload_t ({lv.launch.max_payload_t:.1f} t)"
+                    )
+        else:
+            s2_spec = lv_stages[-1] if len(lv_stages) >= 2 else None
+            s2_stage_num = _find_stage_burn_num(snapshot, s2_spec) if s2_spec is not None else None
+
+            payload_mass = (
+                snapshot.payload_mass_above_stage(s2_stage_num) if s2_stage_num is not None else None
+            )
+            if payload_mass is None:
+                payload_mass = contract.expected_payload_wet_mass_t
+            if payload_mass > lv.launch.max_payload_t:
+                errs.append(
+                    f"{rel}:{lineno}: MissionContract '{contract.craft}' payload mass {payload_mass:.2f} t "
+                    f"exceeds {lv.name} max_payload_t ({lv.launch.max_payload_t:.1f} t)"
+                )
+
+            if s2_stage_num is not None:
+                s1_dv_vac = snapshot.stage_dv_sum(s2_stage_num + 1)
+                lv_dv_vac = snapshot.stage_dv_sum(s2_stage_num)
+            else:
+                s1_dv_vac = float(snapshot.burn_rows[0]["dv_vac"]) if snapshot.burn_rows else 0.0
+                lv_dv_vac = snapshot.total_dv_vac
+
+            has_s1_ignore = _S1_SUBORBITAL_IGNORE_MARKER in call_text
+            if (
+                contract.require_suborbital_s1
+                and not contract.allow_orbital_s1
+                and not has_s1_ignore
+                and s1_dv_vac > lv.launch.max_s1_vac_dv_ms
+            ):
+                errs.append(
+                    f"{rel}:{lineno}: S1 Vac dV ({s1_dv_vac:.0f} m/s) exceeds suborbital limit "
+                    f"({lv.launch.max_s1_vac_dv_ms:.0f} m/s) — booster is underloaded and may carry S1 to orbit; "
+                    "set allow_orbital_s1=True if intentional flight test"
+                )
+
+            min_lv_dv = lv.launch.min_lko_dv_ms + contract.extra_lv_dv_ms
+            if lv_dv_vac < min_lv_dv:
+                errs.append(
+                    f"{rel}:{lineno}: MissionContract '{contract.craft}' LV total Vac dV ({lv_dv_vac:.0f} m/s) "
+                    f"< required {min_lv_dv:.0f} m/s ({lv.launch.min_lko_dv_ms:.0f} + {contract.extra_lv_dv_ms:.0f} extra)"
+                )
+
+    # 4. Docking crossfeed guard.
+    forbids_crossfeed = any(
+        st.docking is not None and not st.docking.allow_crossfeed for st in contract.stages
+    )
+    if snapshot.crossfeed_ports and forbids_crossfeed and _CROSSFEED_IGNORE_MARKER not in call_text:
+        errs.append(
+            f"{rel}:{lineno}: MissionContract '{contract.craft}' has docking port crossfeed ENABLED "
+            f"({', '.join(snapshot.crossfeed_ports)}) — disable crossfeed in VAB PAW "
+            f"(or add '# {_CROSSFEED_IGNORE_MARKER}')"
+        )
+
+    # 5. Hardware-capability bijection.
+    for st in contract.stages:
+        if (st.les_part is not None or st.les_alt_km is not None) and not snapshot.has_les:
+            errs.append(
+                f"{rel}:{lineno}: stage '{st.name}' declares LES but '{contract.craft}' has no LaunchEscapeSystem"
+            )
+        if st.reentry is not None and st.reentry.heat_shield_part is not None and not snapshot.has_heatshield:
+            errs.append(
+                f"{rel}:{lineno}: stage '{st.name}' declares heat shield '{st.reentry.heat_shield_part}' "
+                f"but '{contract.craft}' has no heat shield"
+            )
+        if st.docking is not None and st.docking.has_rcs and not snapshot.has_rcs:
+            errs.append(
+                f"{rel}:{lineno}: stage '{st.name}' declares docking RCS (has_rcs=True) "
+                f"but '{contract.craft}' has no RCS thrusters"
+            )
+        if (
+            st.reentry is not None
+            and st.reentry.science_box_count >= 2
+            and snapshot.science_box_count < st.reentry.science_box_count
+        ):
+            errs.append(
+                f"{rel}:{lineno}: stage '{st.name}' requires >= {st.reentry.science_box_count} ScienceBox parts, "
+                f"found {snapshot.science_box_count} in '{contract.craft}'"
+            )
+
+    return errs
+
+
 def lint_file(
     path: Path,
     craft_methods: dict[str, FuncSig] | None = None,
@@ -365,6 +939,9 @@ def lint_file(
     krpc_enums: dict[str, frozenset[str]] | None = None,
     *,
     fsw_mod_funcs: dict[str, dict[str, FuncSig]] | None = None,
+    fleet_class_methods: dict[str, dict[str, FuncSig]] | None = None,
+    craft_catalog: dict[str, dict] | None = None,
+    craft_resolver: Callable[[str], Path | None] | None = None,
     rel_path: Path | None = None,
 ) -> tuple[list[str], list[str]]:
     """Return (errors, warnings) for a single Python file."""
@@ -378,6 +955,7 @@ def lint_file(
         except ValueError:
             rel = Path(path.name)
     is_fsw = rel.parts[0] == "fsw"
+    is_fsw_fleet = is_fsw and len(rel.parts) >= 2 and rel.parts[1] == "fleet"
     is_mission = rel.parts[0] == "missions" and len(rel.parts) == 2
 
     try:
@@ -392,7 +970,10 @@ def lint_file(
     fsw_funcs = fsw_funcs or {}
     fsw_mod_funcs = fsw_mod_funcs or {}
     krpc_enums = krpc_enums or {}
+    if fleet_class_methods is None:
+        fleet_class_methods = _load_fleet_signatures()
     imported_fsw, imported_fsw_mods = _fsw_import_maps(tree, fsw_mod_funcs, is_fsw=is_fsw)
+    fleet_vars = _collect_fleet_vars(tree, fleet_class_methods)
 
     # 1. Zero print() in fsw/ and missions/
     if is_fsw or is_mission:
@@ -400,7 +981,7 @@ def lint_file(
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "print":
                 errors.append(f"{rel}:{node.lineno}: forbidden print() (use fsw.log)")
 
-    # 1b. Enforce contract docstrings on fsw/ modules, public functions, and Mission/Craft methods
+    # 1b. Enforce contract docstrings on fsw/ modules, public functions, Mission/Craft, and fsw/fleet/ classes
     #     (session_brief.py extracts these directly via AST as the single source of truth).
     if is_fsw:
         if not (ast.get_docstring(tree) or "").strip():
@@ -412,7 +993,10 @@ def lint_file(
                         errors.append(
                             f"{rel}:{node.lineno}: public fsw function '{node.name}()' missing docstring"
                         )
-                elif isinstance(node, ast.ClassDef) and node.name in ("Mission", "Craft"):
+                elif isinstance(node, ast.ClassDef) and (
+                    node.name in ("Mission", "Craft")
+                    or (is_fsw_fleet and not node.name.startswith("_"))
+                ):
                     for item in node.body:
                         if isinstance(item, ast.FunctionDef) and not item.name.startswith("_"):
                             is_prop = any(
@@ -423,7 +1007,7 @@ def lint_file(
                                     f"{rel}:{item.lineno}: {node.name}.{item.name}() missing docstring"
                                 )
 
-    # 2. Thin-Mission, vessel-safety, and prompt-brevity rules (active missions/*.py only)
+    # 2. Thin-Mission, vessel-safety, contract, and prompt-brevity rules (active missions/*.py only)
     if is_mission:
         src_lines = src.splitlines()
         line_count = len(src_lines)
@@ -433,6 +1017,12 @@ def lint_file(
             )
 
         outcome_craft_methods = {name for name, sig in craft_methods.items() if sig.returns_outcome}
+        doc_ids = _docstring_node_ids(tree)
+
+        def _node_text(n: ast.AST) -> str:
+            ln = getattr(n, "lineno", 1)
+            end_ln = getattr(n, "end_lineno", ln) or ln
+            return "\n".join(src_lines[ln - 1 : end_ln])
 
         for node in ast.walk(tree):
             # 2a. Forbidden active_vessel / control.throttle / control.forward assignments
@@ -468,19 +1058,62 @@ def lint_file(
                     f"{rel}:{node.lineno}: raw .add_node() call in mission (use Craft/fsw maneuver wrappers)"
                 )
 
-            # 2d. Unchecked Outcome-returning craft.<method>(...) bare expression statements
-            if (
-                isinstance(node, ast.Expr)
-                and isinstance(node.value, ast.Call)
-                and isinstance(node.value.func, ast.Attribute)
-                and isinstance(node.value.func.value, ast.Name)
-                and node.value.func.value.id == "craft"
-                and node.value.func.attr in outcome_craft_methods
-            ):
-                mname = node.value.func.attr
-                errors.append(
-                    f"{rel}:{node.lineno}: unchecked Outcome from craft.{mname}() — wrap in craft.require(...) or assign/handle result"
-                )
+            # 2d. Unchecked Outcome-returning bare expression calls (craft.*, fleet.*, imported fsw, mod.fn)
+            if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
+                call = node.value
+                if (
+                    isinstance(call.func, ast.Attribute)
+                    and isinstance(call.func.value, ast.Name)
+                    and call.func.value.id == "craft"
+                    and call.func.attr in outcome_craft_methods
+                ):
+                    mname = call.func.attr
+                    errors.append(
+                        f"{rel}:{node.lineno}: unchecked Outcome from craft.{mname}() — wrap in craft.require(...) or assign/handle result"
+                    )
+                elif (
+                    isinstance(call.func, ast.Attribute)
+                    and isinstance(call.func.value, ast.Name)
+                    and call.func.value.id in fleet_vars
+                ):
+                    var_name = call.func.value.id
+                    cls_name = fleet_vars[var_name]
+                    mname = call.func.attr
+                    sig = fleet_class_methods.get(cls_name, {}).get(mname)
+                    if sig is not None and sig.returns_outcome:
+                        errors.append(
+                            f"{rel}:{node.lineno}: unchecked Outcome from {var_name}.{mname}() ({cls_name}.{mname}) "
+                            "— wrap in craft.require(...) or assign/handle result"
+                        )
+                elif isinstance(call.func, ast.Name) and call.func.id in imported_fsw:
+                    submod, orig = imported_fsw[call.func.id]
+                    sig = (
+                        fsw_mod_funcs.get(submod, {}).get(orig)
+                        if submod is not None
+                        else None
+                    ) or fsw_funcs.get(orig)
+                    if sig is not None and sig.returns_outcome:
+                        errors.append(
+                            f"{rel}:{node.lineno}: unchecked Outcome from {orig}() — wrap in craft.require(...) or assign/handle result"
+                        )
+                elif isinstance(call.func, ast.Attribute):
+                    mod_name: str | None = None
+                    if isinstance(call.func.value, ast.Name) and call.func.value.id in imported_fsw_mods:
+                        mod_name = imported_fsw_mods[call.func.value.id]
+                    elif (
+                        isinstance(call.func.value, ast.Attribute)
+                        and isinstance(call.func.value.value, ast.Name)
+                        and call.func.value.value.id == "fsw"
+                        and call.func.value.attr in fsw_mod_funcs
+                    ):
+                        mod_name = call.func.value.attr
+                    if mod_name is not None:
+                        fn_name = call.func.attr
+                        sig = fsw_mod_funcs.get(mod_name, {}).get(fn_name)
+                        if sig is not None and sig.returns_outcome:
+                            errors.append(
+                                f"{rel}:{node.lineno}: unchecked Outcome from {mod_name}.{fn_name}() — wrap in craft.require(...) or assign/handle result"
+                            )
 
             # 2e. Prompt brevity on wait_for_player(...) and hand_over(...)
             if isinstance(node, ast.Call):
@@ -524,7 +1157,8 @@ def lint_file(
                     rdv_param, rdv_sig, rdv_label = "distance_m", craft_methods["rendezvous"], "craft.rendezvous"
                 elif (
                     isinstance(node.func, ast.Name)
-                    and imported_fsw.get(node.func.id) == "rendezvous_with_target"
+                    and node.func.id in imported_fsw
+                    and imported_fsw[node.func.id][1] == "rendezvous_with_target"
                     and "rendezvous_with_target" in fsw_funcs
                 ):
                     rdv_param, rdv_sig, rdv_label = (
@@ -541,23 +1175,101 @@ def lint_file(
                             and not isinstance(dist_node.value, bool)
                             and abs(float(dist_node.value) - STANDARD_RENDEZVOUS_DISTANCE_M) < 1e-6
                         )
-                        end_line = getattr(node, "end_lineno", node.lineno) or node.lineno
-                        call_text = "\n".join(src_lines[node.lineno - 1 : end_line])
-                        has_ignore = _RENDEZVOUS_IGNORE_MARKER in call_text.lower()
+                        has_ignore = _RENDEZVOUS_IGNORE_MARKER in _node_text(node).lower()
                         if not is_standard and not has_ignore:
                             errors.append(
                                 f"{rel}:{node.lineno}: {rdv_label}() standoff must be {STANDARD_RENDEZVOUS_DISTANCE_M:.0f} m "
                                 f"(omit {rdv_param} or pass 100, or add '# {_RENDEZVOUS_IGNORE_MARKER}' justified in chat)"
                             )
 
-        helper_defs = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+            # 2g. Plain-English mission.step("...") acronym check
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "step"
+            ):
+                step_arg: ast.expr | None = node.args[0] if node.args else None
+                if step_arg is None:
+                    for kw in node.keywords:
+                        if kw.arg == "name":
+                            step_arg = kw.value
+                            break
+                if isinstance(step_arg, ast.Constant) and isinstance(step_arg.value, str):
+                    tokens = [t for t in re.split(r"[_\-\s]+", step_arg.value.lower()) if t]
+                    bad_toks = sorted({t for t in tokens if t in _STEP_JARGON_TOKENS})
+                    if bad_toks and _STEP_JARGON_IGNORE_MARKER not in _node_text(node).lower():
+                        tok_s = ", ".join(f"'{t}'" for t in bad_toks)
+                        errors.append(
+                            f"{rel}:{node.lineno}: jargon/acronym token(s) {tok_s} in step('{step_arg.value}') "
+                            f"— use plain English (or add '# {_STEP_JARGON_IGNORE_MARKER}')"
+                        )
+
+            # 2h. Ban hardcoded fleet part literals (excluding docstrings)
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and id(node) not in doc_ids
+                and node.value in _FLEET_PART_LITERALS
+            ):
+                if _FLEET_PART_IGNORE_MARKER not in _node_text(node).lower():
+                    errors.append(
+                        f"{rel}:{node.lineno}: hardcoded fleet part '{node.value}' "
+                        f"— use fsw.specs / fsw.phases or add '# {_FLEET_PART_IGNORE_MARKER}'"
+                    )
+
+            # 2i. Ban raw magic reentry overrides on deorbit_to_ksc() / reenter_and_land()
+            if isinstance(node, ast.Call):
+                reentry_fn: str | None = None
+                reentry_sig: FuncSig | None = None
+                if isinstance(node.func, ast.Attribute) and node.func.attr in ("deorbit_to_ksc", "reenter_and_land"):
+                    reentry_fn = node.func.attr
+                    if isinstance(node.func.value, ast.Name) and node.func.value.id == "craft":
+                        reentry_sig = craft_methods.get(reentry_fn)
+                    else:
+                        reentry_sig = fsw_mod_funcs.get("reentry", {}).get(reentry_fn) or fsw_funcs.get(reentry_fn)
+                elif isinstance(node.func, ast.Name) and node.func.id in ("deorbit_to_ksc", "reenter_and_land"):
+                    reentry_fn = node.func.id
+                    reentry_sig = fsw_mod_funcs.get("reentry", {}).get(reentry_fn) or fsw_funcs.get(reentry_fn)
+
+                if reentry_fn is not None and _REENTRY_OVERRIDE_IGNORE_MARKER not in _node_text(node).lower():
+                    flagged_args: list[str] = []
+                    if reentry_sig is not None:
+                        for idx, arg_val in enumerate(node.args):
+                            if idx < len(reentry_sig.pos_names):
+                                pname = reentry_sig.pos_names[idx]
+                                if pname in _MAGIC_REENTRY_ARGS and _is_explicit_literal(arg_val):
+                                    flagged_args.append(pname)
+                    for kw in node.keywords:
+                        if kw.arg in _MAGIC_REENTRY_ARGS and _is_explicit_literal(kw.value):
+                            if kw.arg not in flagged_args:
+                                flagged_args.append(kw.arg)
+                    for arg_name in flagged_args:
+                        errors.append(
+                            f"{rel}:{node.lineno}: raw reentry override '{arg_name}' "
+                            f"— use fsw.phases.deorbit/reenter with a StageSpec or add '# {_REENTRY_OVERRIDE_IGNORE_MARKER}'"
+                        )
+
+        helper_defs = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
         if len(helper_defs) > MAX_MISSION_HELPERS:
             names = ", ".join(n.name for n in helper_defs)
             warnings.append(
-                f"{rel}: {len(helper_defs)} top-level helper functions ({names}) — consider promoting reusable ones to fsw/"
+                f"{rel}: {len(helper_defs)} helper functions ({names}) — consider promoting reusable ones to fsw/"
             )
 
-    # 3. Static Craft / fsw function signature & kRPC/MechJeb enum checks
+        # 2j. Static MissionContract vs .craft validation
+        for mc_node, contract in _extract_mission_contracts(tree):
+            errors.extend(
+                _validate_mission_contract(
+                    mc_node,
+                    contract,
+                    rel=rel,
+                    src_lines=src_lines,
+                    craft_catalog=craft_catalog,
+                    craft_resolver=craft_resolver,
+                )
+            )
+
+    # 3. Static Craft / Mission / fleet / fsw function signature & kRPC/MechJeb enum checks
     smart_ass_vals = krpc_enums.get("SmartASSAutopilotMode")
     time_ref_vals = krpc_enums.get("TimeReference")
 
@@ -613,11 +1325,35 @@ def lint_file(
             else:
                 errors.extend(_check_call_against_sig(node, f"Mission.{mname}", mission_methods[mname], rel))
 
+        # 3b-iii. Local fsw/fleet/ class instance calls (e.g., ship = Helios2(craft); ship.to_orbit(...))
+        elif (
+            isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id in fleet_vars
+        ):
+            var_name = node.func.value.id
+            cls_name = fleet_vars[var_name]
+            mname = node.func.attr
+            if not mname.startswith("_"):
+                cls_methods = fleet_class_methods.get(cls_name, {})
+                if mname not in cls_methods:
+                    errors.append(
+                        f"{rel}:{node.lineno}: unknown {cls_name} method '{var_name}.{mname}()'"
+                    )
+                else:
+                    errors.extend(
+                        _check_call_against_sig(node, f"{cls_name}.{mname}", cls_methods[mname], rel)
+                    )
+
         # 3c. Direct imported fsw function calls
         elif isinstance(node.func, ast.Name) and node.func.id in imported_fsw:
-            orig = imported_fsw[node.func.id]
-            if orig in fsw_funcs:
-                sig = fsw_funcs[orig]
+            submod, orig = imported_fsw[node.func.id]
+            sig = (
+                fsw_mod_funcs.get(submod, {}).get(orig)
+                if submod is not None
+                else None
+            ) or fsw_funcs.get(orig)
+            if sig is not None:
                 errors.extend(_check_call_against_sig(node, orig, sig, rel))
                 errors.extend(
                     _check_fsw_enum_args(
@@ -688,7 +1424,9 @@ def lint_file(
 
 def main() -> int:
     craft_methods, mission_methods, fsw_funcs, fsw_mod_funcs = _load_fsw_signatures()
+    fleet_class_methods = _load_fleet_signatures()
     krpc_enums = _load_krpc_enums()
+    craft_catalog = _inspect_craft._load_catalog_optional()
 
     all_errors: list[str] = []
     all_warnings: list[str] = []
@@ -700,6 +1438,8 @@ def main() -> int:
             mission_methods=mission_methods,
             fsw_funcs=fsw_funcs,
             fsw_mod_funcs=fsw_mod_funcs,
+            fleet_class_methods=fleet_class_methods,
+            craft_catalog=craft_catalog,
             krpc_enums=krpc_enums,
         )
         all_errors.extend(errs)
@@ -712,7 +1452,8 @@ def main() -> int:
 
     print(
         f"Linted {len(files)} file(s) "
-        f"({len(craft_methods)} Craft, {len(mission_methods)} Mission, {len(fsw_funcs)} fsw funcs, {len(krpc_enums)} kRPC enums): "
+        f"({len(craft_methods)} Craft, {len(mission_methods)} Mission, {len(fleet_class_methods)} Fleet, "
+        f"{len(fsw_funcs)} fsw funcs, {len(krpc_enums)} kRPC enums): "
         f"{len(all_errors)} error(s), {len(all_warnings)} warning(s)."
     )
     return 1 if all_errors else 0
