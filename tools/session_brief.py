@@ -43,6 +43,7 @@ _CROSS_CUTTING_INVARIANTS = (
 
 # Current thin Gen-2 canonical reference missions (do NOT mimic older pre-refactor archive scripts).
 _CANONICAL_MISSIONS = (
+    ("missions/ares_3/ares_3.py", "Phase-first uncrewed Atlas 2 Duna direct-return probe: phases.approach, chute-assisted Duna landing, atmospheric FITH liftoff, 32 km direct Kerbin reentry (162 LOC)"),
     ("missions/orion_3_ft1/orion_3_ft1.py", "Phase-first uncrewed Kronos 1 / Athena 3 / Phoebe 3 Minmus flight test via MissionContract, fsw/specs.py, and fsw/phases.py (140 LOC, 0 aborts)"),
     ("missions/orion_3_ft1/orion_3_ft1_phoebe.py", "Phase-first uncrewed Phoebe 3 Minmus landing, 16.6 km hop, FITH ascent, and 100 m rendezvous standoff (76 LOC)"),
     ("missions/archive/helios_2_ft2b.py", "Uncrewed Helios 2 Mk4 SSTO via fsw/fleet/Helios2, 100 km orbit, solar bay test, KSC lifting reentry & autoland"),
