@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from starlette.websockets import WebSocketDisconnect  # noqa: E402
 from server.app import create_app  # noqa: E402
 from server.flights import FlightStore  # noqa: E402
+from server.models import RunInfo  # noqa: E402
 from tools import career_state, inspect_craft, missions as missions_mod, parts as parts_mod  # noqa: E402
 
 
@@ -580,6 +581,7 @@ def main() -> int:
 
         runs = client.get("/api/runs")
         assert runs.status_code == 200 and isinstance(runs.json(), list)
+        assert "handover_next_script" in RunInfo.model_fields, "RunInfo missing handover_next_script field"
 
         # 3. Studio + Flights + Terrain endpoints
         drafts = client.get("/api/drafts")

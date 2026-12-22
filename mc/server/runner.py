@@ -143,6 +143,18 @@ def _extract_handover_prompt(line: str) -> str:
     return cleaned or "Operator action required. Click Continue when ready."
 
 
+def _extract_next_script(line: str) -> str | None:
+    clean = _strip_ansi(line)
+    marker = "NEXT SCRIPT:"
+    idx = clean.find(marker)
+    if idx == -1:
+        return None
+    if idx > 0 and not (clean[idx - 1].isspace() or clean[idx - 1] == "]"):
+        return None
+    text = clean[idx + len(marker) :].strip()
+    return text or None
+
+
 @dataclass
 class _ManagedRun:
     info: RunInfo
@@ -161,6 +173,7 @@ class _ManagedRun:
     last_handover_key: str | None = None
     last_handover_at: float = 0.0
     handover_sources_seen: set[str] = field(default_factory=set)
+    pending_handover_next_script: str | None = None
 
 
 class RunManager:
@@ -292,6 +305,47 @@ class RunManager:
             raw = f"{raw}.py"
         return resolve_mission_script(raw, missions_dir=MISSIONS_DIR)
 
+    def _resolve_handover_script(self, mr: _ManagedRun, raw_ref: str) -> str | None:
+        raw = raw_ref.strip()
+        if not raw:
+            return None
+        mdir = MISSIONS_DIR.resolve()
+        resolved: Path | None = None
+        try:
+            resolved = self._resolve_mission_path(raw)
+        except FileNotFoundError:
+            if "/" not in raw and "\\" not in raw:
+                parent = mr.script_abs_path.resolve().parent
+                if parent != mdir and parent.parent == mdir:
+                    try:
+                        resolved = self._resolve_mission_path(f"{parent.name}/{raw}")
+                    except (ValueError, FileNotFoundError):
+                        return None
+        except ValueError:
+            return None
+
+        if resolved is None:
+            return None
+        try:
+            rel_under_missions = resolved.relative_to(mdir).as_posix()
+        except ValueError:
+            return None
+        return f"missions/{rel_under_missions}"
+
+    def _record_next_script_locked(self, mr: _ManagedRun, raw_ref: str) -> bool:
+        """Resolve and store a pending handover child-script path; backfill if already in HANDOVER."""
+        resolved = self._resolve_handover_script(mr, raw_ref)
+        mr.pending_handover_next_script = resolved
+        if (
+            resolved is not None
+            and mr.info.status == "HANDOVER"
+            and mr.info.handover_next_script is None
+        ):
+            mr.info.handover_next_script = resolved
+            mr.pending_handover_next_script = None
+            return True
+        return False
+
     def list_runs(self, *, include_closed: bool = False) -> list[RunInfo]:
         with self._lock:
             out: list[RunInfo] = []
@@ -349,6 +403,11 @@ class RunManager:
         if mr.info.status == "HANDOVER":
             if key and key == mr.last_handover_key:
                 mr.handover_sources_seen.add(source)
+            if mr.info.handover_next_script is None and mr.pending_handover_next_script is not None:
+                mr.info.handover_next_script = mr.pending_handover_next_script
+                mr.pending_handover_next_script = None
+                return True
+            mr.pending_handover_next_script = None
             return False
         if mr.info.status != "RUNNING":
             return False
@@ -356,16 +415,20 @@ class RunManager:
         if key and key == mr.last_handover_key:
             if (now - mr.last_continue_at) < HANDOVER_DEDUP_S:
                 mr.handover_sources_seen.add(source)
+                mr.pending_handover_next_script = None
                 return False
             if source not in mr.handover_sources_seen and (
                 (now - mr.last_continue_at) < HANDOVER_COMPANION_DEDUP_S
                 or (now - mr.last_handover_at) < HANDOVER_DEDUP_S
             ):
                 mr.handover_sources_seen.add(source)
+                mr.pending_handover_next_script = None
                 return False
 
         mr.info.status = "HANDOVER"
         mr.info.handover_prompt = clean_prompt
+        mr.info.handover_next_script = mr.pending_handover_next_script
+        mr.pending_handover_next_script = None
         mr.last_handover_key = key
         mr.last_handover_at = now
         mr.handover_sources_seen = {source}
@@ -409,6 +472,10 @@ class RunManager:
 
         if "PLAYER ACTION REQUIRED" in clean_msg:
             if self._enter_handover_locked(mr, _extract_handover_prompt(clean_msg), source="logfile"):
+                changed = True
+        else:
+            raw_next = _extract_next_script(clean_msg)
+            if raw_next is not None and self._record_next_script_locked(mr, raw_next):
                 changed = True
 
         return entry, changed
@@ -474,6 +541,8 @@ class RunManager:
         mr.info.ended_at = None
         mr.info.return_code = None
         mr.info.handover_prompt = None
+        mr.info.handover_next_script = None
+        mr.pending_handover_next_script = None
         mr.info.flags = list(flags)
         mr.info.log_path = str(log_path.relative_to(ROOT))
 
@@ -592,6 +661,7 @@ class RunManager:
                 from_step=req.from_step,
                 flags=flags,
                 handover_prompt=None,
+                handover_next_script=None,
                 closed=False,
             )
             mr = _ManagedRun(
@@ -657,6 +727,18 @@ class RunManager:
                             and self._enter_handover_locked(mr, prompt, source="stdout")
                         ):
                             self._emit_run_updated(mr.info.model_copy(deep=True))
+                elif (next_ref := _extract_next_script(line)) is not None:
+                    updated_next: RunInfo | None = None
+                    with self._lock:
+                        mr = self._runs.get(run_id)
+                        if (
+                            mr is not None
+                            and mr.generation == gen
+                            and self._record_next_script_locked(mr, next_ref)
+                        ):
+                            updated_next = mr.info.model_copy(deep=True)
+                    if updated_next is not None:
+                        self._emit_run_updated(updated_next)
                 elif not CONSOLE_LOG_RE.match(line) and "Press ENTER" not in line:
                     # Capture startup tracebacks / unlogged stderr lines not written to OOPS_LOG_PATH
                     lvl: Literal["WARN", "ERROR"] = (
@@ -680,6 +762,12 @@ class RunManager:
             pass
 
         rc = proc.wait()
+        for pipe in (proc.stdout, proc.stdin):
+            if pipe is not None:
+                try:
+                    pipe.close()
+                except OSError:
+                    pass
         stop_tail.set()
         tail_thread.join(timeout=1.5)
 
@@ -692,6 +780,8 @@ class RunManager:
             mr.proc = None
             mr.info.pid = None
             mr.info.handover_prompt = None
+            mr.info.handover_next_script = None
+            mr.pending_handover_next_script = None
             mr.info.return_code = rc
 
             if mr.manual_stop_requested:
@@ -773,6 +863,8 @@ class RunManager:
                 mr.last_handover_key = _handover_dedup_key(mr.info.handover_prompt)
             mr.info.status = "RUNNING"
             mr.info.handover_prompt = None
+            mr.info.handover_next_script = None
+            mr.pending_handover_next_script = None
             entry, _ = self._append_log_locked(
                 mr,
                 level="INFO",
@@ -816,6 +908,8 @@ class RunManager:
             mr.info.pid = None
             mr.info.status = "MANUAL"
             mr.info.handover_prompt = None
+            mr.info.handover_next_script = None
+            mr.pending_handover_next_script = None
             snap = mr.info.model_copy(deep=True)
 
         self._emit_run_updated(snap)
@@ -898,6 +992,8 @@ class RunManager:
             mr.info.status = "ABORTED"
             mr.info.ended_at = mr.info.ended_at or time.time()
             mr.info.handover_prompt = None
+            mr.info.handover_next_script = None
+            mr.pending_handover_next_script = None
             disarm_entry, _ = self._append_log_locked(
                 mr,
                 level="SAFE" if disarm_ok else "ERROR",

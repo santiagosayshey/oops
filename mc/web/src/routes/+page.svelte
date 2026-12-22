@@ -9,6 +9,7 @@
   import LiveViewport3D from "$lib/components/mission/LiveViewport3D.svelte";
   import {
     AlertTriangle,
+    ArrowRight,
     Check,
     CheckCircle2,
     ChevronDown,
@@ -230,14 +231,17 @@
     }
     if (launchingScript) return;
     launchingScript = scriptName;
-    const result = await mcStore.startRun({ script: scriptName });
-    launchingScript = null;
-    if (!result.ok) {
-      if (result.status === 409) {
-        openNewRunModal(scriptName, null);
-      } else {
-        mcStore.pushToast(result.detail, "danger");
+    try {
+      const result = await mcStore.startRun({ script: scriptName });
+      if (!result.ok) {
+        if (result.status === 409) {
+          openNewRunModal(scriptName, null);
+        } else {
+          mcStore.pushToast(result.detail, "danger");
+        }
       }
+    } finally {
+      launchingScript = null;
     }
   }
 
@@ -252,6 +256,24 @@
   function isActiveStatus(status: RunStatus): boolean {
     return status === "RUNNING" || status === "HANDOVER" || status === "MANUAL";
   }
+
+  function formatScriptLabel(scriptPath: string): string {
+    const parts = scriptPath.split("/");
+    return parts[parts.length - 1] || scriptPath;
+  }
+
+  const handoverNextScript = $derived(activeRun?.handover_next_script ?? null);
+  const existingNextRun = $derived.by<RunInfo | null>(() => {
+    if (!handoverNextScript || !activeRun) return null;
+    return (
+      openRuns.find(
+        (r) =>
+          r.run_id !== activeRun.run_id &&
+          r.script_path === handoverNextScript &&
+          isActiveStatus(r.status),
+      ) ?? null
+    );
+  });
 
   function statusBadgeVariant(status: RunStatus): "go" | "warn" | "danger" | "muted" {
     if (status === "RUNNING") return "go";
@@ -1533,10 +1555,10 @@
         <!-- Pinned Amber Handover Banner -->
         {#if activeRun.status === "HANDOVER"}
           <div
-            class="shrink-0 px-5 py-3 border-b border-[color:var(--status-warn-border)] bg-[color:var(--status-warn-bg)] flex items-center justify-between gap-4"
+            class="shrink-0 px-5 py-3 border-b border-[color:var(--status-warn-border)] bg-[color:var(--status-warn-bg)] flex flex-wrap items-center justify-between gap-3"
             role="alert"
           >
-            <div class="flex items-start gap-3 min-w-0">
+            <div class="flex items-start gap-3 min-w-0 flex-1">
               <Badge variant="warn" class="mt-0.5 shrink-0">
                 <span class="h-1.5 w-1.5 rounded-full bg-[var(--status-warn)]"></span>
                 HANDOVER
@@ -1550,18 +1572,51 @@
                 </div>
               </div>
             </div>
-            <Button
-              variant="warn"
-              size="sm"
-              class="shrink-0"
-              disabled={actionBusy}
-              onclick={handleContinue}
-            >
-              <span>Continue</span>
-              <kbd class="ml-1 px-1.5 py-0.5 rounded-xs bg-black/20 border border-black/30 tabular-mono text-[11px] leading-none">
-                Enter
-              </kbd>
-            </Button>
+            <div class="flex items-center gap-2 shrink-0 flex-wrap">
+              {#if handoverNextScript}
+                {@const nextLabel = formatScriptLabel(handoverNextScript)}
+                {#if existingNextRun}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    class="shrink-0 border-[color:var(--status-warn-border)] bg-background/60 text-amber-100 hover:bg-amber-500/20 hover:text-amber-50"
+                    title={handoverNextScript}
+                    onclick={() => mcStore.selectRun(existingNextRun.run_id)}
+                  >
+                    <ArrowRight class="h-3.5 w-3.5 shrink-0" />
+                    <span>Switch to <span class="tabular-mono">{nextLabel}</span></span>
+                  </Button>
+                {:else}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    class="shrink-0 border-[color:var(--status-warn-border)] bg-background/60 text-amber-100 hover:bg-amber-500/20 hover:text-amber-50"
+                    title={handoverNextScript}
+                    disabled={actionBusy || Boolean(launchingScript)}
+                    onclick={() => handleQuickLaunch(handoverNextScript)}
+                  >
+                    {#if launchingScript === handoverNextScript}
+                      <Loader2 class="h-3.5 w-3.5 shrink-0 animate-spin" />
+                    {:else}
+                      <Play class="h-3.5 w-3.5 shrink-0" />
+                    {/if}
+                    <span>Launch <span class="tabular-mono">{nextLabel}</span> in New Tab</span>
+                  </Button>
+                {/if}
+              {/if}
+              <Button
+                variant="warn"
+                size="sm"
+                class="shrink-0"
+                disabled={actionBusy}
+                onclick={handleContinue}
+              >
+                <span>Continue</span>
+                <kbd class="ml-1 px-1.5 py-0.5 rounded-xs bg-black/20 border border-black/30 tabular-mono text-[11px] leading-none">
+                  Enter
+                </kbd>
+              </Button>
+            </div>
           </div>
         {/if}
 

@@ -152,6 +152,7 @@ export interface RunInfo {
   from_step: string | null;
   flags: string[];
   handover_prompt: string | null;
+  handover_next_script: string | null;
   closed: boolean;
 }
 

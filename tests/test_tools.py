@@ -1343,5 +1343,383 @@ class TestMissionsLayout(unittest.TestCase):
                     rm._resolve_mission_path("ares_3/report.md")
 
 
+class TestRunnerHandoverNextScript(unittest.TestCase):
+    def _make_mission_tree(self, root: Path) -> dict[str, Path]:
+        mdir = root / "missions"
+        folder = mdir / "orion_3_ft1"
+        folder.mkdir(parents=True)
+        paths = {
+            "flat": mdir / "alpha.py",
+            "parent": folder / "orion_3_ft1.py",
+            "child": folder / "orion_3_ft1_phoebe.py",
+            "hidden": mdir / "_helper.py",
+            "report": folder / "report.md",
+            "outside": root / "outside.py",
+        }
+        for key, p in paths.items():
+            if key == "report":
+                p.write_text("# Report\n", encoding="utf-8")
+            else:
+                p.write_text('"""Fixture."""\n', encoding="utf-8")
+        return paths
+
+    def _make_managed_run(self, rm, script_path: Path, mdir: Path):
+        from mc.server import models, runner
+
+        rel_under = script_path.resolve().relative_to(mdir.resolve()).as_posix()
+        info = models.RunInfo(
+            run_id="r1",
+            script=rm._mission_display_name(rel_under),
+            script_path=f"missions/{rel_under}",
+            status="RUNNING",
+            pid=12345,
+            started_at=1000.0,
+            log_path="logs/runs/test.log",
+        )
+        mr = runner._ManagedRun(
+            info=info,
+            script_abs_path=script_path.resolve(),
+            base_no_warp=False,
+            base_verbose=False,
+            base_dry_run=False,
+        )
+        rm._runs["r1"] = mr
+        rm._run_order.append("r1")
+        return mr
+
+    def test_extract_next_script(self) -> None:
+        from mc.server import runner
+
+        self.assertEqual(
+            runner._extract_next_script("NEXT SCRIPT: orion_3_ft1_phoebe.py"),
+            "orion_3_ft1_phoebe.py",
+        )
+        self.assertEqual(
+            runner._extract_next_script("[PROMPT] NEXT SCRIPT: orion_3_ft1_phoebe.py"),
+            "orion_3_ft1_phoebe.py",
+        )
+        self.assertEqual(
+            runner._extract_next_script("05:43:12 PROMPT mission   NEXT SCRIPT: orion_3_ft1/orion_3_ft1_phoebe.py"),
+            "orion_3_ft1/orion_3_ft1_phoebe.py",
+        )
+        self.assertEqual(
+            runner._extract_next_script(
+                "2026-12-22 05:43:12 PROMPT [oops.mission] NEXT SCRIPT: missions/ares_3/lander.py  "
+            ),
+            "missions/ares_3/lander.py",
+        )
+        self.assertEqual(
+            runner._extract_next_script("\x1b[94m[PROMPT] NEXT SCRIPT: child.py\x1b[0m"),
+            "child.py",
+        )
+        for non_match in (
+            "",
+            "NEXT SCRIPT:",
+            "NEXT SCRIPT:    ",
+            "05:43:12 INFO mission   Waiting for burn",
+            "05:43:12 PROMPT mission   PLAYER ACTION REQUIRED: Undock lander.",
+            "FOONEXT SCRIPT: child.py",
+            "next script: child.py",
+        ):
+            with self.subTest(line=non_match):
+                self.assertIsNone(runner._extract_next_script(non_match))
+
+    def test_resolve_handover_script_sibling_explicit_and_rejection(self) -> None:
+        from unittest.mock import MagicMock
+        from mc.server import runner
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = self._make_mission_tree(root)
+            mdir = root / "missions"
+            rm = runner.RunManager(telemetry=MagicMock())
+            mr = self._make_managed_run(rm, paths["parent"], mdir)
+
+            with patch.object(runner, "MISSIONS_DIR", mdir):
+                # Sibling filename & bare stem inside missions/orion_3_ft1/
+                self.assertEqual(
+                    rm._resolve_handover_script(mr, "orion_3_ft1_phoebe.py"),
+                    "missions/orion_3_ft1/orion_3_ft1_phoebe.py",
+                )
+                self.assertEqual(
+                    rm._resolve_handover_script(mr, "  orion_3_ft1_phoebe  "),
+                    "missions/orion_3_ft1/orion_3_ft1_phoebe.py",
+                )
+                # Explicit relative paths & flat mission
+                self.assertEqual(
+                    rm._resolve_handover_script(mr, "orion_3_ft1/orion_3_ft1_phoebe.py"),
+                    "missions/orion_3_ft1/orion_3_ft1_phoebe.py",
+                )
+                self.assertEqual(
+                    rm._resolve_handover_script(mr, "missions/orion_3_ft1/orion_3_ft1_phoebe.py"),
+                    "missions/orion_3_ft1/orion_3_ft1_phoebe.py",
+                )
+                self.assertEqual(
+                    rm._resolve_handover_script(mr, "alpha.py"),
+                    "missions/alpha.py",
+                )
+                # Rejections: empty, missing, traversal, absolute, non-.py, hidden, backslash
+                for bad in (
+                    "",
+                    "   ",
+                    "missing.py",
+                    "../outside.py",
+                    "orion_3_ft1/../../outside.py",
+                    "/etc/passwd.py",
+                    "orion_3_ft1/report.md",
+                    "_helper.py",
+                    "orion_3_ft1\\orion_3_ft1_phoebe.py",
+                ):
+                    with self.subTest(bad=bad):
+                        self.assertIsNone(rm._resolve_handover_script(mr, bad))
+
+    def test_handover_logfile_companion_backfill_and_invalid_ref(self) -> None:
+        from unittest.mock import MagicMock
+        from mc.server import runner
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = self._make_mission_tree(root)
+            mdir = root / "missions"
+
+            with patch.object(runner, "MISSIONS_DIR", mdir):
+                # 1. Normal logfile sequence: NEXT SCRIPT -> PLAYER ACTION REQUIRED
+                rm = runner.RunManager(telemetry=MagicMock())
+                mr = self._make_managed_run(rm, paths["parent"], mdir)
+                _, ch1 = rm._append_log_locked(
+                    mr, level="PROMPT", source="mission", message="NEXT SCRIPT: orion_3_ft1_phoebe.py"
+                )
+                self.assertFalse(ch1)
+                self.assertEqual(
+                    mr.pending_handover_next_script, "missions/orion_3_ft1/orion_3_ft1_phoebe.py"
+                )
+                _, ch2 = rm._append_log_locked(
+                    mr, level="PROMPT", source="mission", message="PLAYER ACTION REQUIRED: Undock Phoebe 3."
+                )
+                self.assertTrue(ch2)
+                self.assertEqual(mr.info.status, "HANDOVER")
+                self.assertEqual(mr.info.handover_prompt, "Undock Phoebe 3.")
+                self.assertEqual(
+                    mr.info.handover_next_script, "missions/orion_3_ft1/orion_3_ft1_phoebe.py"
+                )
+                self.assertIsNone(mr.pending_handover_next_script)
+
+                # 2. Companion stream backfill when stdout entered HANDOVER before logfile delivered NEXT SCRIPT
+                rm2 = runner.RunManager(telemetry=MagicMock())
+                mr2 = self._make_managed_run(rm2, paths["parent"], mdir)
+                self.assertTrue(rm2._enter_handover_locked(mr2, "Undock Phoebe 3.", source="stdout"))
+                self.assertEqual(mr2.info.status, "HANDOVER")
+                self.assertIsNone(mr2.info.handover_next_script)
+                _, ch_backfill = rm2._append_log_locked(
+                    mr2, level="PROMPT", source="mission", message="NEXT SCRIPT: orion_3_ft1_phoebe.py"
+                )
+                self.assertTrue(ch_backfill)
+                self.assertEqual(
+                    mr2.info.handover_next_script, "missions/orion_3_ft1/orion_3_ft1_phoebe.py"
+                )
+                # Subsequent companion echo of PLAYER ACTION REQUIRED does not re-emit
+                _, ch_dup = rm2._append_log_locked(
+                    mr2, level="PROMPT", source="mission", message="PLAYER ACTION REQUIRED: Undock Phoebe 3."
+                )
+                self.assertFalse(ch_dup)
+
+                # 3. Direct _enter_handover_locked backfill if pending_handover_next_script is populated in HANDOVER
+                rm3 = runner.RunManager(telemetry=MagicMock())
+                mr3 = self._make_managed_run(rm3, paths["parent"], mdir)
+                self.assertTrue(rm3._enter_handover_locked(mr3, "Undock Phoebe 3.", source="stdout"))
+                mr3.pending_handover_next_script = "missions/orion_3_ft1/orion_3_ft1_phoebe.py"
+                self.assertTrue(rm3._enter_handover_locked(mr3, "Undock Phoebe 3.", source="logfile"))
+                self.assertEqual(
+                    mr3.info.handover_next_script, "missions/orion_3_ft1/orion_3_ft1_phoebe.py"
+                )
+                self.assertIsNone(mr3.pending_handover_next_script)
+
+                # 4. Traversal / missing script still enters HANDOVER with handover_next_script=None
+                for bad_ref in ("../outside.py", "missing_child.py"):
+                    with self.subTest(bad_ref=bad_ref):
+                        rm_bad = runner.RunManager(telemetry=MagicMock())
+                        mr_bad = self._make_managed_run(rm_bad, paths["parent"], mdir)
+                        rm_bad._append_log_locked(
+                            mr_bad, level="PROMPT", source="mission", message=f"NEXT SCRIPT: {bad_ref}"
+                        )
+                        _, ch_bad = rm_bad._append_log_locked(
+                            mr_bad,
+                            level="PROMPT",
+                            source="mission",
+                            message="PLAYER ACTION REQUIRED: Check state.",
+                        )
+                        self.assertTrue(ch_bad)
+                        self.assertEqual(mr_bad.info.status, "HANDOVER")
+                        self.assertEqual(mr_bad.info.handover_prompt, "Check state.")
+                        self.assertIsNone(mr_bad.info.handover_next_script)
+
+    def test_handover_clears_on_continue_take_control_abort_and_no_stale_leak(self) -> None:
+        from unittest.mock import MagicMock
+        from mc.server import runner
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = self._make_mission_tree(root)
+            mdir = root / "missions"
+
+            with patch.object(runner, "MISSIONS_DIR", mdir):
+                # 1. continue_run clears fields AND deduped companion echo does not leak to next handover
+                rm = runner.RunManager(telemetry=MagicMock())
+                mr = self._make_managed_run(rm, paths["parent"], mdir)
+                fake_proc = MagicMock()
+                fake_proc.poll.return_value = None
+                mr.proc = fake_proc
+
+                rm._record_next_script_locked(mr, "orion_3_ft1_phoebe.py")
+                self.assertTrue(rm._enter_handover_locked(mr, "Undock Phoebe 3.", source="stdout"))
+                self.assertEqual(
+                    mr.info.handover_next_script, "missions/orion_3_ft1/orion_3_ft1_phoebe.py"
+                )
+
+                snap = rm.continue_run("r1")
+                self.assertEqual(snap.status, "RUNNING")
+                self.assertIsNone(snap.handover_prompt)
+                self.assertIsNone(snap.handover_next_script)
+                self.assertIsNone(mr.pending_handover_next_script)
+
+                # Delayed logfile echo of the same handover must be deduped & clear pending_handover_next_script
+                rm._append_log_locked(
+                    mr, level="PROMPT", source="mission", message="NEXT SCRIPT: orion_3_ft1_phoebe.py"
+                )
+                _, ch_echo = rm._append_log_locked(
+                    mr, level="PROMPT", source="mission", message="PLAYER ACTION REQUIRED: Undock Phoebe 3."
+                )
+                self.assertFalse(ch_echo)
+                self.assertIsNone(mr.pending_handover_next_script)
+
+                # Subsequent handover with no NEXT SCRIPT must stay None
+                _, ch_next = rm._append_log_locked(
+                    mr, level="PROMPT", source="mission", message="PLAYER ACTION REQUIRED: Dock and continue."
+                )
+                self.assertTrue(ch_next)
+                self.assertEqual(mr.info.status, "HANDOVER")
+                self.assertIsNone(mr.info.handover_next_script)
+
+                # 2. take_control clears handover_next_script & pending_handover_next_script
+                mr.info.handover_next_script = "missions/orion_3_ft1/orion_3_ft1_phoebe.py"
+                mr.pending_handover_next_script = "missions/orion_3_ft1/orion_3_ft1_phoebe.py"
+                with patch.object(runner.RunManager, "_terminate_proc"):
+                    snap_tc = rm.take_control("r1")
+                self.assertEqual(snap_tc.status, "MANUAL")
+                self.assertIsNone(snap_tc.handover_prompt)
+                self.assertIsNone(snap_tc.handover_next_script)
+                self.assertIsNone(mr.pending_handover_next_script)
+
+                # 3. abort_run clears handover_next_script & pending_handover_next_script
+                telem = MagicMock()
+                telem.disarm_vessel_krpc.return_value = (True, "Disarmed.")
+                rm_ab = runner.RunManager(telemetry=telem)
+                mr_ab = self._make_managed_run(rm_ab, paths["parent"], mdir)
+                mr_ab.info.status = "HANDOVER"
+                mr_ab.info.handover_prompt = "Undock."
+                mr_ab.info.handover_next_script = "missions/orion_3_ft1/orion_3_ft1_phoebe.py"
+                mr_ab.pending_handover_next_script = "missions/orion_3_ft1/orion_3_ft1_phoebe.py"
+                with patch.object(runner.RunManager, "_terminate_proc"):
+                    snap_ab, ok_ab, _ = rm_ab.abort_run("r1")
+                self.assertTrue(ok_ab)
+                self.assertEqual(snap_ab.status, "ABORTED")
+                self.assertIsNone(snap_ab.handover_prompt)
+                self.assertIsNone(snap_ab.handover_next_script)
+                self.assertIsNone(mr_ab.pending_handover_next_script)
+
+    def test_subprocess_end_to_end_stdout_and_logfile_handover(self) -> None:
+        import sys
+        import time
+        from unittest.mock import MagicMock
+        from mc.server import models, runner
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            mdir = root / "missions"
+            folder = mdir / "orion_3_ft1"
+            folder.mkdir(parents=True)
+            log_dir = root / "logs" / "runs"
+
+            # Parent 1: writes both OOPS_LOG_PATH and stdout (matches real FSW wire contract)
+            parent_both = folder / "orion_3_ft1.py"
+            parent_both.write_text(
+                "import os, sys\n"
+                "lp = os.environ['OOPS_LOG_PATH']\n"
+                "with open(lp, 'a', encoding='utf-8') as fh:\n"
+                "    fh.write('2026-12-22 05:00:00 PROMPT [oops.mission] NEXT SCRIPT: orion_3_ft1_phoebe.py\\n')\n"
+                "    fh.write('2026-12-22 05:00:00 PROMPT [oops.mission] PLAYER ACTION REQUIRED: Undock Phoebe 3.\\n')\n"
+                "print('[PROMPT] NEXT SCRIPT: orion_3_ft1_phoebe.py', flush=True)\n"
+                "print('[PROMPT] PLAYER ACTION REQUIRED: Undock Phoebe 3.', flush=True)\n"
+                "sys.stdin.readline()\n",
+                encoding="utf-8",
+            )
+            # Parent 2: stdout-only (exercises _watch_subprocess stdout capture)
+            parent_stdout = folder / "stdout_only.py"
+            parent_stdout.write_text(
+                "import sys\n"
+                "print('[PROMPT] NEXT SCRIPT: orion_3_ft1_phoebe.py', flush=True)\n"
+                "print('[PROMPT] PLAYER ACTION REQUIRED: Launch lander now.', flush=True)\n"
+                "sys.stdin.readline()\n",
+                encoding="utf-8",
+            )
+            child = folder / "orion_3_ft1_phoebe.py"
+            child.write_text("print('child ok', flush=True)\n", encoding="utf-8")
+
+            rm = runner.RunManager(telemetry=MagicMock())
+            with (
+                patch.object(runner, "ROOT", root),
+                patch.object(runner, "MISSIONS_DIR", mdir),
+                patch.object(runner, "RUN_LOGS_DIR", log_dir),
+                patch.object(runner, "PYTHON", sys.executable),
+            ):
+                try:
+                    for ref in ("orion_3_ft1/orion_3_ft1.py", "orion_3_ft1/stdout_only.py"):
+                        with self.subTest(ref=ref):
+                            started = rm.start_run(models.StartRunRequest(script=ref))
+                            deadline = time.monotonic() + 5.0
+                            cur = started
+                            while time.monotonic() < deadline:
+                                cur = rm.get_run(started.run_id)
+                                assert cur is not None
+                                if cur.status == "HANDOVER" and cur.handover_next_script is not None:
+                                    break
+                                time.sleep(0.02)
+                            self.assertEqual(cur.status, "HANDOVER")
+                            self.assertEqual(
+                                cur.handover_next_script, "missions/orion_3_ft1/orion_3_ft1_phoebe.py"
+                            )
+                            # Launching the returned handover_next_script works while parent is in HANDOVER
+                            child_run = rm.start_run(
+                                models.StartRunRequest(script=cur.handover_next_script)
+                            )
+                            self.assertEqual(child_run.script_path, cur.handover_next_script)
+                            child_deadline = time.monotonic() + 5.0
+                            while time.monotonic() < child_deadline:
+                                c_cur = rm.get_run(child_run.run_id)
+                                assert c_cur is not None
+                                if c_cur.status == "DONE":
+                                    break
+                                time.sleep(0.02)
+                            self.assertEqual(rm.get_run(child_run.run_id).status, "DONE")
+
+                            resumed = rm.continue_run(started.run_id)
+                            self.assertEqual(resumed.status, "RUNNING")
+                            self.assertIsNone(resumed.handover_next_script)
+
+                            done_deadline = time.monotonic() + 5.0
+                            while time.monotonic() < done_deadline:
+                                p_cur = rm.get_run(started.run_id)
+                                assert p_cur is not None
+                                if p_cur.status == "DONE":
+                                    break
+                                time.sleep(0.02)
+                            p_final = rm.get_run(started.run_id)
+                            assert p_final is not None
+                            self.assertEqual(p_final.status, "DONE")
+                            self.assertIsNone(p_final.handover_next_script)
+                finally:
+                    rm.shutdown()
+
+
 if __name__ == "__main__":
     unittest.main()

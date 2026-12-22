@@ -158,6 +158,7 @@ class RunInfo(BaseModel):
     from_step: str | None = None
     flags: list[str] = Field(default_factory=list)
     handover_prompt: str | None = None
+    handover_next_script: str | None = None
     closed: bool = False
 
 
