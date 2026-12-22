@@ -1068,6 +1068,24 @@ def capture(
     arm_stage(craft, actor, passive=passive, disable_crossfeed=True)
 
     if warp_to_soi and craft.body_name.lower() != bspec.name.lower():
+        nxt = getattr(craft.vessel.orbit, "next_orbit", None)
+        nxt_body = getattr(getattr(nxt, "body", None), "name", None)
+        if nxt_body is None or nxt_body.lower() != bspec.name.lower():
+            log.info(
+                "No %s SOI encounter on current trajectory (next_orbit=%s) — running course correction to %.0f km Pe.",
+                bspec.name,
+                nxt_body or "None",
+                target_alt_km,
+            )
+            sc_bodies = getattr(craft.ctx.sc, "bodies", None)
+            if isinstance(sc_bodies, dict) and bspec.name in sc_bodies:
+                craft.ctx.sc.target_body = sc_bodies[bspec.name]
+                if not craft.mission.dry_run:
+                    time.sleep(0.2)
+            craft.require(
+                craft.course_correction(target_alt_km, max_dv_ms=max_dv_ms),
+                f"{actor.name} course correction to {bspec.name} ({target_alt_km:.0f} km Pe)",
+            )
         craft.warp_to_soi(bspec.name)
 
     if craft.body_name.lower() != bspec.name.lower():
@@ -1076,7 +1094,17 @@ def capture(
     orb = craft.vessel.orbit
     pe_km = float(orb.periapsis_altitude) / 1000.0
     ecc = float(orb.eccentricity)
-    if ecc >= 1.0 and (pe_km < bspec.atmo_depth_km + 5.0 or abs(pe_km - target_alt_km) > max(5.0, 0.15 * target_alt_km)):
+    raw_alt = None
+    try:
+        raw_alt = getattr(craft.vessel.flight(), "mean_altitude", None)
+    except Exception:
+        pass
+    if isinstance(raw_alt, (int, float)) and not isinstance(raw_alt, bool) and math.isfinite(float(raw_alt)):
+        alt_now_km = float(raw_alt) / 1000.0
+    else:
+        alt_now_km = float(orb.apoapsis_altitude) / 1000.0 if ecc < 1.0 else float("inf")
+    pe_needs_trim = pe_km < bspec.atmo_depth_km + 5.0 or abs(pe_km - target_alt_km) > max(5.0, 0.15 * target_alt_km)
+    if (ecc >= 1.0 or (ecc >= 0.7 and alt_now_km > target_alt_km * 3.0)) and pe_needs_trim:
         craft.require(
             craft.change_periapsis(target_alt_km, at="x_from_now", lead_time=60.0, max_dv_ms=max_dv_ms),
             f"{actor.name} SOI periapsis trim to {target_alt_km:.0f} km ({bspec.name})",
@@ -1160,6 +1188,53 @@ def land(
             use_rcs=use_rcs,
         ),
         f"{actor.name} landing on {bspec.name}",
+    )
+
+
+def hop(
+    craft: Craft,
+    body: str,
+    *,
+    actor: StageSpec,
+    passive: StageSpec | Sequence[StageSpec] = (),
+    lat: float,
+    lon: float,
+    touchdown_speed: float | None = None,
+    clearance_m: float = 60.0,
+    max_dv_ms: float | None = None,
+    autowarp: bool = True,
+) -> None:
+    """Validate airless landability and gravity, arm `actor`, and fly a suborbital hop to `(lat, lon)`."""
+    bspec = body_spec(body)
+    if bspec is None:
+        craft.abort(f"Unknown body '{body}' for hop.")
+    assert bspec is not None
+    if not bspec.landable:
+        craft.abort(f"Body '{bspec.name}' is not landable.")
+    if bspec.has_atmosphere:
+        craft.abort(f"Body '{bspec.name}' has an atmosphere (hop requires an airless body).")
+    if actor.lander is None:
+        craft.abort(f"Stage '{actor.name}' is not LanderCapable for hop on {bspec.name}.")
+    assert actor.lander is not None
+
+    body_g = bspec.surface_gravity / _G0
+    if body_g > actor.lander.max_surface_g:
+        craft.abort(
+            f"Body '{bspec.name}' gravity ({body_g:.2f} g) exceeds {actor.name} limit ({actor.lander.max_surface_g:.2f} g)."
+        )
+
+    arm_stage(craft, actor, passive=passive, disable_crossfeed=True)
+    td_speed = float(touchdown_speed) if touchdown_speed is not None else actor.lander.hop_touchdown_speed_ms
+    craft.require(
+        craft.hop_to(
+            lat,
+            lon,
+            touchdown_speed=td_speed,
+            clearance_m=clearance_m,
+            max_dv_ms=max_dv_ms,
+            autowarp=autowarp,
+        ),
+        f"{actor.name} hop on {bspec.name}",
     )
 
 

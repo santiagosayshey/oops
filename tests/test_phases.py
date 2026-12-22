@@ -385,6 +385,20 @@ class TestPhaseHelpers(unittest.TestCase):
         self.assertIs(ctx.vessel.parts.controlling, probe)
         ev_disable.trigger.assert_called_once()
 
+    def test_athena3_sm_activates_pavonis_mounted_on_engine_plate2(self) -> None:
+        self.assertIsNone(specs.ATHENA_3_SM.engine_parent)
+        self.assertEqual(specs.ATHENA_3_SM.deploy_parent_parts, ("hydrogen-25-2",))
+
+        pod = _make_part("command-25-1")
+        pavonis = _make_engine("cryoengine-pavonis-1", parent_name="EnginePlate2", stage=3, active=False)
+        terrier = _make_engine("liquidEngine3.v2", parent_name="EnginePlate2", stage=2, active=True)
+        craft, _, ctx = _make_craft(parts=[pod], engines=[pavonis, terrier])
+
+        phases.arm_stage(craft, specs.ATHENA_3_SM, passive=(specs.PHOEBE_3_DESCENT,))
+        self.assertTrue(pavonis.active)
+        self.assertFalse(terrier.active)
+        self.assertIs(ctx.vessel.parts.controlling, pod)
+
     def test_deploy_stages_partial_parent_scoped_leaves_phoebe_stowed(self) -> None:
         sp_athena = SimpleNamespace(
             deployable=True,
@@ -570,6 +584,7 @@ class TestPhaseOperations(unittest.TestCase):
             ecc=1.4,
             inc_deg=2.0,
         )
+        ctx.vessel.orbit.next_orbit = SimpleNamespace(body=SimpleNamespace(name="Minmus"))
 
         def _enter_minmus(_body: str) -> None:
             ctx.vessel.orbit.body.name = "Minmus"
@@ -596,6 +611,75 @@ class TestPhaseOperations(unittest.TestCase):
         m_ap.assert_called_once_with(600.0, at="periapsis", max_dv_ms=400.0)
         m_inc.assert_called_once_with(85.0, at="eq_highest_ad", max_dv_ms=400.0)
         m_circ.assert_called_once_with(at="periapsis", max_dv_ms=400.0)
+
+    @patch("fsw.phases.time.sleep", return_value=None)
+    def test_capture_course_correction_fallback_and_elliptical_return_pe_trim(self, _mock_sleep: MagicMock) -> None:
+        # 1. No Minmus encounter on next_orbit -> runs guarded course_correction before warp_to_soi.
+        craft_cc, _, ctx_cc = _make_craft(
+            body_name="Kerbin",
+            pe_m=45_000.0,
+            ap_m=-200_000.0,
+            ecc=1.3,
+        )
+        minmus_body = MagicMock(name="MinmusBody")
+        ctx_cc.sc.bodies = {"Minmus": minmus_body}
+        ctx_cc.vessel.orbit.next_orbit = None
+
+        call_order: list[str] = []
+
+        def _do_cc(pe_km: float, *, max_dv_ms=None, max_wait_s=None):
+            call_order.append(f"cc:{pe_km}:{max_dv_ms}")
+            ctx_cc.vessel.orbit.next_orbit = SimpleNamespace(body=SimpleNamespace(name="Minmus"))
+            return Ok("cc")
+
+        def _do_warp(body: str) -> None:
+            call_order.append(f"warp:{body}")
+            ctx_cc.vessel.orbit.body.name = body
+
+        with (
+            patch.object(craft_cc, "course_correction", side_effect=_do_cc) as m_cc,
+            patch.object(craft_cc, "warp_to_soi", side_effect=_do_warp) as m_warp,
+            patch.object(craft_cc, "circularize", return_value=Ok("circ")) as m_circ,
+        ):
+            phases.capture(craft_cc, "Minmus", actor=specs.ATHENA_3_SM, alt_km=45.0, max_dv_ms=250.0)
+
+        self.assertIs(ctx_cc.sc.target_body, minmus_body)
+        self.assertEqual(call_order, ["cc:45.0:250.0", "warp:Minmus"])
+        m_cc.assert_called_once_with(45.0, max_dv_ms=250.0)
+        m_warp.assert_called_once_with("Minmus")
+        m_circ.assert_called_once_with(at="periapsis", max_dv_ms=250.0)
+
+        # 2. Elliptical moon return (ecc=0.96, high altitude far above target Pe) trims drifted Kerbin Pe cleanly.
+        craft_ret, _, ctx_ret = _make_craft(
+            body_name="Kerbin",
+            pe_m=32_000.0,
+            ap_m=46_000_000.0,
+            ecc=0.96,
+        )
+        ctx_ret.vessel.flight.return_value.mean_altitude = 42_000_000.0
+        with (
+            patch.object(craft_ret, "change_periapsis", return_value=Ok("pe")) as m_pe_ret,
+            patch.object(craft_ret, "circularize", return_value=Ok("circ")) as m_circ_ret,
+        ):
+            phases.capture(craft_ret, "Kerbin", actor=specs.ATHENA_3_SM, alt_km=122.0, max_dv_ms=950.0)
+        m_pe_ret.assert_called_once_with(122.0, at="x_from_now", lead_time=60.0, max_dv_ms=950.0)
+        m_circ_ret.assert_called_once_with(at="periapsis", max_dv_ms=950.0)
+
+        # 3. Elliptical orbit already close to Pe (alt_now_km <= 3 * alt_km) skips x_from_now Pe trim.
+        craft_low, _, ctx_low = _make_craft(
+            body_name="Kerbin",
+            pe_m=85_000.0,
+            ap_m=46_000_000.0,
+            ecc=0.96,
+        )
+        ctx_low.vessel.flight.return_value.mean_altitude = 180_000.0
+        with (
+            patch.object(craft_low, "change_periapsis", return_value=Ok("pe")) as m_pe_low,
+            patch.object(craft_low, "circularize", return_value=Ok("circ")) as m_circ_low,
+        ):
+            phases.capture(craft_low, "Kerbin", actor=specs.ATHENA_3_SM, alt_km=122.0, max_dv_ms=950.0)
+        m_pe_low.assert_not_called()
+        m_circ_low.assert_called_once_with(at="periapsis", max_dv_ms=950.0)
 
     def test_land_rejects_jool_high_g_and_non_lander(self) -> None:
         craft, _, _ = _make_craft(body_name="Jool")
@@ -624,6 +708,57 @@ class TestPhaseOperations(unittest.TestCase):
             touchdown_speed=0.5,
             use_rcs=False,
         )
+
+    def test_hop_nominal_and_rejects_atmosphere_high_g_and_non_lander(self) -> None:
+        from fsw import hop as top_level_hop
+
+        self.assertIs(top_level_hop, phases.hop)
+
+        desc_eng = _make_engine("liquidEngine3.v2", parent_name="EnginePlate2", stage=2, active=False)
+        asc_eng = _make_engine("liquidEngine3.v2", parent_name="EnginePlate1p5", stage=0, active=True)
+        pod = _make_part("mk1-3pod")
+        craft_m, _, _ = _make_craft(
+            body_name="Minmus",
+            situation="landed",
+            parts=[pod],
+            engines=[desc_eng, asc_eng],
+        )
+        with patch.object(craft_m, "hop_to", return_value=Ok("hopped")) as m_hop:
+            phases.hop(
+                craft_m,
+                "Minmus",
+                actor=specs.PHOEBE_3_DESCENT,
+                passive=specs.PHOEBE_3_ASCENT,
+                lat=12.5,
+                lon=48.0,
+                clearance_m=80.0,
+                max_dv_ms=220.0,
+            )
+        self.assertTrue(desc_eng.active)
+        self.assertFalse(asc_eng.active)
+        m_hop.assert_called_once_with(
+            12.5,
+            48.0,
+            touchdown_speed=0.6,
+            clearance_m=80.0,
+            max_dv_ms=220.0,
+            autowarp=True,
+        )
+
+        # Rejects atmosphere (Kerbin / Duna), non-landable (Jool), high-G airless (Tylo), and non-lander.
+        craft_err, _, _ = _make_craft(body_name="Kerbin")
+        with self.assertRaises(MissionAbort):
+            phases.hop(craft_err, "Kerbin", actor=specs.PHOEBE_3_DESCENT, lat=0.0, lon=0.0)
+        with self.assertRaises(MissionAbort):
+            phases.hop(craft_err, "Duna", actor=specs.PHOEBE_3_DESCENT, lat=0.0, lon=0.0)
+        with self.assertRaises(MissionAbort):
+            phases.hop(craft_err, "Jool", actor=specs.PHOEBE_3_DESCENT, lat=0.0, lon=0.0)
+
+        light_lander = specs.StageSpec(name="Tiny Hopper", lander=specs.LanderCapable(max_surface_g=0.5))
+        with self.assertRaises(MissionAbort):
+            phases.hop(craft_err, "Tylo", actor=light_lander, lat=0.0, lon=0.0)
+        with self.assertRaises(MissionAbort):
+            phases.hop(craft_err, "Minmus", actor=specs.ATHENA_3_SM, lat=0.0, lon=0.0)
 
     @patch("fsw.phases.time.sleep", return_value=None)
     def test_rendezvous_opens_shield_and_handles_rcs_vs_passive_dock(self, _mock_sleep: MagicMock) -> None:

@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import krpc
 
-from fsw import bodies, geo, hopper, maneuver, payload, reentry, rendezvous, science
+from fsw import bodies, connection, geo, hopper, maneuver, payload, reentry, rendezvous, science
 from fsw.craft import Craft
 from fsw.mission import MissionAbort
 from fsw.outcomes import Failed, Ok
@@ -657,6 +657,44 @@ class TestManeuver(unittest.TestCase):
         self.assertIn("opposes net active thrust", err.reason)
         node.remove.assert_called_once()
         self.assertEqual(ctx.vessel.control.throttle, 0.0)
+
+
+class TestConnection(unittest.TestCase):
+    def test_stage_dv_ms_falls_through_when_current_stage_is_zero(self) -> None:
+        ctx = _make_ctx()
+        ctx.conn.kerbal_engineer_redux.available = True
+        ctx.vessel.control.current_stage = 3
+        ctx.conn.kerbal_engineer_redux.stages.return_value = [
+            SimpleNamespace(number=0, delta_v=1850.0, total_delta_v=3090.0),
+            SimpleNamespace(number=2, delta_v=1240.0, total_delta_v=3090.0),
+            SimpleNamespace(number=3, delta_v=0.0, total_delta_v=3090.0),
+        ]
+
+        # Active Descent Terriers in stage 2 while current_stage=3 (decoupled EnginePlate2, 0.0 dV) -> returns 1240.0.
+        desc_eng = SimpleNamespace(active=True, part=SimpleNamespace(stage=2))
+        asc_eng = SimpleNamespace(active=False, part=SimpleNamespace(stage=0))
+        ctx.vessel.parts.engines = [desc_eng, asc_eng]
+        self.assertAlmostEqual(connection.stage_dv_ms(ctx, total=False), 1240.0)
+
+        # Active Ascent Terrier in stage 0 while current_stage=3 -> prefers active engine stage (1850.0).
+        desc_eng.active = False
+        asc_eng.active = True
+        self.assertAlmostEqual(connection.stage_dv_ms(ctx, total=False), 1850.0)
+
+        # No active engines while current_stage=3 is 0.0 -> falls back to highest-numbered non-zero stage (1240.0).
+        asc_eng.active = False
+        self.assertAlmostEqual(connection.stage_dv_ms(ctx, total=False), 1240.0)
+
+        # Normal case: current_stage=2 has positive dV -> returns directly.
+        ctx.vessel.control.current_stage = 2
+        self.assertAlmostEqual(connection.stage_dv_ms(ctx, total=False), 1240.0)
+
+        # All-zero stages return 0.0 cleanly.
+        ctx.conn.kerbal_engineer_redux.stages.return_value = [
+            SimpleNamespace(number=2, delta_v=0.0, total_delta_v=0.0),
+            SimpleNamespace(number=3, delta_v=0.0, total_delta_v=0.0),
+        ]
+        self.assertEqual(connection.stage_dv_ms(ctx, total=False), 0.0)
 
 
 class TestCraft(unittest.TestCase):

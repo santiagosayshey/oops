@@ -82,8 +82,27 @@ def stage_dv_ms(
         for s in stages:
             if int(s.number) == cur:
                 dv = float(s.delta_v)
-                return max(0.0, dv) if math.isfinite(dv) else 0.0
-        for s in reversed(stages):
+                if math.isfinite(dv) and dv > 0.0:
+                    return dv
+                break
+        ordered = sorted(stages, key=lambda s: int(s.number), reverse=True)
+        active_stages: set[int] = set()
+        try:
+            for eng in getattr(getattr(v, "parts", None), "engines", ()) or ():
+                if getattr(eng, "active", False) is True:
+                    part = getattr(eng, "part", None)
+                    st_num = getattr(part, "stage", None)
+                    if isinstance(st_num, int) and not isinstance(st_num, bool):
+                        active_stages.add(st_num)
+        except Exception:
+            pass
+        if active_stages:
+            for s in ordered:
+                if int(s.number) in active_stages:
+                    dv = float(s.delta_v)
+                    if math.isfinite(dv) and dv > 0.0:
+                        return dv
+        for s in ordered:
             dv = float(s.delta_v)
             if math.isfinite(dv) and dv > 0.0:
                 return dv
