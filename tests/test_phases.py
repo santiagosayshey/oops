@@ -15,7 +15,7 @@ from fsw import bodies, maneuver, phases, specs
 from fsw.craft import Craft
 from fsw.fleet.helios2 import Helios2
 from fsw.mission import Mission, MissionAbort
-from fsw.outcomes import Ok
+from fsw.outcomes import Failed, Ok
 
 
 class _MockPart:
@@ -681,6 +681,81 @@ class TestPhaseOperations(unittest.TestCase):
         m_pe_low.assert_not_called()
         m_circ_low.assert_called_once_with(at="periapsis", max_dv_ms=950.0)
 
+    @patch("fsw.phases.time.sleep", return_value=None)
+    def test_capture_midcourse_pe_trim_on_existing_encounter(self, _mock_sleep: MagicMock) -> None:
+        # 1. Existing Minmus encounter with high Pe (700 km > 3 * 45 km) runs mid-course trim before warp_to_soi.
+        craft_hi, _, ctx_hi = _make_craft(body_name="Kerbin", pe_m=45_000.0, ap_m=-200_000.0, ecc=1.3)
+        minmus_body = MagicMock(name="MinmusBody")
+        ctx_hi.sc.bodies = {"Minmus": minmus_body}
+        ctx_hi.vessel.orbit.next_orbit = SimpleNamespace(
+            body=SimpleNamespace(name="Minmus"),
+            periapsis_altitude=700_000.0,
+        )
+
+        call_order: list[str] = []
+
+        def _trim_ok(pe_km: float, *, max_dv_ms=None, max_wait_s=None):
+            call_order.append(f"cc:{pe_km}:{max_dv_ms}")
+            return Ok("trimmed")
+
+        def _warp_hi(body: str) -> None:
+            call_order.append(f"warp:{body}")
+            ctx_hi.vessel.orbit.body.name = body
+
+        with (
+            patch.object(craft_hi, "course_correction", side_effect=_trim_ok) as m_cc,
+            patch.object(craft_hi, "warp_to_soi", side_effect=_warp_hi) as m_warp,
+            patch.object(craft_hi, "circularize", return_value=Ok("circ")),
+        ):
+            phases.capture(craft_hi, "Minmus", actor=specs.ATHENA_3_SM, alt_km=45.0, max_dv_ms=450.0)
+
+        self.assertIs(ctx_hi.sc.target_body, minmus_body)
+        self.assertEqual(call_order, ["cc:45.0:450.0", "warp:Minmus"])
+        m_cc.assert_called_once_with(45.0, max_dv_ms=450.0)
+        m_warp.assert_called_once_with("Minmus")
+
+        # 2. Failed or raising mid-course trim on an existing encounter warns and continues to warp_to_soi.
+        for trim_effect in (Failed("MJ warning"), RuntimeError("MechJeb warning")):
+            craft_warn, _, ctx_warn = _make_craft(body_name="Kerbin", pe_m=45_000.0, ap_m=-200_000.0, ecc=1.3)
+            ctx_warn.sc.bodies = {"Minmus": minmus_body}
+            ctx_warn.vessel.orbit.next_orbit = SimpleNamespace(
+                body=SimpleNamespace(name="Minmus"),
+                periapsis_altitude=700_000.0,
+            )
+
+            def _warp_warn(body: str, _c=ctx_warn) -> None:
+                _c.vessel.orbit.body.name = body
+
+            cc_kw = {"side_effect": trim_effect} if isinstance(trim_effect, Exception) else {"return_value": trim_effect}
+            with (
+                patch.object(craft_warn, "course_correction", **cc_kw) as m_cc_w,
+                patch.object(craft_warn, "warp_to_soi", side_effect=_warp_warn) as m_warp_w,
+                patch.object(craft_warn, "circularize", return_value=Ok("circ")) as m_circ_w,
+            ):
+                phases.capture(craft_warn, "Minmus", actor=specs.ATHENA_3_SM, alt_km=45.0, max_dv_ms=450.0)
+            m_cc_w.assert_called_once_with(45.0, max_dv_ms=450.0)
+            m_warp_w.assert_called_once_with("Minmus")
+            m_circ_w.assert_called_once_with(at="periapsis", max_dv_ms=450.0)
+
+        # 3. Existing Minmus encounter already within [0.5x, 3.0x] skips mid-course trim.
+        craft_in, _, ctx_in = _make_craft(body_name="Kerbin", pe_m=45_000.0, ap_m=-200_000.0, ecc=1.3)
+        ctx_in.vessel.orbit.next_orbit = SimpleNamespace(
+            body=SimpleNamespace(name="Minmus"),
+            periapsis_altitude=60_000.0,
+        )
+
+        def _warp_in(body: str) -> None:
+            ctx_in.vessel.orbit.body.name = body
+
+        with (
+            patch.object(craft_in, "course_correction") as m_cc_in,
+            patch.object(craft_in, "warp_to_soi", side_effect=_warp_in) as m_warp_in,
+            patch.object(craft_in, "circularize", return_value=Ok("circ")),
+        ):
+            phases.capture(craft_in, "Minmus", actor=specs.ATHENA_3_SM, alt_km=45.0, max_dv_ms=450.0)
+        m_cc_in.assert_not_called()
+        m_warp_in.assert_called_once_with("Minmus")
+
     def test_land_rejects_jool_high_g_and_non_lander(self) -> None:
         craft, _, _ = _make_craft(body_name="Jool")
         with self.assertRaises(MissionAbort):
@@ -768,6 +843,12 @@ class TestPhaseOperations(unittest.TestCase):
             state=SimpleNamespace(name="ready"),
             part=_make_part("dockingPort1", title="Shielded Port"),
         )
+        shielded_actor = specs.StageSpec(
+            name="Shielded Lander",
+            engine_part="liquidEngine3.v2",
+            engine_parent="EnginePlate1p5",
+            docking=specs.DockingCapable(port_part="dockingPort1", shielded=True, has_rcs=True),
+        )
         asc_eng = _make_engine("liquidEngine3.v2", parent_name="EnginePlate1p5", active=True)
         craft, _, _ = _make_craft(body_name="Minmus", parts=[dp.part], engines=[asc_eng], docking_ports=[dp])
 
@@ -775,7 +856,7 @@ class TestPhaseOperations(unittest.TestCase):
             patch.object(craft, "rendezvous", return_value=Ok("100 m")) as m_rdv,
             patch.object(craft, "dock_with", return_value=Ok("docked")) as m_dock,
         ):
-            phases.rendezvous(craft, "Orion 3", actor=specs.PHOEBE_3_ASCENT, dock=True)
+            phases.rendezvous(craft, "Orion 3", actor=shielded_actor, dock=True)
 
         self.assertFalse(dp.shielded)
         self.assertFalse(asc_eng.active)
@@ -1109,7 +1190,7 @@ class TestVerifyContract(unittest.TestCase):
                 _make_part("CargoStorageUnit"),
                 _make_part("restock-leg-2-rigid"),
                 _make_part("science.module"),
-                _make_part("dockingPort1"),
+                _make_part("dockingPort2"),
             ])
             engines.append(_make_engine("liquidEngine3.v2", parent_name="EnginePlate2", stage=2))
             engines.append(_make_engine("liquidEngine3.v2", parent_name="EnginePlate1p5", stage=1))
@@ -1249,6 +1330,56 @@ class TestVerifyContract(unittest.TestCase):
         with patch("fsw.craft.stage_dv_ms", side_effect=lambda _ctx, total=False, **_kw: 3900.0 if total else 2100.0):
             issues = phases.verify_contract(craft, abort_on_fail=False)
         self.assertTrue(any("Total KER dV 3900 m/s below required 4450 m/s" in i for i in issues), issues)
+
+    def test_stock_vacuum_dv_passes_kerbin_pad_sl_ker_and_enforces_vac_floor_and_s1_limit(self) -> None:
+        # 1. Kerbin pad: KER reports sea-level 3148 m/s (vacuum upper stages choked at 1 atm),
+        #    stock kRPC Vessel.vacuum_delta_v reports 6635 m/s >= 4300 m/s required -> PASSES!
+        craft_go, _ = self._build_kronos_orion_pad(
+            include_phoebe=True,
+            payload_mass_t=38.0,
+            crew_count=0,
+            cm_crew=(),
+            crew_range=(0, 0),
+            extra_lv_dv_ms=650.0,
+        )
+        craft_go.vessel.orbit.body.has_atmosphere = True
+        craft_go.vessel.vacuum_delta_v = 6635.0
+        craft_go.vessel.stages = [
+            SimpleNamespace(number=5, vacuum_delta_v=2360.0),
+            SimpleNamespace(number=4, vacuum_delta_v=2200.0),
+            SimpleNamespace(number=3, vacuum_delta_v=2075.0),
+        ]
+        with patch("fsw.craft.stage_dv_ms", side_effect=lambda _ctx, total=False, **_kw: 3148.0 if total else 2050.0):
+            self.assertEqual(phases.verify_contract(craft_go), [])
+
+        # 2. Both KER (3148 m/s) AND stock vacuum (3950 m/s) below required 4300 m/s -> FAILS!
+        craft_short, _ = self._build_kronos_orion_pad(
+            include_phoebe=True,
+            payload_mass_t=38.0,
+            crew_count=0,
+            cm_crew=(),
+            crew_range=(0, 0),
+            extra_lv_dv_ms=650.0,
+        )
+        craft_short.vessel.orbit.body.has_atmosphere = True
+        craft_short.vessel.vacuum_delta_v = 3950.0
+        craft_short.vessel.stages = [SimpleNamespace(number=5, vacuum_delta_v=2360.0)]
+        with patch("fsw.craft.stage_dv_ms", side_effect=lambda _ctx, total=False, **_kw: 3148.0 if total else 2050.0):
+            issues_short = phases.verify_contract(craft_short, abort_on_fail=False)
+        self.assertTrue(any("Total Vac dV 3950 m/s below required 4300 m/s" in i for i in issues_short), issues_short)
+
+        # 3. Stock S1 vacuum dV (3450 m/s) catches orbital S1 even when KER sea-level S1 reports 2850 m/s!
+        craft_s1, _ = self._build_titan_athena_pad(payload_mass_t=90.0, allow_orbital_s1=False)
+        craft_s1.vessel.orbit.body.has_atmosphere = True
+        craft_s1.vessel.vacuum_delta_v = 6800.0
+        craft_s1.vessel.stages = [
+            SimpleNamespace(number=8, vacuum_delta_v=2050.0),
+            SimpleNamespace(number=7, vacuum_delta_v=1400.0),
+            SimpleNamespace(number=6, vacuum_delta_v=3350.0),
+        ]
+        with patch("fsw.craft.stage_dv_ms", side_effect=lambda _ctx, total=False, **_kw: 5200.0 if total else 2850.0):
+            issues_s1 = phases.verify_contract(craft_s1, abort_on_fail=False)
+        self.assertTrue(any("Stage 1 dV 3450 m/s exceeds suborbital limit" in i for i in issues_s1), issues_s1)
 
     def test_wrong_crew_count_and_passenger_pod_seating_caught(self) -> None:
         # Total crew = 2 when contract requires (4, 4).

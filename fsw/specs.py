@@ -478,11 +478,11 @@ PHOEBE_3_ASCENT = StageSpec(
     engine_parent="EnginePlate1p5",
     interstage_decoupler="EnginePlate1p5",
     decoupler_neighbor="Size1p5.Tank.01",
-    marker_parts=("mk1-3pod", "dockingPort1", "Size1p5.Tank.02", "Size1p5.Tank.01"),
+    marker_parts=("mk1-3pod", "Size1p5.Tank.02", "Size1p5.Tank.01"),
     deploy_parent_parts=("Size1p5.Tank.02",),
     wet_mass_t=7.763,
     dry_mass_t=4.463,
-    docking=DockingCapable(port_part="dockingPort1", shielded=True, has_rcs=True),
+    docking=DockingCapable(port_part="dockingPort2", shielded=False, has_rcs=True),
     lander=LanderCapable(
         max_surface_g=2.0,
         ascent_floor_dv_ms=600.0,

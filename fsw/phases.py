@@ -9,7 +9,9 @@ from typing import Sequence
 from .bodies import body_spec
 from .craft import Craft
 from .log import get_logger
+from .maneuver import clear_nodes
 from .mission import Mission
+from .outcomes import Ok
 from .rendezvous import find_vessel_in_soi
 from .specs import (
     CANONICAL_STAGES,
@@ -484,6 +486,45 @@ def _docking_port_crossfeed_enabled(dp) -> bool:
     return getattr(part, "crossfeed", False) is True
 
 
+def _finite_positive(val: object) -> float:
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        fval = float(val)
+        if math.isfinite(fval) and fval > 0.0:
+            return fval
+    return 0.0
+
+
+def _stock_vacuum_dv(vessel, *, stop_stage: int | None = None) -> tuple[float, float]:
+    """Return stock kRPC (total_vac_dv_ms, s1_vac_dv_ms) from `Vessel.vacuum_delta_v` and `Vessel.stages`."""
+    total_vac = 0.0
+    try:
+        total_vac = _finite_positive(getattr(vessel, "vacuum_delta_v", None))
+    except Exception:
+        total_vac = 0.0
+
+    s1_vac = 0.0
+    try:
+        raw_stages = getattr(vessel, "stages", None)
+        stages = list(raw_stages) if raw_stages is not None else []
+        valid_rows: list[tuple[int, float]] = []
+        for st in stages:
+            raw_num = getattr(st, "number", None)
+            if not (isinstance(raw_num, int) and not isinstance(raw_num, bool)):
+                continue
+            dv = _finite_positive(getattr(st, "vacuum_delta_v", None))
+            if dv > 0.0:
+                valid_rows.append((raw_num, dv))
+        if valid_rows:
+            if stop_stage is not None:
+                s1_vac = sum(dv for num, dv in valid_rows if num > stop_stage)
+            else:
+                s1_vac = max(valid_rows, key=lambda row: row[0])[1]
+    except Exception:
+        s1_vac = 0.0
+
+    return total_vac, s1_vac
+
+
 def resolve_stop_stage(craft: Craft, upper_stage: StageSpec) -> int:
     """Resolve MechJeb `stop_stage` for `upper_stage` from interstage decoupler/neighbor and engine/parent."""
     resolved = _resolve_stop_stage_optional(craft, upper_stage)
@@ -628,17 +669,28 @@ def verify_contract(
                     f"Staging order invalid: {upper_stage.name} stop_stage ({stop_stage}) <= 0 with staged payload above it"
                 )
 
-    # 4. Live KER delta-v closure (non-SSTO rockets).
+    # 4. Live KER / stock vacuum delta-v closure (non-SSTO rockets).
     rem_dv = 0.0
     if lv is not None and lv.launch is not None and not is_ssto:
         try:
-            rem_dv = float(craft.remaining_dv_ms)
+            ker_rem_dv = float(craft.remaining_dv_ms)
         except Exception:
-            rem_dv = 0.0
+            ker_rem_dv = 0.0
+        raw_atmo = getattr(getattr(getattr(v, "orbit", None), "body", None), "has_atmosphere", None)
+        if isinstance(raw_atmo, bool):
+            in_atmosphere = raw_atmo
+        else:
+            cur_bspec = body_spec(craft.body_name)
+            in_atmosphere = bool(cur_bspec.has_atmosphere) if cur_bspec is not None else False
+        stock_vac_dv, stock_s1_vac_dv = (
+            _stock_vacuum_dv(v, stop_stage=stop_stage) if in_atmosphere else (0.0, 0.0)
+        )
+        rem_dv = max(ker_rem_dv, stock_vac_dv)
         req_dv = lv.launch.min_lko_dv_ms + contract.extra_lv_dv_ms
         if rem_dv > 0.0 and rem_dv < req_dv:
+            dv_src = "Vac" if stock_vac_dv > ker_rem_dv else "KER"
             issues.append(
-                f"Total KER dV {rem_dv:.0f} m/s below required {req_dv:.0f} m/s "
+                f"Total {dv_src} dV {rem_dv:.0f} m/s below required {req_dv:.0f} m/s "
                 f"({lv.launch.min_lko_dv_ms:.0f} + {contract.extra_lv_dv_ms:.0f} extra)"
             )
         if len(lv_stages) >= 2 and contract.require_suborbital_s1 and not contract.allow_orbital_s1:
@@ -660,6 +712,7 @@ def verify_contract(
                         s1_dv = max(s1_dv, ker_s1_dv)
                 except Exception:
                     pass
+            s1_dv = max(s1_dv, stock_s1_vac_dv)
             if s1_dv > lv.launch.max_s1_vac_dv_ms:
                 issues.append(
                     f"Stage 1 dV {s1_dv:.0f} m/s exceeds suborbital limit {lv.launch.max_s1_vac_dv_ms:.0f} m/s"
@@ -1086,6 +1139,55 @@ def capture(
                 craft.course_correction(target_alt_km, max_dv_ms=max_dv_ms),
                 f"{actor.name} course correction to {bspec.name} ({target_alt_km:.0f} km Pe)",
             )
+        else:
+            cur_bspec = body_spec(craft.body_name)
+            is_parent_return = cur_bspec is not None and cur_bspec.parent == bspec.name
+            raw_nxt_pe = getattr(nxt, "periapsis_altitude", None)
+            if (
+                not is_parent_return
+                and isinstance(raw_nxt_pe, (int, float))
+                and not isinstance(raw_nxt_pe, bool)
+                and math.isfinite(float(raw_nxt_pe))
+            ):
+                nxt_pe_km = float(raw_nxt_pe) / 1000.0
+                pe_lo = target_alt_km * 0.5
+                pe_hi = target_alt_km * 3.0
+                if nxt_pe_km < pe_lo or nxt_pe_km > pe_hi:
+                    log.info(
+                        "%s encounter Pe %.0f km outside [%.0f, %.0f] km — running mid-course trim to %.0f km Pe.",
+                        bspec.name,
+                        nxt_pe_km,
+                        pe_lo,
+                        pe_hi,
+                        target_alt_km,
+                    )
+                    try:
+                        sc_bodies = getattr(craft.ctx.sc, "bodies", None)
+                        if isinstance(sc_bodies, dict) and bspec.name in sc_bodies:
+                            craft.ctx.sc.target_body = sc_bodies[bspec.name]
+                            if not craft.mission.dry_run:
+                                time.sleep(0.2)
+                        trim_res = craft.course_correction(target_alt_km, max_dv_ms=max_dv_ms)
+                        if not isinstance(trim_res, Ok):
+                            log.warning(
+                                "Mid-course %s Pe trim did not complete (%s) — continuing on existing encounter.",
+                                bspec.name,
+                                trim_res,
+                            )
+                            try:
+                                clear_nodes(craft.ctx)
+                            except Exception:
+                                pass
+                    except Exception as exc:
+                        log.warning(
+                            "Mid-course %s Pe trim skipped (%s) — continuing on existing encounter.",
+                            bspec.name,
+                            exc,
+                        )
+                        try:
+                            clear_nodes(craft.ctx)
+                        except Exception:
+                            pass
         craft.warp_to_soi(bspec.name)
 
     if craft.body_name.lower() != bspec.name.lower():
