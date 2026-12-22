@@ -11,7 +11,7 @@
   - **Stage 6 FSW fixes landed:** Removed `4x` ascent coast warp (kept MechJeb `2x` + pitch/roll/Max-Q/stage-sep/MECO milestones), ported `avoid_obstruction` to `interplanetary_transfer_to()`, and logged Duna `targeted=False` landing guidance in `ksp-reference`.
 
 ## Next Session Plan
-1. **Targeted Atmospheric & Suicide-Burn Landing (`fsw/`):** Design a `KRPC.Trajectories`-targeted atmospheric deorbit + `hopper.py`-derived ZEM/ZEV PDG suicide-burn terminal lander (replacing MechJeb's divergent Duna `land_at_target` solver and improving airless landing efficiency; prove uncrewed first).
+1. **Targeted Atmospheric & Suicide-Burn Landing (`Ares 4` proof flight):** Design a `KRPC.Trajectories`-targeted atmospheric deorbit + `hopper.py`-derived ZEM/ZEV PDG suicide-burn terminal lander in `fsw/` (replacing MechJeb's divergent Duna `land_at_target` solver and improving airless landing efficiency), and flight-test it on `Ares 4` (compact `Ares 3` rerun with minor operator craft tweaks).
 2. **Spend Banked Science (`~4,405` sci) & Plan Next Duna Campaign:** Evaluate tech tree unlocks (`tools/parts.py --next`) for `Ares 4` (Duna Rover + coaxial drone) and crewed Duna (`Odysseus` + `Athena 4` direct-entry return pod + permanent Duna/Ike orbital lab).
 3. **Backlog:**
    - **Thoughtful mission photography:** Plan glamour shots upfront during mission design — automate tight-window action shots (liftoff, fairing drop, staging, chute inflation) and offer optional operator photo pauses.
