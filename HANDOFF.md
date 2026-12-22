@@ -1,7 +1,7 @@
 # OOPS Session Handoff
 
 ## Active In-Flight & Career Decisions
-- **Career State (`Y28 D070 05:43`):** `$2,735,128` funds, `208.8` sci, `827.2` rep, `88/145` nodes. **`Hestia 1`** remains stocked with `> 570` days of Snacks (safely past the `Y29 D107` Duna window; Lab `550.9` data + `9.7` stored). Active contracts: `Explore Duna (Probe)` (4/5), `Land a rover on Duna`, `Land on Duna`.
+- **Career Notes (`Y28 D070`):** **`Hestia 1`** remains stocked with `> 570` days of Snacks (safely past the `Y29 D107` Duna window; live funds/science/contracts come from kRPC/`.sfs` via `session_brief.py`).
 - **Phase-First Architecture & Standardized FS Live (`7577d06`, `711a9d1`, `475c8ed`, `ffac243`):**
   - **`fsw/specs.py` + `fsw/phases.py` (`1 actor = 1 stage`):** Pure-stdlib frozen `StageSpec`s for all 5 Gen-2 LVs (`HYPERION_1`, `ATLAS_1`, `ATLAS_2`, `KRONOS_1`, `TITAN_2`), `ATHENA_3`, `PHOEBE_3` (updated to standard unshielded `dockingPort2`), `HELIOS_1`, and `HELIOS_2`, plus body-parameterized phases (`liftoff`, `separate`, `flyby`, `capture`, `land`, `hop`, `rendezvous`, `deorbit`, `reenter`, `handover`, `verify_contract`).
   - **Static `.craft` Contract Linter & Brief (`tools/inspect_craft.py`, `tools/lint.py`, `tools/session_brief.py`):** `MissionContract` statically verified against disk `.craft` (`0` blockers, parts exist, LV payload cap, `< 3,250 m/s` suborbital S1 check, Δv closure, crossfeed OFF, CryoTanks eclipse warning); active missions also lint plain-English `mission.step(...)` names, ban fleet part strings and magic reentry overrides, and count nested `def`s.
@@ -15,9 +15,7 @@
 
 ## Next Session Plan
 1. **`Ares 3` Duna Flight (`Y29 D107` window):** Author `missions/ares_3/` on `fsw/specs.py` + `fsw/phases.py` and fly the Duna polar orbiter + lander stack.
-2. **Quality-of-Life FSW, MC V5 & Mod Follow-ups (from `Orion 3 FT-1`):**
-   - **KSP HUD Mods to evaluate:** **Speed Unit Annex** (horizontal/vertical speed, Mach, radar height on navball) and **NavHud** (3D viewport HUD).
-   - **MC V5 child-script handoff:** Parameterize `handover(..., next_script=...)` (or `--vessel`) so MC V5 renders a one-click **Launch Child Run in New Tab** button at multi-vessel handovers.
-   - **Ascent polish (`fsw/ascent.py` + `fsw/specs.py`):** `4x` physics warp on post-MECO `< 70 km` coast (`throttle == 0`), pitch/roll/Max-Q milestone logs, and optional `turn_start_vel` on `LaunchCapable`.
-   - **VAB hygiene (when next touching craft):** Disable docking crossfeed on `SPH/Helios 1` & `SPH/Helios 2`; split merged S1/S2 staging in `Kronos 1` / `Hyperion 1` / `Atlas 2` subassemblies; prune unused `LanderCapable.ascent_floor_dv_ms`.
+2. **In-Game Ops Follow-ups (code items from `Orion 3 FT-1` shipped):**
+   - **HUD Mods (CKAN install + visual check if wanted):** **Speed Unit Annex** (standalone, watch `ZTheme` + `UI_SCALE=1.7` navball header fit) and **NavHud Renewed** (all deps already installed; verify 3D lines under KSP Retooled / Deferred / TUFX / Volumetric Clouds and `F2` HUD hide).
+   - **VAB/SPH hygiene (when next touching craft):** Disable docking crossfeed on `SPH/Helios 1` & `SPH/Helios 2`; split merged S1/S2 staging in `Subassemblies/Kronos 1 Booster`, `Hyperion 1 Booster`, and `Atlas 2 Booster` (plus check `Atlas 2` extra `probeCoreOcto2.v2` / tank priorities).
 3. **Backlog:** Crewed Duna architecture (permanent Duna/Ike orbital lab + direct-entry `Athena`-style Kerbin return pod), `Ares 4` (Duna Rover + coaxial drone), `Odysseus 1` `3.75 m` redesign, `Helios 2` Block 2, and optional 3 MC V5 screenshots in `assets/mc/`.
