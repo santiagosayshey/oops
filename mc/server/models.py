@@ -15,6 +15,14 @@ class MissionScriptInfo(BaseModel):
     steps: list[str] = Field(default_factory=list)
     mtime: float = 0.0
     docstring: str = ""
+    archived: bool = False
+    group: str | None = None
+    report_path: str | None = None
+
+
+class MissionReportResponse(BaseModel):
+    path: str
+    content: str
 
 
 class ContractSummary(BaseModel):

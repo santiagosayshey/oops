@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from starlette.websockets import WebSocketDisconnect  # noqa: E402
 from server.app import create_app  # noqa: E402
 from server.flights import FlightStore  # noqa: E402
-from tools import career_state, inspect_craft, parts as parts_mod  # noqa: E402
+from tools import career_state, inspect_craft, missions as missions_mod, parts as parts_mod  # noqa: E402
 
 
 def _verify_career_state_cache() -> None:
@@ -543,6 +543,40 @@ def main() -> int:
 
         missions = client.get("/api/missions")
         assert missions.status_code == 200 and isinstance(missions.json(), list)
+        mlist = missions.json()
+        assert any(m.get("archived") is True for m in mlist), "Expected archived missions from /api/missions"
+        sample_arch = next(m for m in mlist if m.get("archived") is True)
+        for key in ("name", "path", "steps", "archived", "group", "report_path"):
+            assert key in sample_arch, f"Missing MissionScriptInfo key: {key}"
+
+        # Verify resolve_mission_script safety + archived mission resolution
+        resolved_sample = missions_mod.resolve_mission_script(sample_arch["path"])
+        assert resolved_sample.is_file()
+        for bad_ref in ("../fsw/craft.py", "/etc/passwd.py", "a/b/c.py", "ares_3/report.md"):
+            try:
+                missions_mod.resolve_mission_script(bad_ref)
+                raise AssertionError(f"Expected ValueError for unsafe ref: {bad_ref}")
+            except ValueError:
+                pass
+        bad_run = client.post("/api/runs", json={"script": "../fsw/craft.py"})
+        assert bad_run.status_code == 400, f"Expected 400 for traversal script, got {bad_run.status_code}"
+
+        # Verify GET /api/missions/report validation and retrieval
+        bad_rep_trav = client.get("/api/missions/report", params={"path": "../HANDOFF.md"})
+        assert bad_rep_trav.status_code == 400
+        bad_rep_py = client.get("/api/missions/report", params={"path": sample_arch["path"]})
+        assert bad_rep_py.status_code == 400
+        bad_rep_hidden = client.get("/api/missions/report", params={"path": "docs/reports/_hidden.md"})
+        assert bad_rep_hidden.status_code == 400
+        missing_rep = client.get("/api/missions/report", params={"path": "docs/reports/nonexistent_report_xyz.md"})
+        assert missing_rep.status_code == 404
+        existing_reports = missions_mod.list_mission_reports()
+        if existing_reports:
+            rel_rep = existing_reports[0].relative_to(ROOT).as_posix()
+            rep_resp = client.get("/api/missions/report", params={"path": rel_rep})
+            assert rep_resp.status_code == 200, f"GET /api/missions/report -> {rep_resp.status_code}"
+            rep_data = rep_resp.json()
+            assert rep_data["path"] == rel_rep and isinstance(rep_data["content"], str) and len(rep_data["content"]) > 0
 
         runs = client.get("/api/runs")
         assert runs.status_code == 200 and isinstance(runs.json(), list)

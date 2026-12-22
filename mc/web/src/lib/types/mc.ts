@@ -12,6 +12,14 @@ export interface MissionScriptInfo {
   steps: string[];
   mtime: number;
   docstring: string;
+  archived: boolean;
+  group: string | null;
+  report_path: string | null;
+}
+
+export interface MissionReportResponse {
+  path: string;
+  content: string;
 }
 
 export interface ContractParameter {

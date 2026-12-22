@@ -17,11 +17,14 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from tools.missions import resolve_mission_report
+
 from .models import (
     ActionResponse,
     CareerSnapshot,
     GiveBackRequest,
     LogEntry,
+    MissionReportResponse,
     MissionScriptInfo,
     RunInfo,
     StartRunRequest,
@@ -150,6 +153,23 @@ def create_app(
     @app.get("/api/missions", response_model=list[MissionScriptInfo])
     def api_missions() -> list[MissionScriptInfo]:
         return runner.list_missions()
+
+    @app.get("/api/missions/report", response_model=MissionReportResponse)
+    def api_mission_report(
+        path: str = Query(..., description="Workspace-relative mission report path"),
+    ) -> MissionReportResponse:
+        try:
+            report_file = resolve_mission_report(path, root=ROOT)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        try:
+            content = report_file.read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail=f"Failed reading report: {exc}") from exc
+        rel = report_file.relative_to(ROOT).as_posix()
+        return MissionReportResponse(path=rel, content=content)
 
     @app.get("/api/runs", response_model=list[RunInfo])
     def api_runs(include_closed: bool = Query(default=False)) -> list[RunInfo]:

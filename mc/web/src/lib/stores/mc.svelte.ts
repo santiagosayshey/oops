@@ -1,6 +1,7 @@
 import type {
   ActionResponse,
   LogEntry,
+  MissionReportResponse,
   MissionScriptInfo,
   RunInfo,
   RunsWsEvent,
@@ -92,6 +93,9 @@ class MissionControlStore {
   displayTelemetry = $state<TelemetryMessage>(emptyTelemetry());
   missions = $state<MissionScriptInfo[]>([]);
   missionsLoading = $state<boolean>(false);
+
+  activeMissions = $derived(this.missions.filter((m) => !m.archived));
+  archivedMissions = $derived(this.missions.filter((m) => m.archived));
 
   runs = $state<RunInfo[]>([]);
   logsByRun = $state<Record<string, LogEntry[]>>({});
@@ -219,6 +223,30 @@ class MissionControlStore {
       return this.missions;
     } finally {
       this.missionsLoading = false;
+    }
+  }
+
+  async fetchMissionReport(
+    reportPath: string,
+  ): Promise<{ ok: boolean; path: string; content: string; detail: string }> {
+    try {
+      const qs = `?path=${encodeURIComponent(reportPath)}`;
+      const res = await fetch(`/api/missions/report${qs}`, { cache: "no-store" });
+      const payload = await parseJsonSafe(res);
+      if (!res.ok) {
+        const detail = extractDetail(payload, `Failed to load report (HTTP ${res.status}).`);
+        return { ok: false, path: reportPath, content: "", detail };
+      }
+      const data = payload as Partial<MissionReportResponse> | null;
+      return {
+        ok: true,
+        path: typeof data?.path === "string" ? data.path : reportPath,
+        content: typeof data?.content === "string" ? data.content : "",
+        detail: "",
+      };
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "Network error loading report.";
+      return { ok: false, path: reportPath, content: "", detail };
     }
   }
 

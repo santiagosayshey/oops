@@ -14,6 +14,7 @@
     ChevronDown,
     Circle,
     Copy,
+    FileText,
     Hand,
     Loader2,
     PauseCircle,
@@ -42,9 +43,12 @@
   let modalOpen = $state<boolean>(false);
   let modalInitialScript = $state<string | null>(null);
   let modalInitialFromStep = $state<string | null>(null);
+  let modalInitialShowReport = $state<boolean>(false);
 
   // + New Run dropdown state
   let dropdownOpen = $state<boolean>(false);
+  let dropdownScope = $state<"active" | "archived">("active");
+  let dropdownFilter = $state<string>("");
   let dropdownContainerEl = $state<HTMLDivElement | null>(null);
   let launchingScript = $state<string | null>(null);
 
@@ -87,19 +91,50 @@
   const warpFactor = $derived(mcStore.displayTelemetry.warp_factor);
   const physicsWarp = $derived(mcStore.displayTelemetry.physics_warp);
 
-  // Recent scripts deduplicated by script name, most recent first, max 5
+  const activeMissions = $derived(mcStore.activeMissions);
+  const archivedMissions = $derived(mcStore.archivedMissions);
+  const dropdownScopeMissions = $derived(
+    dropdownScope === "active" ? activeMissions : archivedMissions,
+  );
+  const showDropdownFilter = $derived(
+    dropdownScope === "archived" || dropdownScopeMissions.length > 10,
+  );
+  const filteredDropdownMissions = $derived.by(() => {
+    const q = dropdownFilter.trim().toLowerCase();
+    if (!q) return dropdownScopeMissions;
+    return dropdownScopeMissions.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        m.path.toLowerCase().includes(q) ||
+        (m.group ?? "").toLowerCase().includes(q) ||
+        m.docstring.toLowerCase().includes(q),
+    );
+  });
+
+  // Recent scripts deduplicated by script path, most recent first, max 5
   const recentScripts = $derived.by(() => {
     const sorted = [...mcStore.runs].sort((a, b) => b.started_at - a.started_at);
     const seen = new Set<string>();
-    const items: Array<{ script: string; status: RunStatus; stepCount: number }> = [];
+    const items: Array<{
+      script: string;
+      scriptPath: string;
+      status: RunStatus;
+      stepCount: number;
+      reportPath: string | null;
+    }> = [];
     for (const run of sorted) {
-      if (seen.has(run.script)) continue;
-      seen.add(run.script);
-      const missionInfo = mcStore.missions.find((m) => m.name === run.script);
+      const key = run.script_path || run.script;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const missionInfo = mcStore.missions.find(
+        (m) => m.path === run.script_path || m.name === run.script,
+      );
       items.push({
         script: run.script,
+        scriptPath: missionInfo ? missionInfo.path : key,
         status: run.status,
         stepCount: missionInfo ? missionInfo.steps.length : run.steps.length,
+        reportPath: missionInfo?.report_path ?? null,
       });
       if (items.length >= 5) break;
     }
@@ -163,18 +198,27 @@
     }
   }
 
-  function openNewRunModal(script: string | null = null, fromStep: string | null = null) {
+  function openNewRunModal(
+    script: string | null = null,
+    fromStep: string | null = null,
+    showReport = false,
+  ) {
     dropdownOpen = false;
     modalInitialScript = script;
     modalInitialFromStep = fromStep;
+    modalInitialShowReport = showReport;
     modalOpen = true;
   }
 
   function toggleNewRunDropdown() {
     const next = !dropdownOpen;
     dropdownOpen = next;
-    if (next && mcStore.missions.length === 0 && !mcStore.missionsLoading) {
-      void mcStore.refreshMissions();
+    if (next) {
+      dropdownScope = "active";
+      dropdownFilter = "";
+      if (mcStore.missions.length === 0 && !mcStore.missionsLoading) {
+        void mcStore.refreshMissions();
+      }
     }
   }
 
@@ -491,21 +535,21 @@
       <div
         role="menu"
         aria-label="Start mission run"
-        class="absolute right-0 top-full mt-1.5 z-40 w-[308px] rounded-md border border-border bg-popover text-popover-foreground shadow-xl py-1"
+        class="absolute right-0 top-full mt-1.5 z-40 w-[336px] rounded-md border border-border bg-popover text-popover-foreground shadow-xl py-1"
       >
         {#if recentScripts.length > 0}
           <div class="px-2.5 pt-1.5 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted-foreground">
             Recent
           </div>
           <div class="px-1 flex flex-col gap-0.5">
-            {#each recentScripts as item (item.script)}
+            {#each recentScripts as item (item.scriptPath)}
               <div
                 class="group flex items-center gap-0.5 rounded-sm hover:bg-secondary transition-colors"
               >
                 <button
                   type="button"
                   role="menuitem"
-                  onclick={() => handleQuickLaunch(item.script)}
+                  onclick={() => handleQuickLaunch(item.scriptPath)}
                   title={mcStore.hasRunningMission
                     ? `Opens concurrency guard for ${item.script}`
                     : `Launch ${item.script} immediately`}
@@ -521,9 +565,20 @@
                     {item.stepCount} {item.stepCount === 1 ? "step" : "steps"}
                   </span>
                 </button>
+                {#if item.reportPath}
+                  <button
+                    type="button"
+                    onclick={() => openNewRunModal(item.scriptPath, null, true)}
+                    title="View report ({item.reportPath})"
+                    aria-label="View report for {item.script}"
+                    class="shrink-0 inline-flex items-center justify-center h-7 w-7 rounded-sm text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
+                  >
+                    <FileText class="h-3.5 w-3.5" />
+                  </button>
+                {/if}
                 <button
                   type="button"
-                  onclick={() => openNewRunModal(item.script, null)}
+                  onclick={() => openNewRunModal(item.scriptPath, null, false)}
                   title="Configure {item.script} (--from, flags)"
                   aria-label="Configure {item.script}"
                   class="shrink-0 inline-flex items-center justify-center h-7 w-7 mr-0.5 rounded-sm text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
@@ -536,27 +591,79 @@
           <div class="my-1 border-t border-border"></div>
         {/if}
 
-        <div class="px-2.5 pt-1.5 pb-1 flex items-center justify-between gap-2">
-          <span class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted-foreground">
-            Ready Scripts
-          </span>
+        <div class="px-2.5 pt-1.5 pb-1.5 flex items-center justify-between gap-2">
+          <div
+            class="inline-flex items-center rounded-sm border border-border bg-background p-0.5"
+            role="group"
+            aria-label="Mission scope"
+          >
+            <button
+              type="button"
+              onclick={() => {
+                dropdownScope = "active";
+                dropdownFilter = "";
+              }}
+              aria-pressed={dropdownScope === "active"}
+              class="h-6 px-2 rounded-xs text-[11px] font-medium tabular-mono whitespace-nowrap transition-colors cursor-pointer {dropdownScope === 'active'
+                ? 'bg-secondary text-foreground'
+                : 'text-muted-foreground hover:text-foreground'}"
+            >
+              Active ({activeMissions.length})
+            </button>
+            <button
+              type="button"
+              onclick={() => {
+                dropdownScope = "archived";
+                dropdownFilter = "";
+              }}
+              aria-pressed={dropdownScope === "archived"}
+              class="h-6 px-2 rounded-xs text-[11px] font-medium tabular-mono whitespace-nowrap transition-colors cursor-pointer {dropdownScope === 'archived'
+                ? 'bg-secondary text-foreground'
+                : 'text-muted-foreground hover:text-foreground'}"
+            >
+              Archived ({archivedMissions.length})
+            </button>
+          </div>
           <span class="tabular-mono text-[10.5px] text-zinc-500">missions/</span>
         </div>
 
-        {#if mcStore.missions.length === 0}
+        {#if showDropdownFilter}
+          <div class="px-2 pb-1.5">
+            <div class="relative">
+              <Search class="h-3.5 w-3.5 text-muted-foreground absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                bind:value={dropdownFilter}
+                placeholder="Filter missions..."
+                aria-label="Filter missions"
+                class="w-full h-7 rounded-sm border border-input bg-background pl-7 pr-2 text-[12px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              />
+            </div>
+          </div>
+        {/if}
+
+        {#if dropdownScopeMissions.length === 0}
           <div class="px-3 py-2 text-[12px] text-muted-foreground">
-            {mcStore.missionsLoading ? "Scanning missions/..." : "No scripts in missions/"}
+            {mcStore.missionsLoading
+              ? "Scanning missions/..."
+              : dropdownScope === "active"
+                ? "No active scripts in missions/"
+                : "No archived scripts found"}
+          </div>
+        {:else if filteredDropdownMissions.length === 0}
+          <div class="px-3 py-2 text-[12px] text-muted-foreground">
+            No missions match "{dropdownFilter.trim()}"
           </div>
         {:else}
           <div class="px-1 max-h-[240px] overflow-y-auto flex flex-col gap-0.5">
-            {#each mcStore.missions as m (m.name)}
+            {#each filteredDropdownMissions as m (m.path)}
               <div
                 class="group flex items-center gap-0.5 rounded-sm hover:bg-secondary transition-colors"
               >
                 <button
                   type="button"
                   role="menuitem"
-                  onclick={() => handleQuickLaunch(m.name)}
+                  onclick={() => handleQuickLaunch(m.path)}
                   title={mcStore.hasRunningMission
                     ? `Opens concurrency guard for ${m.name}`
                     : `Launch ${m.name} immediately`}
@@ -569,9 +676,20 @@
                     {m.steps.length} {m.steps.length === 1 ? "step" : "steps"}
                   </span>
                 </button>
+                {#if m.report_path}
+                  <button
+                    type="button"
+                    onclick={() => openNewRunModal(m.path, null, true)}
+                    title="View report ({m.report_path})"
+                    aria-label="View report for {m.name}"
+                    class="shrink-0 inline-flex items-center justify-center h-7 w-7 rounded-sm text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
+                  >
+                    <FileText class="h-3.5 w-3.5" />
+                  </button>
+                {/if}
                 <button
                   type="button"
-                  onclick={() => openNewRunModal(m.name, null)}
+                  onclick={() => openNewRunModal(m.path, null, false)}
                   title="Configure {m.name} (--from, flags)"
                   aria-label="Configure {m.name}"
                   class="shrink-0 inline-flex items-center justify-center h-7 w-7 mr-0.5 rounded-sm text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
@@ -589,7 +707,7 @@
           <button
             type="button"
             role="menuitem"
-            onclick={() => openNewRunModal(null, null)}
+            onclick={() => openNewRunModal(null, null, false)}
             class="w-full flex items-center gap-2 px-2 py-1.5 rounded-sm text-left text-[12.5px] text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <SlidersHorizontal class="h-3.5 w-3.5 shrink-0" />
@@ -1003,7 +1121,7 @@
               size="default"
               onclick={() => mcStore.refreshMissions()}
               disabled={mcStore.missionsLoading}
-              title="Rescan missions/*.py"
+              title="Rescan missions/"
             >
               <RefreshCw class="h-4 w-4 {mcStore.missionsLoading ? 'animate-spin' : ''}" />
               <span>Refresh</span>
@@ -1335,7 +1453,7 @@
                 variant="secondary"
                 size="sm"
                 class="w-full h-7 text-[12px]"
-                onclick={() => openNewRunModal(activeRun.script, selectedStep)}
+                onclick={() => openNewRunModal(activeRun.script_path || activeRun.script, selectedStep, false)}
               >
                 <RotateCcw class="h-3 w-3" />
                 <span>Resume --from {selectedStep}</span>
@@ -1634,5 +1752,6 @@
   open={modalOpen}
   initialScript={modalInitialScript}
   initialFromStep={modalInitialFromStep}
+  initialShowReport={modalInitialShowReport}
   onclose={() => (modalOpen = false)}
 />

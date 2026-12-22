@@ -25,12 +25,12 @@ when the subagent exits.
 
 | Stage | Owner & Role | Inputs | Exit Criteria |
 |---|---|---|---|
-| **1. Recon** | `research` — `Mission Recon` | Mission goal, active/offered contracts, target body/orbit, last `1–2` reports in `docs/reports/` for same craft/LV | Verified target/SOI geometry, contract terms, unlocked parts & LV cap ([docs/reference/fleet.md](file:///home/schau/code/ksp/docs/reference/fleet.md)), prior craft/LV lessons from `docs/reports/`, `KRPC.MechJeb.json` / `fsw/` API signatures, and matching `_CANONICAL_MISSIONS` reference |
+| **1. Recon** | `research` — `Mission Recon` | Mission goal, active/offered contracts, target body/orbit, last `1–2` reports in `missions/*/report.md` or `docs/reports/` for same craft/LV | Verified target/SOI geometry, contract terms, unlocked parts & LV cap ([docs/reference/fleet.md](file:///home/schau/code/ksp/docs/reference/fleet.md)), prior craft/LV lessons from debrief reports, `KRPC.MechJeb.json` / `fsw/` API signatures, and matching `_CANONICAL_MISSIONS` reference |
 | **2. Craft Blueprint** | `self` — `Craft Blueprint Author` | Approved design constraints, Recon part/LV findings *(skip when re-flying an unmodified qualified craft)* | `docs/blueprints/<id>.json` with `0` `.mu` fallbacks and clean `tools/studio_server.py --inspect-draft <id>` audit |
-| **3. Mission Author** | `self` — `Mission Author` | Approved flight profile, frozen `.craft` `inspect_craft.py` output, Recon API checks, canonical reference | Thin linear `missions/<name>.py` (`~100–250` LOC) declaring `CONTRACT = MissionContract(...)` over `fsw/specs.py` + `fsw/phases.py`, plain-English `mission.step(...)` names, compliant with `AGENTS.md` Rules 1–9 and `.venv/bin/python tools/lint.py` at `0` errors / `0` warnings |
-| **4. Pre-Flight Auditor & Hardening** | `research` — `Pre-Flight Auditor` | Finished `missions/<name>.py`, fresh `tools/inspect_craft.py` from frozen VAB/SPH `.craft`, last `1–2` `docs/reports/` for same craft/LV | Adversarial hardware/staging/Δv/API/simplicity audit + prior-report follow-up check returns `GO` (all `BLOCKERS` resolved and re-verified `GO`) |
+| **3. Mission Author** | `self` — `Mission Author` | Approved flight profile, frozen `.craft` `inspect_craft.py` output, Recon API checks, canonical reference | Thin linear `missions/<slug>/<script>.py` (or flat `missions/<name>.py`, `~100–250` LOC) declaring `CONTRACT = MissionContract(...)` over `fsw/specs.py` + `fsw/phases.py`, plain-English `mission.step(...)` names, compliant with `AGENTS.md` Rules 1–9 and `.venv/bin/python tools/lint.py` at `0` errors / `0` warnings |
+| **4. Pre-Flight Auditor & Hardening** | `research` — `Pre-Flight Auditor` | Finished mission script(s), fresh `tools/inspect_craft.py` from frozen VAB/SPH `.craft`, last `1–2` reports in `missions/*/report.md` or `docs/reports/` for same craft/LV | Adversarial hardware/staging/Δv/API/simplicity audit + prior-report follow-up check returns `GO` (all `BLOCKERS` resolved and re-verified `GO`) |
 | **5. Operator Rollout Briefing** | Main Orchestrator | Verified `.craft` TWR/Δv, `GO` audit verdict, explicit `wait_for_player` checkpoints | Operator signs off on verified TWR/Δv, autonomy vs manual handover list, and rollout `GO` |
-| **6. Post-Flight Debrief, Report, Root-Cause Fix & Commit Gate** | Main Orchestrator + `self` — `Flight Debrief Analyst` (+ optional `Flight Log Investigator` / `FSW Implementer`) | Per-run logs (`logs/runs/*.log`), flight telemetry (`logs/flights/*.jsonl`), operator/orchestrator notes, workspace diff | Structured `<= 60`-line report written to `docs/reports/<mission_slug>.md`; confirmed root causes fixed in `fsw/`/`tools/`/`ksp-reference`/VAB; `missions/*.py` archived; `HANDOFF.md` updated; `tools/lint.py` `0/0`; clean `git status` committed before next mission |
+| **6. Post-Flight Debrief, Report, Root-Cause Fix & Commit Gate** | Main Orchestrator + `self` — `Flight Debrief Analyst` (+ optional `Flight Log Investigator` / `FSW Implementer`) | Per-run logs (`logs/runs/*.log`), flight telemetry (`logs/flights/*.jsonl`), operator/orchestrator notes, workspace diff | Structured `<= 60`-line report written to `missions/<slug>/report.md` (archive sentinel for folder missions) or `docs/reports/<mission_slug>.md` (legacy flat scripts moved to `missions/archive/`); confirmed root causes fixed in `fsw/`/`tools/`/`ksp-reference`/VAB; `HANDOFF.md` updated; `tools/lint.py` `0/0`; clean `git status` committed before next mission |
 
 ## Non-Mission Delegation
 
@@ -45,8 +45,19 @@ when the subagent exits.
 
 > **Enforcement:** `.agents/hooks/compaction_alert.py` monitors main-session turns for both
 > single-turn context growth `>= 35k` tokens without `invoke_subagent` (`[CONTEXT SPIKE]`)
-> and direct writes to `missions/*.py` or `docs/blueprints/*.json` without `invoke_subagent`
-> (`[WORKFLOW NOTICE]`).
+> and direct writes to active `missions/*.py` / `missions/<slug>/*.py` or `docs/blueprints/*.json`
+> without `invoke_subagent` (`[WORKFLOW NOTICE]`).
+
+## Standardized Mission Filesystem Layout (`tools/missions.py`)
+
+Heavy runtime artifacts stay centralized and gitignored in `logs/` (`runs/`, `flights/`, `latest.log`) and `screenshots/`.
+Mission scripts and debrief reports follow three supported patterns via `tools/missions.py`:
+
+- **Per-mission folder (preferred for new missions):** `missions/<slug>/<script>.py` (single or multi-craft scripts under one mission folder).
+  - **Active** while `missions/<slug>/report.md` does not exist — linted by `tools/lint.py`, listed as active in `tools/session_brief.py`, and shown under **Active** in Mission Control V5.
+  - **Archived automatically** once Stage 6 writes `missions/<slug>/report.md` (the archive sentinel) — zero file moves needed; skipped by `tools/lint.py`, excluded from active `session_brief.py`, and shown under **Archived** in Mission Control V5 with one-click report viewing and launch.
+- **Active flat script:** `missions/<name>.py` — active until archived to `missions/archive/<name>.py` with report at `docs/reports/<name>.md`.
+- **Legacy archive:** `missions/archive/<name>.py` (and matching `docs/reports/<name>.md` when present) — always archived and directly re-launchable from Mission Control V5's **Archived** tab.
 
 ## Subagent Return Structure (Lean Without Dropping Findings)
 
@@ -66,7 +77,7 @@ Every subagent starts with a clean window (`self` receives `SessionStart`'s FSW 
 - **Ask for:**
   1. Target/SOI geometry, Δv budget (capture, transfer, landing/ascent, return margins), and contract completion conditions.
   2. Unlocked part options and LV payload cap check against [docs/reference/fleet.md](file:///home/schau/code/ksp/docs/reference/fleet.md) and `fsw/specs.py`.
-  3. Check the last `1–2` post-flight reports in `docs/reports/` for the same craft/LV (if present) and carry forward any calibrated constants, anomalies, or open follow-ups.
+  3. Check the last `1–2` post-flight reports (`tools.missions.list_mission_reports()`: `missions/*/report.md` and `docs/reports/*.md`) for the same craft/LV (if present) and carry forward any calibrated constants, anomalies, or open follow-ups.
   4. Exact `GameData/kRPC/*.json` (`KRPC.MechJeb.json`, `KRPC.SpaceCenter.json`) and `fsw/` API verification for every planned autopilot operation or telemetry call (zero guessed names/enums).
   5. Closest canonical Gen-2 reference mission(s) in `_CANONICAL_MISSIONS` and any non-standard MechJeb ops that need explicit pre-execution Δv/UT/SOI guards (implemented in `fsw/`, never duplicated inline).
   6. Return a tight structured recon brief (geometry/Δv table, prior-report findings, verified APIs, risks, recommended profile).
@@ -96,9 +107,9 @@ Every subagent starts with a clean window (`self` receives `SessionStart`'s FSW 
 
 ### Stage 4: `Pre-Flight Auditor` (`research`)
 - **Pre-condition (VAB/SPH freeze):** Confirm the operator has finished final VAB/SPH saves (root part, staging, crew) *before* launching `Pre-Flight Auditor`, and pass the freshly verified `tools/inspect_craft.py` output from that frozen save.
-- **Pass:** Finished `missions/<name>.py` path, frozen `.craft` `tools/inspect_craft.py` stage table + wet mass + LV cap, Recon API notes, and mission goal.
+- **Pass:** Finished `missions/<slug>/<script>.py` (or `missions/<name>.py`) path, frozen `.craft` `tools/inspect_craft.py` stage table + wet mass + LV cap, Recon API notes, and mission goal.
 - **Ask for:** Adversarial read-only audit focused strictly on **hardware/staging/Δv/API truth AND thin-mission discipline** (never push authors to bolt on speculative or untested defensive code):
-  - **Prior flight reports:** Read the last `1–2` reports in `docs/reports/` for the same craft/LV (if present) and confirm every prior follow-up, calibrated constant, and failure mode is addressed.
+  - **Prior flight reports:** Read the last `1–2` reports in `missions/*/report.md` or `docs/reports/` for the same craft/LV (if present) and confirm every prior follow-up, calibrated constant, and failure mode is addressed.
   - **Simplicity & boundary `NO-GO` blockers:** Flag any **speculative recovery trees**, **raw MechJeb bypasses** (`ctx.mj.*`, `add_node()`, manual throttle/attitude loops, copy-pasted `_guarded_node_burn`), **`> 300`-LOC script bloat**, **automating 10-second human chores**, **acronym `mission.step(...)` names**, or **`> 2`-line (`> 200`-char) handover prompts** as `NO-GO` blockers.
   - **Contract, stage & propellant ground truth:** Verify `MissionContract` matches the frozen `.craft` (and `tools/lint.py` passes `0/0`); verify stage list order (`bottom -> top`) vs frozen `.craft` & `stop_at`; cross-check `inspect_craft.py` `(m_wet - m_dry)` per ascent/transfer stage against raw `--parts` tank propellant mass AND Stage 1 Recon Tsiolkovsky math (`> 5%` mismatch = `NO-GO` blocker).
   - **Docked stack & separation safety:** Verify docking-port crossfeed is disabled on fueled docked stacks, `craft.set_control_from("<pod_name>")` is used (never `set_control_from_root()` on docked stacks), control-before-decouple is respected, and child `activate_engines()` sits outside carrier guards (never risking Stage 0 / `Top TD-06` / chute trips).
@@ -109,14 +120,14 @@ Every subagent starts with a clean window (`self` receives `SessionStart`'s FSW 
 
 ### Stage 6: `Post-Flight Debrief, Report, Root-Cause Fix & Commit Gate` (Main Orchestrator + `Flight Debrief Analyst`)
 No mission closes — and no new mission begins — until all four exit gates pass:
-1. **Generate structured post-flight report (`self` — `Flight Debrief Analyst`):** Delegate to a `Flight Debrief Analyst` (`self`) subagent passing the mission slug, per-run log path(s) (`logs/runs/*.log`), flight telemetry path(s) (`logs/flights/*.jsonl`), and operator/orchestrator flight notes. It writes a strictly capped **`<= 60`-line** report to `docs/reports/<mission_slug>.md` with four sections:
+1. **Generate structured post-flight report (`self` — `Flight Debrief Analyst`):** Delegate to a `Flight Debrief Analyst` (`self`) subagent passing the mission slug, per-run log path(s) (`logs/runs/*.log`), flight telemetry path(s) (`logs/flights/*.jsonl`), and operator/orchestrator flight notes. It writes a strictly capped **`<= 60`-line** report to `missions/<slug>/report.md` (for per-mission folders, which automatically archives the folder via the `report.md` sentinel) or `docs/reports/<mission_slug>.md` (for legacy flat scripts) with four sections:
    - **Outcome & Cost:** plain result, hull/crew status, funds/Δv/time cost (zero spin).
    - **Planned vs Actual Δv:** compact phase/stage budget comparison table.
    - **Anomalies & Workarounds:** chronological list with timestamps/UT and root cause (delegate deep multi-incident code forensics to `Flight Log Investigator` when needed).
    - **Calibrated Constants & Follow-ups:** measured `sm_sep_bias_deg`, chute speeds, propellant/MP margins, and concrete FSW/VAB action items.
 2. **Close root causes on disk:** Apply confirmed fixes directly in `fsw/`, `tools/`, `.agents/skills/ksp-reference/SKILL.md`, or VAB subassemblies (delegate multi-file `fsw/`/`tools/` hardening to `FSW Implementer`), or record an explicit operator-approved VAB action item in `HANDOFF.md` — never leave flight lessons only in chat prose.
-3. **Archive & clean-tree commit:** Move completed `missions/*.py` to `missions/archive/`, update `_CANONICAL_MISSIONS` in `tools/session_brief.py` if a new archetype was established, update `HANDOFF.md`, confirm `.venv/bin/python tools/lint.py` passes with `0` errors / `0` warnings and `git status` is clean, and commit.
-4. **Verify report cap:** Confirm `docs/reports/<mission_slug>.md` is `<= 60` lines so future Stage 1 Recon and Stage 4 Auditor runs stay lean.
+3. **Archive & clean-tree commit:** For per-mission folders, writing `missions/<slug>/report.md` archives the folder in place (no file move required); for legacy flat `missions/<name>.py` scripts, move to `missions/archive/`. Update `_CANONICAL_MISSIONS` in `tools/session_brief.py` if a new archetype was established, update `HANDOFF.md`, confirm `.venv/bin/python tools/lint.py` passes with `0` errors / `0` warnings and `git status` is clean, and commit.
+4. **Verify report cap:** Confirm `missions/<slug>/report.md` (or `docs/reports/<mission_slug>.md`) is `<= 60` lines so future Stage 1 Recon and Stage 4 Auditor runs stay lean.
 
 ### Non-Mission: `Flight Log Investigator` (`research`)
 - **Pass:** Exact symptom/event, path `/home/schau/code/ksp/logs/latest.log` (or specific `logs/runs/*.log`), and relevant `fsw/*.py` file(s) to read in full.

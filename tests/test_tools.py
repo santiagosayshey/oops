@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools import career_state, inspect_craft, lint
+from tools import career_state, inspect_craft, lint, missions
 
 
 def _part_block(
@@ -1083,6 +1083,264 @@ class TestTransferWindowPreview(unittest.TestCase):
         self.assertEqual(vessel.control.nodes, [])
         self.assertEqual(len(created_nodes), 1)
         created_nodes[0].remove.assert_called()
+
+
+class TestMissionsLayout(unittest.TestCase):
+    def _make_layout(self, root: Path) -> dict[str, Path]:
+        mdir = root / "missions"
+        (mdir / "archive").mkdir(parents=True)
+        (mdir / "ares_3").mkdir(parents=True)
+        (mdir / "ares_3" / "nested").mkdir(parents=True)
+        (root / "docs" / "reports").mkdir(parents=True)
+
+        paths = {
+            "flat": mdir / "alpha.py",
+            "flat_private": mdir / "_helper.py",
+            "folder_orbiter": mdir / "ares_3" / "orbiter.py",
+            "folder_lander": mdir / "ares_3" / "lander.py",
+            "folder_init": mdir / "ares_3" / "__init__.py",
+            "folder_deep": mdir / "ares_3" / "nested" / "too_deep.py",
+            "archive_one": mdir / "archive" / "legacy_one.py",
+            "archive_two": mdir / "archive" / "legacy_two.py",
+            "legacy_report": root / "docs" / "reports" / "legacy_one.md",
+        }
+        for key, p in paths.items():
+            if key == "legacy_report":
+                p.write_text("# Legacy One Report\n", encoding="utf-8")
+            else:
+                p.write_text('"""Fixture mission."""\n', encoding="utf-8")
+        return paths
+
+    def test_discover_missions_and_report_sentinel_archive_toggle(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = self._make_layout(root)
+
+            entries = missions.discover_missions(root=root)
+            self.assertEqual(
+                [(e.rel_script, e.archived, e.group, e.report_path) for e in entries],
+                [
+                    ("alpha.py", False, None, None),
+                    ("ares_3/lander.py", False, "ares_3", None),
+                    ("ares_3/orbiter.py", False, "ares_3", None),
+                    ("archive/legacy_one.py", True, "archive", "docs/reports/legacy_one.md"),
+                    ("archive/legacy_two.py", True, "archive", None),
+                ],
+            )
+            self.assertTrue(missions.is_active_mission_path(paths["flat"], root=root))
+            self.assertTrue(missions.is_active_mission_path(paths["folder_orbiter"], root=root))
+            self.assertTrue(missions.is_active_mission_path(Path("missions/ares_3/orbiter.py"), root=root))
+            self.assertFalse(missions.is_active_mission_path(paths["archive_one"], root=root))
+            self.assertFalse(missions.is_active_mission_path(paths["flat_private"], root=root))
+            self.assertFalse(missions.is_active_mission_path(paths["folder_deep"], root=root))
+
+            # Writing missions/ares_3/report.md automatically archives the folder.
+            report_file = root / "missions" / "ares_3" / "report.md"
+            report_file.write_text("# Ares 3 Debrief\n", encoding="utf-8")
+
+            entries_after = missions.discover_missions(root=root)
+            self.assertEqual(
+                [(e.rel_script, e.archived, e.group, e.report_path) for e in entries_after],
+                [
+                    ("alpha.py", False, None, None),
+                    ("archive/legacy_one.py", True, "archive", "docs/reports/legacy_one.md"),
+                    ("archive/legacy_two.py", True, "archive", None),
+                    ("ares_3/lander.py", True, "ares_3", "missions/ares_3/report.md"),
+                    ("ares_3/orbiter.py", True, "ares_3", "missions/ares_3/report.md"),
+                ],
+            )
+            self.assertFalse(missions.is_active_mission_path(paths["folder_orbiter"], root=root))
+            self.assertFalse(missions.is_active_mission_path(Path("missions/ares_3/orbiter.py"), root=root))
+
+            reports = missions.list_mission_reports(root=root)
+            self.assertEqual(
+                [r.relative_to(root.resolve()).as_posix() for r in reports],
+                ["docs/reports/legacy_one.md", "missions/ares_3/report.md"],
+            )
+
+    def test_resolve_mission_script_safety_and_symlinks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = self._make_layout(root)
+            mdir = root / "missions"
+            report_file = mdir / "ares_3" / "report.md"
+            report_file.write_text("# Report\n", encoding="utf-8")
+
+            outside = root / "outside.py"
+            outside.write_text('"""Outside."""\n', encoding="utf-8")
+            escape_link = mdir / "escape.py"
+            escape_link.symlink_to(outside)
+            non_py_link = mdir / "sneaky.py"
+            non_py_link.symlink_to(report_file)
+
+            # Valid resolutions
+            self.assertEqual(
+                missions.resolve_mission_script("alpha.py", missions_dir=mdir),
+                paths["flat"].resolve(),
+            )
+            self.assertEqual(
+                missions.resolve_mission_script("missions/alpha.py", missions_dir=mdir),
+                paths["flat"].resolve(),
+            )
+            self.assertEqual(
+                missions.resolve_mission_script("ares_3/orbiter.py", missions_dir=mdir),
+                paths["folder_orbiter"].resolve(),
+            )
+            self.assertEqual(
+                missions.resolve_mission_script("missions/ares_3/orbiter.py", missions_dir=mdir),
+                paths["folder_orbiter"].resolve(),
+            )
+            self.assertEqual(
+                missions.resolve_mission_script("archive/legacy_one.py", missions_dir=mdir),
+                paths["archive_one"].resolve(),
+            )
+
+            # Valid shape but missing file -> FileNotFoundError
+            with self.assertRaises(FileNotFoundError):
+                missions.resolve_mission_script("missing.py", missions_dir=mdir)
+            with self.assertRaises(FileNotFoundError):
+                missions.resolve_mission_script("ares_3/missing.py", missions_dir=mdir)
+
+            # Traversal, absolute, >2 segments, non-.py, hidden, symlinks -> ValueError
+            bad_refs = [
+                "",
+                "   ",
+                "../outside.py",
+                "ares_3/../../outside.py",
+                "missions/../outside.py",
+                str(paths["flat"]),
+                "/etc/passwd.py",
+                "ares_3/nested/too_deep.py",
+                "missions/ares_3/nested/too_deep.py",
+                "ares_3/report.md",
+                "alpha.txt",
+                "alpha",
+                "_helper.py",
+                "ares_3/__init__.py",
+                "ares_3\\orbiter.py",
+                "alpha.py\x00",
+                "escape.py",
+                "sneaky.py",
+            ]
+            for bad in bad_refs:
+                with self.subTest(bad=bad):
+                    with self.assertRaises(ValueError):
+                        missions.resolve_mission_script(bad, missions_dir=mdir)
+
+    def test_resolve_mission_report_safety(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._make_layout(root)
+            folder_rep = root / "missions" / "ares_3" / "report.md"
+            folder_rep.write_text("# Ares 3\n", encoding="utf-8")
+
+            secret = root / "secret.md"
+            secret.write_text("top secret\n", encoding="utf-8")
+            (root / "docs" / "reports" / "escape.md").symlink_to(secret)
+
+            self.assertEqual(
+                missions.resolve_mission_report("missions/ares_3/report.md", root=root),
+                folder_rep.resolve(),
+            )
+            self.assertEqual(
+                missions.resolve_mission_report("docs/reports/legacy_one.md", root=root),
+                (root / "docs" / "reports" / "legacy_one.md").resolve(),
+            )
+            with self.assertRaises(FileNotFoundError):
+                missions.resolve_mission_report("docs/reports/missing.md", root=root)
+            with self.assertRaises(FileNotFoundError):
+                missions.resolve_mission_report("missions/no_such_slug/report.md", root=root)
+
+            for bad in (
+                "",
+                "../secret.md",
+                "docs/reports/../../secret.md",
+                "docs/reports/escape.md",
+                "missions/ares_3/other.md",
+                "missions/archive/report.md",
+                "missions/ares_3/orbiter.py",
+                "docs/reference/fleet.md",
+                "/etc/passwd",
+            ):
+                with self.subTest(bad=bad):
+                    with self.assertRaises(ValueError):
+                        missions.resolve_mission_report(bad, root=root)
+
+    def test_lint_folder_missions_active_vs_archived_sentinel(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            mdir = root / "missions"
+            folder = mdir / "ares_3"
+            folder.mkdir(parents=True)
+            (mdir / "archive").mkdir(parents=True)
+
+            bad_src = '"""Bad mission."""\nprint("not allowed")\n'
+            orbiter = folder / "orbiter.py"
+            orbiter.write_text(bad_src, encoding="utf-8")
+            archived_legacy = mdir / "archive" / "old.py"
+            archived_legacy.write_text(bad_src, encoding="utf-8")
+
+            # Active folder mission is collected and linted as a mission
+            with patch.object(lint, "ROOT", root):
+                collected_active = lint._collect_files()
+                self.assertEqual(collected_active, [orbiter.resolve()])
+                errs_active, _ = lint.lint_file(orbiter)
+            self.assertTrue(any("forbidden print()" in e for e in errs_active), errs_active)
+
+            errs_rel, _ = lint.lint_file(orbiter, rel_path=Path("missions/ares_3/orbiter.py"))
+            self.assertTrue(any("forbidden print()" in e for e in errs_rel), errs_rel)
+
+            # Writing report.md skips the folder in _collect_files() and disables mission-only lint rules
+            (folder / "report.md").write_text("# Ares 3 Debrief\n", encoding="utf-8")
+            with patch.object(lint, "ROOT", root):
+                collected_archived = lint._collect_files()
+                self.assertEqual(collected_archived, [])
+                errs_archived, _ = lint.lint_file(orbiter)
+            self.assertEqual(errs_archived, [])
+
+            errs_rel_archived, _ = lint.lint_file(orbiter, rel_path=Path("missions/ares_3/orbiter.py"))
+            self.assertEqual(errs_rel_archived, [])
+
+    def test_compaction_alert_matches_flat_and_folder_missions(self) -> None:
+        import importlib.util
+
+        hook_path = missions.ROOT / ".agents" / "hooks" / "compaction_alert.py"
+        spec = importlib.util.spec_from_file_location("_compaction_alert_test", hook_path)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        self.assertEqual(mod._matched_pipeline_target("missions/ares_3.py"), "missions/ares_3.py")
+        self.assertEqual(mod._matched_pipeline_target("missions/ares_3/orbiter.py"), "missions/ares_3/orbiter.py")
+        self.assertIsNone(mod._matched_pipeline_target("missions/archive/athena_3_ft1.py"))
+        self.assertIsNone(mod._matched_pipeline_target("missions/_helper.py"))
+        self.assertIsNone(mod._matched_pipeline_target("missions/ares_3/sub/deep.py"))
+        self.assertEqual(mod._matched_pipeline_target("docs/blueprints/test.json"), "docs/blueprints/test.json")
+
+    def test_runner_safe_log_stem_display_and_resolve(self) -> None:
+        from unittest.mock import MagicMock
+        from mc.server import runner
+
+        self.assertEqual(runner.RunManager._mission_display_name("ares_3.py"), "ares_3")
+        self.assertEqual(runner.RunManager._mission_display_name("ares_3/orbiter.py"), "ares_3/orbiter")
+        self.assertEqual(runner.RunManager._mission_display_name("archive/athena_3_ft1.py"), "athena_3_ft1")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = self._make_layout(root)
+            mdir = root / "missions"
+            rm = runner.RunManager(telemetry=MagicMock())
+            with patch.object(runner, "MISSIONS_DIR", mdir):
+                self.assertEqual(rm._safe_log_stem(paths["flat"]), "alpha")
+                self.assertEqual(rm._safe_log_stem(paths["folder_orbiter"]), "ares_3__orbiter")
+                self.assertEqual(rm._safe_log_stem(paths["archive_one"]), "archive__legacy_one")
+                self.assertEqual(rm._resolve_mission_path("alpha"), paths["flat"].resolve())
+                self.assertEqual(rm._resolve_mission_path("ares_3/orbiter"), paths["folder_orbiter"].resolve())
+                self.assertEqual(rm._resolve_mission_path("missions/archive/legacy_one.py"), paths["archive_one"].resolve())
+                with self.assertRaises(ValueError):
+                    rm._resolve_mission_path("../outside.py")
+                with self.assertRaises(ValueError):
+                    rm._resolve_mission_path("ares_3/report.md")
 
 
 if __name__ == "__main__":

@@ -48,7 +48,7 @@ def _unquote_arg(raw: Any) -> str:
 
 
 def _matched_pipeline_target(raw_path: str) -> str | None:
-    """Return workspace-relative path if raw_path is under missions/*.py or docs/blueprints/*.json."""
+    """Return workspace-relative path if raw_path is an active mission script or docs/blueprints/*.json."""
     if not raw_path:
         return None
     norm = raw_path.replace("\\", "/")
@@ -61,8 +61,12 @@ def _matched_pipeline_target(raw_path: str) -> str | None:
     else:
         rel = norm.lstrip("./")
     parts = rel.split("/")
-    if len(parts) == 2 and parts[0] == "missions" and parts[1].endswith(".py"):
-        return rel
+    if parts[0] == "missions" and parts[-1].endswith(".py") and not parts[-1].startswith("_"):
+        if len(parts) == 2:
+            return rel
+        if len(parts) == 3 and parts[1] != "archive" and not parts[1].startswith(("_", ".")):
+            if not (ROOT / "missions" / parts[1] / "report.md").is_file():
+                return rel
     if len(parts) == 3 and parts[0] == "docs" and parts[1] == "blueprints" and parts[2].endswith(".json"):
         return rel
     return None

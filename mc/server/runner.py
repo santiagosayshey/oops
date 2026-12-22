@@ -22,6 +22,8 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from tools.missions import discover_missions, resolve_mission_script
+
 from .models import LogEntry, LogLevel, MissionScriptInfo, RunInfo, StartRunRequest
 from .telemetry import TelemetryBroker
 
@@ -238,51 +240,57 @@ class RunManager:
             }
         )
 
+    @staticmethod
+    def _mission_display_name(rel_script: str) -> str:
+        stem_path = rel_script[:-3] if rel_script.endswith(".py") else rel_script
+        if "/" in stem_path:
+            folder, stem = stem_path.split("/", 1)
+            return stem if folder == "archive" else f"{folder}/{stem}"
+        return stem_path
+
+    @staticmethod
+    def _safe_log_stem(script_abs: Path) -> str:
+        try:
+            rel_script = script_abs.resolve().relative_to(MISSIONS_DIR.resolve()).as_posix()
+        except ValueError:
+            rel_script = script_abs.name
+        no_ext = rel_script[:-3] if rel_script.endswith(".py") else rel_script
+        return no_ext.replace("/", "__")
+
     def list_missions(self) -> list[MissionScriptInfo]:
-        """Scan missions/*.py (excluding _*), newest first, with AST steps and docstrings."""
-        if not MISSIONS_DIR.is_dir():
-            return []
+        """Discover active and archived missions with AST steps, docstrings, and report metadata."""
         found: list[MissionScriptInfo] = []
-        for path in MISSIONS_DIR.glob("*.py"):
-            if path.name.startswith("_") or not path.is_file():
-                continue
+        for entry in discover_missions(MISSIONS_DIR, root=ROOT):
             try:
-                mtime = path.stat().st_mtime
+                mtime = entry.path.stat().st_mtime
             except OSError:
                 continue
-            steps, doc = extract_mission_metadata(path)
-            rel_path = str(path.relative_to(ROOT))
+            steps, doc = extract_mission_metadata(entry.path)
+            rel_path = entry.path.relative_to(ROOT).as_posix()
             found.append(
                 MissionScriptInfo(
-                    name=path.stem,
+                    name=self._mission_display_name(entry.rel_script),
                     path=rel_path,
                     steps=steps,
                     mtime=mtime,
                     docstring=doc,
+                    archived=entry.archived,
+                    group=entry.group,
+                    report_path=entry.report_path,
                 )
             )
-        found.sort(key=lambda m: m.mtime, reverse=True)
+        found.sort(key=lambda m: (m.archived, -m.mtime, m.path.lower()))
         return found
 
     def _resolve_mission_path(self, script_ref: str) -> Path:
         raw = script_ref.strip()
         if not raw or "\x00" in raw:
-            raise FileNotFoundError(f"Invalid mission script reference: '{script_ref}'")
-        # Accept stem ("orion_1"), filename ("orion_1.py"), or "missions/orion_1.py"
-        if raw.startswith("missions/"):
-            raw = raw[len("missions/") :]
-        if "/" in raw or "\\" in raw or ".." in raw:
-            raise FileNotFoundError(f"Mission script must reside directly in missions/: '{script_ref}'")
-        if not raw.endswith(".py"):
+            raise ValueError(f"Invalid mission script reference: '{script_ref}'")
+        # Preserve legacy bare-stem shorthand ("orion_1", "archive/orion_1") without masking non-.py files.
+        leaf = raw.rsplit("/", 1)[-1]
+        if leaf and "." not in leaf:
             raw = f"{raw}.py"
-        if raw.startswith("_"):
-            raise FileNotFoundError(f"Hidden script cannot be launched: '{script_ref}'")
-
-        missions_resolved = MISSIONS_DIR.resolve()
-        candidate = (MISSIONS_DIR / raw).resolve()
-        if not candidate.is_relative_to(missions_resolved) or not candidate.is_file():
-            raise FileNotFoundError(f"Mission script '{script_ref}' not found in missions/")
-        return candidate
+        return resolve_mission_script(raw, missions_dir=MISSIONS_DIR)
 
     def list_runs(self, *, include_closed: bool = False) -> list[RunInfo]:
         with self._lock:
@@ -439,6 +447,14 @@ class RunManager:
         rel_script = str(mr.script_abs_path.relative_to(ROOT))
         cmd = [PYTHON, "-u", rel_script, *flags]
         env = dict(os.environ)
+        root_str = str(ROOT)
+        existing_py = env.get("PYTHONPATH", "").strip()
+        if existing_py:
+            py_parts = existing_py.split(os.pathsep)
+            if py_parts[0] != root_str:
+                env["PYTHONPATH"] = f"{root_str}{os.pathsep}{existing_py}"
+        else:
+            env["PYTHONPATH"] = root_str
         env["OOPS_LOG_PATH"] = str(log_path)
         env["NO_COLOR"] = "1"
 
@@ -549,7 +565,10 @@ class RunManager:
 
             run_id = uuid.uuid4().hex[:8]
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            log_path = RUN_LOGS_DIR / f"{stamp}_{script_abs.stem}_{run_id}.log"
+            rel_under_missions = script_abs.resolve().relative_to(MISSIONS_DIR.resolve()).as_posix()
+            display_name = self._mission_display_name(rel_under_missions)
+            safe_stem = self._safe_log_stem(script_abs)
+            log_path = RUN_LOGS_DIR / f"{stamp}_{safe_stem}_{run_id}.log"
             flags = self._build_flags(
                 from_step=req.from_step,
                 no_warp=req.no_warp,
@@ -559,8 +578,8 @@ class RunManager:
 
             info = RunInfo(
                 run_id=run_id,
-                script=script_abs.stem,
-                script_path=str(script_abs.relative_to(ROOT)),
+                script=display_name,
+                script_path=script_abs.relative_to(ROOT).as_posix(),
                 status="RUNNING",
                 pid=None,
                 started_at=time.time(),
@@ -591,7 +610,7 @@ class RunManager:
                 mr,
                 level="INFO",
                 source="mc",
-                message=f"Starting {script_abs.stem}{flag_note}...",
+                message=f"Starting {display_name}{flag_note}...",
             )
             self._spawn_process_locked(mr, log_path, flags)
             snap = mr.info.model_copy(deep=True)
@@ -819,7 +838,8 @@ class RunManager:
 
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             next_gen = mr.generation + 1
-            log_path = RUN_LOGS_DIR / f"{stamp}_{mr.info.script}_{run_id}_r{next_gen}.log"
+            safe_stem = self._safe_log_stem(mr.script_abs_path)
+            log_path = RUN_LOGS_DIR / f"{stamp}_{safe_stem}_{run_id}_r{next_gen}.log"
             flags = self._build_flags(
                 from_step=resume_step,
                 no_warp=mr.base_no_warp,

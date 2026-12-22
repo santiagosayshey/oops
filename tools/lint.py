@@ -26,6 +26,7 @@ except ImportError:
     _specs_s.loader.exec_module(_fsw_specs)
 
 from tools import inspect_craft as _inspect_craft
+from tools.missions import discover_missions as _discover_missions, is_active_mission_path as _is_active_mission_path
 from tools.parts import norm_name as _norm_part_name
 
 KRPC_SCHEMA_DIR = Path(
@@ -368,6 +369,12 @@ def _collect_files() -> list[Path]:
                     p for p in d.rglob("*.py")
                     if p.is_file() and "__pycache__" not in p.parts
                 )
+            )
+        elif folder == "missions":
+            files.extend(
+                entry.path
+                for entry in _discover_missions(d, root=ROOT)
+                if not entry.archived
             )
         else:
             files.extend(sorted(p for p in d.glob("*.py") if p.is_file()))
@@ -949,14 +956,24 @@ def lint_file(
     warnings: list[str] = []
     if rel_path is not None:
         rel = rel_path
+        resolved_path = path.resolve()
+        if (
+            len(resolved_path.parts) >= len(rel.parts)
+            and resolved_path.parts[-len(rel.parts) :] == rel.parts
+        ):
+            inferred_root = resolved_path.parents[len(rel.parts) - 1]
+        else:
+            inferred_root = ROOT
     else:
         try:
             rel = path.relative_to(ROOT)
+            inferred_root = ROOT
         except ValueError:
             rel = Path(path.name)
+            inferred_root = ROOT
     is_fsw = rel.parts[0] == "fsw"
     is_fsw_fleet = is_fsw and len(rel.parts) >= 2 and rel.parts[1] == "fleet"
-    is_mission = rel.parts[0] == "missions" and len(rel.parts) == 2
+    is_mission = _is_active_mission_path(rel, root=inferred_root)
 
     try:
         src = path.read_text(encoding="utf-8")

@@ -12,6 +12,9 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+from tools.missions import discover_missions
+
 FSW_DIR = ROOT / "fsw"
 MISSIONS_DIR = ROOT / "missions"
 HANDOFF_PATH = ROOT / "HANDOFF.md"
@@ -268,11 +271,15 @@ def _git_summary() -> str:
     branch = _run(["git", "branch", "--show-current"]) or "(detached)"
     status = _run(["git", "status", "--short"], strip_leading=False)
     commits = _run(["git", "log", "-n", "5", "--oneline"])
-    active_missions = sorted(p.name for p in MISSIONS_DIR.glob("*.py") if p.is_file())
+    active_missions = [
+        entry.rel_script
+        for entry in discover_missions(MISSIONS_DIR, root=ROOT)
+        if not entry.archived
+    ]
 
     lines = [
         "### Workspace Ground Truth",
-        f"- **Branch:** `{branch}` | **Dirty files:** `{len(status.splitlines()) if status else 0}` | **Active `missions/*.py`:** {', '.join(active_missions) if active_missions else '(none)'}",
+        f"- **Branch:** `{branch}` | **Dirty files:** `{len(status.splitlines()) if status else 0}` | **Active `missions/`:** {', '.join(active_missions) if active_missions else '(none)'}",
     ]
     if status:
         lines.append("- **Git status:**")
