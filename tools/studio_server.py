@@ -2156,10 +2156,16 @@ a{color:#38bdf8}code{background:#1e293b;padding:2px 6px;border-radius:4px}</styl
 """
 
 
-def _make_handler(state: StudioState) -> type[BaseHTTPRequestHandler]:
+def _make_handler(state: StudioState, *, quiet_ok: bool = False) -> type[BaseHTTPRequestHandler]:
     class StudioRequestHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         timeout = 15
+
+        def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
+            status = code.value if isinstance(code, HTTPStatus) else code
+            if quiet_ok and str(status) == "200":
+                return
+            super().log_request(code, size)
 
         def log_message(self, format: str, *args: Any) -> None:
             # Keep server stdout concise
@@ -2339,7 +2345,7 @@ def _make_handler(state: StudioState) -> type[BaseHTTPRequestHandler]:
 def run_self_test(dist_dir: Path) -> int:
     """Boot a live ephemeral server and validate every API endpoint and mesh hit rate."""
     state = StudioState(dist_dir=dist_dir)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _make_handler(state))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _make_handler(state, quiet_ok=True))
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

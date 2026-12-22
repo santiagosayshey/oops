@@ -64,12 +64,12 @@ Mission scripts and debrief reports follow three supported patterns via `tools/m
 Every subagent return message is injected verbatim into the main session's `System messages`:
 - **Ban noise, never findings:** Never paste raw diffs, full lint/build/test stdout, directory listings, or restated prompt background. Never drop a real bug, blocker, or critical metric.
 - **Implementers / Fixers** (`Craft Blueprint Author`, `Mission Author`, `FSW Implementer`): Work lives on disk — return a compact status block only (modified file paths, key metrics, verification pass/fail, and open operator checkpoints).
-- **Auditors / Investigators** (`Mission Recon`, `Pre-Flight Auditor`, `Flight Log Investigator`, `Mod & Part Auditor`, `Codebase Researcher`): Include every real blocker/finding in tight structured bullets (`file:line` -> issue -> fix) without prose padding.
-- **Disk spillover:** If a report genuinely needs `> ~60` lines, write it to `scratch/<topic>.md` (or `docs/reports/`) and return an executive summary + file path.
+- **Auditors / Investigators** (`Mission Recon`, `Pre-Flight Auditor`, `Flight Log Investigator`, `Mod & Part Auditor`, `Codebase Researcher`): Cap return messages at **`<= 35` lines** — include every real blocker/finding in tight structured bullets (`file:line` -> issue -> fix) without prose padding, and never duplicate replies before and after `update_steps`.
+- **Disk spillover:** If a report genuinely needs `> 35` lines (e.g., detailed tables or full audits), write it to `scratch/<topic>.md` (or `docs/reports/`) and return a `<= 35`-line executive summary + file path.
 
 ## Brief Templates (Always Pass Ground Truth)
 
-Every subagent starts with a clean window (`self` receives `SessionStart`'s FSW codemap automatically).
+Every subagent starts with a clean window (`self` receives `SessionStart`'s FSW codemap automatically). Keep `invoke_subagent` / `send_message` briefs lean (`<= ~350` words) — point to file paths instead of pasting full staging tables or spec blocks. In main, never `read_file` injected `AGENTS.md`, full `fsw/*.py`, large `.cfg` files, or full `git diff` (use `git diff --stat`), omit `--parts` on routine `inspect_craft.py` checks (reserve `--parts` for Stage 2/4 subagents), and start a fresh session before Stage 1 of a major mission after a tooling/FSW sprint.
 
 ### Stage 1: `Mission Recon` (`research`)
 - **Interplanetary pre-check (Main Orchestrator, before Stage 3):** For any interplanetary mission, ask the operator to load an idle LKO vessel (e.g., `Hestia 1` or `Hestia 2`) and run `.venv/bin/python tools/status.py --window <Body>` to lock MechJeb's exact departure `Y/D`, `+days`, and `Δv` (and confirm `Hestia 1`'s Snacks runway covers the wait) before authorizing Stage 3 Mission Author.
@@ -93,7 +93,7 @@ Every subagent starts with a clean window (`self` receives `SessionStart`'s FSW 
 ### Stage 3: `Mission Author` / `FSW Implementer` (`self`)
 - **Pass:**
   1. Approved mission profile, Recon findings, and operator-approved autonomy vs manual checkpoints.
-  2. Exact craft staging table & Δv/TWR output from `tools/inspect_craft.py`.
+  2. Frozen `.craft` name/path (have the subagent run `tools/inspect_craft.py "<name>" --parts` directly rather than pasting full dumps) or a compact stage/Δv summary.
   3. Canonical Gen-2 reference mission(s) to follow (`athena_3_ft1.py`, `helios_2_ft2b.py`, `hestia_exp_4.py`, `hermes_3.py`, `cadmus_minmus.py`, `vigilance_1.py`, `daedalus_1.py`) and any specific `fsw/*.py` module(s) to read in full.
   4. **Hard thin-mission, contract & phase constraints (`AGENTS.md` Rules 1–9):**
      - **Contract + Phase-First architecture:** Declare `CONTRACT = MissionContract(craft=..., stages=(...), crew=(...))` from `fsw/specs.py` (passed into `Mission(..., contract=CONTRACT)`) and compose flight phases via `fsw/phases.py` (`liftoff`, `separate`, `flyby`, `capture`, `land`, `rendezvous`, `deorbit`, `reenter`, `handover`) — **zero** hardcoded fleet part literals or raw reentry parameter overrides (`pe_km`, `target_lon`, `sm_sep_bias_deg`, `descent_angles`, `collect_science`), both statically enforced by `tools/lint.py`.
@@ -107,7 +107,7 @@ Every subagent starts with a clean window (`self` receives `SessionStart`'s FSW 
 
 ### Stage 4: `Pre-Flight Auditor` (`research`)
 - **Pre-condition (VAB/SPH freeze):** Confirm the operator has finished final VAB/SPH saves (root part, staging, crew) *before* launching `Pre-Flight Auditor`, and pass the freshly verified `tools/inspect_craft.py` output from that frozen save.
-- **Pass:** Finished `missions/<slug>/<script>.py` (or `missions/<name>.py`) path, frozen `.craft` `tools/inspect_craft.py` stage table + wet mass + LV cap, Recon API notes, and mission goal.
+- **Pass:** Finished `missions/<slug>/<script>.py` (or `missions/<name>.py`) path, frozen `.craft` name (auditor runs `tools/inspect_craft.py "<name>" --parts`) + LV cap, Recon notes/path, and mission goal.
 - **Ask for:** Adversarial read-only audit focused strictly on **hardware/staging/Δv/API truth AND thin-mission discipline** (never push authors to bolt on speculative or untested defensive code):
   - **Prior flight reports:** Read the last `1–2` reports in `missions/*/report.md` or `docs/reports/` for the same craft/LV (if present) and confirm every prior follow-up, calibrated constant, and failure mode is addressed.
   - **Simplicity & boundary `NO-GO` blockers:** Flag any **speculative recovery trees**, **raw MechJeb bypasses** (`ctx.mj.*`, `add_node()`, manual throttle/attitude loops, copy-pasted `_guarded_node_burn`), **`> 300`-LOC script bloat**, **automating 10-second human chores**, **acronym `mission.step(...)` names**, or **`> 2`-line (`> 200`-char) handover prompts** as `NO-GO` blockers.
@@ -116,7 +116,7 @@ Every subagent starts with a clean window (`self` receives `SessionStart`'s FSW 
   - **Craft & launch gates:** `require_vessel(...)` guards, `les_alt_km`, fairing altitude, LV payload cap ([docs/reference/fleet.md](file:///home/schau/code/ksp/docs/reference/fleet.md)), TWR blockers, CryoTanks eclipse EC endurance warnings, zero-debris disposal, and crewed LES `Abort Group (LES): OK`.
   - **API, node-guard & reentry truth:** Verify every kRPC/MechJeb/FSW signature against ground truth; verify `fsw/` pre-execution node guards on interplanetary/solar/hyperbolic/target-vessel ops (and **no** arbitrary `max_wait_s` UT caps on routine same-SOI apsis burns); verify `collect_science=False` on multi-`ScienceBox` crewed returns and calibrated `sm_sep_bias_deg` via `fsw/specs.py`; verify no `craft.hand_over()` fall-through on failing preconditions.
   - **Handover contract:** Explicit list of all `wait_for_player` checkpoints, zero back-to-back prompts, and core orbital maneuvers automated.
-  - Return `GO` or a numbered list of `BLOCKERS` / `RISKS` with exact `file:line` references. Resolve all blockers and re-verify `GO` before Stage 5.
+  - Return `GO` or a numbered list of `BLOCKERS` / `RISKS` (`<= 35` lines; spill detailed tables to `scratch/<topic>.md`) with exact `file:line` references. Resolve all blockers and re-verify `GO` before Stage 5.
 
 ### Stage 6: `Post-Flight Debrief, Report, Root-Cause Fix & Commit Gate` (Main Orchestrator + `Flight Debrief Analyst`)
 No mission closes — and no new mission begins — until all four exit gates pass:

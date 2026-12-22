@@ -6,7 +6,7 @@ export PATH := $(if $(NODE_BIN),$(NODE_BIN):,)$(PATH)
 PORT ?= 8765
 HOST ?= 127.0.0.1
 
-.PHONY: help mc mc-dev mc-build mc-check lint brief test tui
+.PHONY: help mc mc-dev mc-build mc-check lint brief test test-v tui
 
 help:
 	@echo "OOPS Mission Control V5 — Common Commands"
@@ -36,6 +36,9 @@ lint:
 	$(PYTHON) tools/lint.py
 
 test:
+	$(PYTHON) -m unittest discover -s tests -b
+
+test-v:
 	$(PYTHON) -m unittest discover -s tests -v
 
 brief:
