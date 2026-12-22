@@ -16,6 +16,7 @@ class LaunchCapable:
     s2_disposal_dv_ms: float = 120.0
     fairing_alt_km: float | None = 55.0
     hold_down_s: int = 2
+    turn_start_vel: float | None = None
 
 
 @dataclass(frozen=True)
@@ -60,7 +61,6 @@ class LanderCapable:
     max_surface_g: float
     touchdown_speed_ms: float = 0.5
     hop_touchdown_speed_ms: float = 0.6
-    ascent_floor_dv_ms: float = 0.0
     dry_mass_t: float = 0.0
     vac_isp_s: float = 0.0
     prop_density_t_per_unit: float = 0.005
@@ -485,7 +485,6 @@ PHOEBE_3_ASCENT = StageSpec(
     docking=DockingCapable(port_part="dockingPort2", shielded=False, has_rcs=True),
     lander=LanderCapable(
         max_surface_g=2.0,
-        ascent_floor_dv_ms=600.0,
         dry_mass_t=4.463,
         vac_isp_s=345.0,
         prop_density_t_per_unit=0.005,

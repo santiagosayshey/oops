@@ -885,6 +885,7 @@ def liftoff(
     stowed: StageSpec | Sequence[StageSpec] = (),
     countdown_s: int = 10,
     hold_down_s: int | None = None,
+    turn_start_vel: float | None = None,
     rendezvous_target: str | None = None,
 ) -> None:
     """Launch from a surface into orbit (dispatches spaceplane, atmospheric rocket, or airless/FITH liftoff)."""
@@ -936,6 +937,7 @@ def liftoff(
         auto_deploy = not selective_deploy
         fairing_km = launch_cap.fairing_alt_km if launch_cap.fairing_alt_km is not None else 55.0
         hd_s = launch_cap.hold_down_s if hold_down_s is None else hold_down_s
+        tsv = launch_cap.turn_start_vel if turn_start_vel is None else turn_start_vel
 
         craft.require(
             craft.launch_to_orbit(
@@ -950,6 +952,7 @@ def liftoff(
                 countdown_s=countdown_s,
                 hold_down_s=hd_s,
                 rendezvous_target=rendezvous_target,
+                turn_start_vel=tsv,
             ),
             f"{first.name} ascent to {target_alt_km:.0f} km ({bspec.name})",
         )
@@ -1020,6 +1023,7 @@ def separate(
     passive: StageSpec | Sequence[StageSpec] = (),
     prompt: str | None = None,
     deploy_retained: bool = True,
+    next_script: str | None = None,
 ) -> None:
     """Pause in a re-validating loop until `drop` separates cleanly, then unconditionally arm `retain`."""
     if prompt is not None:
@@ -1038,7 +1042,7 @@ def separate(
     while is_stage_attached(craft, drop):
         safe_stages(craft, drop)
         mission.disarm_all()
-        mission.wait_for_player(msg)
+        mission.wait_for_player(msg, next_script=next_script)
         if mission.dry_run:
             break
 
@@ -1552,6 +1556,7 @@ def handover(
     safe: StageSpec | Sequence[StageSpec] = (),
     until_absent: StageSpec | Sequence[StageSpec] = (),
     until_solo: bool = False,
+    next_script: str | None = None,
 ) -> None:
     """Safe specified stages, disarm MechJeb, and pause until operator handover (re-validating postconditions)."""
     safe_list = _as_stages(safe)
@@ -1560,7 +1565,7 @@ def handover(
     if not absent_list and not until_solo:
         safe_stages(craft, safe_list)
         mission.disarm_all()
-        mission.wait_for_player(prompt)
+        mission.wait_for_player(prompt, next_script=next_script)
         return
 
     def _needs_wait() -> bool:
@@ -1573,6 +1578,6 @@ def handover(
     while _needs_wait():
         safe_stages(craft, safe_list)
         mission.disarm_all()
-        mission.wait_for_player(prompt)
+        mission.wait_for_player(prompt, next_script=next_script)
         if mission.dry_run:
             break

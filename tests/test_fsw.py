@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import krpc
 
-from fsw import bodies, connection, geo, hopper, maneuver, payload, reentry, rendezvous, science
+from fsw import ascent, bodies, connection, geo, hopper, maneuver, payload, reentry, rendezvous, science
 from fsw.craft import Craft
 from fsw.mission import MissionAbort
 from fsw.outcomes import Failed, Ok
@@ -1387,6 +1387,493 @@ class TestSemanticLogging(unittest.TestCase):
         self.assertTrue(all("DEBUG" not in ln for ln in events))
         for lvl in ("INFO", "SAFE", "PROMPT", "WARNING", "ERROR", "ABORT"):
             self.assertTrue(any(lvl in ln for ln in events), f"Missing {lvl} in filtered events: {events}")
+
+
+class TestAscent(unittest.TestCase):
+    def _setup_ascent_run(
+        self,
+        ticks: list[dict],
+        *,
+        has_atmosphere: bool = True,
+        atm_alt: float = 70_000.0,
+        body_name: str = "Kerbin",
+        fairing: MagicMock | None = None,
+        les_part: MagicMock | None = None,
+        post_alt_m: float = 71_000.0,
+        post_pe_m: float = 100_000.0,
+        post_ap_m: float = 100_000.0,
+        ctx_autowarp: bool = True,
+        raise_on_tick: tuple[int, BaseException] | None = None,
+        minimal_flight: bool = False,
+    ):
+        ctx = _make_ctx()
+        ctx.autowarp = ctx_autowarp
+        ctx.ec.return_value = (1000.0, 1000.0)
+        ctx.confirm.return_value = True
+
+        v = ctx.vessel
+        v.name = "Kronos 1"
+        v.orbit.body.name = body_name
+        v.orbit.body.has_atmosphere = has_atmosphere
+        v.orbit.body.atmosphere_depth = atm_alt
+        v.orbit.body.reference_frame = "srf"
+        v.parts.fairings = [fairing] if fairing is not None else []
+        v.parts.launch_clamps = []
+        v.parts.all = [les_part] if les_part is not None else []
+        v.parts.controlling = SimpleNamespace(title="Pod")
+
+        state = {"i": 0, "done": False}
+        ag = ctx.mj.ascent_guidance
+        ag.launch_phase_angle = 12.0
+        ag.warp_count_down = 5
+
+        def _cur_tick() -> dict:
+            if state["done"] or not ticks:
+                return {
+                    "alt_m": post_alt_m,
+                    "ap_m": post_ap_m,
+                    "pe_m": post_pe_m,
+                    "inc_deg": 0.1,
+                    "status": "Coasting to edge of atmosphere",
+                    "pitch": 0.0,
+                    "roll": 0.0,
+                    "heading": 90.0,
+                    "speed": 2250.0,
+                    "mach": 0.0,
+                    "q_pa": 0.0,
+                    "throttle": 0.0,
+                    "thrust": 0.0,
+                    "stage": ticks[-1].get("stage", 3) if ticks else 3,
+                    "sit": "sub_orbital",
+                    "rails_warp": 0,
+                }
+            return ticks[min(state["i"], len(ticks) - 1)]
+
+        def _apply_tick() -> None:
+            t = _cur_tick()
+            ag.status = t.get("status", "Gravity turn")
+            v.orbit.apoapsis_altitude = t.get("ap_m", 100_000.0)
+            v.orbit.periapsis_altitude = t.get("pe_m", -200_000.0)
+            v.orbit.inclination = math.radians(t.get("inc_deg", 0.1))
+            v.control.throttle = t.get("throttle", 1.0)
+            v.thrust = t.get("thrust", 500_000.0)
+            v.control.current_stage = t.get("stage", 4)
+            v.situation = SimpleNamespace(name=t.get("sit", "flying"))
+            ctx.sc.rails_warp_factor = t.get("rails_warp", 0)
+
+        def _flight(_rf=None):
+            t = _cur_tick()
+            if minimal_flight:
+                return SimpleNamespace(mean_altitude=t.get("alt_m", 0.0))
+            return SimpleNamespace(
+                mean_altitude=t.get("alt_m", 0.0),
+                speed=t.get("speed", 0.0),
+                mach=t.get("mach", 0.0),
+                dynamic_pressure=t.get("q_pa", 0.0),
+                pitch=t.get("pitch", 89.5),
+                roll=t.get("roll", 0.0),
+                heading=t.get("heading", 90.0),
+            )
+
+        v.flight.side_effect = _flight
+        _apply_tick()
+
+        def _advance_sleep(_dt: float) -> None:
+            state["i"] += 1
+            if raise_on_tick is not None and state["i"] == raise_on_tick[0]:
+                raise raise_on_tick[1]
+            if state["i"] >= len(ticks):
+                state["done"] = True
+                ag.enabled = False
+            _apply_tick()
+
+        return ctx, _advance_sleep
+
+    def test_coast_physics_warp_gating_and_milestones(self) -> None:
+        fairing = MagicMock(jettisoned=False)
+        fairing.jettison.side_effect = lambda: setattr(fairing, "jettisoned", True)
+        les = MagicMock()
+        les.name = "LaunchEscapeSystem"
+        les.title = "LES"
+        les.decoupler = MagicMock(decoupled=False)
+        les.engine = MagicMock(active=False)
+
+        ticks = [
+            # 0: initial climb (sets last_stage=4, peak_q=8.0 kPa)
+            {
+                "alt_m": 1_500.0,
+                "ap_m": 8_000.0,
+                "pe_m": -500_000.0,
+                "status": "Gravity turn",
+                "pitch": 68.0,
+                "roll": 1.2,
+                "heading": 90.1,
+                "speed": 180.0,
+                "mach": 0.55,
+                "q_pa": 8_000.0,
+                "throttle": 1.0,
+                "thrust": 900_000.0,
+                "stage": 4,
+            },
+            # 1: 45 deg pitch crossed + Max-Q peak (18.0 kPa)
+            {
+                "alt_m": 11_000.0,
+                "ap_m": 32_000.0,
+                "pe_m": -420_000.0,
+                "status": "Gravity turn",
+                "pitch": 44.5,
+                "roll": 0.5,
+                "heading": 90.2,
+                "speed": 520.0,
+                "mach": 1.45,
+                "q_pa": 18_000.0,
+                "throttle": 1.0,
+                "thrust": 850_000.0,
+                "stage": 4,
+            },
+            # 2: Max-Q passed (15.5 kPa <= 18.0 * 0.90)
+            {
+                "alt_m": 16_000.0,
+                "ap_m": 55_000.0,
+                "pe_m": -350_000.0,
+                "status": "Gravity turn",
+                "pitch": 36.0,
+                "roll": 0.3,
+                "heading": 90.0,
+                "speed": 740.0,
+                "mach": 2.10,
+                "q_pa": 15_500.0,
+                "throttle": 1.0,
+                "thrust": 820_000.0,
+                "stage": 4,
+            },
+            # 3: Stage separation (4 -> 3)
+            {
+                "alt_m": 28_000.0,
+                "ap_m": 78_000.0,
+                "pe_m": -200_000.0,
+                "status": "Gravity turn",
+                "pitch": 22.0,
+                "roll": 0.0,
+                "heading": 90.0,
+                "speed": 1300.0,
+                "mach": 3.80,
+                "q_pa": 3_000.0,
+                "throttle": 1.0,
+                "thrust": 300_000.0,
+                "stage": 3,
+            },
+            # 4: MECO at 52 km, but fairing (< 55 km) & LES (< 60 km) still attached -> NO warp
+            {
+                "alt_m": 52_000.0,
+                "ap_m": 100_200.0,
+                "pe_m": -20_000.0,
+                "status": "Coasting to edge of atmosphere",
+                "pitch": 5.0,
+                "roll": 0.1,
+                "heading": 90.0,
+                "speed": 2150.0,
+                "mach": 6.50,
+                "q_pa": 100.0,
+                "throttle": 0.0,
+                "thrust": 0.0,
+                "stage": 3,
+            },
+            # 5: Fairing pops at 57 km, but LES (< 60 km) still attached -> NO warp
+            {
+                "alt_m": 57_000.0,
+                "ap_m": 100_100.0,
+                "pe_m": -15_000.0,
+                "status": "Coasting to edge of atmosphere",
+                "pitch": 4.0,
+                "roll": 0.0,
+                "heading": 90.0,
+                "speed": 2140.0,
+                "mach": 6.40,
+                "q_pa": 40.0,
+                "throttle": 0.0,
+                "thrust": 0.0,
+                "stage": 3,
+            },
+            # 6: LES drops at 61 km -> ALL conditions hold -> engages 4x physics warp
+            {
+                "alt_m": 61_000.0,
+                "ap_m": 100_000.0,
+                "pe_m": -10_000.0,
+                "status": "Coasting to edge of atmosphere",
+                "pitch": 3.0,
+                "roll": 0.0,
+                "heading": 90.0,
+                "speed": 2130.0,
+                "mach": 6.30,
+                "q_pa": 10.0,
+                "throttle": 0.0,
+                "thrust": 0.0,
+                "stage": 3,
+            },
+            # 7: Throttle pulses during coast -> stops physics warp immediately
+            {
+                "alt_m": 64_000.0,
+                "ap_m": 99_900.0,
+                "pe_m": -8_000.0,
+                "status": "Coasting to edge of atmosphere",
+                "pitch": 2.5,
+                "roll": 0.0,
+                "heading": 90.0,
+                "speed": 2135.0,
+                "mach": 6.30,
+                "q_pa": 5.0,
+                "throttle": 0.15,
+                "thrust": 45_000.0,
+                "stage": 3,
+            },
+            # 8: Zero thrust again at 66 km (< 69 km) -> re-engages 4x physics warp
+            {
+                "alt_m": 66_000.0,
+                "ap_m": 100_050.0,
+                "pe_m": -6_000.0,
+                "status": "Coasting to edge of atmosphere",
+                "pitch": 2.0,
+                "roll": 0.0,
+                "heading": 90.0,
+                "speed": 2130.0,
+                "mach": 6.20,
+                "q_pa": 2.0,
+                "throttle": 0.0,
+                "thrust": 0.0,
+                "stage": 3,
+            },
+            # 9: Reached 69.1 km (>= atm_alt - 1000) -> exits physics warp cleanly
+            {
+                "alt_m": 69_100.0,
+                "ap_m": 100_000.0,
+                "pe_m": -5_000.0,
+                "status": "Coasting to edge of atmosphere",
+                "pitch": 1.0,
+                "roll": 0.0,
+                "heading": 90.0,
+                "speed": 2125.0,
+                "mach": 6.10,
+                "q_pa": 0.0,
+                "throttle": 0.0,
+                "thrust": 0.0,
+                "stage": 3,
+            },
+        ]
+
+        ctx, advance = self._setup_ascent_run(ticks, fairing=fairing, les_part=les)
+        warp_ops: list[tuple] = []
+        recorded_events: list[str] = []
+        clock = {"t": 100.0}
+
+        def _fake_mono() -> float:
+            clock["t"] += 2.5
+            return clock["t"]
+
+        cfg = ascent.AscentConfig(
+            alt_km=100.0,
+            stop_stage=3,
+            fairing_alt_km=55.0,
+            les_alt_km=60.0,
+            turn_start_vel=95.0,
+            countdown_s=0,
+            deploy_panels=False,
+            deploy_antennas=False,
+        )
+
+        with (
+            patch("fsw.ascent.time.sleep", side_effect=advance),
+            patch("fsw.ascent.time.monotonic", side_effect=_fake_mono),
+            patch("fsw.ascent.play_jingle"),
+            patch("fsw.ascent.warp.hold", side_effect=lambda _c, rails=0, physics=0: warp_ops.append(("hold", rails, physics))),
+            patch("fsw.ascent.warp.stop", side_effect=lambda _c: warp_ops.append(("stop",))),
+            patch("fsw.ascent.record_sample"),
+            patch("fsw.ascent.record_event", side_effect=lambda _c, _ph, lbl, **_kw: recorded_events.append(lbl)),
+            self.assertLogs(ascent.log, level="DEBUG") as cm,
+        ):
+            ok = ascent.launch_to_orbit(ctx, cfg, auto_yes=True)
+
+        self.assertTrue(ok)
+        self.assertFalse(ctx.mj.ascent_guidance.classic_path.auto_path)
+        self.assertEqual(ctx.mj.ascent_guidance.classic_path.turn_start_velocity, 95.0)
+        self.assertEqual(
+            warp_ops,
+            [("hold", 0, 3), ("stop",), ("hold", 0, 3), ("stop",)],
+        )
+
+        info_msgs = [r.getMessage() for r in cm.records if r.levelname == "INFO"]
+        debug_msgs = [r.getMessage() for r in cm.records if r.levelname == "DEBUG"]
+
+        # Enriched status INFO & periodic DEBUG include Pitch, Roll, Spd, q (kPa).
+        status_infos = [m for m in info_msgs if m.startswith("Ascent [")]
+        self.assertGreaterEqual(len(status_infos), 2)
+        for m in status_infos:
+            for token in ("Pitch", "Roll", "Spd", "q "):
+                self.assertIn(token, m)
+        self.assertTrue(debug_msgs)
+        for m in debug_msgs:
+            for token in ("Pitch", "Roll", "Spd", "q "):
+                self.assertIn(token, m)
+
+        # Exactly one-shot milestones logged for 45 deg pitch, Max-Q, stage sep, and MECO.
+        self.assertEqual(sum("Milestone [45 deg pitch]" in m for m in info_msgs), 1)
+        self.assertEqual(sum("Milestone [Max-Q passed]" in m for m in info_msgs), 1)
+        self.assertTrue(any("Peak 18.0 kPa at 11.0 km (Mach 1.45)" in m for m in info_msgs))
+        self.assertEqual(sum("Milestone [Stage separation]: Stage 4 -> 3" in m for m in info_msgs), 1)
+        self.assertEqual(sum("Milestone [MECO]" in m for m in info_msgs), 1)
+
+        self.assertIn("Pitch 45 deg", recorded_events)
+        self.assertIn("Max-Q (18.0 kPa @ 11.0 km)", recorded_events)
+        self.assertIn("Stage Sep (4 -> 3)", recorded_events)
+        self.assertEqual(recorded_events.count("MECO"), 1)
+
+    def test_coast_physics_warp_exit_cleanup_timed_launch_autowarp_and_resilience(self) -> None:
+        coast_tick = {
+            "alt_m": 64_000.0,
+            "ap_m": 100_000.0,
+            "pe_m": -5_000.0,
+            "status": "Coasting to edge of atmosphere",
+            "pitch": 2.0,
+            "roll": 0.0,
+            "heading": 90.0,
+            "speed": 2150.0,
+            "mach": 6.2,
+            "q_pa": 5.0,
+            "throttle": 0.0,
+            "thrust": 0.0,
+            "stage": 3,
+        }
+
+        # 1. Loop exits while physics_warping is True -> warp.stop called before circularization.
+        ctx1, adv1 = self._setup_ascent_run([coast_tick])
+        ops1: list[str] = []
+        cfg1 = ascent.AscentConfig(alt_km=100.0, stop_stage=3, les_alt_km=None, countdown_s=0, deploy_panels=False, deploy_antennas=False)
+        with (
+            patch("fsw.ascent.time.sleep", side_effect=adv1),
+            patch("fsw.ascent.play_jingle"),
+            patch("fsw.ascent.warp.hold", side_effect=lambda _c, **_kw: ops1.append("hold")),
+            patch("fsw.ascent.warp.stop", side_effect=lambda _c: ops1.append("stop")),
+            patch("fsw.ascent.record_sample"),
+            patch("fsw.ascent.record_event"),
+        ):
+            self.assertTrue(ascent.launch_to_orbit(ctx1, cfg1, auto_yes=True))
+        self.assertEqual(ops1, ["hold", "stop"])
+
+        # 2. KeyboardInterrupt & RuntimeError while physics_warping -> finally calls warp.stop.
+        for exc_obj in (KeyboardInterrupt(), RuntimeError("rpc drop")):
+            with self.subTest(exc=type(exc_obj).__name__):
+                ctx_ex, adv_ex = self._setup_ascent_run(
+                    [coast_tick, coast_tick],
+                    raise_on_tick=(1, exc_obj),
+                )
+                ops_ex: list[str] = []
+                with (
+                    patch("fsw.ascent.time.sleep", side_effect=adv_ex),
+                    patch("fsw.ascent.play_jingle"),
+                    patch("fsw.ascent.warp.hold", side_effect=lambda _c, **_kw: ops_ex.append("hold")),
+                    patch("fsw.ascent.warp.stop", side_effect=lambda _c: ops_ex.append("stop")),
+                    patch("fsw.ascent.record_sample"),
+                    patch("fsw.ascent.record_event"),
+                ):
+                    with self.assertRaises(type(exc_obj)):
+                        ascent.launch_to_orbit(ctx_ex, cfg1, auto_yes=True)
+                self.assertEqual(ops_ex, ["hold", "stop"])
+
+        # 3. Timed launch "Awaiting liftoff" never calls warp.stop while MechJeb rails-warps.
+        timed_ticks = [
+            {**coast_tick, "alt_m": 75.0, "pitch": 90.0, "status": "Awaiting liftoff", "rails_warp": 3, "stage": 5, "sit": "pre_launch"},
+            {**coast_tick, "alt_m": 75.0, "pitch": 90.0, "status": "Awaiting liftoff", "rails_warp": 3, "stage": 5, "sit": "pre_launch"},
+            {**coast_tick, "alt_m": 2_000.0, "status": "Vertical ascent", "throttle": 1.0, "thrust": 800_000.0, "pitch": 88.0, "stage": 4},
+        ]
+        ctx_t, adv_t = self._setup_ascent_run(timed_ticks)
+        ctx_t.mj.target_controller.normal_target_exists = True
+        ops_t: list[str] = []
+        cfg_t = ascent.AscentConfig(
+            alt_km=100.0,
+            stop_stage=3,
+            les_alt_km=None,
+            countdown_s=5,
+            rendezvous_target="Hestia 1",
+            deploy_panels=False,
+            deploy_antennas=False,
+        )
+        with (
+            patch("fsw.ascent.find_vessel_in_soi", return_value=SimpleNamespace(name="Hestia 1")),
+            patch("fsw.ascent.time.sleep", side_effect=adv_t),
+            patch("fsw.ascent.play_jingle"),
+            patch("fsw.ascent.warp.hold", side_effect=lambda _c, **_kw: ops_t.append("hold")),
+            patch("fsw.ascent.warp.stop", side_effect=lambda _c: ops_t.append("stop")),
+            patch("fsw.ascent.record_sample"),
+            patch("fsw.ascent.record_event"),
+        ):
+            self.assertTrue(ascent.launch_to_orbit(ctx_t, cfg_t, auto_yes=True))
+        self.assertEqual(ops_t, [])
+
+        # 4. Respects autowarp=False (both AscentConfig.autowarp and ctx.autowarp).
+        for cfg_aw, ctx_aw in ((False, True), (True, False)):
+            with self.subTest(cfg_autowarp=cfg_aw, ctx_autowarp=ctx_aw):
+                ctx_nw, adv_nw = self._setup_ascent_run([coast_tick], ctx_autowarp=ctx_aw)
+                ops_nw: list[str] = []
+                cfg_nw = ascent.AscentConfig(
+                    alt_km=100.0,
+                    stop_stage=3,
+                    les_alt_km=None,
+                    autowarp=cfg_aw,
+                    countdown_s=0,
+                    deploy_panels=False,
+                    deploy_antennas=False,
+                )
+                with (
+                    patch("fsw.ascent.time.sleep", side_effect=adv_nw),
+                    patch("fsw.ascent.play_jingle"),
+                    patch("fsw.ascent.warp.hold", side_effect=lambda _c, **_kw: ops_nw.append("hold")),
+                    patch("fsw.ascent.warp.stop", side_effect=lambda _c: ops_nw.append("stop")),
+                    patch("fsw.ascent.record_sample"),
+                    patch("fsw.ascent.record_event"),
+                ):
+                    self.assertTrue(ascent.launch_to_orbit(ctx_nw, cfg_nw, auto_yes=True))
+                self.assertEqual(ops_nw, [])
+
+        # 5. Airless body skips physics warp & aero milestones, and logs fallback MECO after loop.
+        airless_ticks = [
+            {**coast_tick, "alt_m": 5_000.0, "status": "Gravity turn", "throttle": 1.0, "thrust": 50_000.0, "pitch": 30.0, "q_pa": 0.0},
+        ]
+        ctx_al, adv_al = self._setup_ascent_run(
+            airless_ticks,
+            has_atmosphere=False,
+            atm_alt=0.0,
+            body_name="Minmus",
+            post_alt_m=30_000.0,
+            post_pe_m=30_000.0,
+            post_ap_m=30_000.0,
+        )
+        ops_al: list[str] = []
+        ev_al: list[str] = []
+        cfg_al = ascent.AscentConfig(alt_km=30.0, stop_stage=0, les_alt_km=None, countdown_s=0, deploy_panels=False, deploy_antennas=False)
+        with (
+            patch("fsw.ascent.time.sleep", side_effect=adv_al),
+            patch("fsw.ascent.play_jingle"),
+            patch("fsw.ascent.warp.hold", side_effect=lambda _c, **_kw: ops_al.append("hold")),
+            patch("fsw.ascent.warp.stop", side_effect=lambda _c: ops_al.append("stop")),
+            patch("fsw.ascent.record_sample"),
+            patch("fsw.ascent.record_event", side_effect=lambda _c, _ph, lbl, **_kw: ev_al.append(lbl)),
+        ):
+            self.assertTrue(ascent.launch_to_orbit(ctx_al, cfg_al, auto_yes=True))
+        self.assertEqual(ops_al, [])
+        self.assertEqual(ev_al.count("MECO"), 1)
+        self.assertNotIn("Pitch 45 deg", ev_al)
+
+        # 6. Minimal flight stub lacking pitch/roll/speed/mach/dynamic_pressure does not crash.
+        ctx_min, adv_min = self._setup_ascent_run([coast_tick], minimal_flight=True)
+        with (
+            patch("fsw.ascent.time.sleep", side_effect=adv_min),
+            patch("fsw.ascent.play_jingle"),
+            patch("fsw.ascent.warp.hold"),
+            patch("fsw.ascent.warp.stop"),
+            patch("fsw.ascent.record_sample"),
+            patch("fsw.ascent.record_event"),
+        ):
+            self.assertTrue(ascent.launch_to_orbit(ctx_min, cfg1, auto_yes=True))
 
 
 if __name__ == "__main__":

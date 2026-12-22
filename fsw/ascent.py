@@ -13,8 +13,33 @@ from .outcomes import BurnedOut, Failed, Ok, Outcome
 from .payload import deploy_solar_and_antennas
 from .recorder import record_event, record_sample
 from .rendezvous import find_vessel_in_soi
+from . import warp
 
 log = get_logger("ascent")
+
+
+def _safe_num(obj, attr: str, default: float | None = None) -> float | None:
+    """Safely read a finite numeric attribute from a kRPC object or test stub."""
+    try:
+        val = getattr(obj, attr, None)
+    except Exception:
+        return default
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        fval = float(val)
+        if math.isfinite(fval):
+            return fval
+    return default
+
+
+def _safe_int(obj, attr: str, default: int | None = None) -> int | None:
+    """Safely read an integer attribute from a kRPC object or test stub."""
+    try:
+        val = getattr(obj, attr, None)
+    except Exception:
+        return default
+    if isinstance(val, int) and not isinstance(val, bool):
+        return int(val)
+    return default
 
 
 @dataclass
@@ -222,16 +247,124 @@ def launch_to_orbit(
     last_debug = 0.0
     t_awaiting: float | None = None
     last_t_minus: int | None = None
+    physics_warping = False
+    pitch_45_logged = False
+    max_q_logged = False
+    peak_q_kpa = 0.0
+    peak_q_alt_km = 0.0
+    peak_q_mach = 0.0
+    last_stage: int | None = None
+    meco_logged = False
 
     try:
         while ascent.enabled:
             v = ctx.vessel
-            alt_km = v.flight().mean_altitude / 1000.0
+            fl_att = None
+            try:
+                fl_att = v.flight()
+            except Exception:
+                pass
+            fl_srf = None
+            try:
+                fl_srf = v.flight(srf_frame)
+            except Exception:
+                fl_srf = fl_att
+
+            alt_m = _safe_num(fl_srf, "mean_altitude")
+            if alt_m is None:
+                alt_m = _safe_num(fl_att, "mean_altitude", 0.0)
+            assert alt_m is not None
+            alt_km = alt_m / 1000.0
             ap_km = v.orbit.apoapsis_altitude / 1000.0
             pe_km = v.orbit.periapsis_altitude / 1000.0
             inc_deg = math.degrees(v.orbit.inclination)
-            status = ascent.status
+
+            spd_ms = _safe_num(fl_srf, "speed")
+            if spd_ms is None:
+                spd_ms = _safe_num(fl_att, "speed")
+            mach = _safe_num(fl_srf, "mach")
+            if mach is None:
+                mach = _safe_num(fl_att, "mach")
+            q_pa = _safe_num(fl_srf, "dynamic_pressure")
+            if q_pa is None:
+                q_pa = _safe_num(fl_att, "dynamic_pressure")
+            q_kpa = (q_pa / 1000.0) if q_pa is not None else None
+            pitch = _safe_num(fl_att, "pitch")
+            if pitch is None:
+                pitch = _safe_num(fl_srf, "pitch")
+            roll = _safe_num(fl_att, "roll")
+            if roll is None:
+                roll = _safe_num(fl_srf, "roll")
+            heading = _safe_num(fl_att, "heading")
+            if heading is None:
+                heading = _safe_num(fl_srf, "heading")
+            throttle = _safe_num(v.control, "throttle")
+            thrust = _safe_num(v, "thrust")
+            cur_stage = _safe_int(v.control, "current_stage")
+            cur_stage_log = cur_stage if cur_stage is not None else -1
+            status = str(ascent.status or "")
             now = time.monotonic()
+
+            pitch_s = f"{pitch:.1f} deg" if pitch is not None else "-"
+            roll_s = f"{roll:.1f} deg" if roll is not None else "-"
+            hdg_s = f"{heading:.1f} deg" if heading is not None else "-"
+            spd_s = f"{spd_ms:.0f} m/s" if spd_ms is not None else "-"
+            q_s = f"{q_kpa:.1f} kPa" if q_kpa is not None else "-"
+
+            if status != last_status:
+                log.info(
+                    "Ascent [%s]: Alt %.1f km | Ap %.1f km | Pe %.1f km | Inc %.1f deg | "
+                    "Pitch %s | Roll %s | Spd %s | q %s | Stage %d",
+                    status,
+                    alt_km,
+                    ap_km,
+                    pe_km,
+                    inc_deg,
+                    pitch_s,
+                    roll_s,
+                    spd_s,
+                    q_s,
+                    cur_stage_log,
+                )
+                last_status = status
+                last_debug = now
+            elif (now - last_debug) >= 2.0:
+                log.debug(
+                    "Alt %6.1f km | Ap %6.1f km | Pe %7.1f km | Inc %5.1f deg | "
+                    "Pitch %9s | Roll %10s | Spd %9s | q %9s | Stage %d | %s",
+                    alt_km,
+                    ap_km,
+                    pe_km,
+                    inc_deg,
+                    pitch_s,
+                    roll_s,
+                    spd_s,
+                    q_s,
+                    cur_stage_log,
+                    status,
+                )
+                last_debug = now
+
+            if cfg.rendezvous_target and status == "Awaiting liftoff":
+                if ctx.sc.rails_warp_factor == 0:
+                    if t_awaiting is None:
+                        t_awaiting = now
+                    rem = int(math.ceil(ascent.warp_count_down - (now - t_awaiting)))
+                    if rem > 0 and rem != last_t_minus:
+                        log.info("T-%d", rem)
+                        play_jingle("ignition" if rem == 3 and ascent.warp_count_down >= 5 else "countdown_tick")
+                        last_t_minus = rem
+                time.sleep(0.25)
+                continue
+            if last_t_minus is not None and last_t_minus > 0:
+                log.info("T-0 — Liftoff from %s.", body.name)
+                play_jingle("liftoff")
+                last_t_minus = 0
+
+            if not liftoff_recorded:
+                liftoff_recorded = True
+                record_sample(ctx, "ascent", kind="rocket", force=True, srf_frame=srf_frame)
+                record_event(ctx, "ascent", "Liftoff", kind="rocket", srf_frame=srf_frame)
 
             if not fairings_popped and alt_km >= cfg.fairing_alt_km:
                 log.info("Jettisoning fairing(s) at %.1f km.", alt_km)
@@ -258,57 +391,120 @@ def launch_to_orbit(
                     record_event(ctx, "ascent", "LES Drop", kind="rocket", srf_frame=srf_frame)
                 les_jettisoned = True
 
-            if status != last_status:
+            sit_name = str(getattr(getattr(v, "situation", None), "name", "") or "")
+            if cur_stage is not None:
+                if last_stage is None:
+                    if liftoff_recorded and (alt_m > 50.0 or sit_name != "pre_launch"):
+                        last_stage = cur_stage
+                elif cur_stage < last_stage:
+                    log.info(
+                        "Milestone [Stage separation]: Stage %d -> %d | Alt %.1f km | Ap %.1f km | Spd %s | Pitch %s",
+                        last_stage,
+                        cur_stage,
+                        alt_km,
+                        ap_km,
+                        spd_s,
+                        pitch_s,
+                    )
+                    record_event(
+                        ctx,
+                        "ascent",
+                        f"Stage Sep ({last_stage} -> {cur_stage})",
+                        kind="rocket",
+                        srf_frame=srf_frame,
+                    )
+                    last_stage = cur_stage
+                elif cur_stage > last_stage:
+                    last_stage = cur_stage
+
+            if (
+                not is_airless
+                and not pitch_45_logged
+                and alt_m >= 1000.0
+                and pitch is not None
+                and -10.0 < pitch <= 45.0
+            ):
                 log.info(
-                    "Ascent [%s]: Alt %.1f km | Ap %.1f km | Pe %.1f km | Inc %.1f deg | Stage %d",
-                    status,
+                    "Milestone [45 deg pitch]: Alt %.1f km | Pitch %.1f deg | Roll %s | Hdg %s | Spd %s",
+                    alt_km,
+                    pitch,
+                    roll_s,
+                    hdg_s,
+                    spd_s,
+                )
+                record_event(ctx, "ascent", "Pitch 45 deg", kind="rocket", srf_frame=srf_frame)
+                pitch_45_logged = True
+
+            if not is_airless and not max_q_logged and q_kpa is not None:
+                if q_kpa > peak_q_kpa:
+                    peak_q_kpa = q_kpa
+                    peak_q_alt_km = alt_km
+                    peak_q_mach = mach if mach is not None else 0.0
+                elif peak_q_kpa >= 5.0 and q_kpa <= peak_q_kpa * 0.90:
+                    log.info(
+                        "Milestone [Max-Q passed]: Peak %.1f kPa at %.1f km (Mach %.2f) | Now %.1f kPa at %.1f km",
+                        peak_q_kpa,
+                        peak_q_alt_km,
+                        peak_q_mach,
+                        q_kpa,
+                        alt_km,
+                    )
+                    record_event(
+                        ctx,
+                        "ascent",
+                        f"Max-Q ({peak_q_kpa:.1f} kPa @ {peak_q_alt_km:.1f} km)",
+                        kind="rocket",
+                        srf_frame=srf_frame,
+                    )
+                    max_q_logged = True
+
+            is_coasting = "coast" in status.lower()
+            if not meco_logged and is_coasting and throttle is not None and throttle <= 0.01:
+                log.info(
+                    "Milestone [MECO]: Alt %.1f km | Ap %.1f km | Pe %.1f km | Spd %s | Pitch %s",
                     alt_km,
                     ap_km,
                     pe_km,
-                    inc_deg,
-                    v.control.current_stage,
+                    spd_s,
+                    pitch_s,
                 )
-                last_status = status
-                last_debug = now
-            elif (now - last_debug) >= 2.0:
-                log.debug(
-                    "Alt %6.1f km | Ap %6.1f km | Pe %7.1f km | Inc %5.1f deg | Stage %d | %s",
-                    alt_km,
-                    ap_km,
-                    pe_km,
-                    inc_deg,
-                    v.control.current_stage,
-                    status,
-                )
-                last_debug = now
+                record_sample(ctx, "coast", kind="rocket", force=True, srf_frame=srf_frame)
+                record_event(ctx, "coast", "MECO", kind="rocket", srf_frame=srf_frame)
+                meco_logged = True
 
-            if cfg.rendezvous_target and status == "Awaiting liftoff":
-                if ctx.sc.rails_warp_factor == 0:
-                    if t_awaiting is None:
-                        t_awaiting = now
-                    rem = int(math.ceil(ascent.warp_count_down - (now - t_awaiting)))
-                    if rem > 0 and rem != last_t_minus:
-                        log.info("T-%d", rem)
-                        play_jingle("ignition" if rem == 3 and ascent.warp_count_down >= 5 else "countdown_tick")
-                        last_t_minus = rem
-                time.sleep(0.25)
-                continue
-            if last_t_minus is not None and last_t_minus > 0:
-                log.info("T-0 — Liftoff from %s.", body.name)
-                play_jingle("liftoff")
-                last_t_minus = 0
+            want_physics_warp = (
+                bool(cfg.autowarp and getattr(ctx, "autowarp", True))
+                and not is_airless
+                and is_coasting
+                and alt_m < (atm_alt - 1000.0)
+                and throttle is not None
+                and throttle <= 0.01
+                and thrust is not None
+                and thrust <= 1.0
+                and fairings_popped
+                and les_jettisoned
+            )
+            if want_physics_warp:
+                warp.hold(ctx, physics=3)
+                if not physics_warping:
+                    log.info("Engaging 4x physics warp for atmospheric coast (Alt %.1f km).", alt_km)
+                physics_warping = True
+            elif physics_warping:
+                warp.stop(ctx)
+                log.info("Exiting coast physics warp (Alt %.1f km | %s).", alt_km, status)
+                physics_warping = False
 
-            if not liftoff_recorded:
-                liftoff_recorded = True
-                record_sample(ctx, "ascent", kind="rocket", force=True, srf_frame=srf_frame)
-                record_event(ctx, "ascent", "Liftoff", kind="rocket", srf_frame=srf_frame)
-            else:
-                record_sample(ctx, "ascent", kind="rocket", srf_frame=srf_frame)
-
+            record_sample(ctx, "coast" if meco_logged else "ascent", kind="rocket", srf_frame=srf_frame)
             time.sleep(0.5)
 
-        record_sample(ctx, "coast", kind="rocket", force=True, srf_frame=srf_frame)
-        record_event(ctx, "coast", "MECO", kind="rocket", srf_frame=srf_frame)
+        if physics_warping:
+            warp.stop(ctx)
+            physics_warping = False
+
+        if not meco_logged:
+            record_sample(ctx, "coast", kind="rocket", force=True, srf_frame=srf_frame)
+            record_event(ctx, "coast", "MECO", kind="rocket", srf_frame=srf_frame)
+            meco_logged = True
 
         if not is_airless:
             min_clear_m = atm_alt + 500.0
@@ -374,6 +570,10 @@ def launch_to_orbit(
         except Exception:
             pass
         raise
+    finally:
+        if physics_warping:
+            warp.stop(ctx)
+            physics_warping = False
 
 
 def suborbital_hop(

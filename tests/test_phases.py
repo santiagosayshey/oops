@@ -330,6 +330,20 @@ class TestSpecs(unittest.TestCase):
         self.assertEqual(ssto_contract.lv_stages, (specs.HELIOS_2,))
         self.assertEqual(ssto_contract.payload_stages, ())
 
+    def test_launch_turn_start_vel_and_lander_floor_pruned(self) -> None:
+        from dataclasses import fields
+
+        lander_fields = {f.name for f in fields(specs.LanderCapable)}
+        self.assertNotIn("ascent_floor_dv_ms", lander_fields)
+        self.assertFalse(hasattr(specs.LanderCapable(max_surface_g=1.0), "ascent_floor_dv_ms"))
+        assert specs.PHOEBE_3_ASCENT.lander is not None
+        self.assertFalse(hasattr(specs.PHOEBE_3_ASCENT.lander, "ascent_floor_dv_ms"))
+
+        launch_fields = {f.name for f in fields(specs.LaunchCapable)}
+        self.assertIn("turn_start_vel", launch_fields)
+        self.assertIsNone(specs.LaunchCapable(max_payload_t=10.0).turn_start_vel)
+        self.assertEqual(specs.LaunchCapable(max_payload_t=10.0, turn_start_vel=85.0).turn_start_vel, 85.0)
+
 
 class TestPhaseHelpers(unittest.TestCase):
     def test_resolve_stop_stage_titan2_shared_vesuvius_and_phoebe3_dual_terriers(self) -> None:
@@ -518,6 +532,39 @@ class TestPhaseOperations(unittest.TestCase):
             phases.liftoff(craft, "Kerbin", stages=specs.TITAN_2, alt_km=100.0)
         self.assertIsNone(mock_probe.call_args.kwargs["les_alt_km"])
         self.assertTrue(mock_probe.call_args.kwargs["deploy_panels"])
+
+    def test_liftoff_turn_start_vel_forwarding_and_override(self) -> None:
+        s1_custom = specs.StageSpec(
+            name="Custom S1",
+            engine_part="nflv-engine-ar1c-1",
+            launch=specs.LaunchCapable(max_payload_t=30.0, turn_start_vel=92.0),
+        )
+        s2_eng = _make_engine("cryoengine-vulture-1", parent_name="EnginePlate3", stage=3)
+        craft, _, _ = _make_craft(situation="pre_launch", engines=[s2_eng])
+
+        # 1. Spec default flows through phases.liftoff -> Craft.launch_to_orbit -> AscentConfig.
+        with patch("fsw.craft._launch_to_orbit", return_value=True) as mock_ascent:
+            phases.liftoff(craft, "Kerbin", stages=(s1_custom, specs.KRONOS_1_S2), alt_km=100.0)
+        cfg_spec = mock_ascent.call_args.args[1]
+        self.assertEqual(cfg_spec.turn_start_vel, 92.0)
+
+        # 2. Explicit phases.liftoff(..., turn_start_vel=...) overrides LaunchCapable.turn_start_vel.
+        with patch("fsw.craft._launch_to_orbit", return_value=True) as mock_override:
+            phases.liftoff(
+                craft,
+                "Kerbin",
+                stages=(s1_custom, specs.KRONOS_1_S2),
+                alt_km=100.0,
+                turn_start_vel=130.0,
+            )
+        cfg_override = mock_override.call_args.args[1]
+        self.assertEqual(cfg_override.turn_start_vel, 130.0)
+
+        # 3. Canonical stage without turn_start_vel forwards None (MechJeb auto_path=True).
+        with patch("fsw.craft._launch_to_orbit", return_value=True) as mock_default:
+            phases.liftoff(craft, "Kerbin", stages=specs.KRONOS_1, alt_km=100.0)
+        cfg_default = mock_default.call_args.args[1]
+        self.assertIsNone(cfg_default.turn_start_vel)
 
     def test_liftoff_spaceplane_dispatches_to_helios2(self) -> None:
         craft, _, _ = _make_craft(situation="pre_launch")
@@ -1029,7 +1076,8 @@ class TestPhaseOperations(unittest.TestCase):
         # Operator presses Continue once too early, then separates S2 on 2nd prompt.
         prompts = {"n": 0}
 
-        def _wait(_prompt: str) -> None:
+        def _wait(_prompt: str, *, next_script: str | None = None) -> None:
+            self.assertIsNone(next_script)
             prompts["n"] += 1
             if prompts["n"] >= 2:
                 ctx.vessel.parts.all = [p for p in ctx.vessel.parts.all if p is not s2_marker and p.name != "nflv-cluster-mount-upper-5-3"]
@@ -1049,7 +1097,8 @@ class TestPhaseOperations(unittest.TestCase):
         craft_h, mission_h, ctx_h = _make_craft(parts=[pod, phoebe_marker], docking_ports=[dp])
         h_calls = {"n": 0}
 
-        def _wait_h(_prompt: str) -> None:
+        def _wait_h(_prompt: str, *, next_script: str | None = None) -> None:
+            self.assertIsNone(next_script)
             h_calls["n"] += 1
             if h_calls["n"] == 1:
                 ctx_h.vessel.parts.all = [pod]  # Phoebe gone, still docked
@@ -1066,6 +1115,59 @@ class TestPhaseOperations(unittest.TestCase):
         )
         self.assertEqual(h_calls["n"], 2)
 
+    def test_handover_and_separate_forward_next_script(self) -> None:
+        s2_marker = _make_part("cryoengine-vulture-1")
+        pod = _make_part("command-25-1")
+        craft_s, mission_s, ctx_s = _make_craft(parts=[s2_marker, pod])
+        seen_sep: list[tuple[str, str | None]] = []
+
+        def _wait_sep(prompt_text: str, *, next_script: str | None = None) -> None:
+            seen_sep.append((prompt_text, next_script))
+            ctx_s.vessel.parts.all = [pod]
+
+        mission_s.wait_for_player.side_effect = _wait_sep
+        phases.separate(
+            mission_s,
+            craft_s,
+            drop=specs.KRONOS_1_S2,
+            retain=specs.ATHENA_3_SM,
+            next_script="missions/orion_3/orion_3_s2.py",
+        )
+        self.assertEqual(len(seen_sep), 1)
+        self.assertEqual(seen_sep[0][1], "missions/orion_3/orion_3_s2.py")
+
+        # Direct handover (no postconditions) forwards next_script cleanly.
+        craft_h1, mission_h1, _ = _make_craft(parts=[pod])
+        phases.handover(
+            mission_h1,
+            craft_h1,
+            prompt="Undock Phoebe 3 and launch lander script.",
+            next_script="missions/orion_3/orion_3_phoebe.py",
+        )
+        mission_h1.wait_for_player.assert_called_once_with(
+            "Undock Phoebe 3 and launch lander script.",
+            next_script="missions/orion_3/orion_3_phoebe.py",
+        )
+
+        # Re-validating handover (until_absent) also forwards next_script on every loop tick.
+        phoebe_marker = _make_part("Rockomax8BW")
+        craft_h2, mission_h2, ctx_h2 = _make_craft(parts=[pod, phoebe_marker])
+        seen_h2: list[str | None] = []
+
+        def _wait_h2(_prompt: str, *, next_script: str | None = None) -> None:
+            seen_h2.append(next_script)
+            ctx_h2.vessel.parts.all = [pod]
+
+        mission_h2.wait_for_player.side_effect = _wait_h2
+        phases.handover(
+            mission_h2,
+            craft_h2,
+            prompt="Undock Phoebe 3.",
+            until_absent=specs.PHOEBE_3_DESCENT,
+            next_script="missions/orion_3/orion_3_phoebe.py",
+        )
+        self.assertEqual(seen_h2, ["missions/orion_3/orion_3_phoebe.py"])
+
     def test_separate_default_disposal_prompt_for_transfer_vs_lko_boosters(self) -> None:
         # Transfer + disposable upper stage (Kronos 1 S2) gets Fine Tune / Kerbin Pe disposal cue.
         s2_marker = _make_part("cryoengine-vulture-1")
@@ -1073,7 +1175,8 @@ class TestPhaseOperations(unittest.TestCase):
         craft, mission, ctx = _make_craft(parts=[s2_marker, pod])
         seen_prompts: list[str] = []
 
-        def _wait_sep(prompt_text: str) -> None:
+        def _wait_sep(prompt_text: str, *, next_script: str | None = None) -> None:
+            self.assertIsNone(next_script)
             seen_prompts.append(prompt_text)
             ctx.vessel.parts.all = [pod]
 
@@ -1102,7 +1205,14 @@ class TestPhaseOperations(unittest.TestCase):
                 c_lko, m_lko, ctx_lko = _make_craft(parts=[m_part, pod])
                 lko_prompts: list[str] = []
 
-                def _wait_lko(text: str, _c=ctx_lko, _buf=lko_prompts) -> None:
+                def _wait_lko(
+                    text: str,
+                    *,
+                    next_script: str | None = None,
+                    _c=ctx_lko,
+                    _buf=lko_prompts,
+                ) -> None:
+                    self.assertIsNone(next_script)
                     _buf.append(text)
                     _c.vessel.parts.all = [pod]
 
@@ -1170,6 +1280,39 @@ class TestFswPolishEdits(unittest.TestCase):
         # Other modes still propagate errors normally.
         with self.assertRaises(RuntimeError):
             maneuver.set_smart_ass(ctx, "prograde")
+
+    def test_mission_wait_for_player_next_script_prompt_order(self) -> None:
+        from fsw import log as fsw_log
+
+        m = Mission("Prompt Test", parse_cli=False)
+        m.log = fsw_log.get_logger("test_wait_for_player_next_script")
+
+        with (
+            patch("fsw.mission._drain_stdin"),
+            patch("fsw.mission._wait_for_enter"),
+            patch("fsw.mission.play_jingle"),
+        ):
+            with self.assertLogs(m.log, level="INFO") as cm_with:
+                m.wait_for_player(
+                    "Undock Phoebe 3.\nPress Continue.",
+                    next_script="  missions/orion_3/orion_3_phoebe.py  ",
+                )
+            self.assertEqual(
+                [(r.levelno, r.getMessage()) for r in cm_with.records],
+                [
+                    (fsw_log.PROMPT, "NEXT SCRIPT: missions/orion_3/orion_3_phoebe.py"),
+                    (fsw_log.PROMPT, "PLAYER ACTION REQUIRED: Undock Phoebe 3.\nPress Continue."),
+                ],
+            )
+
+            for empty_val in (None, "", "   "):
+                with self.subTest(next_script=empty_val):
+                    with self.assertLogs(m.log, level="INFO") as cm_none:
+                        m.wait_for_player("Check panels.", next_script=empty_val)
+                    self.assertEqual(
+                        [(r.levelno, r.getMessage()) for r in cm_none.records],
+                        [(fsw_log.PROMPT, "PLAYER ACTION REQUIRED: Check panels.")],
+                    )
 
 
 class TestVerifyContract(unittest.TestCase):

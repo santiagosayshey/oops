@@ -302,12 +302,15 @@ class Mission:
             self._raw_screenshots.append(path)
         return path
 
-    def wait_for_player(self, prompt: str) -> None:
+    def wait_for_player(self, prompt: str, *, next_script: str | None = None) -> None:
         """Stop warp, play handover jingle, and block until operator presses ENTER."""
         if self.ctx is not None:
             warp.stop(self.ctx)
         _drain_stdin()
         play_jingle("handover")
+        cleaned = next_script.strip() if isinstance(next_script, str) else ""
+        if cleaned:
+            self.log.prompt("NEXT SCRIPT: %s", cleaned)
         self.log.prompt("PLAYER ACTION REQUIRED: %s", prompt)
         sys.stdout.flush()
         _wait_for_enter()
