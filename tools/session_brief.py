@@ -43,12 +43,12 @@ _CROSS_CUTTING_INVARIANTS = (
 
 # Current thin Gen-2 canonical reference missions (do NOT mimic older pre-refactor archive scripts).
 _CANONICAL_MISSIONS = (
-    ("missions/archive/athena_3_ft1.py", "Uncrewed Athena 3 on Titan 2, 5 m interstage stop_stage, LKO capsule reentry calibration, RealChute splashdown"),
+    ("missions/orion_3_ft1/orion_3_ft1.py", "Phase-first uncrewed Kronos 1 / Athena 3 / Phoebe 3 Minmus flight test via MissionContract, fsw/specs.py, and fsw/phases.py (140 LOC, 0 aborts)"),
+    ("missions/orion_3_ft1/orion_3_ft1_phoebe.py", "Phase-first uncrewed Phoebe 3 Minmus landing, 16.6 km hop, FITH ascent, and 100 m rendezvous standoff (76 LOC)"),
     ("missions/archive/helios_2_ft2b.py", "Uncrewed Helios 2 Mk4 SSTO via fsw/fleet/Helios2, 100 km orbit, solar bay test, KSC lifting reentry & autoland"),
-    ("missions/archive/hestia_exp_4.py", "Crewed Athena 2 on Atlas 2, hold-down ramp, LES drop, rendezvous/dock Hestia 1, RealChute reentry, photo ops"),
+    ("missions/archive/athena_3_ft1.py", "Uncrewed Athena 3 on Titan 2, 5 m interstage stop_stage, LKO capsule reentry calibration, RealChute splashdown"),
     ("missions/archive/hermes_3.py", "Autonomous uncrewed tanker on Hyperion 1, rendezvous/dock, refuel handover, self-deorbit"),
     ("missions/archive/cadmus_minmus.py", "Multi-payload Atlas 1 carrier + manual PAW separation + child scripts (iris_minmus_sat.py, argus_minmus.py)"),
-    ("missions/archive/vigilance_1.py", "Atlas 1 Minmus transfer, zero-debris tug impact sep, pinpoint landing, skycrane release, surface science"),
     ("missions/archive/daedalus_1.py", "Autonomous Mk2 jet round-trip (KSC -> Island Airfield -> KSC), deterministic Approach Gates, T/SAS instant takeover, cargo-bay science"),
 )
 

@@ -658,6 +658,191 @@ class TestManeuver(unittest.TestCase):
         node.remove.assert_called_once()
         self.assertEqual(ctx.vessel.control.throttle, 0.0)
 
+    @patch("fsw.maneuver.time.sleep", return_value=None)
+    @patch("fsw.maneuver.execute_next_node", return_value=Ok(detail="burned"))
+    @patch("fsw.maneuver.warp.warp_to")
+    def test_moon_return_avoids_sibling_moon_photobomb_and_skips_clear(
+        self,
+        mock_warp: MagicMock,
+        mock_exec: MagicMock,
+        _mock_sleep: MagicMock,
+    ) -> None:
+        kerbin = SimpleNamespace(name="Kerbin", orbit=None)
+        mun = SimpleNamespace(name="Mun", orbit=SimpleNamespace(body=kerbin))
+        minmus = SimpleNamespace(name="Minmus", orbit=SimpleNamespace(body=kerbin, period=1_077_311.0))
+
+        def _make_return_node(ctx_obj, after_kerbin_body, *, t_soi=170_000.0, t_pe=200_000.0, dv=260.0):
+            after_patch = SimpleNamespace(body=after_kerbin_body, next_orbit=None) if after_kerbin_body else None
+            kerbin_patch = SimpleNamespace(
+                body=kerbin,
+                next_orbit=after_patch,
+                time_to_soi_change=t_soi if after_kerbin_body else float("nan"),
+                time_to_periapsis=t_pe,
+            )
+            node = MagicMock()
+            node.delta_v = dv
+            node.ut = ctx_obj.sc.ut + 300.0
+            node.orbit = SimpleNamespace(body=minmus, next_orbit=kerbin_patch, time_to_soi_change=25_000.0)
+            node.remove.side_effect = lambda: (
+                ctx_obj.vessel.control.nodes.remove(node) if node in ctx_obj.vessel.control.nodes else None
+            )
+            return node
+
+        # 1. Inbound Mun encounter on post-Kerbin-SOI patch -> clears node, warps >= 2 h, replans cleanly.
+        ctx = _make_ctx()
+        ctx.sc.ut = 10_000.0
+        ctx.vessel.orbit = SimpleNamespace(body=minmus, period=2600.0)
+        op = ctx.mj.maneuver_planner.operation_moon_return
+        op.error_message = ""
+        n_bad = _make_return_node(ctx, mun, t_soi=170_000.0, t_pe=200_000.0)
+        n_ok = _make_return_node(ctx, None)
+        planned = [n_bad, n_ok]
+        idx = {"i": 0}
+
+        def _make_nodes() -> None:
+            ctx.vessel.control.nodes = [planned[min(idx["i"], len(planned) - 1)]]
+            idx["i"] += 1
+
+        def _warp_advance(_ctx, target_ut: float, **_kw) -> None:
+            ctx.sc.ut = target_ut
+
+        op.make_nodes.side_effect = _make_nodes
+        mock_warp.side_effect = _warp_advance
+
+        res = maneuver.moon_return(ctx, kerbin_pe_km=122.0, execute=True, wait_comms=False, avoid_obstruction=True)
+        self.assertIsInstance(res, Ok)
+        self.assertEqual(op.make_nodes.call_count, 2)
+        mock_warp.assert_called_once()
+        self.assertAlmostEqual(mock_warp.call_args.args[1], 17_200.0)
+        n_bad.remove.assert_called_once()
+        mock_exec.assert_called_once()
+
+        # 2. Clean return (no sibling moon) -> no warp, executes immediately.
+        mock_warp.reset_mock()
+        mock_exec.reset_mock()
+        ctx_ok = _make_ctx()
+        ctx_ok.vessel.orbit = SimpleNamespace(body=minmus, period=2600.0)
+        op_ok = ctx_ok.mj.maneuver_planner.operation_moon_return
+        op_ok.error_message = ""
+        op_ok.make_nodes.side_effect = lambda: setattr(ctx_ok.vessel.control, "nodes", [_make_return_node(ctx_ok, None)])
+
+        res_ok = maneuver.moon_return(ctx_ok, kerbin_pe_km=122.0, execute=True, wait_comms=False, avoid_obstruction=True)
+        self.assertIsInstance(res_ok, Ok)
+        self.assertEqual(op_ok.make_nodes.call_count, 1)
+        mock_warp.assert_not_called()
+        mock_exec.assert_called_once()
+
+        # 3. Post-periapsis outbound Mun encounter (t_soi > t_pe) -> does not obstruct Kerbin Pe capture/reentry.
+        mock_warp.reset_mock()
+        mock_exec.reset_mock()
+        ctx_post = _make_ctx()
+        ctx_post.vessel.orbit = SimpleNamespace(body=minmus, period=2600.0)
+        op_post = ctx_post.mj.maneuver_planner.operation_moon_return
+        op_post.error_message = ""
+        op_post.make_nodes.side_effect = lambda: setattr(
+            ctx_post.vessel.control,
+            "nodes",
+            [_make_return_node(ctx_post, mun, t_soi=230_000.0, t_pe=200_000.0)],
+        )
+
+        res_post = maneuver.moon_return(ctx_post, kerbin_pe_km=122.0, execute=True, wait_comms=False, avoid_obstruction=True)
+        self.assertIsInstance(res_post, Ok)
+        mock_warp.assert_not_called()
+        mock_exec.assert_called_once()
+
+        # 4. node.orbit.next_orbit is None -> guards cleanly without error or warp.
+        mock_warp.reset_mock()
+        mock_exec.reset_mock()
+        ctx_none = _make_ctx()
+        ctx_none.vessel.orbit = SimpleNamespace(body=minmus, period=2600.0)
+        op_none = ctx_none.mj.maneuver_planner.operation_moon_return
+        op_none.error_message = ""
+        n_none = MagicMock()
+        n_none.orbit = SimpleNamespace(body=minmus, next_orbit=None)
+        op_none.make_nodes.side_effect = lambda: setattr(ctx_none.vessel.control, "nodes", [n_none])
+
+        res_none = maneuver.moon_return(ctx_none, kerbin_pe_km=122.0, execute=True, wait_comms=False, avoid_obstruction=True)
+        self.assertIsInstance(res_none, Ok)
+        mock_warp.assert_not_called()
+        mock_exec.assert_called_once()
+
+        # 5. Persistent obstruction exhausts max_avoid_attempts -> clears node and returns Failed.
+        mock_warp.reset_mock()
+        mock_exec.reset_mock()
+        ctx_fail = _make_ctx()
+        ctx_fail.sc.ut = 10_000.0
+        ctx_fail.vessel.orbit = SimpleNamespace(body=minmus, period=9000.0)
+        op_fail = ctx_fail.mj.maneuver_planner.operation_moon_return
+        op_fail.error_message = ""
+        op_fail.make_nodes.side_effect = lambda: setattr(
+            ctx_fail.vessel.control,
+            "nodes",
+            [_make_return_node(ctx_fail, mun, t_soi=170_000.0, t_pe=200_000.0)],
+        )
+
+        res_fail = maneuver.moon_return(
+            ctx_fail,
+            kerbin_pe_km=122.0,
+            execute=True,
+            wait_comms=False,
+            avoid_obstruction=True,
+            max_avoid_attempts=2,
+        )
+        self.assertIsInstance(res_fail, Failed)
+        assert isinstance(res_fail, Failed)
+        self.assertIn("Mun", res_fail.reason)
+        self.assertEqual(op_fail.make_nodes.call_count, 2)
+        # Warped once with step_s = max(7200, orb_period=9000) = 9000 s.
+        mock_warp.assert_called_once()
+        self.assertAlmostEqual(mock_warp.call_args.args[1], 19_000.0)
+        self.assertEqual(ctx_fail.vessel.control.nodes, [])
+        mock_exec.assert_not_called()
+
+        # 6. Polar return (align_polar=True) skips obstructed window via 2 h step and accepts clean replan.
+        mock_warp.reset_mock()
+        mock_exec.reset_mock()
+        ctx_pol = _make_ctx()
+        ctx_pol.sc.ut = 20_000.0
+        minmus_pol = SimpleNamespace(
+            name="Minmus",
+            equatorial_radius=60_000.0,
+            gravitational_parameter=1.7658e9,
+            orbit=SimpleNamespace(body=kerbin, period=1_077_311.0),
+        )
+        ctx_pol.vessel.orbit = SimpleNamespace(body=minmus_pol, period=2600.0, semi_major_axis=105_000.0)
+        op_pol = ctx_pol.mj.maneuver_planner.operation_moon_return
+        op_pol.error_message = ""
+        pol_nodes = [
+            _make_return_node(ctx_pol, mun, t_soi=170_000.0, t_pe=200_000.0, dv=250.0),
+            _make_return_node(ctx_pol, None, dv=255.0),
+        ]
+        pol_idx = {"i": 0}
+
+        def _make_pol_nodes() -> None:
+            ctx_pol.vessel.control.nodes = [pol_nodes[min(pol_idx["i"], len(pol_nodes) - 1)]]
+            pol_idx["i"] += 1
+
+        def _warp_pol(_ctx, target_ut: float, **_kw) -> None:
+            ctx_pol.sc.ut = target_ut
+
+        op_pol.make_nodes.side_effect = _make_pol_nodes
+        mock_warp.side_effect = _warp_pol
+
+        res_pol = maneuver.moon_return(
+            ctx_pol,
+            kerbin_pe_km=122.0,
+            execute=True,
+            wait_comms=False,
+            align_polar=True,
+            avoid_obstruction=True,
+            max_dv_ms=300.0,
+        )
+        self.assertIsInstance(res_pol, Ok)
+        self.assertEqual(op_pol.make_nodes.call_count, 2)
+        mock_warp.assert_called_once()
+        self.assertAlmostEqual(mock_warp.call_args.args[1], 27_200.0)
+        mock_exec.assert_called_once()
+
 
 class TestConnection(unittest.TestCase):
     def test_stage_dv_ms_falls_through_when_current_stage_is_zero(self) -> None:

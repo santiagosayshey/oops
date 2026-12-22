@@ -614,6 +614,89 @@ def course_correction(
     return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
 
 
+def _finite_float(val: object) -> float | None:
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        fval = float(val)
+        if math.isfinite(fval):
+            return fval
+    return None
+
+
+def _body_name(body: object) -> str | None:
+    name = getattr(body, "name", None)
+    return name if isinstance(name, str) and name else None
+
+
+def _soi_change_before_periapsis(ctx: FlightContext, node, parent_patch) -> bool:
+    """Return True unless `parent_patch`'s next SOI transition provably occurs after periapsis."""
+    t_soi = _finite_float(getattr(parent_patch, "time_to_soi_change", None))
+    if t_soi is None or t_soi <= 0.0:
+        return True
+
+    ut_now = _finite_float(getattr(getattr(ctx, "sc", None), "ut", None))
+    ut_at_ta = getattr(parent_patch, "ut_at_true_anomaly", None)
+    if ut_now is not None and callable(ut_at_ta):
+        try:
+            ut_pe = _finite_float(ut_at_ta(0.0))
+        except Exception:
+            ut_pe = None
+        if ut_pe is not None:
+            node_t_soi = _finite_float(getattr(getattr(node, "orbit", None), "time_to_soi_change", None))
+            t_enter = ut_now + node_t_soi if (node_t_soi is not None and node_t_soi > 0.0) else ut_now
+            period = _finite_float(getattr(parent_patch, "period", None))
+            if period is not None and period > 0.0:
+                if ut_pe < t_enter:
+                    ut_pe += math.ceil((t_enter - ut_pe) / period) * period
+                elif ut_pe >= t_enter + period:
+                    ut_pe -= math.floor((ut_pe - t_enter) / period) * period
+            return (ut_now + t_soi) <= ut_pe
+
+    t_pe = _finite_float(getattr(parent_patch, "time_to_periapsis", None))
+    if t_pe is not None and t_pe > 0.0:
+        return t_soi <= t_pe
+
+    return True
+
+
+def _obstructing_return_body(ctx: FlightContext, node, cur_body, parent_body):
+    """Return an obstructing sibling-moon Body if the return trajectory clips another moon before parent Pe."""
+    node_orb = getattr(node, "orbit", None)
+    parent_patch = getattr(node_orb, "next_orbit", None)
+    if parent_patch is None:
+        return None
+
+    cur_name = _body_name(cur_body)
+    parent_name = _body_name(parent_body) or "Kerbin"
+
+    p_body = getattr(parent_patch, "body", None)
+    p_name = _body_name(p_body)
+    if p_name is None:
+        return None
+
+    if p_name != parent_name:
+        if p_name != cur_name and p_name != "Sun":
+            p_parent_name = _body_name(getattr(getattr(p_body, "orbit", None), "body", None))
+            if p_parent_name is None or p_parent_name == parent_name:
+                return p_body
+        return None
+
+    after_parent = getattr(parent_patch, "next_orbit", None)
+    if after_parent is None:
+        return None
+    a_body = getattr(after_parent, "body", None)
+    a_name = _body_name(a_body)
+    if a_name is None or a_name == parent_name or a_name == cur_name or a_name == "Sun":
+        return None
+
+    a_parent_name = _body_name(getattr(getattr(a_body, "orbit", None), "body", None))
+    if a_parent_name is not None and a_parent_name != parent_name:
+        return None
+
+    if not _soi_change_before_periapsis(ctx, node, parent_patch):
+        return None
+    return a_body
+
+
 def moon_return(
     ctx: FlightContext,
     kerbin_pe_km: float = 38.0,
@@ -621,10 +704,12 @@ def moon_return(
     wait_comms: bool = True,
     *,
     align_polar: bool = False,
+    avoid_obstruction: bool = True,
+    max_avoid_attempts: int = 8,
     max_dv_ms: float | None = None,
     max_wait_s: float | None = None,
 ) -> Outcome:
-    """Plan (and optionally execute) a MechJeb OperationMoonReturn burn targeting `kerbin_pe_km`.
+    """Plan/execute MechJeb OperationMoonReturn targeting `kerbin_pe_km`, auto-warping to avoid sibling-moon photobombs.
 
     When `align_polar=True`, steps across up to half a lunar orbital period to find a low-dV
     polar ejection window before executing (avoiding costly out-of-plane returns).
@@ -632,15 +717,70 @@ def moon_return(
     op = ctx.mj.maneuver_planner.operation_moon_return
     op.moon_return_altitude = kerbin_pe_km * 1000.0
 
+    cur_body = ctx.vessel.orbit.body
+    cur_orbit = getattr(cur_body, "orbit", None)
+    parent_body = getattr(cur_orbit, "body", None) if cur_orbit is not None else None
+    cur_name = _body_name(cur_body) or "moon"
+
     if not align_polar:
-        clear_nodes(ctx)
-        op.make_nodes()
-        _check_op_error(op, f"moon_return({kerbin_pe_km} km)")
+        attempts = max(1, max_avoid_attempts) if (avoid_obstruction and execute) else 1
+        for attempt in range(attempts):
+            clear_nodes(ctx)
+            op.make_nodes()
+            _check_op_error(op, f"moon_return({kerbin_pe_km} km)")
+            if not (avoid_obstruction and execute):
+                break
+
+            nodes = ctx.vessel.control.nodes
+            if not nodes:
+                break
+            time.sleep(0.1)
+            obs_body = _obstructing_return_body(ctx, nodes[0], cur_body, parent_body)
+            if obs_body is None:
+                break
+
+            obs_name = _body_name(obs_body) or "sibling moon"
+            if attempt + 1 >= attempts:
+                log.error(
+                    "%s return still obstructed by %s after %d attempts — clearing node and aborting return.",
+                    cur_name,
+                    obs_name,
+                    attempts,
+                )
+                clear_nodes(ctx)
+                return Failed(
+                    reason=f"{cur_name} return still obstructed by {obs_name} after {attempts} attempts."
+                )
+
+            if not getattr(ctx, "autowarp", True):
+                log.error(
+                    "Planned %s return clips %s SOI and autowarp is disabled — clearing node.",
+                    cur_name,
+                    obs_name,
+                )
+                clear_nodes(ctx)
+                return Failed(
+                    reason=f"{cur_name} return obstructed by {obs_name} while autowarp is disabled."
+                )
+
+            orb_period = _finite_float(getattr(ctx.vessel.orbit, "period", None)) or 0.0
+            step_s = max(7200.0, orb_period)
+            log.warning(
+                "Planned %s return #%d clips %s SOI before periapsis — clearing node and warping %.1f h to clear %s.",
+                cur_name,
+                attempt + 1,
+                obs_name,
+                step_s / 3600.0,
+                obs_name,
+            )
+            clear_nodes(ctx)
+            warp.warp_to(ctx, ctx.sc.ut + step_s, lead_s=0.0, label=f"clear {obs_name} phase")
+
         return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
 
-    body = ctx.vessel.orbit.body
-    parent_body = body.orbit.body if body.orbit is not None else None
-    moon_period_s = float(body.orbit.period) if body.orbit is not None and body.orbit.period > 0.0 else 1_077_311.0
+    body = cur_body
+    raw_moon_period = _finite_float(getattr(cur_orbit, "period", None)) if cur_orbit is not None else None
+    moon_period_s = raw_moon_period if (raw_moon_period is not None and raw_moon_period > 0.0) else 1_077_311.0
     max_checks = 15
     step_s = max(1800.0, (0.55 * moon_period_s) / max(1, max_checks - 1))
 
@@ -652,6 +792,7 @@ def moon_return(
         threshold_dv = max(220.0, 0.65 * v_circ)
 
     best_dv = float("inf")
+    last_obs_name: str | None = None
     can_warp = getattr(ctx, "autowarp", True)
     checks = max_checks if can_warp else 1
 
@@ -663,7 +804,7 @@ def moon_return(
         if err or not nodes:
             log.warning(
                 "Polar %s return check [%d/%d] failed (%s); stepping +%.1fh.",
-                body.name,
+                cur_name,
                 attempt + 1,
                 checks,
                 err or "no node",
@@ -671,7 +812,7 @@ def moon_return(
             )
             clear_nodes(ctx)
             if attempt + 1 < checks:
-                warp.warp_to(ctx, ctx.sc.ut + step_s, label=f"{body.name} polar TEI +{step_s / 3600.0:.1f}h")
+                warp.warp_to(ctx, ctx.sc.ut + step_s, label=f"{cur_name} polar TEI +{step_s / 3600.0:.1f}h")
             continue
 
         node = nodes[0]
@@ -680,7 +821,7 @@ def moon_return(
         best_dv = min(best_dv, dv)
         log.info(
             "Polar %s return check [%d/%d]: planned dV=%.1f m/s in T-%.0fs (threshold <= %.0f m/s).",
-            body.name,
+            cur_name,
             attempt + 1,
             checks,
             dv,
@@ -691,17 +832,47 @@ def moon_return(
         n_nxt = node.orbit.next_orbit
         escapes_to_parent = parent_body is None or (n_nxt is not None and n_nxt.body == parent_body)
         if dv <= threshold_dv and wait_ok and escapes_to_parent:
-            log.info("Aligned polar %s return window found (%.1f m/s).", body.name, dv)
-            return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
+            obs_body = _obstructing_return_body(ctx, node, body, parent_body) if avoid_obstruction else None
+            if obs_body is None:
+                log.info("Aligned polar %s return window found (%.1f m/s).", cur_name, dv)
+                return _finish_plan(
+                    ctx,
+                    execute=execute,
+                    wait_comms=wait_comms,
+                    max_dv_ms=max_dv_ms,
+                    max_wait_s=max_wait_s,
+                )
+            last_obs_name = _body_name(obs_body) or "sibling moon"
+            orb_period = _finite_float(getattr(ctx.vessel.orbit, "period", None)) or 0.0
+            avoid_step_s = max(7200.0, orb_period)
+            log.warning(
+                "Polar %s return check [%d/%d] clips %s SOI before periapsis — clearing node and stepping +%.1fh.",
+                cur_name,
+                attempt + 1,
+                checks,
+                last_obs_name,
+                avoid_step_s / 3600.0,
+            )
+            clear_nodes(ctx)
+            if attempt + 1 < checks:
+                warp.warp_to(ctx, ctx.sc.ut + avoid_step_s, lead_s=0.0, label=f"clear {last_obs_name} phase")
+            continue
 
         clear_nodes(ctx)
         if attempt + 1 < checks:
-            warp.warp_to(ctx, ctx.sc.ut + step_s, label=f"{body.name} polar TEI +{step_s / 3600.0:.1f}h")
+            warp.warp_to(ctx, ctx.sc.ut + step_s, label=f"{cur_name} polar TEI +{step_s / 3600.0:.1f}h")
 
     clear_nodes(ctx)
+    if last_obs_name is not None and best_dv <= threshold_dv:
+        return Failed(
+            reason=(
+                f"Polar {cur_name} return window (best {best_dv:.1f} m/s) remained obstructed by "
+                f"{last_obs_name} across {checks} check(s)."
+            )
+        )
     return Failed(
         reason=(
-            f"No aligned polar {body.name} return window <= {threshold_dv:.0f} m/s found across {checks} check(s) "
+            f"No aligned polar {cur_name} return window <= {threshold_dv:.0f} m/s found across {checks} check(s) "
             f"(best seen: {best_dv:.1f} m/s)."
         )
     )

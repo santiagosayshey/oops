@@ -614,16 +614,20 @@ class Craft:
         pe_km: float = 36.0,
         *,
         align_polar: bool = False,
+        avoid_obstruction: bool = True,
+        max_avoid_attempts: int = 8,
         max_dv_ms: float | None = None,
         max_wait_s: float | None = None,
     ) -> Outcome:
-        """Plan and execute a MechJeb Moon Return burn (mission calls warp_to_soi / warp_to_altitude next)."""
+        """Plan and execute a MechJeb Moon Return burn (auto-avoids sibling-moon SOI photobombs)."""
         res = _moon_return(
             self.ctx,
             kerbin_pe_km=pe_km,
             execute=True,
             wait_comms=True,
             align_polar=align_polar,
+            avoid_obstruction=avoid_obstruction,
+            max_avoid_attempts=max_avoid_attempts,
             max_dv_ms=max_dv_ms,
             max_wait_s=max_wait_s,
         )

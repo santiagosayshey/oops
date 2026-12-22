@@ -309,11 +309,16 @@ def arm_stage(
     *,
     passive: StageSpec | Sequence[StageSpec] = (),
     disable_crossfeed: bool = True,
+    rcs: bool = False,
 ) -> None:
-    """Safe passive stages, lock docking crossfeed, set `actor` control point, and activate only `actor` engines."""
+    """Safe passive stages, lock docking crossfeed, set `actor` control point, configure RCS, and activate only `actor` engines."""
     if not craft.mission.dry_run:
         try:
             craft.vessel.control.throttle = 0.0
+        except Exception:
+            pass
+        try:
+            craft.vessel.control.rcs = bool(rcs)
         except Exception:
             pass
     safe_stages(craft, passive)
@@ -1017,10 +1022,19 @@ def separate(
     deploy_retained: bool = True,
 ) -> None:
     """Pause in a re-validating loop until `drop` separates cleanly, then unconditionally arm `retain`."""
-    msg = prompt or (
-        f"Decouple {drop.name} in orbit and focus {retain.name}.\n"
-        "Press Continue once clear."
-    )
+    if prompt is not None:
+        msg = prompt
+    elif drop.transfer is not None and drop.disposable is not None:
+        msg = (
+            f"Separate {drop.name}, dispose it (target body -> MechJeb Fine Tune -15 km, "
+            f"or retrograde to Kerbin Pe < 25 km), then focus {retain.name}.\n"
+            "Press Continue once clear."
+        )
+    else:
+        msg = (
+            f"Decouple {drop.name} in orbit and focus {retain.name}.\n"
+            "Press Continue once clear."
+        )
     while is_stage_attached(craft, drop):
         safe_stages(craft, drop)
         mission.disarm_all()
@@ -1277,7 +1291,7 @@ def land(
             f"Body '{bspec.name}' gravity ({body_g:.2f} g) exceeds {actor.name} limit ({actor.lander.max_surface_g:.2f} g)."
         )
 
-    arm_stage(craft, actor, passive=passive, disable_crossfeed=True)
+    arm_stage(craft, actor, passive=passive, disable_crossfeed=True, rcs=use_rcs)
     td_speed = float(touchdown_speed) if touchdown_speed is not None else actor.lander.touchdown_speed_ms
     craft.require(
         craft.land(
@@ -1353,6 +1367,7 @@ def rendezvous(
     auto_select_port: bool = False,
 ) -> None:
     """Arm `actor`, open any shielded port, rendezvous to `distance_m`, and optionally dock or hold SAS Target."""
+    # Keep RCS off during orbital rendezvous phasing; dock_with_target() enables RCS for final docking.
     arm_stage(craft, actor, passive=passive, disable_crossfeed=True)
     if actor.docking is not None and actor.docking.shielded:
         _open_shielded_docking_port(craft.vessel, actor.docking.port_part)

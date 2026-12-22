@@ -383,7 +383,33 @@ class TestPhaseHelpers(unittest.TestCase):
         self.assertFalse(desc_e2.active)
         self.assertTrue(asc_e.active)
         self.assertIs(ctx.vessel.parts.controlling, probe)
+        self.assertFalse(ctx.vessel.control.rcs)
         ev_disable.trigger.assert_called_once()
+
+    def test_arm_stage_configures_rcs_default_false_and_explicit_true(self) -> None:
+        pod = _make_part("command-25-1")
+        pavonis = _make_engine("cryoengine-pavonis-1", parent_name="EnginePlate2", active=False)
+        craft, _, ctx = _make_craft(parts=[pod], engines=[pavonis])
+
+        ctx.vessel.control.rcs = True
+        phases.arm_stage(craft, specs.ATHENA_3_SM)
+        self.assertFalse(ctx.vessel.control.rcs)
+
+        phases.arm_stage(craft, specs.ATHENA_3_SM, rcs=True)
+        self.assertTrue(ctx.vessel.control.rcs)
+
+        # dry_run leaves control.rcs untouched.
+        craft_dry, _, ctx_dry = _make_craft(parts=[pod], engines=[pavonis], dry_run=True)
+        ctx_dry.vessel.control.rcs = True
+        phases.arm_stage(craft_dry, specs.ATHENA_3_SM)
+        self.assertTrue(ctx_dry.vessel.control.rcs)
+
+        # Mock control object without writable rcs attribute does not raise.
+        class _ReadOnlyControl:
+            __slots__ = ()
+
+        ctx.vessel.control = _ReadOnlyControl()
+        phases.arm_stage(craft, specs.ATHENA_3_SM)
 
     def test_athena3_sm_activates_pavonis_mounted_on_engine_plate2(self) -> None:
         self.assertIsNone(specs.ATHENA_3_SM.engine_parent)
@@ -1039,6 +1065,53 @@ class TestPhaseOperations(unittest.TestCase):
             until_solo=True,
         )
         self.assertEqual(h_calls["n"], 2)
+
+    def test_separate_default_disposal_prompt_for_transfer_vs_lko_boosters(self) -> None:
+        # Transfer + disposable upper stage (Kronos 1 S2) gets Fine Tune / Kerbin Pe disposal cue.
+        s2_marker = _make_part("cryoengine-vulture-1")
+        pod = _make_part("command-25-1")
+        craft, mission, ctx = _make_craft(parts=[s2_marker, pod])
+        seen_prompts: list[str] = []
+
+        def _wait_sep(prompt_text: str) -> None:
+            seen_prompts.append(prompt_text)
+            ctx.vessel.parts.all = [pod]
+
+        mission.wait_for_player.side_effect = _wait_sep
+        phases.separate(mission, craft, drop=specs.KRONOS_1_S2, retain=specs.ATHENA_3_SM)
+
+        self.assertEqual(len(seen_prompts), 1)
+        prompt = seen_prompts[0]
+        self.assertEqual(
+            prompt,
+            "Separate Kronos 1 S2, dispose it (target body -> MechJeb Fine Tune -15 km, "
+            "or retrograde to Kerbin Pe < 25 km), then focus Athena 3 SM.\n"
+            "Press Continue once clear.",
+        )
+        self.assertLessEqual(len(prompt.splitlines()), 2)
+        self.assertLessEqual(len(prompt), 200)
+
+        # Standard LKO boosters without TransferCapable keep the standard LKO prompt unchanged.
+        for lko_stage, marker_name in (
+            (specs.HYPERION_1_S2, "cryoengine-buzzard-1"),
+            (specs.ATLAS_2_S2, "cryoengine-iguanodon-1"),
+            (specs.TITAN_2_S2, "nflv-drone-core-5-1"),
+        ):
+            with self.subTest(stage=lko_stage.name):
+                m_part = _make_part(marker_name)
+                c_lko, m_lko, ctx_lko = _make_craft(parts=[m_part, pod])
+                lko_prompts: list[str] = []
+
+                def _wait_lko(text: str, _c=ctx_lko, _buf=lko_prompts) -> None:
+                    _buf.append(text)
+                    _c.vessel.parts.all = [pod]
+
+                m_lko.wait_for_player.side_effect = _wait_lko
+                phases.separate(m_lko, c_lko, drop=lko_stage, retain=specs.ATHENA_3_SM)
+                self.assertEqual(
+                    lko_prompts,
+                    [f"Decouple {lko_stage.name} in orbit and focus Athena 3 SM.\nPress Continue once clear."],
+                )
 
 
 class TestFswPolishEdits(unittest.TestCase):
