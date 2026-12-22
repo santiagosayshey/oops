@@ -39,7 +39,7 @@ All local fixes live in `GameData/OOPS_Patches/` so original mod files remain un
 <!-- BEGIN CKAN -->
 ## 3. CKAN-Managed Mods (67 User-Selected)
 
-Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` (excluding `41` auto-installed dependencies and `10` DLC/texture/config sub-packs).
+Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` (excluding `40` auto-installed dependencies and `10` DLC/texture/config sub-packs).
 
 ### Automation, Flight & Telemetry
 | Mod | CKAN ID | Version | Summary |
@@ -130,16 +130,16 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 ### Other User-Installed Mods
 | Mod | CKAN ID | Version | Summary |
 |---|---|---|---|
-| **Avalanche Plumes** | `AvalanchePlumes` | `v1.0.7` | Improving SRB Plume Visuals |
 | **Community Category Kit** | `CommunityCategoryKit` | `v112.0.1` | Common parts categories for KSP mods |
 | **EVAJetpackWaterfall** | `EVAJetpackWaterfall` | `v1.1` | add waterfall for kerbal's EVA jetpack! |
 | **KSC Enhanced** | `KSCEnhanced` | `2.0.0` | An enhancement of the stock KSC |
 | **Restock Waterfall Expansion** | `RestockWaterfallExpansion` | `3.1.0` | A customized version of Stock Waterfall Effects, Waterfall Restock, and Jet Sounds Continue… |
+| **Speed Unit Annex** | `SpeedUnitAnnex` | `1.6.1` | Add (annex) some new speed unit and helpful values to the navball's top line, depending fro… |
 
 <details>
-<summary>Auto-installed dependencies (41) &amp; companion sub-packs (10)</summary>
+<summary>Auto-installed dependencies (40) &amp; companion sub-packs (10)</summary>
 
-- **Dependencies:** `B9PartSwitch`, `Benjee10-SharedAssets`, `ClickThroughBlocker`, `CommunityResourcePack`, `CommunityTerrainTexturePack`, `ContractConfigurator`, `ContractParser`, `CryoTanks-Core`, `CustomPreLaunchChecks`, `DeployableEngines`, `DistantObject-default`, `DynamicBatteryStorage`, `FireflyAPI`, `HabTechProps`, `Harmony2`, `KSPBurst-Lite`, `KSPTextureLoader`, `KerbalActuators`, `KerbalKonstructs`, `Kopernicus`, `ModularFlightIntegrator`, `ModuleManager`, `NearFutureElectrical-Core`, `NearFutureProps`, `NearFutureSolar-Core`, `OrdinaryKonstruction`, `OuterParallax`, `ProgressParser`, `RasterPropMonitor-Core`, `RealChute`, `RocketSoundEnhancement-Config-Default`, `Shabby`, `SmokeScreen`, `SpaceDust`, `SpaceTuxLibrary`, `StockalikeStructures`, `SystemHeat`, `ToolbarController`, `TundraSpaceCenter`, `VertexHeightOblateAdvanced`, `VertexMitchellNetravaliHeightMap`
+- **Dependencies:** `B9PartSwitch`, `Benjee10-SharedAssets`, `ClickThroughBlocker`, `CommunityResourcePack`, `CommunityTerrainTexturePack`, `ContractConfigurator`, `ContractParser`, `CryoTanks-Core`, `CustomPreLaunchChecks`, `DeployableEngines`, `DistantObject-default`, `DynamicBatteryStorage`, `FireflyAPI`, `HabTechProps`, `Harmony2`, `KSPBurst-Lite`, `KSPTextureLoader`, `KerbalActuators`, `KerbalKonstructs`, `Kopernicus`, `ModularFlightIntegrator`, `ModuleManager`, `NearFutureElectrical-Core`, `NearFutureProps`, `NearFutureSolar-Core`, `OrdinaryKonstruction`, `OuterParallax`, `ProgressParser`, `RasterPropMonitor-Core`, `RealChute`, `RocketSoundEnhancement-Config-Default`, `Shabby`, `SpaceDust`, `SpaceTuxLibrary`, `StockalikeStructures`, `SystemHeat`, `ToolbarController`, `TundraSpaceCenter`, `VertexHeightOblateAdvanced`, `VertexMitchellNetravaliHeightMap`
 - **Companion / DLC packs:** `BreakingGround-DLC`, `HUDReplacer`, `KSPBurst`, `KSPCommunityPartModules`, `MakingHistory-DLC`, `ParallaxContinued-Planet-Textures`, `ParallaxContinued-Scatter-Textures`, `ParallaxContinued-Terrain-Textures`, `StationPartsExpansionRedux-IVAs`, `Toolbar`
 </details>
 <!-- END CKAN -->

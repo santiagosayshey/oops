@@ -15,7 +15,4 @@
 
 ## Next Session Plan
 1. **`Ares 3` Duna Flight (`Y29 D107` window):** Author `missions/ares_3/` on `fsw/specs.py` + `fsw/phases.py` and fly the Duna polar orbiter + lander stack.
-2. **In-Game Ops Follow-ups (code items from `Orion 3 FT-1` shipped):**
-   - **HUD Mods (CKAN install + visual check if wanted):** **Speed Unit Annex** (standalone, watch `ZTheme` + `UI_SCALE=1.7` navball header fit) and **NavHud Renewed** (all deps already installed; verify 3D lines under KSP Retooled / Deferred / TUFX / Volumetric Clouds and `F2` HUD hide).
-   - **VAB/SPH hygiene (when next touching craft):** Disable docking crossfeed on `SPH/Helios 1` & `SPH/Helios 2`; split merged S1/S2 staging in `Subassemblies/Kronos 1 Booster`, `Hyperion 1 Booster`, and `Atlas 2 Booster` (plus check `Atlas 2` extra `probeCoreOcto2.v2` / tank priorities).
-3. **Backlog:** Crewed Duna architecture (permanent Duna/Ike orbital lab + direct-entry `Athena`-style Kerbin return pod), `Ares 4` (Duna Rover + coaxial drone), `Odysseus 1` `3.75 m` redesign, `Helios 2` Block 2, and optional 3 MC V5 screenshots in `assets/mc/`.
+2. **Backlog:** Crewed Duna architecture (permanent Duna/Ike orbital lab + direct-entry `Athena`-style Kerbin return pod), `Ares 4` (Duna Rover + coaxial drone), `Odysseus 1` `3.75 m` redesign, `Helios 2` Block 2, and optional 3 MC V5 screenshots in `assets/mc/`.
