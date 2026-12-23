@@ -4,8 +4,8 @@
   "id": "bas_mod_6b_depot_lh2",
   "name": "B.A.S. Mod 6B \u2014 Depot 90\u00b0 Arm B (Cryo LH2/LH2O \u2014 Odysseus 1 Berth, 120\u00b0)",
   "designation": "OOPS-BAS-M6B",
-  "subtitle": "Launch 12 (3.75 m Hero) \u2022 20 Parts \u2022 5.97 t Dry / 28.16 t 100% Wet (Kronos 1 <= 57 t!) \u2022 143,964 LH2 + 2,397.6 Ox (22.19 t) \u2022 7.20 EC/s ZBO \u2022 Primary Odysseus 1 Sr. Berth",
-  "program": "B.A.S.",
+  "subtitle": "Launch 14 (3.75 m Hero) \u2022 20 Parts \u2022 6.26 t Dry / 28.45 t 100% Wet (Kronos 1 <= 57 t!) \u2022 143,964 LH2 + 2,397.6 Ox (22.19 t) \u2022 7.20 EC/s ZBO \u2022 Rigid 3.75m Grande + 2.5m Sr. (Odysseus) + 1.25m Berths",
+  "program": "B.A.S. v2",
   "facility": "VAB",
   "gravity_ms2": 9.80665,
   "docking_contract": {
@@ -23,10 +23,10 @@
     "port_part": "restock-docking-375-1",
     "node_type": "size3",
     "exposed_interfaces": {
-      "BERTH-LH2-SR": {
+      "BERTH-LH2-GRANDE": {
         "local_pos": [
           0.0,
-          14.52017,
+          12.413,
           0.0
         ],
         "local_dir": [
@@ -34,20 +34,35 @@
           1.0,
           0.0
         ],
+        "port_part": "restock-docking-375-1",
+        "node_type": "size3",
+        "child": "external_visiting_ship"
+      },
+      "BERTH-LH2-SR": {
+        "local_pos": [
+          0.0,
+          9.727,
+          2.703
+        ],
+        "local_dir": [
+          0.0,
+          0.0,
+          1.0
+        ],
         "port_part": "dockingPortLarge",
         "node_type": "size2",
         "child": "external_visiting_ship"
       },
       "BERTH-LH2-125": {
         "local_pos": [
-          0.0,
+          2.4389,
           9.727,
-          2.9639
+          0.0
         ],
         "local_dir": [
+          1.0,
           0.0,
-          0.0,
-          1.0
+          0.0
         ],
         "port_part": "dockingPort2",
         "node_type": "size1",
@@ -56,18 +71,19 @@
     }
   },
   "dimensions": {
-    "length_m": 14.5202,
-    "standing_height_m": 14.5202,
+    "length_m": 12.413,
+    "standing_height_m": 12.413,
     "core_diameter_m": 3.75,
     "tip_world_pos_m": [
-      15.0525,
-      -8.6906,
-      27.573
+      13.2277,
+      -7.637,
+      36.381
     ],
-    "dry_mass_t": 5.9725,
+    "dry_mass_t": 6.2625,
     "fuel_mass_t": 22.1878,
-    "wet_mass_t": 28.1603,
-    "battery_ec": 4000.0,
+    "wet_mass_t": 28.4503,
+    "battery_ec": 5000.0,
+    "reaction_wheel_knm": 30.0,
     "zbo_ec_s": 7.1982,
     "recommended_launcher": "Kronos 1 (57 t LKO cap -> 28.16 t 100% WET with 28.8 t margin!)"
   },
@@ -77,26 +93,26 @@
       "name": "Kronos 1 Single Launch \u2014 100% WET Cryo Delivery (28.16 t <= 57 t)",
       "engine": "Kronos 1 Launch Vehicle (delivers 143,964 LH2 + 2,397.6 Ox fully fueled!)",
       "propellant": "143,964 u LqdHydrogen + 2,397.6 u Oxidizer (22.19 t) | 7.20 EC/s ZBO Cooling",
-      "wet_mass_t": 28.1603,
-      "dry_mass_t": 5.9725,
+      "wet_mass_t": 28.4503,
+      "dry_mass_t": 6.2625,
       "vac_dv_ms": 0
     }
   ],
   "views": {
     "side": {
       "title": "B.A.S. MOD 6B \u2014 DEPOT 90\u00b0 ARM B (CRYO LH2/LH2O \u2014 ODYSSEUS 1 BERTH)",
-      "subtitle": "20 Parts \u2022 14.52 m Tall \u2022 5.97 t Dry / 28.16 t 100% Wet (Kronos 1) \u2022 143,964 LH2 + 2,398 Ox \u2022 7.20 EC/s ZBO",
-      "y_min": -3.0,
-      "y_max": 3.0,
+      "subtitle": "20 Parts \u2022 12.41 m Tall \u2022 6.26 t Dry / 28.45 t 100% Wet (Kronos 1) \u2022 143,964 LH2 + 2,398 Ox \u2022 7.20 EC/s ZBO",
+      "y_min": -3.3,
+      "y_max": 3.4,
       "z_min": -0.5,
-      "z_max": 15.5
+      "z_max": 13.5
     }
   },
   "checklist": [
-    "SOLAR PREREQUISITE: Deploy B.A.S. ISS Solar Trusses (Mod 4P2 + 4S2, 1,000 EC/s) BEFORE launching Mod 6B so the 7.20 EC/s CryoTank ZBO cooling stays continuously powered upon docking (4,000 EC on RC-L01 gives ~9.3 min solo buffer during final rendezvous).",
-    "100% WET SINGLE LAUNCH: Kronos 1 lifts Mod 6B 100% WET at 28.16 t (28.8 t margin!) \u2014 verify all 3\u00d7 H375-72 tanks have Active Cooling ENABLED and B9 fuelSwitch set (2\u00d7 LH2 + 1\u00d7 LH2/O, Foil texture) before rollout.",
-    "DOCKING ROLL ALIGNMENT: Align the side 1.25 m berth (local +Z) facing World +Z Aft (away from the ISS solar truss) before hard-docking onto Mod 5 IF-DEPOT-LH2 (120\u00b0 arm).",
-    "ODYSSEUS 1 BERTH OPS: Tip Clamp-O-Tron Sr. sits at (+15.05, -8.69, +27.57) m \u2014 >13 m clear of neighboring arms and 25.6 m aft of the solar truss for Odysseus 1's 12.6 m hull."
+    "SOLAR PREREQUISITE: Deploy B.A.S. v2 ISS Solar Trusses (Mod 4P2 + 4S2, 1,000 EC/s) BEFORE launching Mod 6B so the 7.20 EC/s CryoTank ZBO cooling stays continuously powered (5,000 EC on RC-XL001 gives ~11.6 min solo buffer).",
+    "100% WET SINGLE LAUNCH: Kronos 1 lifts Mod 6B 100% WET at 28.45 t (28+ t margin!) \u2014 verify all 3\u00d7 H375-72 tanks have Active Cooling ENABLED and B9 fuelSwitch set (2\u00d7 LH2 + 1\u00d7 LH2/O, Foil texture).",
+    "RIGID 3-SIZE BERTH ALIGNMENT: Align the +Z 2.5 m Sr. berth (Odysseus 1 primary) facing World +Z Aft and +X 1.25 m berth facing CW Tangent before hard-docking onto Mod 5 IF-DEPOT-LH2 (120\u00b0 arm); 3.75 m Grande caps the outboard tip.",
+    "ODYSSEUS 1 BERTH OPS: Aft +Z Clamp-O-Tron Sr. sits at R=12.6 m on the 120\u00b0 arm (Z=+39.08 m) \u2014 +4.4 m radially clear of the dead-center +Z Grande trunk and >21 m aft of the solar truss."
   ],
   "parts": [
     {
@@ -307,79 +323,30 @@
       "why": "Adds Hydrolox capability for cryo-chemical upper stages/landers alongside 35.96k extra LH2 and mounts the aft 1.25 m berth."
     },
     {
-      "id": "adapter_adtp",
+      "id": "drone_rc_xl001",
       "callout": 5,
-      "part_name": "restock-adapter-hollow-25-375-1",
-      "title": "Kerbodyne ADTP-2-3A",
-      "category": "Structural",
-      "tech_node": "advMetalworks",
-      "symmetry": "1\u00d7 (3.75m -> 2.5m Taper)",
-      "count": 1,
-      "dry_mass_t": 0.5,
-      "fuel_mass_t": 0.0,
-      "thrust_kn": 0.0,
-      "cost": 1000,
-      "z_com_m": 12.7,
-      "resources": {},
-      "fuel_config": "Lightweight 0.50 t Structural Taper (3.75m Tank Stack -> 2.5m Tip Berth)",
-      "control_axis": null,
-      "is_cargo_door": false,
-      "is_internal": false,
-      "shape": "custom_svg",
-      "pos3d": [
-        0.0,
-        12.7,
-        0.0
-      ],
-      "rot3d_deg": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "geom": {
-        "side_shapes": [
-          {
-            "type": "rect",
-            "x": -1.875,
-            "y": 11.582,
-            "w": 3.751,
-            "h": 2.293,
-            "fill": "#e2e8f0",
-            "stroke": "#475569",
-            "stroke_width": 1.0
-          }
-        ]
-      },
-      "paw_tweaks": [
-        "Structural adapter only (zero dead fuel volume) transitioning cleanly to RC-L01 & Sr. berth"
-      ],
-      "why": "Transitions the 3.75 m propellant tank barrel to the 2.5 m Clamp-O-Tron Sr. tanker berth."
-    },
-    {
-      "id": "drone_rc_l01",
-      "callout": 6,
-      "part_name": "probeStackLarge",
-      "title": "RC-L01 Remote Guidance Unit",
+      "part_name": "restock-drone-core-375-1",
+      "title": "RC-XL001 Remote Guidance Unit",
       "category": "Pods",
-      "tech_node": "largeUnmanned",
-      "symmetry": "1\u00d7 (Centerline)",
+      "tech_node": "mechatronics",
+      "symmetry": "1\u00d7 (Full 3.75 m Tip Guidance Core)",
       "count": 1,
-      "dry_mass_t": 0.5,
+      "dry_mass_t": 0.85,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
-      "cost": 5200,
-      "z_com_m": 14.0402,
+      "cost": 6300,
+      "z_com_m": 11.796,
       "resources": {
-        "ElectricCharge": 4000.0
+        "ElectricCharge": 5000.0
       },
-      "fuel_config": "1.5 kNm Reaction Wheel \u2022 4,000 EC Autonomous Rendezvous Guidance",
+      "fuel_config": "30 kNm Reaction Wheel \u2022 5,000 EC Autonomous Rendezvous Guidance",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
         0.0,
-        14.04017,
+        11.796,
         0.0
       ],
       "rot3d_deg": [
@@ -391,10 +358,10 @@
         "side_shapes": [
           {
             "type": "rect",
-            "x": -1.285,
-            "y": 13.837,
-            "w": 2.57,
-            "h": 0.408,
+            "x": -1.874,
+            "y": 11.579,
+            "w": 3.748,
+            "h": 0.475,
             "fill": "#cbd5e1",
             "stroke": "#475569",
             "stroke_width": 1.0
@@ -404,31 +371,31 @@
       "paw_tweaks": [
         "Primary guidance core for orbital assembly onto Mod 5; hibernate after hard-dock"
       ],
-      "why": "Provides independent 2.5 m probe control and 4,000 EC power buffer during launch and depot assembly."
+      "why": "Provides full 3.75 m autonomous control, 30 kNm CMG authority, and 5,000 EC backing the rigid 3-size tip berth cluster."
     },
     {
-      "id": "dock_tip_sr",
-      "callout": 7,
-      "part_name": "dockingPortLarge",
-      "title": "Clamp-O-Tron Docking Port Sr.",
+      "id": "dock_tip_grande",
+      "callout": 6,
+      "part_name": "restock-docking-375-1",
+      "title": "Clamp-O-Tron Docking Port 'Grande'",
       "category": "Coupling",
-      "tech_node": "composites",
-      "symmetry": "1\u00d7 (Tip Axial Berth \u2014 BERTH-LH2-SR)",
+      "tech_node": "metaMaterials",
+      "symmetry": "1\u00d7 (Outboard Axial 3.75 m Berth \u2014 BERTH-LH2-GRANDE)",
       "count": 1,
-      "dry_mass_t": 0.2,
+      "dry_mass_t": 0.45,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
-      "cost": 980,
-      "z_com_m": 14.2302,
+      "cost": 1850,
+      "z_com_m": 12.16,
       "resources": {},
-      "fuel_config": "2.5m size2 Clamp-O-Tron Sr. External Berth (Primary Odysseus 1 Nuclear Mothership Berth (120\u00b0 Arm))",
+      "fuel_config": "3.75m size3 Clamp-O-Tron 'Grande' Rigid Tip Berth (Primary Odysseus 1 Nuclear Mothership Berth (120\u00b0 Arm))",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
         0.0,
-        14.23017,
+        12.16,
         0.0
       ],
       "rot3d_deg": [
@@ -440,10 +407,10 @@
         "side_shapes": [
           {
             "type": "rect",
-            "x": -1.25,
-            "y": 14.111,
-            "w": 2.5,
-            "h": 0.429,
+            "x": -1.869,
+            "y": 11.983,
+            "w": 3.739,
+            "h": 0.475,
             "fill": "#94a3b8",
             "stroke": "#475569",
             "stroke_width": 1.0
@@ -452,18 +419,18 @@
       },
       "paw_tweaks": [
         "Disable Fuel Crossfeed by default until refueling transfer is commanded",
-        "Unobstructed outboard tip berth (Primary Odysseus 1 Nuclear Mothership Berth (120\u00b0 Arm))"
+        "Rigid 3.75 m Grande axial tip berth (Primary Odysseus 1 Nuclear Mothership Berth (120\u00b0 Arm); zero robotics)"
       ],
-      "why": "Primary 2.5 m Clamp-O-Tron Sr. refueling berth at the outboard tip of Mod 6B (Cryo LH2 Arm B \u2014 Odysseus 1 Berth)."
+      "why": "Rigid 3.75 m Clamp-O-Tron 'Grande' berth at the outboard tip of Mod 6B (Cryo LH2 Arm B \u2014 Odysseus 1 Berth) for super-heavy tankers and deep-space stages."
     },
     {
-      "id": "side_ppd_ar",
-      "callout": 8,
+      "id": "side_ppd_ar_sr",
+      "callout": 7,
       "part_name": "sspx-attach-25-1",
       "title": "PPD-AR Pressurized Radial Attachment Module",
       "category": "Utility",
       "tech_node": "composites",
-      "symmetry": "1\u00d7 (Side +Z Aft Auxiliary Berth Collar)",
+      "symmetry": "1\u00d7 (Aft +Z 2.5 m Radial Berth Collar)",
       "count": 1,
       "dry_mass_t": 0.4,
       "fuel_mass_t": 0.0,
@@ -503,24 +470,24 @@
       "paw_tweaks": [
         "Mount on +Z side (World +Z Aft, away from Solar Truss) at Y=9.73m"
       ],
-      "why": "Mounts the auxiliary 1.25 m refueling berth facing clear aft +Z space away from the solar truss and neighboring arms."
+      "why": "Mounts the rigid 2.5 m Clamp-O-Tron Sr. berth facing clear aft +Z space for Odysseus 1 and heavy 2.5 m tankers."
     },
     {
-      "id": "side_ppd_pas",
-      "callout": 9,
-      "part_name": "sspx-adapter-125-25-1",
-      "title": "PPD-PAS Flat Adapter",
-      "category": "Utility",
+      "id": "side_dock_sr",
+      "callout": 8,
+      "part_name": "dockingPortLarge",
+      "title": "Clamp-O-Tron Docking Port Sr.",
+      "category": "Coupling",
       "tech_node": "composites",
-      "symmetry": "1\u00d7 (Side +Z Aft 2.5m -> 1.25m Flat Adapter)",
+      "symmetry": "1\u00d7 (Aft +Z 2.5 m Berth \u2014 BERTH-LH2-SR)",
       "count": 1,
-      "dry_mass_t": 0.1,
+      "dry_mass_t": 0.2,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
-      "cost": 600,
+      "cost": 980,
       "z_com_m": 9.727,
       "resources": {},
-      "fuel_config": "Low-Profile 2.5m -> 1.25m Adapter (0.268 m)",
+      "fuel_config": "2.5m size2 Clamp-O-Tron Sr. Rigid Berth (Faces World +Z Aft \u2014 Primary Odysseus 1 Nuclear Mothership Berth (120\u00b0 Arm))",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
@@ -528,7 +495,7 @@
       "pos3d": [
         0.0,
         9.727,
-        2.497
+        2.413
       ],
       "rot3d_deg": [
         -90.0,
@@ -539,20 +506,69 @@
         "side_shapes": [
           {
             "type": "rect",
-            "x": -1.319,
-            "y": 8.408,
-            "w": 2.639,
-            "h": 2.639,
-            "fill": "#e2e8f0",
+            "x": -1.25,
+            "y": 8.352,
+            "w": 2.5,
+            "h": 2.625,
+            "fill": "#94a3b8",
             "stroke": "#475569",
             "stroke_width": 1.0
           }
         ]
       },
       "paw_tweaks": [
-        "Snap onto PPD-AR top node facing +Z Aft"
+        "Disable Crossfeed by default; rigid 2.5 m Sr. berth facing clear aft +Z space"
       ],
-      "why": "Steps the PPD-AR collar down cleanly to the standard 1.25 m Clamp-O-Tron refueling port."
+      "why": "Provides a rigid unobstructed 2.5 m Clamp-O-Tron Sr. berth facing aft +Z space on Mod 6B (Cryo LH2 Arm B \u2014 Odysseus 1 Berth)."
+    },
+    {
+      "id": "side_pas_ar_125",
+      "callout": 9,
+      "part_name": "sspx-attach-125-1",
+      "title": "Pressurized BZ-15 Radial Attachment Point",
+      "category": "Utility",
+      "tech_node": "specializedConstruction",
+      "symmetry": "1\u00d7 (+X CW Tangent 1.25 m Radial Berth Collar)",
+      "count": 1,
+      "dry_mass_t": 0.09,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 400,
+      "z_com_m": 9.727,
+      "resources": {},
+      "fuel_config": "1.25m PAS-AR Radial Saddle on 3.75m Barrel (Faces CW Pinwheel Tangent \u2014 Zero Neighbor Interference)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.854,
+        9.727,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.591,
+            "y": 9.051,
+            "w": 0.611,
+            "h": 1.355,
+            "fill": "#cbd5e1",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on +X side (90\u00b0 CW tangent from arm axis & aft Sr. berth) at Y=9.73m"
+      ],
+      "why": "Compact 1.25 m radial saddle carrying the rigid size-1 Clamp-O-Tron berth facing clear tangential space."
     },
     {
       "id": "side_dock_125",
@@ -561,7 +577,7 @@
       "title": "Clamp-O-Tron Docking Port",
       "category": "Coupling",
       "tech_node": "specializedConstruction",
-      "symmetry": "1\u00d7 (Side 1.25m Berth \u2014 BERTH-LH2-125)",
+      "symmetry": "1\u00d7 (+X CW Tangent 1.25 m Berth \u2014 BERTH-LH2-125)",
       "count": 1,
       "dry_mass_t": 0.05,
       "fuel_mass_t": 0.0,
@@ -569,39 +585,39 @@
       "cost": 600,
       "z_com_m": 9.727,
       "resources": {},
-      "fuel_config": "1.25m size1 Clamp-O-Tron Auxiliary Berth (Faces World +Z Aft)",
+      "fuel_config": "1.25m size1 Clamp-O-Tron Rigid Berth (Faces CW Pinwheel Tangent \u2014 Landers, Tugs, Helios 2)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
-        0.0,
+        2.156,
         9.727,
-        2.681
+        0.0
       ],
       "rot3d_deg": [
-        -90.0,
         0.0,
-        0.0
+        0.0,
+        -90.0
       ],
       "geom": {
         "side_shapes": [
           {
             "type": "rect",
-            "x": -0.623,
+            "x": 1.848,
             "y": 9.104,
-            "w": 1.245,
+            "w": 0.594,
             "h": 1.245,
-            "fill": "#94a3b8",
+            "fill": "#38bdf8",
             "stroke": "#475569",
             "stroke_width": 1.0
           }
         ]
       },
       "paw_tweaks": [
-        "Disable Crossfeed by default; serves 1.25m tugs, landers, and Hermes/Helios tankers"
+        "Disable Crossfeed by default; serves 1.25 m tugs, landers, and crew shuttles"
       ],
-      "why": "Provides a dedicated 1.25 m Clamp-O-Tron refueling port facing unobstructed aft +Z space on Mod 6B (Cryo LH2 Arm B \u2014 Odysseus 1 Berth)."
+      "why": "Completes the rigid 3-size port cluster (Grande + Sr. + 1.25 m, zero robotics) at the tip of Mod 6B (Cryo LH2 Arm B \u2014 Odysseus 1 Berth)."
     },
     {
       "id": "rcs_5way_ne",
@@ -610,13 +626,13 @@
       "title": "RV-105x5 RCS Thruster Block",
       "category": "Control",
       "tech_node": "specializedControl",
-      "symmetry": "4\u00d7 Radial (45\u00b0 Quadrants \u2014 Clear of +Z Side Berth)",
+      "symmetry": "4\u00d7 Radial (45\u00b0 Quadrants \u2014 Clear of +Z Sr. & +X 1.25 m Berths)",
       "count": 1,
       "dry_mass_t": 0.05,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 65,
-      "z_com_m": 11.2,
+      "z_com_m": 11.35,
       "resources": {},
       "fuel_config": "5-Way MonoPropellant RCS (Fine Docking Translation onto Mod 5)",
       "control_axis": null,
@@ -625,7 +641,7 @@
       "shape": "custom_svg",
       "pos3d": [
         1.33643,
-        11.2,
+        11.35,
         -1.33643
       ],
       "rot3d_deg": [
@@ -638,7 +654,7 @@
           {
             "type": "rect",
             "x": 1.183,
-            "y": 11.007,
+            "y": 11.157,
             "w": 0.37,
             "h": 0.386,
             "fill": "#fbbf24",
@@ -648,9 +664,9 @@
         ]
       },
       "paw_tweaks": [
-        "Surface-attach at 45\u00b0/135\u00b0/225\u00b0/315\u00b0; provides full 6-DOF fine translation for arm docking"
+        "Surface-attach at 45\u00b0/135\u00b0/225\u00b0/315\u00b0; full 6-DOF fine translation for arm docking"
       ],
-      "why": "Enables clean 6-DOF docking translation onto Mod 5's 3-way manifold without fouling the +Z side berth."
+      "why": "Enables clean 6-DOF docking translation onto Mod 5's 3-way manifold clear of both radial berths."
     },
     {
       "id": "rcs_5way_se",
@@ -659,13 +675,13 @@
       "title": "RV-105x5 RCS Thruster Block",
       "category": "Control",
       "tech_node": "specializedControl",
-      "symmetry": "4\u00d7 Radial (45\u00b0 Quadrants \u2014 Clear of +Z Side Berth)",
+      "symmetry": "4\u00d7 Radial (45\u00b0 Quadrants \u2014 Clear of +Z Sr. & +X 1.25 m Berths)",
       "count": 1,
       "dry_mass_t": 0.05,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 65,
-      "z_com_m": 11.2,
+      "z_com_m": 11.35,
       "resources": {},
       "fuel_config": "5-Way MonoPropellant RCS (Fine Docking Translation onto Mod 5)",
       "control_axis": null,
@@ -674,7 +690,7 @@
       "shape": "custom_svg",
       "pos3d": [
         1.33643,
-        11.2,
+        11.35,
         1.33643
       ],
       "rot3d_deg": [
@@ -687,7 +703,7 @@
           {
             "type": "rect",
             "x": 1.183,
-            "y": 11.007,
+            "y": 11.157,
             "w": 0.37,
             "h": 0.386,
             "fill": "#fbbf24",
@@ -697,9 +713,9 @@
         ]
       },
       "paw_tweaks": [
-        "Surface-attach at 45\u00b0/135\u00b0/225\u00b0/315\u00b0; provides full 6-DOF fine translation for arm docking"
+        "Surface-attach at 45\u00b0/135\u00b0/225\u00b0/315\u00b0; full 6-DOF fine translation for arm docking"
       ],
-      "why": "Enables clean 6-DOF docking translation onto Mod 5's 3-way manifold without fouling the +Z side berth."
+      "why": "Enables clean 6-DOF docking translation onto Mod 5's 3-way manifold clear of both radial berths."
     },
     {
       "id": "rcs_5way_sw",
@@ -708,13 +724,13 @@
       "title": "RV-105x5 RCS Thruster Block",
       "category": "Control",
       "tech_node": "specializedControl",
-      "symmetry": "4\u00d7 Radial (45\u00b0 Quadrants \u2014 Clear of +Z Side Berth)",
+      "symmetry": "4\u00d7 Radial (45\u00b0 Quadrants \u2014 Clear of +Z Sr. & +X 1.25 m Berths)",
       "count": 1,
       "dry_mass_t": 0.05,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 65,
-      "z_com_m": 11.2,
+      "z_com_m": 11.35,
       "resources": {},
       "fuel_config": "5-Way MonoPropellant RCS (Fine Docking Translation onto Mod 5)",
       "control_axis": null,
@@ -723,7 +739,7 @@
       "shape": "custom_svg",
       "pos3d": [
         -1.33643,
-        11.2,
+        11.35,
         1.33643
       ],
       "rot3d_deg": [
@@ -736,7 +752,7 @@
           {
             "type": "rect",
             "x": -1.553,
-            "y": 11.007,
+            "y": 11.157,
             "w": 0.37,
             "h": 0.386,
             "fill": "#fbbf24",
@@ -746,9 +762,9 @@
         ]
       },
       "paw_tweaks": [
-        "Surface-attach at 45\u00b0/135\u00b0/225\u00b0/315\u00b0; provides full 6-DOF fine translation for arm docking"
+        "Surface-attach at 45\u00b0/135\u00b0/225\u00b0/315\u00b0; full 6-DOF fine translation for arm docking"
       ],
-      "why": "Enables clean 6-DOF docking translation onto Mod 5's 3-way manifold without fouling the +Z side berth."
+      "why": "Enables clean 6-DOF docking translation onto Mod 5's 3-way manifold clear of both radial berths."
     },
     {
       "id": "rcs_5way_nw",
@@ -757,13 +773,13 @@
       "title": "RV-105x5 RCS Thruster Block",
       "category": "Control",
       "tech_node": "specializedControl",
-      "symmetry": "4\u00d7 Radial (45\u00b0 Quadrants \u2014 Clear of +Z Side Berth)",
+      "symmetry": "4\u00d7 Radial (45\u00b0 Quadrants \u2014 Clear of +Z Sr. & +X 1.25 m Berths)",
       "count": 1,
       "dry_mass_t": 0.05,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 65,
-      "z_com_m": 11.2,
+      "z_com_m": 11.35,
       "resources": {},
       "fuel_config": "5-Way MonoPropellant RCS (Fine Docking Translation onto Mod 5)",
       "control_axis": null,
@@ -772,7 +788,7 @@
       "shape": "custom_svg",
       "pos3d": [
         -1.33643,
-        11.2,
+        11.35,
         -1.33643
       ],
       "rot3d_deg": [
@@ -785,7 +801,7 @@
           {
             "type": "rect",
             "x": -1.553,
-            "y": 11.007,
+            "y": 11.157,
             "w": 0.37,
             "h": 0.386,
             "fill": "#fbbf24",
@@ -795,9 +811,9 @@
         ]
       },
       "paw_tweaks": [
-        "Surface-attach at 45\u00b0/135\u00b0/225\u00b0/315\u00b0; provides full 6-DOF fine translation for arm docking"
+        "Surface-attach at 45\u00b0/135\u00b0/225\u00b0/315\u00b0; full 6-DOF fine translation for arm docking"
       ],
-      "why": "Enables clean 6-DOF docking translation onto Mod 5's 3-way manifold without fouling the +Z side berth."
+      "why": "Enables clean 6-DOF docking translation onto Mod 5's 3-way manifold clear of both radial berths."
     },
     {
       "id": "nav_tip_pz",
@@ -806,13 +822,13 @@
       "title": "Navigation Light Mk1",
       "category": "Utility",
       "tech_node": "aviation",
-      "symmetry": "2\u00d7 Radial (\u00b1Z on RC-L01 Tip Collar)",
+      "symmetry": "2\u00d7 Radial (\u00b1Z on RC-XL001 Tip Collar)",
       "count": 1,
       "dry_mass_t": 0.001,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 40,
-      "z_com_m": 14.0402,
+      "z_com_m": 11.796,
       "resources": {},
       "fuel_config": "Tip Berth Guide Strobe",
       "control_axis": null,
@@ -821,8 +837,8 @@
       "shape": "custom_svg",
       "pos3d": [
         0.0,
-        14.04017,
-        1.25
+        11.796,
+        1.874
       ],
       "rot3d_deg": [
         0.0,
@@ -834,7 +850,7 @@
           {
             "type": "rect",
             "x": -0.08,
-            "y": 13.912,
+            "y": 11.668,
             "w": 0.16,
             "h": 0.241,
             "fill": "#38bdf8",
@@ -844,9 +860,9 @@
         ]
       },
       "paw_tweaks": [
-        "Marks Clamp-O-Tron Sr. tip berth during night approaches"
+        "Marks 3.75 m Grande tip & +Z Sr. berth during night approaches"
       ],
-      "why": "Provides visual alignment beacons framing the outboard Clamp-O-Tron Sr. berth."
+      "why": "Provides visual alignment beacons framing the outboard tip berths."
     },
     {
       "id": "nav_tip_mz",
@@ -855,13 +871,13 @@
       "title": "Navigation Light Mk1",
       "category": "Utility",
       "tech_node": "aviation",
-      "symmetry": "2\u00d7 Radial (\u00b1Z on RC-L01 Tip Collar)",
+      "symmetry": "2\u00d7 Radial (\u00b1Z on RC-XL001 Tip Collar)",
       "count": 1,
       "dry_mass_t": 0.001,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 40,
-      "z_com_m": 14.0402,
+      "z_com_m": 11.796,
       "resources": {},
       "fuel_config": "Tip Berth Guide Strobe",
       "control_axis": null,
@@ -870,8 +886,8 @@
       "shape": "custom_svg",
       "pos3d": [
         0.0,
-        14.04017,
-        -1.25
+        11.796,
+        -1.874
       ],
       "rot3d_deg": [
         0.0,
@@ -883,7 +899,7 @@
           {
             "type": "rect",
             "x": -0.08,
-            "y": 13.912,
+            "y": 11.668,
             "w": 0.16,
             "h": 0.241,
             "fill": "#38bdf8",
@@ -893,67 +909,18 @@
         ]
       },
       "paw_tweaks": [
-        "Marks Clamp-O-Tron Sr. tip berth during night approaches"
+        "Marks 3.75 m Grande tip & +Z Sr. berth during night approaches"
       ],
-      "why": "Provides visual alignment beacons framing the outboard Clamp-O-Tron Sr. berth."
+      "why": "Provides visual alignment beacons framing the outboard tip berths."
     },
     {
-      "id": "nav_mid_px",
+      "id": "nav_mid_mx",
       "callout": 17,
       "part_name": "navLight1",
       "title": "Navigation Light Mk1",
       "category": "Utility",
       "tech_node": "aviation",
-      "symmetry": "2\u00d7 Radial (\u00b1X Mid-Barrel Marker Lights)",
-      "count": 1,
-      "dry_mass_t": 0.001,
-      "fuel_mass_t": 0.0,
-      "thrust_kn": 0.0,
-      "cost": 40,
-      "z_com_m": 9.727,
-      "resources": {},
-      "fuel_config": "Arm Perimeter Navigation Light",
-      "control_axis": null,
-      "is_cargo_door": false,
-      "is_internal": false,
-      "shape": "custom_svg",
-      "pos3d": [
-        1.89,
-        9.727,
-        0.0
-      ],
-      "rot3d_deg": [
-        0.0,
-        -90.0,
-        0.0
-      ],
-      "geom": {
-        "side_shapes": [
-          {
-            "type": "rect",
-            "x": 1.872,
-            "y": 9.599,
-            "w": 0.102,
-            "h": 0.241,
-            "fill": "#38bdf8",
-            "stroke": "#475569",
-            "stroke_width": 1.0
-          }
-        ]
-      },
-      "paw_tweaks": [
-        "Illuminates arm perimeter for visiting ships approaching neighboring depot arms"
-      ],
-      "why": "Provides clearance-perimeter lighting along the depot arm barrel."
-    },
-    {
-      "id": "nav_mid_mx",
-      "callout": 18,
-      "part_name": "navLight1",
-      "title": "Navigation Light Mk1",
-      "category": "Utility",
-      "tech_node": "aviation",
-      "symmetry": "2\u00d7 Radial (\u00b1X Mid-Barrel Marker Lights)",
+      "symmetry": "2\u00d7 Radial (-X / -Z Mid-Barrel Marker Lights)",
       "count": 1,
       "dry_mass_t": 0.001,
       "fuel_mass_t": 0.0,
@@ -991,7 +958,56 @@
         ]
       },
       "paw_tweaks": [
-        "Illuminates arm perimeter for visiting ships approaching neighboring depot arms"
+        "Illuminates arm perimeter clear of +X 1.25 m & +Z Sr. radial berths"
+      ],
+      "why": "Provides clearance-perimeter lighting along the depot arm barrel."
+    },
+    {
+      "id": "nav_mid_mz",
+      "callout": 18,
+      "part_name": "navLight1",
+      "title": "Navigation Light Mk1",
+      "category": "Utility",
+      "tech_node": "aviation",
+      "symmetry": "2\u00d7 Radial (-X / -Z Mid-Barrel Marker Lights)",
+      "count": 1,
+      "dry_mass_t": 0.001,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 40,
+      "z_com_m": 9.727,
+      "resources": {},
+      "fuel_config": "Arm Perimeter Navigation Light",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        9.727,
+        -1.89
+      ],
+      "rot3d_deg": [
+        0.0,
+        -180.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.08,
+            "y": 9.599,
+            "w": 0.16,
+            "h": 0.241,
+            "fill": "#38bdf8",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Illuminates arm perimeter clear of +X 1.25 m & +Z Sr. radial berths"
       ],
       "why": "Provides clearance-perimeter lighting along the depot arm barrel."
     },
@@ -1002,22 +1018,22 @@
       "title": "Illuminator Mk1",
       "category": "Utility",
       "tech_node": "electrics",
-      "symmetry": "2\u00d7 Radial (\u00b1X on RC-L01 Tip Collar)",
+      "symmetry": "2\u00d7 Radial (\u00b1X on RC-XL001 Tip Collar)",
       "count": 1,
       "dry_mass_t": 0.015,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 100,
-      "z_com_m": 14.0402,
+      "z_com_m": 11.796,
       "resources": {},
-      "fuel_config": "Docking Floodlight Illuminating Clamp-O-Tron Sr. Berth",
+      "fuel_config": "Docking Floodlight Illuminating Grande / Sr. / 1.25 m Tip Cluster",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
-        1.45,
-        14.04017,
+        2.075,
+        11.796,
         0.0
       ],
       "rot3d_deg": [
@@ -1029,8 +1045,8 @@
         "side_shapes": [
           {
             "type": "rect",
-            "x": 1.213,
-            "y": 13.984,
+            "x": 1.838,
+            "y": 11.74,
             "w": 0.42,
             "h": 0.31,
             "fill": "#fef08a",
@@ -1040,9 +1056,9 @@
         ]
       },
       "paw_tweaks": [
-        "Toggle ON during night-side refueling approaches; seated cleanly on RC-L01 collar"
+        "Toggle ON during night-side refueling approaches; seated cleanly on RC-XL001 collar"
       ],
-      "why": "Floodlights the Clamp-O-Tron Sr. refueling target zone for night-side docking."
+      "why": "Floodlights the 3-size refueling target zone for night-side docking."
     },
     {
       "id": "spot_tip_mx",
@@ -1051,22 +1067,22 @@
       "title": "Illuminator Mk1",
       "category": "Utility",
       "tech_node": "electrics",
-      "symmetry": "2\u00d7 Radial (\u00b1X on RC-L01 Tip Collar)",
+      "symmetry": "2\u00d7 Radial (\u00b1X on RC-XL001 Tip Collar)",
       "count": 1,
       "dry_mass_t": 0.015,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 100,
-      "z_com_m": 14.0402,
+      "z_com_m": 11.796,
       "resources": {},
-      "fuel_config": "Docking Floodlight Illuminating Clamp-O-Tron Sr. Berth",
+      "fuel_config": "Docking Floodlight Illuminating Grande / Sr. / 1.25 m Tip Cluster",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
-        -1.45,
-        14.04017,
+        -2.075,
+        11.796,
         0.0
       ],
       "rot3d_deg": [
@@ -1078,8 +1094,8 @@
         "side_shapes": [
           {
             "type": "rect",
-            "x": -1.633,
-            "y": 13.984,
+            "x": -2.258,
+            "y": 11.74,
             "w": 0.42,
             "h": 0.31,
             "fill": "#fef08a",
@@ -1089,9 +1105,9 @@
         ]
       },
       "paw_tweaks": [
-        "Toggle ON during night-side refueling approaches; seated cleanly on RC-L01 collar"
+        "Toggle ON during night-side refueling approaches; seated cleanly on RC-XL001 collar"
       ],
-      "why": "Floodlights the Clamp-O-Tron Sr. refueling target zone for night-side docking."
+      "why": "Floodlights the 3-size refueling target zone for night-side docking."
     }
   ]
 }

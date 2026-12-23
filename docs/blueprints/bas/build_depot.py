@@ -33,7 +33,10 @@ from tools.mu_parser import (
     unity_euler_to_three_quat,
 )
 
-# Verified KSP Resource Densities (t / unit) from ModuleManager.ConfigCache
+WORLD_IF_AFT_Z = 17.253
+WORLD_DEPOT_HUB_Z = round(WORLD_IF_AFT_Z + 19.128, 4)  # +36.381 m
+WORLD_DEPOT_AFT_Z = round(WORLD_IF_AFT_Z + 21.473, 4)  # +38.726 m
+
 DENS = {
     "LiquidFuel": 0.005,
     "Oxidizer": 0.005,
@@ -341,16 +344,16 @@ def build_mod_5_depot_spine(idx: PartConfigIndex) -> dict[str, Any]:
         part_name="sspx-tube-375-2",
         pos3d=[0.0, orig, 0.0],
         symmetry="1× (3-Way 90° Radial Manifold Hub)",
-        fuel_config="3.75m Structural Hub @ local Y=19.128m (World Z=+27.573m — 25.6m aft of Solar Truss)",
+        fuel_config=f"3.75m Structural Hub @ local Y=19.128m (World Z=+{WORLD_DEPOT_HUB_Z:.3f}m — 21.5m aft of Solar Truss)",
         paw_tweaks=[
             "Hosts 3× PXL-AR + Grande ports at 120° azimuths (ALL 90° perpendicular to spine)",
             "Set Rigid Attachment ON for all 3 radial PXL-AR collars",
         ],
-        why="Rigid 3.75m manifold hub anchoring the 3 orthogonal 90-deg propellant arms (LFO, LH2, CH4+MP) 25.6 m aft of the solar truss.",
+        why="Rigid 3.75m manifold hub anchoring the 3 orthogonal 90-deg propellant arms (LFO, LH2, CH4+MP) 21.5 m aft of the solar truss.",
         fill_color="#f1f5f9",
     )
 
-    # 8. Top Aft Axial Clamp-O-Tron 'Grande' (face at Y = 21.4730 m -> World Z = +29.9180 m)
+    # 8. Top Aft Axial Clamp-O-Tron 'Grande' (face at Y = 21.4730 m -> World Z = +38.726 m)
     orig, y = stack_next_y(idx, y, "restock-docking-375-1", inverted=False)
     y_aft_face = y
     if abs(y_aft_face - 21.473) > 1e-4:
@@ -360,10 +363,10 @@ def build_mod_5_depot_spine(idx: PartConfigIndex) -> dict[str, Any]:
         part_name="restock-docking-375-1",
         pos3d=[0.0, orig, 0.0],
         rot3d_deg=[0.0, 0.0, 0.0],
-        symmetry="1× (Aft Axial Trunk Port — IF-DEPOT-AFT)",
-        fuel_config="3.75m size3 Axial Expansion / Super-Heavy Tanker Berth (World Z=+29.918m)",
-        paw_tweaks=["Disable Crossfeed until refueling; unobstructed aft +Z corridor for giant axial tankers or shipyard"],
-        why="Exposes a full 3.75m axial trunk port at the aft end of the depot for super-heavy tankers or future shipyard expansion.",
+        symmetry="1× (Unobstructed Aft Axial Trunk Port — IF-DEPOT-AFT)",
+        fuel_config=f"3.75m size3 Dead-Center Axial Trunk (World Z=+{WORLD_DEPOT_AFT_Z:.3f}m) — Reserved for Future Dockable Tug",
+        paw_tweaks=["Disable Crossfeed until refueling; keep dead-center +Z trunk 100% unobstructed for future dockable tug or axial expansion"],
+        why="Exposes an unobstructed dead-center 3.75 m Grande trunk port at the aft end of the depot for a future dockable tug.",
         fill_color="#94a3b8",
     )
 
@@ -528,8 +531,8 @@ def build_mod_5_depot_spine(idx: PartConfigIndex) -> dict[str, Any]:
             "core_diameter_m": 3.75,
             "manifold_span_m": round(2.0 * r_face, 3),
             "hub_local_y_m": y_hub,
-            "hub_world_z_m": round(8.445 + y_hub, 3),
-            "aft_face_world_z_m": round(8.445 + y_aft_face, 3),
+            "hub_world_z_m": WORLD_DEPOT_HUB_Z,
+            "aft_face_world_z_m": WORLD_DEPOT_AFT_Z,
             "dry_mass_t": sm["dry_t"],
             "launch_dry_lfo_mass_t": launch_dry_lfo_t,
             "launch_half_lfo_mass_t": launch_half_lfo_t,
@@ -593,7 +596,7 @@ def build_mod_5_depot_spine(idx: PartConfigIndex) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Helper: Common upper tip + side 1.25m berth + RCS + lights for Mods 6A/6B/6C
+# Helper: Rigid 3-Size Arm Tip Cluster (3.75m Grande + 2.5m Sr. + 1.25m, Zero Robotics!)
 # ---------------------------------------------------------------------------
 def _append_arm_upper_and_fittings(
     idx: PartConfigIndex,
@@ -621,89 +624,94 @@ def _append_arm_upper_and_fittings(
         return e
 
     y = y_cursor
-    # ADTP-2-3A Hollow Structural Adapter (3.75m -> 2.5m)
-    orig, y = stack_next_y(idx, y, "restock-adapter-hollow-25-375-1")
-    add(
-        pid="adapter_adtp",
-        part_name="restock-adapter-hollow-25-375-1",
-        pos3d=[0.0, orig, 0.0],
-        symmetry="1× (3.75m -> 2.5m Taper)",
-        fuel_config="Lightweight 0.50 t Structural Taper (3.75m Tank Stack -> 2.5m Tip Berth)",
-        paw_tweaks=["Structural adapter only (zero dead fuel volume) transitioning cleanly to RC-L01 & Sr. berth"],
-        why="Transitions the 3.75 m propellant tank barrel to the 2.5 m Clamp-O-Tron Sr. tanker berth.",
-        fill_color="#e2e8f0",
-    )
-
-    # RC-L01 2.5m Remote Guidance Unit (1.5 kNm, 4,000 EC)
-    orig, y = stack_next_y(idx, y, "probeStackLarge")
+    # Full 3.75 m RC-XL001 Remote Guidance Unit (30 kNm, 5,000 EC — zero taper needed for Grande tip!)
+    orig, y = stack_next_y(idx, y, "restock-drone-core-375-1")
     y_probe = orig
     add(
-        pid="drone_rc_l01",
-        part_name="probeStackLarge",
+        pid="drone_rc_xl001",
+        part_name="restock-drone-core-375-1",
         pos3d=[0.0, orig, 0.0],
-        symmetry="1× (Centerline)",
-        resources={"ElectricCharge": 4000.0},
-        fuel_config="1.5 kNm Reaction Wheel • 4,000 EC Autonomous Rendezvous Guidance",
+        symmetry="1× (Full 3.75 m Tip Guidance Core)",
+        resources={"ElectricCharge": 5000.0},
+        fuel_config="30 kNm Reaction Wheel • 5,000 EC Autonomous Rendezvous Guidance",
         paw_tweaks=["Primary guidance core for orbital assembly onto Mod 5; hibernate after hard-dock"],
-        why="Provides independent 2.5 m probe control and 4,000 EC power buffer during launch and depot assembly.",
+        why="Provides full 3.75 m autonomous control, 30 kNm CMG authority, and 5,000 EC backing the rigid 3-size tip berth cluster.",
         fill_color="#cbd5e1",
     )
 
-    # Clamp-O-Tron Sr. Tip Berth (2.5m size2)
-    orig, y = stack_next_y(idx, y, "dockingPortLarge")
+    # 1) RIGID 3.75 m Clamp-O-Tron 'Grande' Outboard Axial Tip Berth (+Y local)
+    orig, y = stack_next_y(idx, y, "restock-docking-375-1")
     y_tip_face = y
+    grande_berth_id = tip_berth_id.replace("-SR", "-GRANDE")
     add(
-        pid="dock_tip_sr",
-        part_name="dockingPortLarge",
+        pid="dock_tip_grande",
+        part_name="restock-docking-375-1",
         pos3d=[0.0, orig, 0.0],
-        symmetry=f"1× (Tip Axial Berth — {tip_berth_id})",
-        fuel_config=f"2.5m size2 Clamp-O-Tron Sr. External Berth ({tip_role_desc})",
+        symmetry=f"1× (Outboard Axial 3.75 m Berth — {grande_berth_id})",
+        fuel_config=f"3.75m size3 Clamp-O-Tron 'Grande' Rigid Tip Berth ({tip_role_desc})",
         paw_tweaks=[
             "Disable Fuel Crossfeed by default until refueling transfer is commanded",
-            f"Unobstructed outboard tip berth ({tip_role_desc})",
+            f"Rigid 3.75 m Grande axial tip berth ({tip_role_desc}; zero robotics)",
         ],
-        why=f"Primary 2.5 m Clamp-O-Tron Sr. refueling berth at the outboard tip of {arm_label}.",
+        why=f"Rigid 3.75 m Clamp-O-Tron 'Grande' berth at the outboard tip of {arm_label} for super-heavy tankers and deep-space stages.",
         fill_color="#94a3b8",
     )
 
-    # Side 1.25m Auxiliary Berth facing local +Z (maps to World +Z Aft on ALL 3 arms!)
+    # 2) RIGID 2.5 m Clamp-O-Tron Sr. Berth facing local +Z (= World +Z Aft on ALL 3 arms!)
     rot_aft = [-90.0, 0.0, 0.0]
     add(
-        pid="side_ppd_ar",
+        pid="side_ppd_ar_sr",
         part_name="sspx-attach-25-1",
         pos3d=[0.0, side_berth_y, 1.827],
         rot3d_deg=rot_aft,
-        symmetry="1× (Side +Z Aft Auxiliary Berth Collar)",
+        symmetry="1× (Aft +Z 2.5 m Radial Berth Collar)",
         fuel_config="2.5m Radial Attach Saddle on 3.75m Barrel (Faces World +Z Aft)",
         paw_tweaks=[f"Mount on +Z side (World +Z Aft, away from Solar Truss) at Y={side_berth_y:.2f}m"],
-        why="Mounts the auxiliary 1.25 m refueling berth facing clear aft +Z space away from the solar truss and neighboring arms.",
+        why="Mounts the rigid 2.5 m Clamp-O-Tron Sr. berth facing clear aft +Z space for Odysseus 1 and heavy 2.5 m tankers.",
         fill_color="#cbd5e1",
     )
+    sr_face_z = round(2.413 + 0.290, 5)
     add(
-        pid="side_ppd_pas",
-        part_name="sspx-adapter-125-25-1",
-        pos3d=[0.0, side_berth_y, 2.497],
+        pid="side_dock_sr",
+        part_name="dockingPortLarge",
+        pos3d=[0.0, side_berth_y, 2.413],
         rot3d_deg=rot_aft,
-        symmetry="1× (Side +Z Aft 2.5m -> 1.25m Flat Adapter)",
-        fuel_config="Low-Profile 2.5m -> 1.25m Adapter (0.268 m)",
-        paw_tweaks=["Snap onto PPD-AR top node facing +Z Aft"],
-        why="Steps the PPD-AR collar down cleanly to the standard 1.25 m Clamp-O-Tron refueling port.",
-        fill_color="#e2e8f0",
-    )
-    side_face_z = round(2.681 + 0.2829, 5)
-    add(
-        pid="side_dock_125",
-        part_name="dockingPort2",
-        pos3d=[0.0, side_berth_y, 2.681],
-        rot3d_deg=rot_aft,
-        symmetry=f"1× (Side 1.25m Berth — {side_berth_id})",
-        fuel_config="1.25m size1 Clamp-O-Tron Auxiliary Berth (Faces World +Z Aft)",
-        paw_tweaks=["Disable Crossfeed by default; serves 1.25m tugs, landers, and Hermes/Helios tankers"],
-        why=f"Provides a dedicated 1.25 m Clamp-O-Tron refueling port facing unobstructed aft +Z space on {arm_label}.",
+        symmetry=f"1× (Aft +Z 2.5 m Berth — {tip_berth_id})",
+        fuel_config=f"2.5m size2 Clamp-O-Tron Sr. Rigid Berth (Faces World +Z Aft — {tip_role_desc})",
+        paw_tweaks=["Disable Crossfeed by default; rigid 2.5 m Sr. berth facing clear aft +Z space"],
+        why=f"Provides a rigid unobstructed 2.5 m Clamp-O-Tron Sr. berth facing aft +Z space on {arm_label}.",
         fill_color="#94a3b8",
     )
 
-    # 4× RV-105x5 5-Way Aero RCS Blocks at 45°/135°/225°/315° (clear of +Z side berth)
+    # 3) RIGID 1.25 m Clamp-O-Tron Berth facing local +X (= World CW Pinwheel Tangent on ALL 3 arms!)
+    # sspx-attach-125-1: node_attach=(0, 0.026, 0), node_stack_top=(0, 0.302, 0).
+    # On +X wall (R=1.880 m) under rot=[0,0,-90]: X_orig = 1.880 - 0.026 = 1.854, X_top = 1.854 + 0.302 = 2.156, dock face = 2.156 + 0.2829 = 2.4389 m!
+    rot_tan = [0.0, 0.0, -90.0]
+    add(
+        pid="side_pas_ar_125",
+        part_name="sspx-attach-125-1",
+        pos3d=[1.854, side_berth_y, 0.0],
+        rot3d_deg=rot_tan,
+        symmetry="1× (+X CW Tangent 1.25 m Radial Berth Collar)",
+        fuel_config="1.25m PAS-AR Radial Saddle on 3.75m Barrel (Faces CW Pinwheel Tangent — Zero Neighbor Interference)",
+        paw_tweaks=[f"Mount on +X side (90° CW tangent from arm axis & aft Sr. berth) at Y={side_berth_y:.2f}m"],
+        why="Compact 1.25 m radial saddle carrying the rigid size-1 Clamp-O-Tron berth facing clear tangential space.",
+        fill_color="#cbd5e1",
+    )
+    tan_face_x = round(2.156 + 0.2829, 5)
+    add(
+        pid="side_dock_125",
+        part_name="dockingPort2",
+        pos3d=[2.156, side_berth_y, 0.0],
+        rot3d_deg=rot_tan,
+        symmetry=f"1× (+X CW Tangent 1.25 m Berth — {side_berth_id})",
+        fuel_config="1.25m size1 Clamp-O-Tron Rigid Berth (Faces CW Pinwheel Tangent — Landers, Tugs, Helios 2)",
+        paw_tweaks=["Disable Crossfeed by default; serves 1.25 m tugs, landers, and crew shuttles"],
+        why=f"Completes the rigid 3-size port cluster (Grande + Sr. + 1.25 m, zero robotics) at the tip of {arm_label}.",
+        fill_color="#38bdf8",
+    )
+
+    # 4× RV-105x5 5-Way Aero RCS Blocks at 45°/135°/225°/315° (clear of +Z Sr. & +X 1.25m berths!)
     inv_s2 = math.sqrt(0.5)
     for tag, ndir in (
         ("ne", (inv_s2, 0.0, -inv_s2)),
@@ -716,64 +724,71 @@ def _append_arm_upper_and_fittings(
             part_name="rcsblock-aero-5way-1",
             pos3d=[rcs_r * ndir[0], rcs_y, rcs_r * ndir[2]],
             rot3d_deg=rot_minus_x_outward(ndir),
-            symmetry="4× Radial (45° Quadrants — Clear of +Z Side Berth)",
+            symmetry="4× Radial (45° Quadrants — Clear of +Z Sr. & +X 1.25 m Berths)",
             fuel_config="5-Way MonoPropellant RCS (Fine Docking Translation onto Mod 5)",
-            paw_tweaks=["Surface-attach at 45°/135°/225°/315°; provides full 6-DOF fine translation for arm docking"],
-            why="Enables clean 6-DOF docking translation onto Mod 5's 3-way manifold without fouling the +Z side berth.",
+            paw_tweaks=["Surface-attach at 45°/135°/225°/315°; full 6-DOF fine translation for arm docking"],
+            why="Enables clean 6-DOF docking translation onto Mod 5's 3-way manifold clear of both radial berths.",
             fill_color="#fbbf24",
         )
 
-    # 4× Navigation Lights (2× on RC-L01 ±Z + 2× on mid-barrel ±X)
+    # 4× Navigation Lights (2× on RC-XL001 ±Z + 2× on mid-barrel -X / -Z clear of +X/+Z berths)
     for tag, ndir in (("pz", (0.0, 0.0, 1.0)), ("mz", (0.0, 0.0, -1.0))):
         add(
             pid=f"nav_tip_{tag}",
             part_name="navLight1",
-            pos3d=[1.250 * ndir[0], y_probe, 1.250 * ndir[2]],
+            pos3d=[1.874 * ndir[0], y_probe, 1.874 * ndir[2]],
             rot3d_deg=rot_plus_z_outward(ndir),
-            symmetry="2× Radial (±Z on RC-L01 Tip Collar)",
+            symmetry="2× Radial (±Z on RC-XL001 Tip Collar)",
             fuel_config="Tip Berth Guide Strobe",
-            paw_tweaks=["Marks Clamp-O-Tron Sr. tip berth during night approaches"],
-            why="Provides visual alignment beacons framing the outboard Clamp-O-Tron Sr. berth.",
+            paw_tweaks=["Marks 3.75 m Grande tip & +Z Sr. berth during night approaches"],
+            why="Provides visual alignment beacons framing the outboard tip berths.",
             fill_color="#38bdf8",
         )
-    for tag, ndir in (("px", (1.0, 0.0, 0.0)), ("mx", (-1.0, 0.0, 0.0))):
+    for tag, ndir in (("mx", (-1.0, 0.0, 0.0)), ("mz", (0.0, 0.0, -1.0))):
         add(
             pid=f"nav_mid_{tag}",
             part_name="navLight1",
             pos3d=[nav_mid_r * ndir[0], nav_mid_y, nav_mid_r * ndir[2]],
             rot3d_deg=rot_plus_z_outward(ndir),
-            symmetry="2× Radial (±X Mid-Barrel Marker Lights)",
+            symmetry="2× Radial (-X / -Z Mid-Barrel Marker Lights)",
             fuel_config="Arm Perimeter Navigation Light",
-            paw_tweaks=["Illuminates arm perimeter for visiting ships approaching neighboring depot arms"],
+            paw_tweaks=["Illuminates arm perimeter clear of +X 1.25 m & +Z Sr. radial berths"],
             why="Provides clearance-perimeter lighting along the depot arm barrel.",
             fill_color="#38bdf8",
         )
 
-    # 2× Illuminator Mk1 Docking Floodlights on RC-L01 (±X, aimed out/up toward Sr. berth)
+    # 2× Illuminator Mk1 Docking Floodlights on RC-XL001 (±X)
     for tag, ndir in (("px", (1.0, 0.0, 0.0)), ("mx", (-1.0, 0.0, 0.0))):
         add(
             pid=f"spot_tip_{tag}",
             part_name="spotLight1_v2",
-            pos3d=[1.450 * ndir[0], y_probe, 1.450 * ndir[2]],
+            pos3d=[2.075 * ndir[0], y_probe, 2.075 * ndir[2]],
             rot3d_deg=rot_plus_z_outward(ndir),
-            symmetry="2× Radial (±X on RC-L01 Tip Collar)",
-            fuel_config="Docking Floodlight Illuminating Clamp-O-Tron Sr. Berth",
-            paw_tweaks=["Toggle ON during night-side refueling approaches; seated cleanly on RC-L01 collar"],
-            why="Floodlights the Clamp-O-Tron Sr. refueling target zone for night-side docking.",
+            symmetry="2× Radial (±X on RC-XL001 Tip Collar)",
+            fuel_config="Docking Floodlight Illuminating Grande / Sr. / 1.25 m Tip Cluster",
+            paw_tweaks=["Toggle ON during night-side refueling approaches; seated cleanly on RC-XL001 collar"],
+            why="Floodlights the 3-size refueling target zone for night-side docking.",
             fill_color="#fef08a",
         )
 
     exposed = {
-        tip_berth_id: {
+        grande_berth_id: {
             "local_pos": [0.0, round(y_tip_face, 5), 0.0],
             "local_dir": [0.0, 1.0, 0.0],
+            "port_part": "restock-docking-375-1",
+            "node_type": "size3",
+            "child": "external_visiting_ship",
+        },
+        tip_berth_id: {
+            "local_pos": [0.0, round(side_berth_y, 5), sr_face_z],
+            "local_dir": [0.0, 0.0, 1.0],
             "port_part": "dockingPortLarge",
             "node_type": "size2",
             "child": "external_visiting_ship",
         },
         side_berth_id: {
-            "local_pos": [0.0, round(side_berth_y, 5), side_face_z],
-            "local_dir": [0.0, 0.0, 1.0],
+            "local_pos": [tan_face_x, round(side_berth_y, 5), 0.0],
+            "local_dir": [1.0, 0.0, 0.0],
             "port_part": "dockingPort2",
             "node_type": "size1",
             "child": "external_visiting_ship",
@@ -872,11 +887,11 @@ def build_mod_6a_depot_lfo(idx: PartConfigIndex) -> dict[str, Any]:
         "name": "B.A.S. Mod 6A — Depot 90° Arm A (LFO Reserve, 0° / +Y)",
         "designation": "OOPS-BAS-M6A",
         "subtitle": (
-            f"Launch 11 (3.75 m Hero) • {sm['parts']} Parts • "
+            f"Launch 13 (3.75 m Hero) • {sm['parts']} Parts • "
             f"{sm['dry_t']:.2f} t Dry (Kronos 1 <= 57 t) / {sm['wet_t']:.2f} t 100% Wet (Titan 2 <= 150 t) • "
-            f"9,720 LF + 11,880 Ox (108.0 t Storable LFO, 0 EC/s ZBO) • Sr. Tip + Aft 1.25m Berth"
+            f"9,720 LF + 11,880 Ox (108.0 t Storable LFO, 0 EC/s ZBO) • Rigid 3.75m Grande + 2.5m Sr. + 1.25m Tip Berths"
         ),
-        "program": "B.A.S.",
+        "program": "B.A.S. v2",
         "facility": "VAB",
         "gravity_ms2": 9.80665,
         "docking_contract": {
@@ -891,11 +906,12 @@ def build_mod_6a_depot_lfo(idx: PartConfigIndex) -> dict[str, Any]:
             "length_m": round(y_tip, 4),
             "standing_height_m": round(y_tip, 4),
             "core_diameter_m": 3.75,
-            "tip_world_pos_m": [0.0, round(2.861 + y_tip, 4), 27.573],
+            "tip_world_pos_m": [0.0, round(2.861 + y_tip, 4), WORLD_DEPOT_HUB_Z],
             "dry_mass_t": sm["dry_t"],
             "fuel_mass_t": sm["fuel_t"],
             "wet_mass_t": sm["wet_t"],
-            "battery_ec": 4000.0,
+            "battery_ec": 5000.0,
+            "reaction_wheel_knm": 30.0,
             "zbo_ec_s": 0.0,
             "recommended_launcher_wet": "Titan 2 (150 t LKO cap -> 123.93 t 100% wet)",
             "recommended_launcher_dry": "Kronos 1 (57 t LKO cap -> 15.93 t dry)",
@@ -925,7 +941,7 @@ def build_mod_6a_depot_lfo(idx: PartConfigIndex) -> dict[str, Any]:
                 "title": "B.A.S. MOD 6A — DEPOT 90° ARM A (LFO — 9,720 LF / 11,880 OX)",
                 "subtitle": (
                     f"{sm['parts']} Parts • {y_tip:.2f} m Tall • {sm['dry_t']:.2f} t Dry / {sm['wet_t']:.2f} t Full Wet • "
-                    f"108.0 t LFO • Clamp-O-Tron Sr. Tip + Aft 1.25m Side Berth"
+                    f"108.0 t LFO • Rigid 3.75m Grande + 2.5m Sr. + 1.25m Tip Cluster"
                 ),
                 "y_min": xmin,
                 "y_max": xmax,
@@ -934,10 +950,10 @@ def build_mod_6a_depot_lfo(idx: PartConfigIndex) -> dict[str, Any]:
             }
         },
         "checklist": [
-            "SINGLE-LAUNCH WET DELIVERY: Titan 2 carries Mod 6A 100% WET (123.93 t <= 150 t cap), immediately stocking B.A.S. with 108.0 t of storable LFO (252.0 t combined with Mod 5 Spine). Alternatively drain tanks to fly dry on Kronos 1 (15.93 t).",
-            "DOCKING ROLL ALIGNMENT: Align the side 1.25 m berth (local +Z) facing World +Z Aft (away from the ISS solar truss) before hard-docking the bottom Grande port onto Mod 5 IF-DEPOT-LFO.",
-            "RCS SUPPLY NOTE: Mod 6A carries 4× RV-105x5 thrusters but no internal MP tank — either dock while still attached to Titan 2 / Kronos 1 S2 tug (which supplies MP + ullage), or attach a disposable docking tug on the tip Sr. port.",
-            "CROSSFEED SAFETY: Disable Fuel Crossfeed on both the tip Clamp-O-Tron Sr. and side 1.25 m Clamp-O-Tron ports until an active refueling transfer is commanded.",
+            f"SINGLE-LAUNCH WET DELIVERY: Titan 2 carries Mod 6A 100% WET ({sm['wet_t']:.2f} t <= 150 t cap), immediately stocking B.A.S. v2 with 108.0 t LFO (252.0 t combined with Mod 5 Spine). Alternatively drain tanks to fly dry on Kronos 1 ({sm['dry_t']:.2f} t).",
+            "RIGID 3-SIZE BERTH ALIGNMENT (ZERO ROBOTICS): Align the +Z 2.5 m Sr. berth facing World +Z Aft and +X 1.25 m berth facing CW Tangent (+X) before hard-docking bottom Grande onto Mod 5 IF-DEPOT-LFO; 3.75 m Grande caps the outboard +Y tip.",
+            "RCS SUPPLY NOTE: Mod 6A carries 4× RV-105x5 thrusters but no internal MP tank — dock while attached to Titan 2 / Kronos 1 S2 tug or a disposable docking tug on the tip Grande port.",
+            "CROSSFEED SAFETY: Disable Fuel Crossfeed on all 3 tip berths (Grande, Sr., 1.25 m) until an active refueling transfer is commanded.",
         ],
         "parts": parts,
     }
@@ -1020,7 +1036,7 @@ def build_mod_6b_depot_lh2(idx: PartConfigIndex) -> dict[str, Any]:
         cid,
         y_cursor=y,
         side_berth_y=y_lh2o,
-        rcs_y=11.20,
+        rcs_y=11.35,
         rcs_r=1.890,
         nav_mid_y=y_lh2o,
         nav_mid_r=1.890,
@@ -1041,11 +1057,11 @@ def build_mod_6b_depot_lh2(idx: PartConfigIndex) -> dict[str, Any]:
         "name": "B.A.S. Mod 6B — Depot 90° Arm B (Cryo LH2/LH2O — Odysseus 1 Berth, 120°)",
         "designation": "OOPS-BAS-M6B",
         "subtitle": (
-            f"Launch 12 (3.75 m Hero) • {sm['parts']} Parts • "
+            f"Launch 14 (3.75 m Hero) • {sm['parts']} Parts • "
             f"{sm['dry_t']:.2f} t Dry / {sm['wet_t']:.2f} t 100% Wet (Kronos 1 <= 57 t!) • "
-            f"143,964 LH2 + 2,397.6 Ox ({sm['fuel_t']:.2f} t) • {sm['zbo_ec_s']:.2f} EC/s ZBO • Primary Odysseus 1 Sr. Berth"
+            f"143,964 LH2 + 2,397.6 Ox ({sm['fuel_t']:.2f} t) • {sm['zbo_ec_s']:.2f} EC/s ZBO • Rigid 3.75m Grande + 2.5m Sr. (Odysseus) + 1.25m Berths"
         ),
-        "program": "B.A.S.",
+        "program": "B.A.S. v2",
         "facility": "VAB",
         "gravity_ms2": 9.80665,
         "docking_contract": {
@@ -1060,11 +1076,12 @@ def build_mod_6b_depot_lh2(idx: PartConfigIndex) -> dict[str, Any]:
             "length_m": round(y_tip, 4),
             "standing_height_m": round(y_tip, 4),
             "core_diameter_m": 3.75,
-            "tip_world_pos_m": [round(r_tip * s3_2, 4), round(-r_tip * 0.5, 4), 27.573],
+            "tip_world_pos_m": [round(r_tip * s3_2, 4), round(-r_tip * 0.5, 4), WORLD_DEPOT_HUB_Z],
             "dry_mass_t": sm["dry_t"],
             "fuel_mass_t": sm["fuel_t"],
             "wet_mass_t": sm["wet_t"],
-            "battery_ec": 4000.0,
+            "battery_ec": 5000.0,
+            "reaction_wheel_knm": 30.0,
             "zbo_ec_s": sm["zbo_ec_s"],
             "recommended_launcher": "Kronos 1 (57 t LKO cap -> 28.16 t 100% WET with 28.8 t margin!)",
         },
@@ -1093,10 +1110,10 @@ def build_mod_6b_depot_lh2(idx: PartConfigIndex) -> dict[str, Any]:
             }
         },
         "checklist": [
-            "SOLAR PREREQUISITE: Deploy B.A.S. ISS Solar Trusses (Mod 4P2 + 4S2, 1,000 EC/s) BEFORE launching Mod 6B so the 7.20 EC/s CryoTank ZBO cooling stays continuously powered upon docking (4,000 EC on RC-L01 gives ~9.3 min solo buffer during final rendezvous).",
-            "100% WET SINGLE LAUNCH: Kronos 1 lifts Mod 6B 100% WET at 28.16 t (28.8 t margin!) — verify all 3× H375-72 tanks have Active Cooling ENABLED and B9 fuelSwitch set (2× LH2 + 1× LH2/O, Foil texture) before rollout.",
-            "DOCKING ROLL ALIGNMENT: Align the side 1.25 m berth (local +Z) facing World +Z Aft (away from the ISS solar truss) before hard-docking onto Mod 5 IF-DEPOT-LH2 (120° arm).",
-            "ODYSSEUS 1 BERTH OPS: Tip Clamp-O-Tron Sr. sits at (+15.05, -8.69, +27.57) m — >13 m clear of neighboring arms and 25.6 m aft of the solar truss for Odysseus 1's 12.6 m hull.",
+            "SOLAR PREREQUISITE: Deploy B.A.S. v2 ISS Solar Trusses (Mod 4P2 + 4S2, 1,000 EC/s) BEFORE launching Mod 6B so the 7.20 EC/s CryoTank ZBO cooling stays continuously powered (5,000 EC on RC-XL001 gives ~11.6 min solo buffer).",
+            f"100% WET SINGLE LAUNCH: Kronos 1 lifts Mod 6B 100% WET at {sm['wet_t']:.2f} t (28+ t margin!) — verify all 3× H375-72 tanks have Active Cooling ENABLED and B9 fuelSwitch set (2× LH2 + 1× LH2/O, Foil texture).",
+            "RIGID 3-SIZE BERTH ALIGNMENT: Align the +Z 2.5 m Sr. berth (Odysseus 1 primary) facing World +Z Aft and +X 1.25 m berth facing CW Tangent before hard-docking onto Mod 5 IF-DEPOT-LH2 (120° arm); 3.75 m Grande caps the outboard tip.",
+            f"ODYSSEUS 1 BERTH OPS: Aft +Z Clamp-O-Tron Sr. sits at R=12.6 m on the 120° arm (Z=+{WORLD_DEPOT_HUB_Z + 2.703:.2f} m) — +4.4 m radially clear of the dead-center +Z Grande trunk and >21 m aft of the solar truss.",
         ],
         "parts": parts,
     }
@@ -1236,12 +1253,12 @@ def build_mod_6c_depot_ch4(idx: PartConfigIndex) -> dict[str, Any]:
         "name": "B.A.S. Mod 6C — Depot 90° Arm C (Cryo Methalox + MonoProp, 240°)",
         "designation": "OOPS-BAS-M6C",
         "subtitle": (
-            f"Launch 13 (3.75 m Hero) • {sm['parts']} Parts • "
+            f"Launch 15 (3.75 m Hero) • {sm['parts']} Parts • "
             f"{sm['dry_t']:.2f} t Dry / {sm['wet_t']:.2f} t 100% Wet (Titan 2 <= 150 t) / "
             f"{kronos_60pct_t:.2f} t 60% Wet (Kronos 1 <= 57 t) • "
-            f"56,250 CH4 + 6,750 Ox + 3,300 MP • {sm['zbo_ec_s']:.3f} EC/s ZBO"
+            f"56,250 CH4 + 6,750 Ox + 3,300 MP • {sm['zbo_ec_s']:.3f} EC/s ZBO • Rigid 3.75m Grande + 2.5m Sr. + 1.25m Berths"
         ),
-        "program": "B.A.S.",
+        "program": "B.A.S. v2",
         "facility": "VAB",
         "gravity_ms2": 9.80665,
         "docking_contract": {
@@ -1256,12 +1273,13 @@ def build_mod_6c_depot_ch4(idx: PartConfigIndex) -> dict[str, Any]:
             "length_m": round(y_tip, 4),
             "standing_height_m": round(y_tip, 4),
             "core_diameter_m": 3.75,
-            "tip_world_pos_m": [round(-r_tip * s3_2, 4), round(-r_tip * 0.5, 4), 27.573],
+            "tip_world_pos_m": [round(-r_tip * s3_2, 4), round(-r_tip * 0.5, 4), WORLD_DEPOT_HUB_Z],
             "dry_mass_t": sm["dry_t"],
             "fuel_mass_t": sm["fuel_t"],
             "wet_mass_t": sm["wet_t"],
             "launch_60pct_mass_t": kronos_60pct_t,
-            "battery_ec": 4000.0,
+            "battery_ec": 5000.0,
+            "reaction_wheel_knm": 30.0,
             "zbo_ec_s": sm["zbo_ec_s"],
             "recommended_launcher_wet": "Titan 2 (150 t LKO cap -> 83.29 t 100% WET!)",
             "recommended_launcher_partial": "Kronos 1 (57 t LKO cap -> 54.94 t at 60% wet load)",
@@ -1300,10 +1318,10 @@ def build_mod_6c_depot_ch4(idx: PartConfigIndex) -> dict[str, Any]:
             }
         },
         "checklist": [
-            "SOLAR PREREQUISITE: Deploy B.A.S. ISS Solar Trusses (1,000 EC/s) BEFORE docking Mod 6C so the 1.125 EC/s LqdMethane ZBO cooling runs indefinitely (4,000 EC on RC-L01 provides ~59 min solo buffer during final approach).",
-            "100% WET LAUNCH: Titan 2 lifts Mod 6C 100% WET at 83.29 t (66.7 t margin); alternatively offload ~40% Methalox in VAB (~54.9 t) to fly on Kronos 1 (57 t cap).",
+            "SOLAR PREREQUISITE: Deploy B.A.S. v2 ISS Solar Trusses (1,000 EC/s) BEFORE docking Mod 6C so the 1.125 EC/s LqdMethane ZBO cooling runs indefinitely (5,000 EC on RC-XL001 provides ~74 min solo buffer).",
+            f"100% WET LAUNCH: Titan 2 lifts Mod 6C 100% WET at {sm['wet_t']:.2f} t (66+ t margin); alternatively offload ~40% Methalox in VAB (~{kronos_60pct_t:.2f} t) to fly on Kronos 1 (57 t cap).",
             "B9 TANK CONFIGURATION: Verify H375-72 #1 = Methalox (LMOx), H375-72 #2 = Methane (LM), H375-36 #3 = Methalox (LMOx), all Foil texture with Active Cooling ENABLED.",
-            "DOCKING ROLL ALIGNMENT: Align the side 1.25 m berth (local +Z) facing World +Z Aft (away from the ISS solar truss) before hard-docking onto Mod 5 IF-DEPOT-CH4 (240° arm).",
+            "RIGID 3-SIZE BERTH ALIGNMENT: Align the +Z 2.5 m Sr. berth facing World +Z Aft and +X 1.25 m berth facing CW Tangent before hard-docking onto Mod 5 IF-DEPOT-CH4 (240° arm); 3.75 m Grande caps the outboard tip.",
         ],
         "parts": parts,
     }
@@ -1348,8 +1366,8 @@ def verify_depot_cluster(idx: PartConfigIndex, mods: dict[str, dict[str, Any]]) 
     errors: list[str] = []
     mesh_cache: dict[str, Any] = {}
 
-    # Place Mod 5 at IF-AFT = (0, 0, +8.445) with world rot [-90, 0, 0]
-    m5_pos = (0.0, 0.0, 8.445)
+    # Place Mod 5 at IF-AFT = (0, 0, +17.253) with world rot [-90, 0, 0]
+    m5_pos = (0.0, 0.0, WORLD_IF_AFT_Z)
     m5_rot = [-90.0, 0.0, 0.0]
     q5 = tuple(unity_euler_to_three_quat(*m5_rot))
 
@@ -1360,12 +1378,12 @@ def verify_depot_cluster(idx: PartConfigIndex, mods: dict[str, dict[str, Any]]) 
         wd = quat_rotate_vec(q5, tuple(info["local_dir"]))
         world_if[if_id] = ([m5_pos[i] + dp[i] for i in range(3)], list(wd))
 
-    # Expected spec.md world coordinates
+    # Expected v2 world coordinates
     expected_world = {
-        "IF-DEPOT-LFO": ([0.0, 2.861, 27.573], [0.0, 1.0, 0.0]),
-        "IF-DEPOT-LH2": ([2.4777, -1.4305, 27.573], [0.866025, -0.5, 0.0]),
-        "IF-DEPOT-CH4": ([-2.4777, -1.4305, 27.573], [-0.866025, -0.5, 0.0]),
-        "IF-DEPOT-AFT": ([0.0, 0.0, 29.918], [0.0, 0.0, 1.0]),
+        "IF-DEPOT-LFO": ([0.0, 2.861, WORLD_DEPOT_HUB_Z], [0.0, 1.0, 0.0]),
+        "IF-DEPOT-LH2": ([2.4777, -1.4305, WORLD_DEPOT_HUB_Z], [0.866025, -0.5, 0.0]),
+        "IF-DEPOT-CH4": ([-2.4777, -1.4305, WORLD_DEPOT_HUB_Z], [-0.866025, -0.5, 0.0]),
+        "IF-DEPOT-AFT": ([0.0, 0.0, WORLD_DEPOT_AFT_Z], [0.0, 0.0, 1.0]),
     }
     print("\n=== DEPOT CLUSTER WORLD INTERFACE AUDIT ===")
     for if_id, (epos, edir) in expected_world.items():
@@ -1440,13 +1458,13 @@ def verify_depot_cluster(idx: PartConfigIndex, mods: dict[str, dict[str, Any]]) 
             if pen is not None:
                 errors.append(f"OBB OVERLAP ({m1}:{id1}[{pn1}] vs {m2}:{id2}[{pn2}]): min_pen={pen:.3f}m")
 
-    # Print arm tip-to-tip chord spacings
+    # Print arm tip-to-tip chord spacings (3.75 m Grande tip berths!)
     tips = {}
     for code in ("m6a", "m6b", "m6c"):
         for p, pw, rw in world_parts[code]:
-            if p["id"] == "dock_tip_sr":
+            if p["id"] == "dock_tip_grande":
                 q = tuple(unity_euler_to_three_quat(*rw))
-                tp = quat_rotate_vec(q, (0.0, 0.29, 0.0))
+                tp = quat_rotate_vec(q, (0.0, 0.253, 0.0))
                 tips[code] = [pw[i] + tp[i] for i in range(3)]
     for a, b in (("m6a", "m6b"), ("m6b", "m6c"), ("m6c", "m6a")):
         ch = math.sqrt(sum((tips[a][i] - tips[b][i]) ** 2 for i in range(3)))

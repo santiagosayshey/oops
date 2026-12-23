@@ -2,48 +2,12 @@
   "schema_version": 1,
   "mode": "vab",
   "id": "bas_mod_3a_science_comms",
-  "name": "B.A.S. Mod 3A \u2014 Zenith Science Lab & Deep-Space Comms Mast",
-  "designation": "OOPS-BAS-03A",
-  "subtitle": "Helios 2 Reusable Mk4 Bay Payload (12.23\u00d74.03\u00d73.12 m \u2264 14.96\u00d76.00\u00d73.80 m) \u2022 28 Parts \u2022 7.25 t Dry / 10.25 t Wet (\u2264 40 t Cap) \u2022 MPL-LG-2 Lab + PAS-T Oculus Telescope + 2\u00d7 ESU + RA-100 / 88-88 / HG-55 / RA-X3 Comms Mast",
-  "program": "B.A.S.",
+  "name": "B.A.S. v2 Mod 3A — Zenith Fate Lab, Vista Observatory & Deep-Space Comms",
+  "designation": "OOPS-BAS2-M3A",
+  "subtitle": "Launch 6 (Kronos 1 <= 57 t — 3.75 m Hero; 4.04 m Fate Dia > 3.80 m Helios 2 Bay) • 39 Parts • 12.06 t Dry / 12.86 t Wet • 7 Crew (3 PXL-2 'Fate' 1,500-Data Lab + 4 PXL-9 'Vista' 360° Astrogation Dome) • Oculus + SENTINEL + MS-R + M4435 + 2× ESU + RA-100 / 88-88 / HG-55 / RA-X3 • 100% FreeIva",
+  "program": "B.A.S. v2 (OOPS-BAS-02)",
   "facility": "VAB",
   "gravity_ms2": 9.80665,
-  "dimensions": {
-    "length_m": 12.23,
-    "standing_height_m": 12.23,
-    "width_x_m": 4.034,
-    "height_z_m": 3.125,
-    "core_diameter_m": 2.5,
-    "crew_capacity": 2,
-    "dry_mass_t": 7.249,
-    "wet_mass_t": 10.249,
-    "monopropellant_units": 750.0,
-    "electric_charge_units": 4000.0,
-    "reaction_wheel_knm": 1.5,
-    "helios2_bay_compatible": true,
-    "helios2_bay_envelope_m": [
-      14.96,
-      6.0,
-      3.8
-    ],
-    "helios2_bay_payload_cap_t": 40.0,
-    "helios2_bay_margins_m": {
-      "length_margin_m": 2.73,
-      "width_margin_m": 1.966,
-      "height_margin_m": 0.675,
-      "mass_margin_t": 29.751
-    },
-    "local_bounds_min": [
-      -1.7789,
-      -0.0201,
-      -1.5626
-    ],
-    "local_bounds_max": [
-      2.2551,
-      12.2102,
-      1.5626
-    ]
-  },
   "docking_contract": {
     "parent_interface": "IF-ZENITH",
     "parent_module": "mod_1_core",
@@ -61,8 +25,8 @@
     ],
     "expected_world_mate_pos": [
       0.0,
-      2.703,
-      -2.0
+      1.772,
+      0.0
     ],
     "expected_world_rot3d_deg": [
       0.0,
@@ -71,32 +35,55 @@
     ],
     "exposed_interfaces": {}
   },
+  "dimensions": {
+    "length_m": 11.848,
+    "standing_height_m": 11.848,
+    "width_x_m": 5.454,
+    "depth_z_m": 5.194,
+    "core_diameter_m": 3.75,
+    "crew_capacity": 7,
+    "dry_mass_t": 12.059,
+    "wet_mass_t": 12.859,
+    "monopropellant_units": 200.0,
+    "electric_charge_units": 4500.0,
+    "reaction_wheel_knm": 21.5,
+    "rcs_vac_dv_ms": 151.2,
+    "com_lateral_offset_mm": 73.0,
+    "helios2_bay_compatible": false,
+    "helios2_bay_note": "PXL-2 'Fate' & PXL-9 'Vista' are 4.037 m outer diameter (> 3.80 m Helios 2 Mk4 bay height) -> honestly assigned to Kronos 1 (57 t cap, 5.6 m fairing flare).",
+    "kronos1_lko_cap_t": 57.0,
+    "kronos1_mass_margin_t": 44.14,
+    "total_cost_funds": 72195,
+    "freeiva_passable": true
+  },
   "staging": [
     {
       "stage": 0,
-      "name": "Mod 3A \u2014 Helios 2 Cargo Bay Deployment & Autonomous Zenith Berthing (IF-ZENITH)",
-      "engine": "4\u00d7 RV-105x5 5-Way Aero RCS (Free-Flyer Berthing from Helios 2 Mk4 Bay @ 200 km LKO)",
-      "propellant": "750 MP (3.000 t) \u2022 4,000 EC \u2022 Delivered reusably by Helios 2 ($10.3k fuel, 10.25 t / 40 t cap; 12.23\u00d74.03\u00d73.12 m fits 14.96\u00d76.00\u00d73.80 m bay)",
-      "wet_mass_t": 10.249,
-      "dry_mass_t": 7.249,
-      "vac_dv_ms": 0,
-      "vac_twr": 0.0
+      "name": "B.A.S. v2 Mod 3A — Kronos 1 Delivery & Autonomous Zenith Berthing (IF-ZENITH)",
+      "engine": "4× RV-105x5 5-Way Aero RCS + 21.5 kNm RW (Vista + RC-L01)",
+      "propellant": "200 MP (0.80 t in 4× Stratus-V -> 151.2 m/s) • 4,500 EC • 11.7 t on Kronos 1 (57 t cap)",
+      "wet_mass_t": 12.859,
+      "burnout_mass_t": 12.059,
+      "dry_mass_t": 12.059,
+      "vac_dv_ms": 151.2,
+      "kerbin_twr": 0.0
     }
   ],
   "views": {
     "side": {
-      "title": "B.A.S. MOD 3A \u2014 ZENITH SCIENCE LAB & COMMS MAST (2.5 m HELIOS 2 PAYLOAD)",
-      "subtitle": "28 Parts \u2022 7.25 t Dry / 10.25 t Wet \u2022 12.23m L \u00d7 4.03m W \u00d7 3.12m H (Fits Helios 2 Mk4 Bay)",
-      "y_min": -2.6,
-      "y_max": 3.1,
+      "title": "B.A.S. v2 MOD 3A — PXL-2 'FATE' LAB, PXL-9 'VISTA' DOME & COMMS MAST",
+      "subtitle": "39 Parts • 12.06 t Dry / 12.86 t Wet (Kronos 1) • 7 Crew • 100% FreeIva • Zero Tarsier",
+      "y_min": -3.4,
+      "y_max": 3.3,
       "z_min": -0.5,
-      "z_max": 13.0
+      "z_max": 12.6
     }
   },
   "checklist": [
-    "HELIOS 2 BAY STOWAGE: Load Mod 3A horizontally in Helios 2 Mk4 bay (CRG-120 + CRG-240 = 14.96\u00d76.00\u00d73.80 m, 40 t cap) with local +X along bay width (4.03 m \u2264 6.00 m) and local \u00b1Z vertical (3.12 m \u2264 3.80 m); stow 88-88, HG-55, Magnetometer, and Oculus shutter before closing bay doors.",
-    "ORBITAL RELEASE & BERTHING: Release Mod 3A from Helios 2 at 100 m station standoff; verify 16-S omni CommNet lock, switch control to RC-L01 / bottom Clamp-O-Tron Sr., and dock to Mod 1 Core IF-ZENITH (world +Y).",
-    "POST-DOCK ACTIVATION: Set Clamp-O-Tron Sr. Autostrut to Grandparent, disable RCS thrusters, deploy Communotron 88-88 (100G), HG-55 (25G), Magnetometer Boom (+X), and open PAS-T 'Oculus' shutter; transfer 2 Scientists to MPL-LG-2."
+    "LAUNCHER ASSIGNMENT (HONEST BAY AUDIT): PXL-2 'Fate' & PXL-9 'Vista' measure 4.037 m outer diameter (> 3.80 m Helios 2 bay height), so Mod 3A launches cleanly on Kronos 1 (57 t cap, 45+ t margin, 5.8 m flared 5.0 m fairing).",
+    "RE-ROOT & FREEIVA: Set RC-L01 (rgu_25) as ROOT. 100% FreeIva shirt-sleeve path climbs from Mod 1 Core PPD-MULT -> Sr. -> RC-L01 -> PXL-2A Conical -> PXL-2 'Fate' Lab -> PXL-9 'Vista' Astrogation Observatory Dome.",
+    "ORBITAL DOCKING: Align local -Z (Fate EVA hatch) facing station Fore (-Z) and +Z (ESUs & Magnetometer) facing Aft (+Z), then hard-dock bottom Clamp-O-Tron Sr. to Mod 1 Core IF-ZENITH.",
+    "POST-DOCK ACTIVATION: Set Autostrut -> Grandparent, disable RCS, deploy Communotron 88-88, HG-55, Magnetometer Boom (extends +6.06 m Aft at +8.8 m Y clear of all hardware), and open PAS-T 'Oculus' shutter."
   ],
   "parts": [
     {
@@ -106,7 +93,7 @@
       "title": "Clamp-O-Tron Docking Port Sr.",
       "category": "Coupling",
       "tech_node": "composites",
-      "symmetry": "1\u00d7 (Bottom Inverted Mate -> IF-ZENITH)",
+      "symmetry": "1× (Bottom Inverted Mate -> IF-ZENITH)",
       "count": 1,
       "dry_mass_t": 0.2,
       "fuel_mass_t": 0.0,
@@ -114,7 +101,7 @@
       "cost": 980,
       "z_com_m": 0.29,
       "resources": {},
-      "fuel_config": "Size-2 Clamp-O-Tron Sr. (Mates Mod 1 Core IF-ZENITH at Y=0.000; Crossfeed OFF on launch)",
+      "fuel_config": "2.5 m Size2 Clamp-O-Tron Sr. (Mates Mod 1 Core 6-Way Hub IF-ZENITH @ World Y=+1.772 m) • FreeIva Passable",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
@@ -144,86 +131,35 @@
         ]
       },
       "paw_tweaks": [
-        "Autostrut: Grandparent",
-        "Fuel Crossfeed: Disabled until docked"
+        "Autostrut: Grandparent; Fuel Crossfeed: Disabled at launch"
       ],
-      "why": "2.5 m Zenith docking interface allowing full Mod 3A delivery inside Helios 2's Mk4 cargo bay."
-    },
-    {
-      "id": "mpl_lab",
-      "callout": 2,
-      "part_name": "Large_Crewed_Lab",
-      "title": "Mobile Processing Lab MPL-LG-2",
-      "category": "Utility",
-      "tech_node": "specializedCommandModules",
-      "symmetry": "1\u00d7 (Primary Axial Science Lab)",
-      "count": 1,
-      "dry_mass_t": 3.5,
-      "fuel_mass_t": 0.0,
-      "thrust_kn": 0.0,
-      "cost": 4000,
-      "z_com_m": 2.121,
-      "resources": {},
-      "fuel_config": "2-Scientist Mobile Processing Lab (750 Data / 500 Sci buffer; \u00b1Z EVA Hatches unobstructed)",
-      "control_axis": null,
-      "is_cargo_door": false,
-      "is_internal": false,
-      "shape": "custom_svg",
-      "pos3d": [
-        0.0,
-        2.121,
-        0.0
-      ],
-      "rot3d_deg": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "geom": {
-        "side_shapes": [
-          {
-            "type": "rect",
-            "x": -1.319,
-            "y": 0.246,
-            "w": 2.639,
-            "h": 3.744,
-            "fill": "#e2e8f0",
-            "stroke": "#475569",
-            "stroke_width": 1.0
-          }
-        ]
-      },
-      "paw_tweaks": [
-        "Variant: Insulated",
-        "Staff with 2 Scientists post-docking; \u00b1Z hatches face Fore/Aft"
-      ],
-      "why": "Primary orbital science processing lab sized natively at 2.5 m to fly reusably inside Helios 2."
+      "why": "Direct 2.5 m FreeIva-passable docking interface onto Mod 1 Core's Unified 6-Way Hub IF-ZENITH."
     },
     {
       "id": "rgu_25",
-      "callout": 3,
+      "callout": 2,
       "part_name": "probeStackLarge",
       "title": "RC-L01 Remote Guidance Unit",
       "category": "Pods",
       "tech_node": "largeUnmanned",
-      "symmetry": "1\u00d7 (Autonomous Rendezvous Guidance)",
+      "symmetry": "1× (ROOT Autonomous Delivery Guidance)",
       "count": 1,
       "dry_mass_t": 0.5,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 5200,
-      "z_com_m": 4.136,
+      "z_com_m": 0.48,
       "resources": {
         "ElectricCharge": 4000.0
       },
-      "fuel_config": "RC-L01 2.5 m Probe Core (4,000 EC \u2022 1.5 kNm RW \u2022 Full SAS Prograde/Target)",
+      "fuel_config": "RC-L01 2.5 m Probe Core (4,000 EC • 1.5 kNm RW • FreeIva Passthrough)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
         0.0,
-        4.136,
+        0.48,
         0.0
       ],
       "rot3d_deg": [
@@ -236,7 +172,7 @@
           {
             "type": "rect",
             "x": -1.285,
-            "y": 3.932,
+            "y": 0.276,
             "w": 2.57,
             "h": 0.408,
             "fill": "#cbd5e1",
@@ -246,183 +182,33 @@
         ]
       },
       "paw_tweaks": [
-        "Control Point: Default (+Y); reverse to Dock Sr. for final Zenith berthing"
+        "Set as ROOT for uncrewed Kronos 1 launch; control from bottom dock_sr_zenith during IF-ZENITH docking"
       ],
-      "why": "Enables autonomous free-flyer rendezvous and Zenith berthing after Helios 2 bay release."
+      "why": "Provides autonomous orbital rendezvous & Zenith berthing control plus 4,000 EC with native FreeIva pass-through."
     },
     {
-      "id": "rcs_tank",
-      "callout": 4,
-      "part_name": "RCSTank1-2",
-      "title": "FL-R750 RCS Fuel Tank",
-      "category": "FuelTank",
-      "tech_node": "largeVolumeContainment",
-      "symmetry": "1\u00d7 (Module RCS Propellant & Station MP Reserve)",
+      "id": "adapter_25_375_pedestal",
+      "callout": 3,
+      "part_name": "sspx-adapter-25-375-1",
+      "title": "PXL-2A Conical Adapter",
+      "category": "Utility",
+      "tech_node": "orbitalAssembly",
+      "symmetry": "1× (2.5 m -> 3.75 m Flared FreeIva Pedestal)",
       "count": 1,
-      "dry_mass_t": 0.4,
-      "fuel_mass_t": 3.0,
-      "thrust_kn": 0.0,
-      "cost": 1800,
-      "z_com_m": 4.826,
-      "resources": {
-        "MonoPropellant": 750.0
-      },
-      "fuel_config": "750 MonoPropellant (3.000 t \u2022 Powers autonomous berthing + 750 MP permanent station reserve)",
-      "control_axis": null,
-      "is_cargo_door": false,
-      "is_internal": false,
-      "shape": "custom_svg",
-      "pos3d": [
-        0.0,
-        4.826,
-        0.0
-      ],
-      "rot3d_deg": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "geom": {
-        "side_shapes": [
-          {
-            "type": "rect",
-            "x": -1.25,
-            "y": 4.287,
-            "w": 2.5,
-            "h": 1.079,
-            "fill": "#f1f5f9",
-            "stroke": "#64748b",
-            "stroke_width": 1.0
-          }
-        ]
-      },
-      "paw_tweaks": [
-        "Enable tank during free-flight berthing; lock reserve valve post-dock if desired"
-      ],
-      "why": "Provides ample 6-DOF RCS delta-v for free-flight berthing from Helios 2 and expands B.A.S. MP storage."
-    },
-    {
-      "id": "mast_adapter_bot",
-      "callout": 5,
-      "part_name": "truss-octo-adapter-01",
-      "title": "Octo-Girder Modular Adapter",
-      "category": "Structural",
-      "tech_node": "advMetalworks",
-      "symmetry": "1\u00d7 (2.5 m -> Octo-Girder Mast Base)",
-      "count": 1,
-      "dry_mass_t": 0.08,
+      "dry_mass_t": 0.75,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
-      "cost": 550,
-      "z_com_m": 5.6921,
+      "cost": 2475,
+      "z_com_m": 1.483,
       "resources": {},
-      "fuel_config": "Structural 2.5 m Round-to-Octo Transition",
+      "fuel_config": "Inverted PXL-2A Conical Pedestal (0.95 m) • Lifts Fate Lab +2.09 m Above Pantry Silos • FreeIva Tunnel",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
         0.0,
-        5.69213,
-        0.0
-      ],
-      "rot3d_deg": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "geom": {
-        "side_shapes": [
-          {
-            "type": "rect",
-            "x": -1.249,
-            "y": 5.303,
-            "w": 2.5,
-            "h": 0.738,
-            "fill": "#cbd5e1",
-            "stroke": "#475569",
-            "stroke_width": 1.0
-          }
-        ]
-      },
-      "paw_tweaks": [
-        "Autostrut: Grandparent"
-      ],
-      "why": "Transitions 2.5 m FL-R750 stack cleanly to the octagonal deep-space comms mast."
-    },
-    {
-      "id": "comms_mast",
-      "callout": 6,
-      "part_name": "truss-octo-02",
-      "title": "Octo-Girder Modular Truss",
-      "category": "Structural",
-      "tech_node": "advMetalworks",
-      "symmetry": "1\u00d7 (3.75 m Deep-Space Comms Mast)",
-      "count": 1,
-      "dry_mass_t": 0.225,
-      "fuel_mass_t": 0.0,
-      "thrust_kn": 0.0,
-      "cost": 400,
-      "z_com_m": 7.9153,
-      "resources": {},
-      "fuel_config": "3.754 m Octo-Girder Structural Mast (4 flat cardinal faces at r=1.188 m)",
-      "control_axis": null,
-      "is_cargo_door": false,
-      "is_internal": false,
-      "shape": "custom_svg",
-      "pos3d": [
-        0.0,
-        7.91533,
-        0.0
-      ],
-      "rot3d_deg": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "geom": {
-        "side_shapes": [
-          {
-            "type": "rect",
-            "x": -1.188,
-            "y": 6.04,
-            "w": 2.375,
-            "h": 3.753,
-            "fill": "#94a3b8",
-            "stroke": "#334155",
-            "stroke_width": 1.0
-          }
-        ]
-      },
-      "paw_tweaks": [
-        "Variant: Solid (or Hollow structural)",
-        "Autostrut: Grandparent"
-      ],
-      "why": "Elevates all deep-space relays and direct dishes clear of solar wings and centrifuge envelope."
-    },
-    {
-      "id": "mast_adapter_top",
-      "callout": 7,
-      "part_name": "truss-octo-adapter-01",
-      "title": "Octo-Girder Modular Adapter",
-      "category": "Structural",
-      "tech_node": "advMetalworks",
-      "symmetry": "1\u00d7 (Inverted Octo -> 2.5 m RA-100 Cap)",
-      "count": 1,
-      "dry_mass_t": 0.08,
-      "fuel_mass_t": 0.0,
-      "thrust_kn": 0.0,
-      "cost": 550,
-      "z_com_m": 10.1404,
-      "resources": {},
-      "fuel_config": "Inverted Octo-to-2.5 m Cap Supporting RA-100 Relay Dish",
-      "control_axis": null,
-      "is_cargo_door": false,
-      "is_internal": false,
-      "shape": "custom_svg",
-      "pos3d": [
-        0.0,
-        10.14041,
+        1.483,
         0.0
       ],
       "rot3d_deg": [
@@ -434,10 +220,259 @@
         "side_shapes": [
           {
             "type": "rect",
-            "x": -1.251,
-            "y": 9.792,
-            "w": 2.5,
-            "h": 0.738,
+            "x": -2.017,
+            "y": 0.626,
+            "w": 4.037,
+            "h": 1.022,
+            "fill": "#cbd5e1",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: White; mount inverted so 2.5 m top meets RC-L01 and 3.75 m bottom meets PXL-2 'Fate'"
+      ],
+      "why": "Flared pressurized pedestal transitioning smoothly from the 2.5 m 6-way hub collar up to the 3.75 m PXL-2 'Fate' Laboratory."
+    },
+    {
+      "id": "fate_lab",
+      "callout": 4,
+      "part_name": "sspx-lab-375-1",
+      "title": "PXL-2 'Fate' Deep-Space Laboratory Module",
+      "category": "Utility",
+      "tech_node": "specializedCommandCenters",
+      "symmetry": "1× (3.75 m Primary Deep-Space Science Laboratory)",
+      "count": 1,
+      "dry_mass_t": 4.125,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6800,
+      "z_com_m": 2.592,
+      "resources": {},
+      "fuel_config": "3-Scientist Deep-Space Lab (1,500 Data / 500 Sci = 2× Stock MPL Capacity) • FreeIva Top & Bottom + -Z EVA Hatch",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.592,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.02,
+            "y": 1.589,
+            "w": 4.037,
+            "h": 2.005,
+            "fill": "#e2e8f0",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface Variant: White; launch uncrewed (0/3) on Kronos 1 (4.04 m dia > 3.80 m Helios 2 bay height)",
+        "Keep -Z EVA hatch face clear; staff with 3 Scientists after docking"
+      ],
+      "why": "Upgrades B.A.S. v2 from stock MPL-LG-2 to SSPXr's 3-scientist, 1,500-data 3.75 m Deep-Space Laboratory."
+    },
+    {
+      "id": "vista_astrogation",
+      "callout": 5,
+      "part_name": "sspx-cupola-375-1",
+      "title": "PXL-9 'Vista' Astrogation Module",
+      "category": "Utility",
+      "tech_node": "specializedCommandCenters",
+      "symmetry": "1× (3.75 m Zenith Astrogation Observatory Dome)",
+      "count": 1,
+      "dry_mass_t": 2.525,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 8065,
+      "z_com_m": 4.087,
+      "resources": {
+        "ElectricCharge": 500.0
+      },
+      "fuel_config": "4 Crew • 360° Panoramic Astrogation Dome • Visual Observation Science • 20 kNm RW • 500 EC • FreeIva Bottom Hatch",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        4.087,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.02,
+            "y": 3.535,
+            "w": 4.038,
+            "h": 1.525,
+            "fill": "#bae6fd",
+            "stroke": "#0369a1",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Launch uncrewed (0/4); Surface Variant: White",
+        "End-cap FreeIva dome (bottom hatch only): crew float straight up from PXL-2 'Fate' into 360° star/station view"
+      ],
+      "why": "Crowning 3.75 m panoramic astrogation deck above PXL-2 'Fate' with built-in Visual Observation science and unobstructed 360° glazing."
+    },
+    {
+      "id": "mast_adapter_bot",
+      "callout": 6,
+      "part_name": "trussAdapter",
+      "title": "Modular Girder Adapter",
+      "category": "Structural",
+      "tech_node": "specializedConstruction",
+      "symmetry": "1× (1.25 m Crown -> Slim Open-Girder Comms Mast)",
+      "count": 1,
+      "dry_mass_t": 0.25,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 50,
+      "z_com_m": 5.4638,
+      "resources": {},
+      "fuel_config": "Modular Girder Adapter (R=0.625 m fits cleanly inside Vista's R=0.789 m metal crown)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        5.46383,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 5.034,
+            "w": 1.25,
+            "h": 1.093,
+            "fill": "#cbd5e1",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Autostrut: Grandparent; keeps Vista's sloped 360° windows 100% unshaded"
+      ],
+      "why": "Anchors the slim zenith comms mast neatly onto Vista's metal top cap without overhanging the astrogation glazing."
+    },
+    {
+      "id": "comms_mast",
+      "callout": 7,
+      "part_name": "trussPiece3x",
+      "title": "Modular Girder Segment XL",
+      "category": "Structural",
+      "tech_node": "specializedConstruction",
+      "symmetry": "1× (2.95 m Slim Open-Lattice Zenith Comms & Sensor Mast)",
+      "count": 1,
+      "dry_mass_t": 0.375,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 7.5884,
+      "resources": {},
+      "fuel_config": "2.95 m × 0.65 m Open Structural Mast • Elevates RA-100 & Deep-Space Sensors Cleanly Above Vista Dome",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        7.58844,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.326,
+            "y": 6.115,
+            "w": 0.651,
+            "h": 2.952,
+            "fill": "#94a3b8",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Autostrut: Grandparent; hosts 88-88, HG-55, RA-X3, SENTINEL bracket, Magnetometer & 16-S omnis"
+      ],
+      "why": "Provides an open-lattice zenith tower lifting the 100G deep-space antenna suite well clear of Vista's dome and solar wings."
+    },
+    {
+      "id": "mast_adapter_top",
+      "callout": 8,
+      "part_name": "trussAdapter",
+      "title": "Modular Girder Adapter",
+      "category": "Structural",
+      "tech_node": "specializedConstruction",
+      "symmetry": "1× (Inverted Girder Cap -> RA-100 Relay Pedestal)",
+      "count": 1,
+      "dry_mass_t": 0.25,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 50,
+      "z_com_m": 9.7131,
+      "resources": {},
+      "fuel_config": "Inverted Modular Girder Adapter Supporting RA-100 Deep-Space Relay Apex",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        9.71305,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        180.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 9.051,
+            "w": 1.25,
+            "h": 1.093,
             "fill": "#cbd5e1",
             "stroke": "#475569",
             "stroke_width": 1.0
@@ -447,31 +482,31 @@
       "paw_tweaks": [
         "Autostrut: Grandparent"
       ],
-      "why": "Provides rigid 2.5 m circular top deck for the 3.13 m diameter RA-100 deep-space relay dish."
+      "why": "Provides a rigid 1.25 m top mounting deck for the RA-100 100G Relay dish."
     },
     {
       "id": "relay_ra100",
-      "callout": 8,
+      "callout": 9,
       "part_name": "RelayAntenna100",
       "title": "RA-100 Relay Antenna",
       "category": "Communication",
       "tech_node": "highTechElectricalSystems",
-      "symmetry": "1\u00d7 (Zenith Mast Apex \u2014 100G Relay)",
+      "symmetry": "1× (Zenith Mast Apex — 100G Deep-Space Relay)",
       "count": 1,
       "dry_mass_t": 0.65,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 4800,
-      "z_com_m": 10.6865,
+      "z_com_m": 10.3039,
       "resources": {},
-      "fuel_config": "100G Deep-Space Relay (3.13 m dia -> fits 3.80 m Helios 2 bay height with 0.67 m margin)",
+      "fuel_config": "100G Interplanetary Relay Dish (World Summit Y=+13.60 m, 360° Clear Horizon)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
         0.0,
-        10.68654,
+        10.30388,
         0.0
       ],
       "rot3d_deg": [
@@ -484,7 +519,7 @@
           {
             "type": "rect",
             "x": -1.563,
-            "y": 10.507,
+            "y": 10.124,
             "w": 3.125,
             "h": 1.704,
             "fill": "#f8fafc",
@@ -494,33 +529,33 @@
         ]
       },
       "paw_tweaks": [
-        "Fixed dish; verify bay door clearance during Helios 2 orbital deployment"
+        "Fixed 100G relay dish; fits cleanly inside Kronos 1 5.0 m fairing (3.13 m dish dia)"
       ],
-      "why": "Primary B.A.S. 100G interplanetary relay hub at highest Zenith elevation (+14.9 m world Y)."
+      "why": "Primary B.A.S. v2 100G interplanetary relay hub perched at the highest zenith point of the station."
     },
     {
       "id": "oculus_telescope",
-      "callout": 9,
+      "callout": 10,
       "part_name": "sspx-cupola-telescope-125-1",
       "title": "PAS-T 'Oculus' Remote Telescope",
       "category": "Utility",
       "tech_node": "scienceTech",
-      "symmetry": "1\u00d7 (+X MPL-LG-2 Side \u2014 Deep-Space Optical Telescope)",
+      "symmetry": "1× (+X PXL-2 'Fate' — Optical Remote Telescope)",
       "count": 1,
       "dry_mass_t": 0.5,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 1300,
-      "z_com_m": 2.121,
+      "z_com_m": 2.592,
       "resources": {},
-      "fuel_config": "PAS-T 'Oculus' Remote Telescope (Mounted +X so Z stays <= \u00b11.56 m inside Helios 2 bay)",
+      "fuel_config": "PAS-T 'Oculus' Optical Science Telescope (SSPXr, Shutter Opens in Orbit)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
-        1.32,
-        2.121,
+        1.73,
+        2.592,
         0.0
       ],
       "rot3d_deg": [
@@ -532,8 +567,8 @@
         "side_shapes": [
           {
             "type": "rect",
-            "x": 1.024,
-            "y": 1.342,
+            "x": 1.434,
+            "y": 1.813,
             "w": 1.231,
             "h": 1.555,
             "fill": "#bae6fd",
@@ -543,96 +578,96 @@
         ]
       },
       "paw_tweaks": [
-        "Open Science Bay shutter in orbit after Helios 2 deployment"
+        "Surface-mount flush on +X PXL-2 'Fate' barrel; open Science Bay shutter in orbit"
       ],
-      "why": "Orbital optical science telescope mounted on +X side within Helios 2's 6.0 m wide cargo bay."
+      "why": "Crisp SSPXr optical remote telescope mounted cleanly on Fate's starboard side opposite the science rack."
     },
     {
-      "id": "esu_lower",
-      "callout": 10,
-      "part_name": "ScienceBox",
-      "title": "Experiment Storage Unit",
-      "category": "Science",
-      "tech_node": "basicScience",
-      "symmetry": "1\u00d7 (Lower -X MPL-LG-2 ESU Vault (Active Lab Queue))",
-      "count": 1,
-      "dry_mass_t": 0.05,
-      "fuel_mass_t": 0.0,
-      "thrust_kn": 0.0,
-      "cost": 1000,
-      "z_com_m": 1.55,
-      "resources": {},
-      "fuel_config": "Experiment Storage Unit (Collects & segregates visiting-ship science for MPL + Kerbin return)",
-      "control_axis": null,
-      "is_cargo_door": false,
-      "is_internal": false,
-      "shape": "custom_svg",
-      "pos3d": [
-        -1.524,
-        1.55,
-        0.0
-      ],
-      "rot3d_deg": [
-        0.0,
-        90.0,
-        0.0
-      ],
-      "geom": {
-        "side_shapes": [
-          {
-            "type": "rect",
-            "x": -1.779,
-            "y": 1.15,
-            "w": 0.515,
-            "h": 0.8,
-            "fill": "#38bdf8",
-            "stroke": "#0369a1",
-            "stroke_width": 1.0
-          }
-        ]
-      },
-      "paw_tweaks": [
-        "Use Collect All from incoming Athena 3 / probe transfers"
-      ],
-      "why": "Dual ESUs enable clean separation between MPL-processed data and Kerbin-return science copies."
-    },
-    {
-      "id": "esu_upper",
+      "id": "sci_materials_bay",
       "callout": 11,
-      "part_name": "ScienceBox",
-      "title": "Experiment Storage Unit",
+      "part_name": "restock-materialbay-radial-1",
+      "title": "SC-9001R Radial Science Jr.",
       "category": "Science",
       "tech_node": "basicScience",
-      "symmetry": "1\u00d7 (Upper -X MPL-LG-2 ESU Vault (Return Copy Archive))",
+      "symmetry": "1× (-X PXL-2 'Fate' — Radial Materials Bay)",
       "count": 1,
-      "dry_mass_t": 0.05,
+      "dry_mass_t": 0.2,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
-      "cost": 1000,
-      "z_com_m": 2.65,
+      "cost": 1800,
+      "z_com_m": 2.592,
       "resources": {},
-      "fuel_config": "Experiment Storage Unit (Collects & segregates visiting-ship science for MPL + Kerbin return)",
+      "fuel_config": "SC-9001R Radial Materials Lab (Resettable by PXL-2 'Fate' Scientists)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
-        -1.524,
-        2.65,
+        -2.245,
+        2.592,
         0.0
       ],
       "rot3d_deg": [
         0.0,
-        90.0,
+        -90.0,
         0.0
       ],
       "geom": {
         "side_shapes": [
           {
             "type": "rect",
-            "x": -1.779,
-            "y": 2.25,
-            "w": 0.515,
+            "x": -2.789,
+            "y": 2.102,
+            "w": 1.019,
+            "h": 0.979,
+            "fill": "#cbd5e1",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-mount flush on -X PXL-2 'Fate' wall opposite PAS-T 'Oculus'"
+      ],
+      "why": "Provides repeatable orbital Materials Study experiments directly resettable by Fate's 3 scientists."
+    },
+    {
+      "id": "esu_lab_queue",
+      "callout": 12,
+      "part_name": "ScienceBox",
+      "title": "Experiment Storage Unit",
+      "category": "Science",
+      "tech_node": "basicScience",
+      "symmetry": "2× Twin ESU Vaults on +Z Lower-Flank PXL-2 'Fate' (Active Fate Lab Processing Queue)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 2.172,
+      "resources": {},
+      "fuel_config": "Experiment Storage Unit (Active Fate Lab Processing Queue)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.68,
+        2.172,
+        2.02415
+      ],
+      "rot3d_deg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.934,
+            "y": 1.772,
+            "w": 0.508,
             "h": 0.8,
             "fill": "#38bdf8",
             "stroke": "#0369a1",
@@ -641,47 +676,194 @@
         ]
       },
       "paw_tweaks": [
-        "Use Collect All from incoming Athena 3 / probe transfers"
+        "Segregates Lab-bound science from Helios 2 / Athena 3 Kerbin-return copies"
       ],
-      "why": "Dual ESUs enable clean separation between MPL-processed data and Kerbin-return science copies."
+      "why": "Twin Experiment Storage Units allow effortless Collect-All workflow between visiting ships and PXL-2 'Fate'."
+    },
+    {
+      "id": "esu_return_vault",
+      "callout": 13,
+      "part_name": "ScienceBox",
+      "title": "Experiment Storage Unit",
+      "category": "Science",
+      "tech_node": "basicScience",
+      "symmetry": "2× Twin ESU Vaults on +Z Lower-Flank PXL-2 'Fate' (Kerbin-Return Science Archive Vault)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 2.172,
+      "resources": {},
+      "fuel_config": "Experiment Storage Unit (Kerbin-Return Science Archive Vault)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.68,
+        2.172,
+        2.02415
+      ],
+      "rot3d_deg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.426,
+            "y": 1.772,
+            "w": 0.508,
+            "h": 0.8,
+            "fill": "#38bdf8",
+            "stroke": "#0369a1",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Segregates Lab-bound science from Helios 2 / Athena 3 Kerbin-return copies"
+      ],
+      "why": "Twin Experiment Storage Units allow effortless Collect-All workflow between visiting ships and PXL-2 'Fate'."
+    },
+    {
+      "id": "sci_scansat_msr",
+      "callout": 14,
+      "part_name": "scansat-multi-abi-1",
+      "title": "MS-R Enhanced Multispectral Scanner",
+      "category": "Science",
+      "tech_node": "advExploration",
+      "symmetry": "1× (+Z Upper-Port PXL-2 'Fate' — Multispectral Imager)",
+      "count": 1,
+      "dry_mass_t": 0.125,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 10000,
+      "z_com_m": 3.152,
+      "resources": {},
+      "fuel_config": "MS-R Enhanced Multispectral Orbital Scanner (SCANsat)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.52,
+        3.152,
+        2.01746
+      ],
+      "rot3d_deg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.875,
+            "y": 2.742,
+            "w": 0.79,
+            "h": 0.799,
+            "fill": "#7dd3fc",
+            "stroke": "#0369a1",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Flush surface mount on +Z upper-port Fate wall; +16 cm clear above ESU below"
+      ],
+      "why": "Adds crisp orbital multispectral imaging hardware to the Zenith Science Deck."
+    },
+    {
+      "id": "sci_narrowband",
+      "callout": 15,
+      "part_name": "OrbitalScanner",
+      "title": "M4435 Narrow-Band Scanner",
+      "category": "Science",
+      "tech_node": "scienceTech",
+      "symmetry": "1× (+Z Upper-Stbd PXL-2 'Fate' — Narrow-Band Ore Scanner)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 3.152,
+      "resources": {},
+      "fuel_config": "M4435 Narrow-Band Orbital Resource Scanner",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.55,
+        3.152,
+        1.81865
+      ],
+      "rot3d_deg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.041,
+            "y": 2.839,
+            "w": 1.018,
+            "h": 0.625,
+            "fill": "#7dd3fc",
+            "stroke": "#0369a1",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Flush mount on +Z upper-stbd Fate wall; cleanly separated from MS-R & ESUs"
+      ],
+      "why": "Provides high-resolution orbital resource scanning from the Zenith Science Deck."
     },
     {
       "id": "sci_gravioli",
-      "callout": 12,
+      "callout": 16,
       "part_name": "sensorGravimeter",
       "title": "GRAVMAX Negative Gravioli Detector",
       "category": "Science",
       "tech_node": "electronics",
-      "symmetry": "1\u00d7 (-X Upper MPL-LG-2 Science Strip, Z=-0.30m)",
+      "symmetry": "1× (+Z PXL-2 'Fate' Science Strip — GRAVMAX Negative Gravioli Detector)",
       "count": 1,
       "dry_mass_t": 0.005,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 8800,
-      "z_com_m": 3.42,
+      "z_com_m": 2.432,
       "resources": {},
-      "fuel_config": "Station Orbital Science Suite (GRAVMAX Negative Gravioli Detector)",
+      "fuel_config": "Orbital Science Instrument (GRAVMAX Negative Gravioli Detector)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
-        -1.23817,
-        3.42,
-        -0.3
+        -0.22,
+        2.432,
+        1.88722
       ],
       "rot3d_deg": [
         0.0,
-        103.6198,
+        0.0,
         0.0
       ],
       "geom": {
         "side_shapes": [
           {
             "type": "rect",
-            "x": -1.387,
-            "y": 3.298,
-            "w": 0.203,
+            "x": -0.306,
+            "y": 2.31,
+            "w": 0.173,
             "h": 0.243,
             "fill": "#7dd3fc",
             "stroke": "#0284c7",
@@ -690,47 +872,47 @@
         ]
       },
       "paw_tweaks": [
-        "Mounted flush on upper -X MPL hull clear of ESUs and \u00b1Z hatches"
+        "Mounted flush on +Z Fate science bay wall strictly clear of ESUs and upper scanners"
       ],
-      "why": "Provides baseline orbital GRAVMAX Negative Gravioli Detector telemetry directly on the Zenith Science Module."
+      "why": "Completes the baseline orbital telemetry instrument suite with GRAVMAX Negative Gravioli Detector."
     },
     {
       "id": "sci_thermo",
-      "callout": 13,
+      "callout": 17,
       "part_name": "sensorThermometer",
       "title": "2HOT Thermometer",
       "category": "Science",
       "tech_node": "start",
-      "symmetry": "1\u00d7 (-X Upper MPL-LG-2 Science Strip, Z=+0.00m)",
+      "symmetry": "1× (+Z PXL-2 'Fate' Science Strip — 2HOT Thermometer)",
       "count": 1,
       "dry_mass_t": 0.005,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 900,
-      "z_com_m": 3.42,
+      "z_com_m": 2.432,
       "resources": {},
-      "fuel_config": "Station Orbital Science Suite (2HOT Thermometer)",
+      "fuel_config": "Orbital Science Instrument (2HOT Thermometer)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
-        -1.274,
-        3.42,
-        0.0
+        0.0,
+        2.432,
+        1.9
       ],
       "rot3d_deg": [
         0.0,
-        90.0,
+        0.0,
         0.0
       ],
       "geom": {
         "side_shapes": [
           {
             "type": "rect",
-            "x": -1.38,
-            "y": 3.284,
-            "w": 0.117,
+            "x": -0.039,
+            "y": 2.296,
+            "w": 0.079,
             "h": 0.264,
             "fill": "#7dd3fc",
             "stroke": "#0284c7",
@@ -739,47 +921,47 @@
         ]
       },
       "paw_tweaks": [
-        "Mounted flush on upper -X MPL hull clear of ESUs and \u00b1Z hatches"
+        "Mounted flush on +Z Fate science bay wall strictly clear of ESUs and upper scanners"
       ],
-      "why": "Provides baseline orbital 2HOT Thermometer telemetry directly on the Zenith Science Module."
+      "why": "Completes the baseline orbital telemetry instrument suite with 2HOT Thermometer."
     },
     {
       "id": "sci_baro",
-      "callout": 14,
+      "callout": 18,
       "part_name": "sensorBarometer",
       "title": "PresMat Barometer",
       "category": "Science",
       "tech_node": "stability",
-      "symmetry": "1\u00d7 (-X Upper MPL-LG-2 Science Strip, Z=+0.30m)",
+      "symmetry": "1× (+Z PXL-2 'Fate' Science Strip — PresMat Barometer)",
       "count": 1,
       "dry_mass_t": 0.005,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 880,
-      "z_com_m": 3.42,
+      "z_com_m": 2.432,
       "resources": {},
-      "fuel_config": "Station Orbital Science Suite (PresMat Barometer)",
+      "fuel_config": "Orbital Science Instrument (PresMat Barometer)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
-        -1.23817,
-        3.42,
-        0.3
+        0.22,
+        2.432,
+        1.88722
       ],
       "rot3d_deg": [
         0.0,
-        76.3802,
+        0.0,
         0.0
       ],
       "geom": {
         "side_shapes": [
           {
             "type": "rect",
-            "x": -1.38,
-            "y": 3.298,
-            "w": 0.196,
+            "x": 0.134,
+            "y": 2.31,
+            "w": 0.173,
             "h": 0.243,
             "fill": "#7dd3fc",
             "stroke": "#0284c7",
@@ -788,278 +970,180 @@
         ]
       },
       "paw_tweaks": [
-        "Mounted flush on upper -X MPL hull clear of ESUs and \u00b1Z hatches"
+        "Mounted flush on +Z Fate science bay wall strictly clear of ESUs and upper scanners"
       ],
-      "why": "Provides baseline orbital PresMat Barometer telemetry directly on the Zenith Science Module."
+      "why": "Completes the baseline orbital telemetry instrument suite with PresMat Barometer."
     },
     {
-      "id": "sci_magnetometer",
-      "callout": 15,
-      "part_name": "Magnetometer",
-      "title": "Magnetometer Boom",
-      "category": "Science",
-      "tech_node": "generalConstruction",
-      "symmetry": "1\u00d7 (+X Upper MPL-LG-2 \u2014 Deployable Magnetometer Boom)",
-      "count": 1,
-      "dry_mass_t": 0.05,
-      "fuel_mass_t": 0.0,
-      "thrust_kn": 0.0,
-      "cost": 2200,
-      "z_com_m": 3.42,
-      "resources": {},
-      "fuel_config": "Stowed Magnetometer Boom (Deploy +X only AFTER clearing Helios 2 cargo bay)",
-      "control_axis": null,
-      "is_cargo_door": false,
-      "is_internal": false,
-      "shape": "custom_svg",
-      "pos3d": [
-        1.376,
-        3.42,
-        0.0
-      ],
-      "rot3d_deg": [
-        0.0,
-        0.0,
-        -90.0
-      ],
-      "geom": {
-        "side_shapes": [
-          {
-            "type": "rect",
-            "x": 1.047,
-            "y": 3.28,
-            "w": 0.78,
-            "h": 0.28,
-            "fill": "#7dd3fc",
-            "stroke": "#0369a1",
-            "stroke_width": 1.0
-          }
-        ]
-      },
-      "paw_tweaks": [
-        "Launch RETRACTED; deploy in orbit post-docking (extends +X clear of mast & trusses)"
-      ],
-      "why": "Completes the orbital science instrument suite while staying inside the +X telescope envelope stowed."
-    },
-    {
-      "id": "rcs_pxpz",
-      "callout": 16,
-      "part_name": "rcsblock-aero-5way-1",
-      "title": "RV-105x5 RCS Thruster Block",
-      "category": "Control",
-      "tech_node": "specializedControl",
-      "symmetry": "1\u00d7 (1 of 4\u00d7 FL-R750 +X/+Z +45\u00b0 Diagonal RCS)",
-      "count": 1,
-      "dry_mass_t": 0.05,
-      "fuel_mass_t": 0.0,
-      "thrust_kn": 0.0,
-      "cost": 65,
-      "z_com_m": 4.826,
-      "resources": {},
-      "fuel_config": "RV-105x5 Shrouded 5-Way RCS (6-DOF Translation + Roll for autonomous Zenith berthing)",
-      "control_axis": null,
-      "is_cargo_door": false,
-      "is_internal": false,
-      "shape": "custom_svg",
-      "pos3d": [
-        0.88388,
-        4.826,
-        0.88388
-      ],
-      "rot3d_deg": [
-        0.0,
-        -135.0,
-        0.0
-      ],
-      "geom": {
-        "side_shapes": [
-          {
-            "type": "rect",
-            "x": 0.73,
-            "y": 4.633,
-            "w": 0.37,
-            "h": 0.386,
-            "fill": "#fbbf24",
-            "stroke": "#b45309",
-            "stroke_width": 1.0
-          }
-        ]
-      },
-      "paw_tweaks": [
-        "Enable Fore/Aft/Starboard/Port/Up/Down translation for berthing; disable post-dock"
-      ],
-      "why": "45\u00b0 diagonal mounting gives full 6-DOF berthing authority while keeping stowed Z height compact."
-    },
-    {
-      "id": "rcs_mxpz",
-      "callout": 17,
-      "part_name": "rcsblock-aero-5way-1",
-      "title": "RV-105x5 RCS Thruster Block",
-      "category": "Control",
-      "tech_node": "specializedControl",
-      "symmetry": "1\u00d7 (1 of 4\u00d7 FL-R750 -X/+Z 135\u00b0 Diagonal RCS)",
-      "count": 1,
-      "dry_mass_t": 0.05,
-      "fuel_mass_t": 0.0,
-      "thrust_kn": 0.0,
-      "cost": 65,
-      "z_com_m": 4.826,
-      "resources": {},
-      "fuel_config": "RV-105x5 Shrouded 5-Way RCS (6-DOF Translation + Roll for autonomous Zenith berthing)",
-      "control_axis": null,
-      "is_cargo_door": false,
-      "is_internal": false,
-      "shape": "custom_svg",
-      "pos3d": [
-        -0.88388,
-        4.826,
-        0.88388
-      ],
-      "rot3d_deg": [
-        0.0,
-        -45.0,
-        0.0
-      ],
-      "geom": {
-        "side_shapes": [
-          {
-            "type": "rect",
-            "x": -1.101,
-            "y": 4.633,
-            "w": 0.37,
-            "h": 0.386,
-            "fill": "#fbbf24",
-            "stroke": "#b45309",
-            "stroke_width": 1.0
-          }
-        ]
-      },
-      "paw_tweaks": [
-        "Enable Fore/Aft/Starboard/Port/Up/Down translation for berthing; disable post-dock"
-      ],
-      "why": "45\u00b0 diagonal mounting gives full 6-DOF berthing authority while keeping stowed Z height compact."
-    },
-    {
-      "id": "rcs_pxmz",
-      "callout": 18,
-      "part_name": "rcsblock-aero-5way-1",
-      "title": "RV-105x5 RCS Thruster Block",
-      "category": "Control",
-      "tech_node": "specializedControl",
-      "symmetry": "1\u00d7 (1 of 4\u00d7 FL-R750 +X/-Z -45\u00b0 Diagonal RCS)",
-      "count": 1,
-      "dry_mass_t": 0.05,
-      "fuel_mass_t": 0.0,
-      "thrust_kn": 0.0,
-      "cost": 65,
-      "z_com_m": 4.826,
-      "resources": {},
-      "fuel_config": "RV-105x5 Shrouded 5-Way RCS (6-DOF Translation + Roll for autonomous Zenith berthing)",
-      "control_axis": null,
-      "is_cargo_door": false,
-      "is_internal": false,
-      "shape": "custom_svg",
-      "pos3d": [
-        0.88388,
-        4.826,
-        -0.88388
-      ],
-      "rot3d_deg": [
-        0.0,
-        135.0,
-        0.0
-      ],
-      "geom": {
-        "side_shapes": [
-          {
-            "type": "rect",
-            "x": 0.73,
-            "y": 4.633,
-            "w": 0.37,
-            "h": 0.386,
-            "fill": "#fbbf24",
-            "stroke": "#b45309",
-            "stroke_width": 1.0
-          }
-        ]
-      },
-      "paw_tweaks": [
-        "Enable Fore/Aft/Starboard/Port/Up/Down translation for berthing; disable post-dock"
-      ],
-      "why": "45\u00b0 diagonal mounting gives full 6-DOF berthing authority while keeping stowed Z height compact."
-    },
-    {
-      "id": "rcs_mxmz",
+      "id": "sci_goo",
       "callout": 19,
-      "part_name": "rcsblock-aero-5way-1",
-      "title": "RV-105x5 RCS Thruster Block",
-      "category": "Control",
-      "tech_node": "specializedControl",
-      "symmetry": "1\u00d7 (1 of 4\u00d7 FL-R750 -X/-Z -135\u00b0 Diagonal RCS)",
+      "part_name": "GooExperiment",
+      "title": "Mystery Goo™ Containment Unit",
+      "category": "Science",
+      "tech_node": "start",
+      "symmetry": "1× (+Z PXL-2 'Fate' Science Strip — Mystery Goo Containment Unit)",
       "count": 1,
       "dry_mass_t": 0.05,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
-      "cost": 65,
-      "z_com_m": 4.826,
+      "cost": 800,
+      "z_com_m": 1.972,
       "resources": {},
-      "fuel_config": "RV-105x5 Shrouded 5-Way RCS (6-DOF Translation + Roll for autonomous Zenith berthing)",
+      "fuel_config": "Orbital Science Instrument (Mystery Goo Containment Unit)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
-        -0.88388,
-        4.826,
-        -0.88388
+        0.0,
+        1.972,
+        1.99
       ],
       "rot3d_deg": [
         0.0,
-        45.0,
+        0.0,
         0.0
       ],
       "geom": {
         "side_shapes": [
           {
             "type": "rect",
-            "x": -1.101,
-            "y": 4.633,
-            "w": 0.37,
-            "h": 0.386,
-            "fill": "#fbbf24",
-            "stroke": "#b45309",
+            "x": -0.118,
+            "y": 1.649,
+            "w": 0.235,
+            "h": 0.647,
+            "fill": "#7dd3fc",
+            "stroke": "#0284c7",
             "stroke_width": 1.0
           }
         ]
       },
       "paw_tweaks": [
-        "Enable Fore/Aft/Starboard/Port/Up/Down translation for berthing; disable post-dock"
+        "Mounted flush on +Z Fate science bay wall strictly clear of ESUs and upper scanners"
       ],
-      "why": "45\u00b0 diagonal mounting gives full 6-DOF berthing authority while keeping stowed Z height compact."
+      "why": "Completes the baseline orbital telemetry instrument suite with Mystery Goo Containment Unit."
+    },
+    {
+      "id": "mast_sentinel_arm",
+      "callout": 20,
+      "part_name": "trussPiece1x",
+      "title": "Modular Girder Segment",
+      "category": "Structural",
+      "tech_node": "engineering101",
+      "symmetry": "1× (-X Mast Outrigger Arm Supporting SENTINEL Infrared Telescope)",
+      "count": 1,
+      "dry_mass_t": 0.125,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 50,
+      "z_com_m": 6.8684,
+      "resources": {},
+      "fuel_config": "1.12 m Structural Instrument Boom Holding SENTINEL Strictly Inside 5.0 m Fairing",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.8843,
+        6.8684,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.448,
+            "y": 6.543,
+            "w": 1.127,
+            "h": 0.651,
+            "fill": "#94a3b8",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Autostrut: Grandparent"
+      ],
+      "why": "Mounts the SENTINEL Infrared Telescope pointing straight Zenith (+Y) clear of Vista's dome and inside Kronos 1's 5.0 m fairing."
+    },
+    {
+      "id": "sci_sentinel_ir",
+      "callout": 21,
+      "part_name": "InfraredTelescope",
+      "title": "SENTINEL Infrared Telescope",
+      "category": "Science",
+      "tech_node": "scienceTech",
+      "symmetry": "1× (-X Mast Zenith — SENTINEL Deep-Space Infrared Telescope)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 4500,
+      "z_com_m": 7.3334,
+      "resources": {},
+      "fuel_config": "SENTINEL Infrared Space Telescope (Points +Y Deep Space, Zero Occlusion, No Tarsier)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.24,
+        7.33344,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.056,
+            "y": 7.17,
+            "w": 1.631,
+            "h": 1.545,
+            "fill": "#e2e8f0",
+            "stroke": "#0284c7",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mounted upright (+Y) on -X mast bracket; X_min=-2.06 m stays cleanly inside Kronos 1 fairing"
+      ],
+      "why": "Stock/ReStock deep-space infrared observatory peering straight zenith into interplanetary space."
     },
     {
       "id": "comm_88_88",
-      "callout": 20,
+      "callout": 22,
       "part_name": "commDish",
       "title": "Communotron 88-88",
       "category": "Communication",
       "tech_node": "experimentalElectrics",
-      "symmetry": "1\u00d7 (+X Upper Comms Mast \u2014 100G Direct Dish)",
+      "symmetry": "1× (+X Upper Comms Mast — 100G Direct Dish)",
       "count": 1,
       "dry_mass_t": 0.1,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 4200,
-      "z_com_m": 8.4,
+      "z_com_m": 8.0384,
       "resources": {},
-      "fuel_config": "Communotron 88-88 (100G Direct Retractable Dish; Launch Stowed)",
+      "fuel_config": "Communotron 88-88 (100G High-Speed Science Transmitter; Launch Stowed)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
-        1.3175,
-        8.4,
+        0.455,
+        8.0384,
         0.0
       ],
       "rot3d_deg": [
@@ -1071,8 +1155,8 @@
         "side_shapes": [
           {
             "type": "rect",
-            "x": 0.908,
-            "y": 8.121,
+            "x": 0.045,
+            "y": 7.759,
             "w": 0.943,
             "h": 0.559,
             "fill": "#e2e8f0",
@@ -1082,46 +1166,46 @@
         ]
       },
       "paw_tweaks": [
-        "Launch RETRACTED inside Helios 2 bay; deploy post-berthing"
+        "Launch RETRACTED; deploy in orbit for high-bandwidth PXL-2 'Fate' science dumps"
       ],
-      "why": "High-bandwidth 100G science transmission dish for MPL-LG-2 data dumps."
+      "why": "Primary 100G direct dish transmitting processed science from PXL-2 'Fate' straight to KSC."
     },
     {
       "id": "comm_hg55",
-      "callout": 21,
+      "callout": 23,
       "part_name": "HighGainAntenna",
       "title": "Communotron HG-55",
       "category": "Communication",
       "tech_node": "largeElectrics",
-      "symmetry": "1\u00d7 (-X Mid Comms Mast \u2014 25G High-Gain Dish)",
+      "symmetry": "1× (+X Lower Comms Mast — 25G Redundant Dish)",
       "count": 1,
       "dry_mass_t": 0.075,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 2400,
-      "z_com_m": 7.9153,
+      "z_com_m": 7.0384,
       "resources": {},
-      "fuel_config": "Communotron HG-55 (25G Direct Redundant Dish; boom stowed vertically along mast)",
+      "fuel_config": "Communotron HG-55 (25G Direct Redundant Transmitter; Launch Stowed)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
-        -1.2245,
-        7.91533,
+        0.362,
+        7.0384,
         0.0
       ],
       "rot3d_deg": [
         90.0,
-        -90.0,
+        90.0,
         0.0
       ],
       "geom": {
         "side_shapes": [
           {
             "type": "rect",
-            "x": -1.727,
-            "y": 7.068,
+            "x": 0.325,
+            "y": 6.191,
             "w": 0.539,
             "h": 1.529,
             "fill": "#e2e8f0",
@@ -1131,36 +1215,35 @@
         ]
       },
       "paw_tweaks": [
-        "Variant: Radial",
-        "Launch RETRACTED; deploy post-berthing"
+        "Variant: Radial; launch RETRACTED; deploy post-docking"
       ],
-      "why": "Redundant high-gain science transmitter opposite the 88-88 with zero lateral overhang.",
+      "why": "Redundant direct high-gain transmitter balancing the -X SENTINEL bracket.",
       "variant_name": "Radial"
     },
     {
       "id": "comm_rax3",
-      "callout": 22,
+      "callout": 24,
       "part_name": "nfex-antenna-phased-array-3",
       "title": "RA-X3 Phased Relay Antenna",
       "category": "Communication",
       "tech_node": "advElectrics",
-      "symmetry": "1\u00d7 (+Z Upper Comms Mast \u2014 Phased Relay Array)",
+      "symmetry": "1× (+Z Upper Comms Mast — Phased Relay Panel)",
       "count": 1,
       "dry_mass_t": 0.54,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 850,
-      "z_com_m": 8.4,
+      "z_com_m": 8.1384,
       "resources": {},
-      "fuel_config": "RA-X3 Low-Profile Phased Relay Panel (Flush +Z mount; Z_max=+1.355 m <= 1.56 m)",
+      "fuel_config": "RA-X3 Low-Profile Phased Relay Panel (Fixed Solid-State Array)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
         0.0,
-        8.4,
-        1.2625
+        8.1384,
+        0.4
       ],
       "rot3d_deg": [
         -90.0,
@@ -1172,7 +1255,7 @@
           {
             "type": "rect",
             "x": -0.366,
-            "y": 7.883,
+            "y": 7.621,
             "w": 0.731,
             "h": 1.073,
             "fill": "#cbd5e1",
@@ -1182,83 +1265,83 @@
         ]
       },
       "paw_tweaks": [
-        "Fixed flat phased-array panel; zero moving parts during Helios 2 bay egress"
+        "Flush mount on +Z mast face; zero moving parts"
       ],
-      "why": "Adds redundant high-power phased relay coverage on the thin +Z mast face within bay height."
+      "why": "Adds redundant solid-state phased relay capacity on the zenith mast."
     },
     {
-      "id": "comm_16s_aft",
-      "callout": 23,
-      "part_name": "SurfAntenna",
-      "title": "Communotron 16-S",
-      "category": "Communication",
-      "tech_node": "start",
-      "symmetry": "1\u00d7 (+Z Lower Comms Mast \u2014 Fixed Omni Backup)",
+      "id": "sci_magnetometer",
+      "callout": 25,
+      "part_name": "Magnetometer",
+      "title": "Magnetometer Boom",
+      "category": "Science",
+      "tech_node": "generalConstruction",
+      "symmetry": "1× (+Z Lower Mast — Deployable 6.06 m Magnetometer Boom)",
       "count": 1,
-      "dry_mass_t": 0.015,
+      "dry_mass_t": 0.05,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
-      "cost": 300,
-      "z_com_m": 6.9,
+      "cost": 2200,
+      "z_com_m": 7.0384,
       "resources": {},
-      "fuel_config": "Communotron 16-S (500k Fixed Local Omni \u2014 Active during free-flight berthing)",
+      "fuel_config": "Magnetometer Boom (Deploys +Z Aft @ World Y=+8.8 m — Zero Clearance Conflicts!)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
         0.0,
-        6.9,
-        1.2775
+        7.0384,
+        0.345
       ],
       "rot3d_deg": [
-        0.0,
         -90.0,
-        90.0
+        0.0,
+        0.0
       ],
       "geom": {
         "side_shapes": [
           {
             "type": "rect",
-            "x": -0.046,
-            "y": 6.307,
-            "w": 0.092,
-            "h": 1.187,
-            "fill": "#94a3b8",
-            "stroke": "#334155",
+            "x": -0.14,
+            "y": 6.898,
+            "w": 0.28,
+            "h": 0.287,
+            "fill": "#7dd3fc",
+            "stroke": "#0369a1",
             "stroke_width": 1.0
           }
         ]
       },
       "paw_tweaks": [
-        "Always active; survives launch/deployment with zero fragility"
+        "Launch RETRACTED; deploy post-docking along +Z Aft well above Harbour & PXL-T1"
       ],
-      "why": "Guarantees continuous LKO CommNet link during Helios 2 bay release before dishes deploy."
+      "why": "Deploys 6.06 m aft along +Z at +8.8 m elevation, totally clear of Vista's dome, RA-100, and the solar arrays."
     },
     {
-      "id": "comm_16s_fore",
-      "callout": 24,
+      "id": "comm_16s_lower",
+      "callout": 26,
       "part_name": "SurfAntenna",
       "title": "Communotron 16-S",
       "category": "Communication",
       "tech_node": "start",
-      "symmetry": "1\u00d7 (-Z Mid Comms Mast \u2014 Fixed Omni Backup)",
+      "symmetry": "2× Redundant Fixed Omni on -Z Mast (lower)",
       "count": 1,
       "dry_mass_t": 0.015,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 300,
-      "z_com_m": 7.9153,
+      "z_com_m": 6.8684,
       "resources": {},
-      "fuel_config": "Communotron 16-S (500k Fixed Local Omni \u2014 Opposite Mast Face)",
+      "fuel_config": "250k Fixed Local Omni (Active Through Kronos 1 Launch & Zenith Berthing)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
         0.0,
-        7.91533,
-        -1.2775
+        6.8684,
+        -0.375
       ],
       "rot3d_deg": [
         0.0,
@@ -1270,7 +1353,7 @@
           {
             "type": "rect",
             "x": -0.046,
-            "y": 7.322,
+            "y": 6.275,
             "w": 0.092,
             "h": 1.187,
             "fill": "#94a3b8",
@@ -1280,33 +1363,482 @@
         ]
       },
       "paw_tweaks": [
-        "Always active; provides 360-deg local docking telemetry redundancy"
+        "Flush vertical dipole on -Z mast face; completely clear of +Z Magnetometer & RA-X3"
       ],
-      "why": "Pairs with +Z 16-S for unobstructed local omnidirectional coverage on both mast faces."
+      "why": "Guarantees continuous CommNet control during uncrewed Kronos 1 ascent and Zenith docking."
+    },
+    {
+      "id": "comm_16s_upper",
+      "callout": 27,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "start",
+      "symmetry": "2× Redundant Fixed Omni on -Z Mast (upper)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 8.2084,
+      "resources": {},
+      "fuel_config": "250k Fixed Local Omni (Active Through Kronos 1 Launch & Zenith Berthing)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        8.2084,
+        -0.375
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.046,
+            "y": 7.615,
+            "w": 0.092,
+            "h": 1.187,
+            "fill": "#94a3b8",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Flush vertical dipole on -Z mast face; completely clear of +Z Magnetometer & RA-X3"
+      ],
+      "why": "Guarantees continuous CommNet control during uncrewed Kronos 1 ascent and Zenith docking."
+    },
+    {
+      "id": "m3a_mp_ne",
+      "callout": 28,
+      "part_name": "rcsTankRadialLong",
+      "title": "Stratus-V Cylindrified Monopropellant Tank",
+      "category": "FuelTank",
+      "tech_node": "specializedControl",
+      "symmetry": "4× Diagonal MP Tanks on PXL-2 'Fate' (ne, 200 MP Total)",
+      "count": 1,
+      "dry_mass_t": 0.03,
+      "fuel_mass_t": 0.2,
+      "thrust_kn": 0.0,
+      "cost": 250,
+      "z_com_m": 2.492,
+      "resources": {
+        "MonoPropellant": 50.0
+      },
+      "fuel_config": "50 MP (0.200 t; 200 MP Total -> ~175 m/s RCS) • Clear of -Z EVA Hatch & Science Bays",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.49722,
+        2.492,
+        1.16976
+      ],
+      "rot3d_deg": [
+        0.0,
+        -52.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.314,
+            "y": 1.758,
+            "w": 1.033,
+            "h": 1.472,
+            "fill": "#fef08a",
+            "stroke": "#ca8a04",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4× diagonal mount on PXL-2 'Fate' barrel; keeps -Z EVA hatch & cardinal science bays wide open"
+      ],
+      "why": "Provides 200 MP for autonomous Kronos 1 orbital docking onto Mod 1 Core IF-ZENITH without adding a non-FreeIva inline tank."
+    },
+    {
+      "id": "m3a_mp_nw",
+      "callout": 29,
+      "part_name": "rcsTankRadialLong",
+      "title": "Stratus-V Cylindrified Monopropellant Tank",
+      "category": "FuelTank",
+      "tech_node": "specializedControl",
+      "symmetry": "4× Diagonal MP Tanks on PXL-2 'Fate' (nw, 200 MP Total)",
+      "count": 1,
+      "dry_mass_t": 0.03,
+      "fuel_mass_t": 0.2,
+      "thrust_kn": 0.0,
+      "cost": 250,
+      "z_com_m": 2.492,
+      "resources": {
+        "MonoPropellant": 50.0
+      },
+      "fuel_config": "50 MP (0.200 t; 200 MP Total -> ~175 m/s RCS) • Clear of -Z EVA Hatch & Science Bays",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.49722,
+        2.492,
+        1.16976
+      ],
+      "rot3d_deg": [
+        0.0,
+        52.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.345,
+            "y": 1.758,
+            "w": 1.033,
+            "h": 1.472,
+            "fill": "#fef08a",
+            "stroke": "#ca8a04",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4× diagonal mount on PXL-2 'Fate' barrel; keeps -Z EVA hatch & cardinal science bays wide open"
+      ],
+      "why": "Provides 200 MP for autonomous Kronos 1 orbital docking onto Mod 1 Core IF-ZENITH without adding a non-FreeIva inline tank."
+    },
+    {
+      "id": "m3a_mp_sw",
+      "callout": 30,
+      "part_name": "rcsTankRadialLong",
+      "title": "Stratus-V Cylindrified Monopropellant Tank",
+      "category": "FuelTank",
+      "tech_node": "specializedControl",
+      "symmetry": "4× Diagonal MP Tanks on PXL-2 'Fate' (sw, 200 MP Total)",
+      "count": 1,
+      "dry_mass_t": 0.03,
+      "fuel_mass_t": 0.2,
+      "thrust_kn": 0.0,
+      "cost": 250,
+      "z_com_m": 2.492,
+      "resources": {
+        "MonoPropellant": 50.0
+      },
+      "fuel_config": "50 MP (0.200 t; 200 MP Total -> ~175 m/s RCS) • Clear of -Z EVA Hatch & Science Bays",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.3435,
+        2.492,
+        -1.3435
+      ],
+      "rot3d_deg": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.153,
+            "y": 1.758,
+            "w": 1.02,
+            "h": 1.472,
+            "fill": "#fef08a",
+            "stroke": "#ca8a04",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4× diagonal mount on PXL-2 'Fate' barrel; keeps -Z EVA hatch & cardinal science bays wide open"
+      ],
+      "why": "Provides 200 MP for autonomous Kronos 1 orbital docking onto Mod 1 Core IF-ZENITH without adding a non-FreeIva inline tank."
+    },
+    {
+      "id": "m3a_mp_se",
+      "callout": 31,
+      "part_name": "rcsTankRadialLong",
+      "title": "Stratus-V Cylindrified Monopropellant Tank",
+      "category": "FuelTank",
+      "tech_node": "specializedControl",
+      "symmetry": "4× Diagonal MP Tanks on PXL-2 'Fate' (se, 200 MP Total)",
+      "count": 1,
+      "dry_mass_t": 0.03,
+      "fuel_mass_t": 0.2,
+      "thrust_kn": 0.0,
+      "cost": 250,
+      "z_com_m": 2.492,
+      "resources": {
+        "MonoPropellant": 50.0
+      },
+      "fuel_config": "50 MP (0.200 t; 200 MP Total -> ~175 m/s RCS) • Clear of -Z EVA Hatch & Science Bays",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.3435,
+        2.492,
+        -1.3435
+      ],
+      "rot3d_deg": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.13,
+            "y": 1.758,
+            "w": 1.02,
+            "h": 1.472,
+            "fill": "#fef08a",
+            "stroke": "#ca8a04",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4× diagonal mount on PXL-2 'Fate' barrel; keeps -Z EVA hatch & cardinal science bays wide open"
+      ],
+      "why": "Provides 200 MP for autonomous Kronos 1 orbital docking onto Mod 1 Core IF-ZENITH without adding a non-FreeIva inline tank."
+    },
+    {
+      "id": "m3a_rcs_ne",
+      "callout": 32,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4× Diagonal 5-Way RCS on RC-L01 (ne)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 0.48,
+      "resources": {},
+      "fuel_config": "0.7 kN 5-Way Aero RCS • 6-DOF Autonomous Zenith Berthing",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.9051,
+        0.48,
+        0.9051
+      ],
+      "rot3d_deg": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.752,
+            "y": 0.287,
+            "w": 0.37,
+            "h": 0.386,
+            "fill": "#fbbf24",
+            "stroke": "#b45309",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Enable translation & attitude for IF-ZENITH docking; disable after rigid mate"
+      ],
+      "why": "Provides precision 6-DOF berthing translation onto Mod 1 Core IF-ZENITH."
+    },
+    {
+      "id": "m3a_rcs_nw",
+      "callout": 33,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4× Diagonal 5-Way RCS on RC-L01 (nw)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 0.48,
+      "resources": {},
+      "fuel_config": "0.7 kN 5-Way Aero RCS • 6-DOF Autonomous Zenith Berthing",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.9051,
+        0.48,
+        0.9051
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.122,
+            "y": 0.287,
+            "w": 0.37,
+            "h": 0.386,
+            "fill": "#fbbf24",
+            "stroke": "#b45309",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Enable translation & attitude for IF-ZENITH docking; disable after rigid mate"
+      ],
+      "why": "Provides precision 6-DOF berthing translation onto Mod 1 Core IF-ZENITH."
+    },
+    {
+      "id": "m3a_rcs_sw",
+      "callout": 34,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4× Diagonal 5-Way RCS on RC-L01 (sw)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 0.48,
+      "resources": {},
+      "fuel_config": "0.7 kN 5-Way Aero RCS • 6-DOF Autonomous Zenith Berthing",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.9051,
+        0.48,
+        -0.9051
+      ],
+      "rot3d_deg": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.122,
+            "y": 0.287,
+            "w": 0.37,
+            "h": 0.386,
+            "fill": "#fbbf24",
+            "stroke": "#b45309",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Enable translation & attitude for IF-ZENITH docking; disable after rigid mate"
+      ],
+      "why": "Provides precision 6-DOF berthing translation onto Mod 1 Core IF-ZENITH."
+    },
+    {
+      "id": "m3a_rcs_se",
+      "callout": 35,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4× Diagonal 5-Way RCS on RC-L01 (se)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 0.48,
+      "resources": {},
+      "fuel_config": "0.7 kN 5-Way Aero RCS • 6-DOF Autonomous Zenith Berthing",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.9051,
+        0.48,
+        -0.9051
+      ],
+      "rot3d_deg": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.752,
+            "y": 0.287,
+            "w": 0.37,
+            "h": 0.386,
+            "fill": "#fbbf24",
+            "stroke": "#b45309",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Enable translation & attitude for IF-ZENITH docking; disable after rigid mate"
+      ],
+      "why": "Provides precision 6-DOF berthing translation onto Mod 1 Core IF-ZENITH."
     },
     {
       "id": "nav_px",
-      "callout": 25,
+      "callout": 36,
       "part_name": "navLight1",
       "title": "Navigation Light Mk1",
       "category": "Utility",
       "tech_node": "aviation",
-      "symmetry": "1\u00d7 (1 of 4\u00d7 Mast Apex Nav Beacon \u2014 +X Stbd)",
+      "symmetry": "4× Zenith Mast Apex Obstruction Strobe (px)",
       "count": 1,
       "dry_mass_t": 0.001,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 40,
-      "z_com_m": 9.45,
+      "z_com_m": 8.9384,
       "resources": {},
-      "fuel_config": "Navigation Light Mk1 (Zenith Mast Obstruction Strobe)",
+      "fuel_config": "White Strobe Obstruction Beacon (+11.9 m World Y)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
-        1.206,
-        9.45,
+        0.34,
+        8.9384,
         0.0
       ],
       "rot3d_deg": [
@@ -1318,8 +1850,8 @@
         "side_shapes": [
           {
             "type": "rect",
-            "x": 1.188,
-            "y": 9.322,
+            "x": 0.322,
+            "y": 8.811,
             "w": 0.102,
             "h": 0.241,
             "fill": "#fde047",
@@ -1329,33 +1861,33 @@
         ]
       },
       "paw_tweaks": [
-        "Set Strobe/White beacon for night rendezvous visibility"
+        "Set White Double-Flash strobe for night approach situational awareness"
       ],
-      "why": "Marks the +14.9 m Zenith Comms Mast tip during night approaches by Helios 2 and tankers."
+      "why": "Marks the Zenith Comms Mast summit for visiting spacecraft during night approaches."
     },
     {
       "id": "nav_mx",
-      "callout": 26,
+      "callout": 37,
       "part_name": "navLight1",
       "title": "Navigation Light Mk1",
       "category": "Utility",
       "tech_node": "aviation",
-      "symmetry": "1\u00d7 (1 of 4\u00d7 Mast Apex Nav Beacon \u2014 -X Port)",
+      "symmetry": "4× Zenith Mast Apex Obstruction Strobe (mx)",
       "count": 1,
       "dry_mass_t": 0.001,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 40,
-      "z_com_m": 9.45,
+      "z_com_m": 8.9384,
       "resources": {},
-      "fuel_config": "Navigation Light Mk1 (Zenith Mast Obstruction Strobe)",
+      "fuel_config": "White Strobe Obstruction Beacon (+11.9 m World Y)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
-        -1.206,
-        9.45,
+        -0.34,
+        8.9384,
         0.0
       ],
       "rot3d_deg": [
@@ -1367,8 +1899,8 @@
         "side_shapes": [
           {
             "type": "rect",
-            "x": -1.29,
-            "y": 9.322,
+            "x": -0.424,
+            "y": 8.811,
             "w": 0.102,
             "h": 0.241,
             "fill": "#fde047",
@@ -1378,34 +1910,34 @@
         ]
       },
       "paw_tweaks": [
-        "Set Strobe/White beacon for night rendezvous visibility"
+        "Set White Double-Flash strobe for night approach situational awareness"
       ],
-      "why": "Marks the +14.9 m Zenith Comms Mast tip during night approaches by Helios 2 and tankers."
+      "why": "Marks the Zenith Comms Mast summit for visiting spacecraft during night approaches."
     },
     {
       "id": "nav_pz",
-      "callout": 27,
+      "callout": 38,
       "part_name": "navLight1",
       "title": "Navigation Light Mk1",
       "category": "Utility",
       "tech_node": "aviation",
-      "symmetry": "1\u00d7 (1 of 4\u00d7 Mast Apex Nav Beacon \u2014 +Z Aft)",
+      "symmetry": "4× Zenith Mast Apex Obstruction Strobe (pz)",
       "count": 1,
       "dry_mass_t": 0.001,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 40,
-      "z_com_m": 9.45,
+      "z_com_m": 8.9384,
       "resources": {},
-      "fuel_config": "Navigation Light Mk1 (Zenith Mast Obstruction Strobe)",
+      "fuel_config": "White Strobe Obstruction Beacon (+11.9 m World Y)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
         0.0,
-        9.45,
-        1.206
+        8.9384,
+        0.34
       ],
       "rot3d_deg": [
         0.0,
@@ -1417,7 +1949,7 @@
           {
             "type": "rect",
             "x": -0.08,
-            "y": 9.322,
+            "y": 8.811,
             "w": 0.16,
             "h": 0.241,
             "fill": "#fde047",
@@ -1427,34 +1959,34 @@
         ]
       },
       "paw_tweaks": [
-        "Set Strobe/White beacon for night rendezvous visibility"
+        "Set White Double-Flash strobe for night approach situational awareness"
       ],
-      "why": "Marks the +14.9 m Zenith Comms Mast tip during night approaches by Helios 2 and tankers."
+      "why": "Marks the Zenith Comms Mast summit for visiting spacecraft during night approaches."
     },
     {
       "id": "nav_mz",
-      "callout": 28,
+      "callout": 39,
       "part_name": "navLight1",
       "title": "Navigation Light Mk1",
       "category": "Utility",
       "tech_node": "aviation",
-      "symmetry": "1\u00d7 (1 of 4\u00d7 Mast Apex Nav Beacon \u2014 -Z Fore)",
+      "symmetry": "4× Zenith Mast Apex Obstruction Strobe (mz)",
       "count": 1,
       "dry_mass_t": 0.001,
       "fuel_mass_t": 0.0,
       "thrust_kn": 0.0,
       "cost": 40,
-      "z_com_m": 9.45,
+      "z_com_m": 8.9384,
       "resources": {},
-      "fuel_config": "Navigation Light Mk1 (Zenith Mast Obstruction Strobe)",
+      "fuel_config": "White Strobe Obstruction Beacon (+11.9 m World Y)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
       "shape": "custom_svg",
       "pos3d": [
         0.0,
-        9.45,
-        -1.206
+        8.9384,
+        -0.34
       ],
       "rot3d_deg": [
         0.0,
@@ -1466,7 +1998,7 @@
           {
             "type": "rect",
             "x": -0.08,
-            "y": 9.322,
+            "y": 8.811,
             "w": 0.16,
             "h": 0.241,
             "fill": "#fde047",
@@ -1476,9 +2008,9 @@
         ]
       },
       "paw_tweaks": [
-        "Set Strobe/White beacon for night rendezvous visibility"
+        "Set White Double-Flash strobe for night approach situational awareness"
       ],
-      "why": "Marks the +14.9 m Zenith Comms Mast tip during night approaches by Helios 2 and tankers."
+      "why": "Marks the Zenith Comms Mast summit for visiting spacecraft during night approaches."
     }
   ]
 }

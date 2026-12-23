@@ -45,11 +45,11 @@ show_rot("XR500 extend -Z", 0, -90, 0)
 show_rot("XR500 extend +Y", 0, 0, 90)
 show_rot("XR500 extend -Y", 0, 0, -90)
 
-# Check PXL-E 'Mercury' ring Y location and PXL-AR / PPD-AR saddle geometry
+# Check PXL-F 'Pilgrim' ring Y location and PXL-AR / PPD-AR / PAS-AR saddle geometry
 idx = PartConfigIndex.load()
-for pn in ["sspx-expandable-centrifuge-375-1", "sspx-attach-375-1", "sspx-attach-25-1"]:
+for pn in ["sspx-expandable-centrifuge-375-2", "sspx-attach-375-1", "sspx-attach-25-1", "sspx-attach-125-1"]:
     m = build_part_mesh(pn, idx)
-    print(f"\n=== {pn} SUBMESH Y BANDS (outer radius > 3m or key collars) ===")
+    print(f"\n=== {pn} SUBMESH Y BANDS (outer radius > 2m or key collars) ===")
     for sm in m["submeshes"]:
         pts = sm.get("positions") or []
         bt = sm.get("base_transform")
@@ -69,5 +69,5 @@ for pn in ["sspx-expandable-centrifuge-375-1", "sspx-attach-375-1", "sspx-attach
             mn[0]=min(mn[0],x); mn[1]=min(mn[1],y); mn[2]=min(mn[2],z)
             mx[0]=max(mx[0],x); mx[1]=max(mx[1],y); mx[2]=max(mx[2],z)
         rmax = max(abs(mn[0]), abs(mx[0]), abs(mn[2]), abs(mx[2]))
-        if pn != "sspx-expandable-centrifuge-375-1" or rmax > 5.0:
+        if pn != "sspx-expandable-centrifuge-375-2" or rmax > 2.5:
             print(f"  {sm['name']:28s} Y=[{mn[1]:+.2f}, {mx[1]:+.2f}] Rmax={rmax:.2f}")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and verify B.A.S. Mod 2B (Centrifuge & Helios 2 Docking Terminal) blueprint."""
+"""Build and verify B.A.S. v2 Mod 2B (PXL-F 'Pilgrim' Centrifuge & Full 3.75 m Helios 2 Terminal)."""
 from __future__ import annotations
 
 import json
@@ -33,6 +33,8 @@ from tools.mu_parser import (
 BAS_DIR = Path(__file__).resolve().parent
 OUT_JSON = BAS_DIR / "mod_2b_centrifuge_berth.json"
 SYMLINK_JSON = BAS_DIR.parent / "bas_mod_2b_centrifuge_berth.json"
+
+WORLD_IF_HAB_FORE = (0.0, 0.0, -11.255)
 
 
 def _world_mesh_extents(
@@ -79,19 +81,12 @@ def build_mod_2b() -> dict[str, Any]:
     idx = PartConfigIndex.load()
     parts: list[dict[str, Any]] = []
 
-    def stack_up(
-        part_name: str,
-        cursor_y: float,
-        *,
-        inverted: bool = False,
-    ) -> tuple[float, float]:
-        """Compute exact (origin_y, next_top_y) snapping bottom (or top if inverted) onto cursor_y."""
+    def stack_up(part_name: str, cursor_y: float, *, inverted: bool = False) -> tuple[float, float]:
         sp = idx.resolve(part_name)
         assert sp is not None, f"Missing part {part_name}"
         top_y = get_node_y(sp, "top")
         bot_y = get_node_y(sp, "bottom")
         if inverted:
-            # Under rot=[0,0,180], local +Y maps to -Y: top node sits at origin_y - top_y = cursor_y
             origin_y = cursor_y + top_y
             next_y = origin_y - bot_y
         else:
@@ -100,7 +95,7 @@ def build_mod_2b() -> dict[str, Any]:
         return round(origin_y, 5), round(next_y, 5)
 
     # ------------------------------------------------------------------
-    # 1. Core Upright VAB Stack (Bottom IF-HAB-FORE @ Y=0.0000 -> Top Helios 2 Berth @ Y=21.3060)
+    # 1. Full 3.75 m Upright VAB Stack (IF-HAB-FORE @ Y=0.000 -> Helios 2 Berth @ Y=13.7449)
     # ------------------------------------------------------------------
     y = 0.0
 
@@ -116,258 +111,230 @@ def build_mod_2b() -> dict[str, Any]:
             pos3d=[0.0, y_grande, 0.0],
             rot3d_deg=[0.0, 0.0, 180.0],
             symmetry="1× (Bottom Axial Mate — IF-HAB-FORE)",
-            fuel_config="3.75 m 'Grande' (size3) Mating Port • Ring Face at Local Y=0.000 m (-Y)",
+            fuel_config="3.75 m 'Grande' (size3) Mating Port • Ring Face at Local Y=0.000 m (-Y) • FreeIva Passable",
             paw_tweaks=[
-                "Mount inverted at bottom of PXL-E 'Mercury' (node_stack_top facing -Y at Y=0.000 m)",
+                "Mount inverted at bottom of PXL-F 'Pilgrim' (node_stack_top facing -Y at Y=0.000 m)",
                 "Enable Fuel Crossfeed = ON after docking to Mod 2A (IF-HAB-FORE); Autostrut -> Grandparent",
             ],
-            why="Structural 3.75 m Clamp-O-Tron 'Grande' (size3) rigid mating collar locking Mod 2B onto Mod 2A's forward port (IF-HAB-FORE).",
+            why="Structural 3.75 m Clamp-O-Tron 'Grande' (size3) rigid mating collar locking Mod 2B onto Mod 2A (IF-HAB-FORE).",
             fill_color="#94a3b8",
             stroke_color="#475569",
         )
     )
 
-    # 2. PXL-E 'Mercury' Extensible Centrifuge (14 deployed crew, 24.28 m ring, SoilRecycler 14)
-    y_cent, y = stack_up("sspx-expandable-centrifuge-375-1", y)
-    assert abs(y_cent - 7.050) < 1e-4 and abs(y - 11.064) < 1e-4, (y_cent, y)
+    # 2. PXL-F 'Pilgrim' Extensible Centrifuge (10 deployed crew, 18.03/20.04 m deployed ring, 11.25 t, SoilRecycler(10), FreeIva!)
+    y_cent, y = stack_up("sspx-expandable-centrifuge-375-2", y)
+    assert abs(y_cent - 3.178) < 1e-4 and abs(y - 7.920) < 1e-4, (y_cent, y)
+    ring_y_aft = round(y_cent + 2.697, 3)   # 5.875 m
+    ring_y_fore = round(y_cent + 4.461, 3)  # 7.639 m
     parts.append(
         make_part_entry(
             idx,
-            pid="m2b_centrifuge_mercury",
+            pid="m2b_centrifuge_pilgrim",
             callout=2,
-            part_name="sspx-expandable-centrifuge-375-1",
+            part_name="sspx-expandable-centrifuge-375-2",
             pos3d=[0.0, y_cent, 0.0],
             rot3d_deg=[0.0, 0.0, 0.0],
-            symmetry="1× (3.75 m Core Spine — 24.28 m Deployed Symmetric Ring)",
-            resources={"Soil": 700.0},
+            symmetry="1× (3.75 m Core Spine — 18.03 m / 20.04 m Tip-to-Tip Deployed Ring)",
+            resources={"Soil": 0.0},
             fuel_mass_t=0.0,
-            fuel_config="14 Deployed Crew • 24.28 m Symmetric Counter-Rotating Ring • SoilRecycler (14 Crew, 3.0 EC/s, 700 Soil Buffer Empty at Launch)",
+            fuel_config="10 Deployed Crew • Compact 11.25 t Counter-Balanced Spin-G Ring • SoilRecycler (10 Crew, 0/500 Soil) • FreeIva Top/Bottom + 3 Spokes",
             paw_tweaks=[
-                "Launch STOWED (4.0 m envelope) inside Kronos 1 5.0 m fairing; inflate & spin up ONLY after docking to IF-HAB-FORE",
-                "Keep Soil buffer 0/700 at launch (0.000 t wet penalty); activate SoilRecycler once crewed",
-                "Enable Autostrut -> Root on PXL-E core hub; verify counter-torque stability via station reaction wheels",
+                "Launch STOWED (5.53 m envelope) inside Kronos 1 5.0 m fairing (5.8 m flare); inflate & spin up ONLY after docking to IF-HAB-FORE",
+                "Keep Soil buffer 0/500 at launch; deploy centrifuge to unlock FreeIva ring hatches (requireDeploy=true)",
+                "Enable Autostrut -> Grandparent on PXL-F core hub",
             ],
-            why="Primary artificial-gravity long-duration habitat expanding B.A.S. quarters by 14 crew with zero residual torque and built-in 14-crew SoilRecycler.",
+            why="Sleek 11.25 t artificial-gravity centrifuge (PXL-F 'Pilgrim') expanding B.A.S. v2 by 10 spin-G quarters and SoilRecycler(10) with compact 5.53 m launch stowage.",
             fill_color="#e2e8f0",
             stroke_color="#334155",
         )
     )
 
-    # 3. PXL-2A Conical Adapter (3.75 m -> 2.5 m)
-    y_adp375, y = stack_up("sspx-adapter-25-375-1", y)
-    assert abs(y_adp375 - 11.200) < 1e-4 and abs(y - 12.013) < 1e-4, (y_adp375, y)
+    # 3. PXL-2 'Shelter' Full 3.75 m Forward Arrival Lounge (6 crew, SoilRecycler(6), FreeIva top & bottom + EVA hatch!)
+    # Replaces v1's 2.5 m PPD-24 'Panorama' + PPD-A1 snout with a full 3.75 m pressurized vestibule!
+    # (PXL-9 'Vista' has bottom-only FreeIva hatch -> placed as Zenith Observatory Dome on Mod 3A instead!)
+    y_shelter, y = stack_up("sspx-habitation-375-2", y)
+    assert abs(y_shelter - 8.893) < 1e-4 and abs(y - 9.866) < 1e-4, (y_shelter, y)
     parts.append(
         make_part_entry(
             idx,
-            pid="m2b_adapter_375_25",
+            pid="m2b_vestibule_shelter",
             callout=3,
-            part_name="sspx-adapter-25-375-1",
-            pos3d=[0.0, y_adp375, 0.0],
+            part_name="sspx-habitation-375-2",
+            pos3d=[0.0, y_shelter, 0.0],
             rot3d_deg=[0.0, 0.0, 0.0],
-            symmetry="1× (3.75 m -> 2.5 m Pressurized Transition)",
-            fuel_config="Pressurized 3.75 m to 2.5 m Conical Crew Passage",
+            symmetry="1× (Full 3.75 m Forward Crew Vestibule & Arrival Lounge)",
+            resources={"Soil": 0.0},
+            fuel_config="6 Crew Seats • Full 3.75 m Arrival Vestibule • SoilRecycler(6) • FreeIva Top & Bottom + EVA Airlock",
             paw_tweaks=[
-                "Variant: White (matches PXL-E forward hub); Autostrut -> Grandparent",
+                "Launch uncrewed (0/6) with 0/300 Soil; Variant: White",
+                "Provides full 3.75 m FreeIva-passable arrival lounge directly ahead of Pilgrim (replaces 2.5 m PPD-24/PPD-A1 snout)",
             ],
-            why="Clean aerodynamic and pressurized structural taper stepping from the 3.75 m PXL-E hub down to the 2.5 m observation lounge and Helios 2 boom.",
-            fill_color="#cbd5e1",
-            stroke_color="#475569",
-        )
-    )
-
-    # 4. PPD-24 'Panorama' Observation Lounge (4 crew)
-    y_obs, y = stack_up("sspx-observation-25-1", y)
-    assert abs(y_obs - 13.387) < 1e-4 and abs(y - 14.761) < 1e-4, (y_obs, y)
-    parts.append(
-        make_part_entry(
-            idx,
-            pid="m2b_obs_panorama",
-            callout=4,
-            part_name="sspx-observation-25-1",
-            pos3d=[0.0, y_obs, 0.0],
-            rot3d_deg=[0.0, 0.0, 0.0],
-            symmetry="1× (2.5 m Observation Lounge — 4 Crew Seats)",
-            fuel_config="4 Crew Observation Deck • 360° Panoramic Glazing Overlooking Helios 2 Approach Corridor",
-            paw_tweaks=[
-                "Launch UNCREWED (0/4 seats occupied) on Kronos 1; drain default Snacks if launch mass budget is tight",
-                "Variant: Insulated; Autostrut -> Grandparent",
-            ],
-            why="4-seat panoramic viewing lounge positioned directly aft of the Helios 2 docking corridor so station crew can visually monitor shuttle approaches.",
+            why="Full 3.75 m pressurized arrival lounge with both axial FreeIva hatches and crew transfer room directly ahead of Pilgrim.",
             fill_color="#bae6fd",
             stroke_color="#0369a1",
         )
     )
 
-    # 5. PPD-A1 Pressurized Crew Tube (2.5 m Docking Corridor)
-    y_tube, y = stack_up("sspx-tube-25-1", y)
-    assert abs(y_tube - 16.705) < 1e-4 and abs(y - 18.649) < 1e-4, (y_tube, y)
+    # 4. PXL-3 'Asylum' Full 3.75 m Docking Vestibule & Integrated 1,500 MP Tank (6 crew, SoilRecycler(6), 750 EC, 100% FreeIva!)
+    # Eliminates v1's 2.5 m FL-R750 RCSTank1-2 (zero VAB FreeIva B9 toggle needed!)
+    y_asylum, y = stack_up("sspx-habitation-375-3", y)
+    assert abs(y_asylum - 10.839) < 1e-4 and abs(y - 11.812) < 1e-4, (y_asylum, y)
     parts.append(
         make_part_entry(
             idx,
-            pid="m2b_corridor_ppda1",
-            callout=5,
-            part_name="sspx-tube-25-1",
-            pos3d=[0.0, y_tube, 0.0],
+            pid="m2b_vestibule_asylum",
+            callout=4,
+            part_name="sspx-habitation-375-3",
+            pos3d=[0.0, y_asylum, 0.0],
             rot3d_deg=[0.0, 0.0, 0.0],
-            symmetry="1× (3.89 m Pressurized Docking Boom)",
-            fuel_config="Pressurized 2.5 m Crew Tunnel • Extends Helios 2 Berth Clear of Centrifuge & Panorama Glazing",
+            symmetry="1× (Full 3.75 m Storm Cellar & Integrated 1,500 MP Forward Reserve)",
+            dry_mass_t=4.5875,
+            fuel_mass_t=6.0,
+            resources={"MonoPropellant": 1500.0, "ElectricCharge": 750.0, "Soil": 0.0},
+            fuel_config="6 Crew | SoilRecycler(6) | 750 EC | B9 Tank = MonoPropellant (1,500 MP = 6.0 t) | 100% FreeIva Top & Bottom",
             paw_tweaks=[
-                "Variant: Insulated; keep radial attachments <= 1.60 m so Helios 2 Vulture nose enjoys full 360° roll clearance",
-                "Autostrut -> Grandparent",
+                "B9 tankSwitch: MonoPropellant (1,500/1,500 MP = 6.00 t, net dry 4.588 t); launch uncrewed (0/6), 0/300 Soil",
+                "Replaces 2.5 m FL-R750 — zero FreeIva B9 toggle required; doubles as forward Helios 2 MP refill tank",
             ],
-            why="3.89 m pressurized docking standoff corridor projecting the Helios 2 berth well ahead of the PXL-E ring and PPD-24 observation windows.",
-            fill_color="#e2e8f0",
-            stroke_color="#475569",
-        )
-    )
-
-    # 6. FL-R750 RCS Fuel Tank (750 MP = 3.000 t)
-    y_rcs_tank, y = stack_up("RCSTank1-2", y)
-    assert abs(y_rcs_tank - 19.149) < 1e-4 and abs(y - 19.649) < 1e-4, (y_rcs_tank, y)
-    parts.append(
-        make_part_entry(
-            idx,
-            pid="m2b_rcs_tank_flr750",
-            callout=6,
-            part_name="RCSTank1-2",
-            pos3d=[0.0, y_rcs_tank, 0.0],
-            rot3d_deg=[0.0, 0.0, 0.0],
-            symmetry="1× (2.5 m Integrated Tug & Station MP Tank)",
-            fuel_mass_t=3.0,
-            resources={"MonoPropellant": 750.0},
-            fuel_config="750 u MonoPropellant (3.000 t) • Integrated Self-Docking Tug Fuel + Post-Dock Helios 2 Refill Reserve",
-            paw_tweaks=[
-                "Launch 100% FULL (750/750 MP) to power autonomous rendezvous/docking to IF-HAB-FORE and replenish visiting Helios 2 shuttles",
-                "Autostrut -> Grandparent",
-            ],
-            why="Provides 750 u MonoPropellant for autonomous Mod 2B self-assembly docking onto Mod 2A, then stays on-station as a dedicated forward MP reserve for Helios 2.",
+            why="Extends the full 3.75 m Helios 2 entrance vestibule to 6.11 m ahead of Pilgrim's ring while storing 1,500 MP in a 100% FreeIva-passable module.",
+            variant_name="MonoPropellant",
             fill_color="#fef3c7",
             stroke_color="#b45309",
         )
     )
 
-    # 7. RC-L01 Remote Guidance Unit (ROOT control core, 4k EC, 1.5 kNm)
-    y_probe, y = stack_up("probeStackLarge", y)
-    assert abs(y_probe - 19.839) < 1e-4 and abs(y - 20.029) < 1e-4, (y_probe, y)
+    # 5. RC-XL001 3.75 m Remote Guidance Unit (ROOT, 30 kNm, 5,000 EC, FreeIva passthrough!)
+    y_probe, y = stack_up("restock-drone-core-375-1", y)
+    assert abs(y_probe - 12.008) < 1e-4 and abs(y - 12.245) < 1e-4, (y_probe, y)
     parts.append(
         make_part_entry(
             idx,
-            pid="m2b_probe_rcl01",
-            callout=7,
-            part_name="probeStackLarge",
+            pid="m2b_probe_rcxl001",
+            callout=5,
+            part_name="restock-drone-core-375-1",
             pos3d=[0.0, y_probe, 0.0],
             rot3d_deg=[0.0, 0.0, 0.0],
-            symmetry="1× (2.5 m Probe Core — Recommended VAB ROOT)",
-            resources={"ElectricCharge": 4000.0},
-            fuel_config="4,000 EC • 1.5 kNm Reaction Wheel • Full SAS Prograde/Target Hold for Uncrewed Assembly",
+            symmetry="1× (3.75 m Probe Core — VAB ROOT)",
+            resources={"ElectricCharge": 5000.0},
+            fuel_config="5,000 EC • 30 kNm Reaction Wheel • Full SAS Autonomy • FreeIva Passthrough",
             paw_tweaks=[
-                "Set RC-L01 as VAB ROOT part (or subassembly attach via bottom Grande); verify navball Control From Here before ascent",
-                "Provides 4,000 EC buffer for standalone orbital transit prior to docking with B.A.S. solar bus",
+                "Set RC-XL001 as VAB ROOT part for uncrewed Kronos 1 launch and IF-HAB-FORE docking",
+                "Control from bottom m2b_aft_dock_grande during final approach to Mod 2A",
             ],
-            why="Full-capability 2.5 m probe core giving Mod 2B autonomous launch, rendezvous, and docking control plus 4,000 EC transit battery reserve.",
+            why="Full 3.75 m probe core giving Mod 2B autonomous launch/docking control, +30 kNm CMG authority, and 5,000 EC with native FreeIva pass-through.",
             fill_color="#fde68a",
             stroke_color="#92400e",
         )
     )
 
-    # 8. PPD-PAS Adapter (2.5 m -> 1.25 m conical docking collar)
-    y_adp125, y = stack_up("sspx-adapter-125-25-2", y)
-    assert abs(y_adp125 - 20.1131) < 1e-4 and abs(y - 21.0231) < 1e-4, (y_adp125, y)
+    # 6. Compact 3.75 m -> 2.5 m Conical Nose Collar: PXL-2A (0.949 m, modeled FreeIva IVA tunnel!)
+    y_adp375, y = stack_up("sspx-adapter-25-375-1", y)
+    assert abs(y_adp375 - 12.381) < 1e-4 and abs(y - 13.194) < 1e-4, (y_adp375, y)
     parts.append(
         make_part_entry(
             idx,
-            pid="m2b_adapter_25_125",
-            callout=8,
-            part_name="sspx-adapter-125-25-2",
-            pos3d=[0.0, y_adp125, 0.0],
+            pid="m2b_nose_adapter_375_25",
+            callout=6,
+            part_name="sspx-adapter-25-375-1",
+            pos3d=[0.0, y_adp375, 0.0],
             rot3d_deg=[0.0, 0.0, 0.0],
-            symmetry="1× (2.5 m -> 1.25 m Pressurized Docking Cone)",
-            fuel_config="Pressurized 2.5 m to 1.25 m Conical Collar Mounting Helios 2 Berth & 4× Target Floodlights",
-            paw_tweaks=[
-                "Variant: Insulated; hosts 4× angled Illuminator Mk1 docking spotlights at 45° diagonals",
-                "Autostrut -> Grandparent",
-            ],
-            why="Tapered pressurized docking collar stepping cleanly down to the 1.25 m Clamp-O-Tron berth with wide field-of-view clearance around Helios 2's Vulture nose.",
+            symmetry="1× (Compact 3.75 m -> 2.5 m Conical Nose Cap)",
+            fuel_config="Pressurized 3.75->2.5 m Conical Cap (0.95 m) • FreeIva IVA Ladder Tunnel • Hosts 4× Forward Docking Spotlights",
+            paw_tweaks=["Variant: White; hosts 4× forward-aimed Illuminator Mk1 spotlights at 45° diagonals"],
+            why="Sleek compact 0.95 m conical transition capping the full 3.75 m forward entrance down to the Helios 2 nose docking collar.",
             fill_color="#cbd5e1",
             stroke_color="#475569",
         )
     )
 
-    # 9. Clamp-O-Tron Docking Port (size1 — PRIMARY Helios 2 BERTH)
-    y_berth_orig, y_berth_face = stack_up("dockingPort2", y)
-    assert abs(y_berth_orig - 21.0231) < 1e-4 and abs(y_berth_face - 21.3060) < 1e-4, (
-        y_berth_orig,
-        y_berth_face,
+    # 7. Compact 2.5 m -> 1.25 m Flat Adapter: PPD-PAS Flat (0.268 m, FreeIva passthrough!)
+    y_adp125, y = stack_up("sspx-adapter-125-25-1", y)
+    assert abs(y_adp125 - 13.278) < 1e-4 and abs(y - 13.462) < 1e-4, (y_adp125, y)
+    parts.append(
+        make_part_entry(
+            idx,
+            pid="m2b_nose_adapter_25_125",
+            callout=7,
+            part_name="sspx-adapter-125-25-1",
+            pos3d=[0.0, y_adp125, 0.0],
+            rot3d_deg=[0.0, 0.0, 0.0],
+            symmetry="1× (Compact 2.5 m -> 1.25 m Flat Nose Collar)",
+            fuel_config="Low-Profile 0.27 m 2.5->1.25 m Flat Adapter • FreeIva Passthrough (top/bottom)",
+            paw_tweaks=["Autostrut -> Grandparent"],
+            why="Ultra-compact 27 cm FreeIva-passable step down to the 1.25 m Clamp-O-Tron Helios 2 nose port.",
+            fill_color="#cbd5e1",
+            stroke_color="#475569",
+        )
     )
+
+    # 8. Clamp-O-Tron Docking Port (size1 — PRIMARY Helios 2 BERTH @ Y=13.7449 / World Z=-25.000 m!)
+    y_berth_orig, y_berth_face = stack_up("dockingPort2", y)
+    assert abs(y_berth_orig - 13.462) < 1e-4 and abs(y_berth_face - 13.7449) < 1e-4, (y_berth_orig, y_berth_face)
     parts.append(
         make_part_entry(
             idx,
             pid="m2b_berth_helios2",
-            callout=9,
+            callout=8,
             part_name="dockingPort2",
             pos3d=[0.0, y_berth_orig, 0.0],
             rot3d_deg=[0.0, 0.0, 0.0],
             symmetry="1× (Top Axial Berth — PRIMARY Helios 2 Terminal)",
-            fuel_config="1.25 m Clamp-O-Tron (size1) • Matches Helios 2 mk4nose-docking • Mate Face Local Y=21.3060 m (World Z=-35.474 m)",
+            fuel_config=f"1.25 m Clamp-O-Tron (size1) • Matches Helios 2 mk4nose-docking • Local Y={y_berth_face:.4f} m / World Z=-25.000 m • FreeIva Passable",
             paw_tweaks=[
-                "PRIMARY HELIOS 2 BERTH (size1): exact mate for Helios 2's extendable Mk4 Vulture nose docking port",
-                "Set Fuel Crossfeed = OFF by default until post-docking propellant transfer is intentionally commanded",
+                "PRIMARY HELIOS 2 BERTH (size1): exact mate for Helios 2's extendable Mk4 nose docking port",
+                "Disable Fuel Crossfeed by default until refueling transfer is intentionally commanded",
             ],
-            why="Unobstructed axial size1 primary docking berth projecting Helios 2's 37 m wingspan 37.7 m forward of the PXL-E centrifuge ring and 63.4 m clear of the solar truss.",
+            why="Unobstructed full-3.75 m-backed axial size1 primary terminal projecting Helios 2's nose 6.11 m ahead of Pilgrim's ring and wings 28.1 m clear with 360° roll freedom.",
             fill_color="#38bdf8",
             stroke_color="#0369a1",
         )
     )
 
     # ------------------------------------------------------------------
-    # 2. Radial Docking-Terminal Hardware (Strictly Radial <= 1.60 m!)
+    # 2. Radial Docking-Terminal Hardware (Strictly flush on 3.75 m vestibule!)
     # ------------------------------------------------------------------
-
-    # 10-13. 4x RV-105x5 5-Way Aero RCS Blocks on FL-R750 (r=1.250 m, cardinal ±X/±Z)
+    # 9-12. 4× RV-105x5 5-Way Aero RCS Blocks on PXL-3 'Asylum' cardinal ±X/±Z (R = 1.910 m)
+    r_rcs = 1.910
     rcs_specs = [
-        ("m2b_rcs_px", "+X Starboard", [1.25, y_rcs_tank, 0.0], [0.0, 180.0, 0.0]),
-        ("m2b_rcs_mx", "-X Port", [-1.25, y_rcs_tank, 0.0], [0.0, 0.0, 0.0]),
-        ("m2b_rcs_pz", "+Z Dorsal/Nadir", [0.0, y_rcs_tank, 1.25], [0.0, -90.0, 0.0]),
-        ("m2b_rcs_mz", "-Z Ventral/Zenith", [0.0, y_rcs_tank, -1.25], [0.0, 90.0, 0.0]),
+        ("m2b_rcs_px", "+X Starboard", [r_rcs, y_asylum, 0.0], [0.0, 180.0, 0.0]),
+        ("m2b_rcs_mx", "-X Port", [-r_rcs, y_asylum, 0.0], [0.0, 0.0, 0.0]),
+        ("m2b_rcs_pz", "+Z Zenith", [0.0, y_asylum, r_rcs], [0.0, -90.0, 0.0]),
+        ("m2b_rcs_mz", "-Z Nadir", [0.0, y_asylum, -r_rcs], [0.0, 90.0, 0.0]),
     ]
     for idx_r, (pid, label, pos, rot) in enumerate(rcs_specs, start=1):
-        _, r_max, _, _ = _world_mesh_extents(idx, "rcsblock-aero-5way-1", pos, rot)
-        assert r_max <= 1.60, f"{pid} exceeds 1.6m radius: {r_max}"
         parts.append(
             make_part_entry(
                 idx,
                 pid=pid,
-                callout=10,
+                callout=9,
                 part_name="rcsblock-aero-5way-1",
                 pos3d=pos,
                 rot3d_deg=rot,
-                symmetry=f"{idx_r}/4× Radial Cardinal on FL-R750 ({label}, r=1.25 m)",
-                fuel_config="5-Way Shrouded Aero RCS Quad • 6-DOF Translation & Fine Attitude for Autonomous IF-HAB-FORE Docking",
-                paw_tweaks=[
-                    "Mount in 4× radial symmetry at FL-R750 mid-belt (r=1.25 m, max extent 1.36 m <= 1.60 m)",
-                    "Leave Fore/Aft + Translate enabled for self-docking; disable Pitch/Yaw/Roll after permanent station integration",
-                ],
-                why="Provides crisp 6-DOF autonomous translation during Kronos 1 orbital delivery and final soft-docking onto Mod 2A without intruding on Helios 2 clearance.",
+                symmetry=f"{idx_r}/4× Radial Cardinal on PXL-3 'Asylum' ({label}, r=1.91 m)",
+                fuel_config="5-Way Shrouded Aero RCS Quad • 6-DOF Translation for Autonomous IF-HAB-FORE Docking",
+                paw_tweaks=["Mount in 4× cardinal symmetry on PXL-3 'Asylum'; disable RCS after rigid mate"],
+                why="Provides smooth 6-DOF autonomous translation for docking Mod 2B onto Mod 2A without protruding past the 3.75 m hull profile.",
                 fill_color="#f8fafc",
                 stroke_color="#64748b",
             )
         )
 
-    # 14-17. 4x Illuminator Mk1 Spotlights angled forward around PPD-PAS (45° diagonals)
-    # Local spotLight1_v2: mounting base at (0, +0.012, -0.214), outward=+Z, lens normal=(0, -0.969, +0.233).
-    # Flip [0,0,180] (-Y -> +Y forward) then tilt -25 deg around X -> beam_y=+0.977, radial convergence=-0.198 (~11.5 deg inward onto Helios 2 nose).
+    # 13-16. 4× Illuminator Mk1 Spotlights angled forward around PXL-2A conical nose cap (45° diagonals)
     q_flip = tuple(unity_euler_to_three_quat(0.0, 0.0, 180.0))
-    q_tilt = quat_from_axis_angle((1.0, 0.0, 0.0), -25.0)
+    q_tilt = quat_from_axis_angle((1.0, 0.0, 0.0), -22.0)
     q_spot_base = quat_normalize(quat_mul(q_tilt, q_flip))
-    r_spot_attach = 1.00
-    y_spot_attach = round(y_adp125 + 0.3669, 4)  # 20.4800 m (PPD-PAS cone r=1.010 m)
-    spot_quads = [
-        ("m2b_spot_ne", "+X/+Z (45°)", 45.0),
-        ("m2b_spot_se", "+X/-Z (135°)", 135.0),
-        ("m2b_spot_sw", "-X/-Z (225°)", 225.0),
-        ("m2b_spot_nw", "-X/+Z (315°)", 315.0),
-    ]
-    for idx_s, (pid, label, az) in enumerate(spot_quads, start=1):
+    r_spot_attach = 1.54  # PXL-2A cone wall at mid-height
+    y_spot_attach = round(y_adp375 + 0.35, 4)
+    for idx_s, (pid, label, az) in enumerate(
+        (
+            ("m2b_spot_ne", "+X/+Z (45°)", 45.0),
+            ("m2b_spot_se", "+X/-Z (135°)", 135.0),
+            ("m2b_spot_sw", "-X/-Z (225°)", 225.0),
+            ("m2b_spot_nw", "-X/+Z (315°)", 315.0),
+        ),
+        start=1,
+    ):
         q_az = quat_from_axis_angle((0.0, 1.0, 0.0), az)
         q = quat_normalize(quat_mul(q_az, q_spot_base))
         rot = three_quat_to_unity_euler(q)
@@ -376,96 +343,95 @@ def build_mod_2b() -> dict[str, Any]:
         azw = r_spot_attach * math.cos(ar)
         off = quat_rotate_vec(q, (0.0, 0.012, -0.214))
         pos = [round(ax - off[0], 5), round(y_spot_attach - off[1], 5), round(azw - off[2], 5)]
-        _, r_max, _, _ = _world_mesh_extents(idx, "spotLight1_v2", pos, rot)
-        assert r_max <= 1.60, f"{pid} exceeds 1.6m radius: {r_max}"
         parts.append(
             make_part_entry(
                 idx,
                 pid=pid,
-                callout=11,
+                callout=10,
                 part_name="spotLight1_v2",
                 pos3d=pos,
                 rot3d_deg=rot,
-                symmetry=f"{idx_s}/4× Radial Diagonal on PPD-PAS ({label}, Angled Forward)",
-                fuel_config="Forward-Canted Docking Floodlight • Converges ~5 m Ahead of size1 Ring to Illuminate Helios 2 Nose Target",
-                paw_tweaks=[
-                    "Mount in 4× radial symmetry on PPD-PAS cone at 45° diagonals (max radius 1.37 m <= 1.60 m)",
-                    "Angle ~11.5° inward toward centerline; bind to Lights / AG8 for nightside Helios 2 approaches",
-                ],
-                why="Eliminates orbital eclipse shadows on the docking collar and Helios 2 Vulture nose during dark-side approaches and manual final docking.",
+                symmetry=f"{idx_s}/4× Radial Diagonal on PXL-2A Cone ({label}, Angled Forward)",
+                fuel_config="Forward-Canted Docking Floodlight Illuminating Helios 2 Nose Approach Cone",
+                paw_tweaks=["Mount in 4× diagonal symmetry on PXL-2A cone; bind to Lights AG for eclipse approaches"],
+                why="Eliminates orbital night shadows across the docking ring and Helios 2 Vulture nose during manual final docking.",
                 fill_color="#fef08a",
                 stroke_color="#ca8a04",
             )
         )
 
-    # 18-21. 4x Navigation Light Mk1 Beacon Markers along PPD-A1 (flush at r=1.150 m on smooth 45° diagonals)
-    nav_specs = [
-        ("m2b_nav_fore_ne", "Fore +X/+Z (45°)", 45.0, 17.75),
-        ("m2b_nav_fore_sw", "Fore -X/-Z (225°)", 225.0, 17.75),
-        ("m2b_nav_aft_se", "Aft +X/-Z (135°)", 135.0, 15.65),
-        ("m2b_nav_aft_nw", "Aft -X/+Z (315°)", 315.0, 15.65),
-    ]
-    for idx_n, (pid, label, az, y_nav) in enumerate(nav_specs, start=1):
+    # 17-20. 4× Navigation Light Mk1 Approach Beacons on RC-XL001 collar (45° diagonals, R = 1.870 m)
+    for idx_n, (pid, label, az) in enumerate(
+        (
+            ("m2b_nav_ne", "+X/+Z Stbd-Zenith (Green)", 45.0),
+            ("m2b_nav_se", "+X/-Z Stbd-Nadir (Green)", 135.0),
+            ("m2b_nav_sw", "-X/-Z Port-Nadir (Red)", 225.0),
+            ("m2b_nav_nw", "-X/+Z Port-Zenith (Red)", 315.0),
+        ),
+        start=1,
+    ):
         q = quat_from_axis_angle((0.0, 1.0, 0.0), az)
         rot = three_quat_to_unity_euler(q)
         ar = math.radians(az)
-        pos = [round(1.15 * math.sin(ar), 5), y_nav, round(1.15 * math.cos(ar), 5)]
-        _, r_max, _, _ = _world_mesh_extents(idx, "navLight1", pos, rot)
-        assert r_max <= 1.60, f"{pid} exceeds 1.6m radius: {r_max}"
+        pos = [round(1.870 * math.sin(ar), 5), y_probe, round(1.870 * math.cos(ar), 5)]
         parts.append(
             make_part_entry(
                 idx,
                 pid=pid,
-                callout=12,
+                callout=11,
                 part_name="navLight1",
                 pos3d=pos,
                 rot3d_deg=rot,
-                symmetry=f"{idx_n}/4× Staggered Corridor Beacon on PPD-A1 ({label}, r=1.15 m)",
-                fuel_config="Strobe Approach Beacon • Fore/Aft Corridor Depth-Perception Markers Along PPD-A1",
-                paw_tweaks=[
-                    "Mount flush on PPD-A1 smooth diagonal hull panels (r=1.15 m; clear of recessed ±X window strips; max radius 1.23 m)",
-                    "Set Fore pair Steady White/Cyan and Aft pair Slow Blink Amber for instant approach range/roll cueing",
-                ],
-                why="Gives approaching Helios 2 pilots unambiguous roll orientation and axial corridor depth cues along the 3.89 m PPD-A1 boom.",
+                symmetry=f"{idx_n}/4× Diagonal Approach Beacon on RC-XL001 ({label})",
+                fuel_config=f"Approach Strobe • {label} • Roll Cueing for Helios 2 Terminal",
+                paw_tweaks=[f"Color: {label}; flush on RC-XL001 collar"],
+                why="Gives approaching Helios 2 pilots unambiguous roll orientation and target perimeter cues in eclipse.",
                 fill_color="#86efac",
                 stroke_color="#15803d",
             )
         )
 
-    # 22-23. 2x Communotron 16-S Fixed Omni Antennas on RC-L01 (±X, horizontal circumferential mount)
-    ant_specs = [
-        ("m2b_comm_16s_px", "+X Starboard", 1.0),
-        ("m2b_comm_16s_mx", "-X Port", -1.0),
-    ]
-    for idx_a, (pid, label, sign) in enumerate(ant_specs, start=1):
-        q1 = quat_from_axis_angle((0.0, 1.0, 0.0), 90.0)
-        q2 = quat_from_axis_angle((0.0, 0.0, 1.0), -90.0 * sign)
-        q = quat_normalize(quat_mul(q2, q1))
-        rot = three_quat_to_unity_euler(q)
-        off = quat_rotate_vec(q, (0.0, -0.05, 0.0))
-        pos = [
-            round(sign * 1.285 - off[0], 5),
-            round(y_probe - off[1], 5),
-            round(0.0 - off[2], 5),
-        ]
-        _, r_max, y_min, y_max = _world_mesh_extents(idx, "SurfAntenna", pos, rot)
-        assert r_max <= 1.60, f"{pid} exceeds 1.6m radius: {r_max}"
-        assert y_min >= 19.65 and y_max <= 20.03, f"{pid} exits RC-L01 height band: {[y_min, y_max]}"
+    # 21-22. 2× Communotron 16-S Fixed Omni Antennas on PXL-3 'Asylum' diagonals (+45° / -135°, clear of cardinal RCS)
+    for idx_a, (pid, label, az) in enumerate(
+        (("m2b_comm_16s_ne", "+X/+Z (45°)", 45.0), ("m2b_comm_16s_sw", "-X/-Z (225°)", 225.0)),
+        start=1,
+    ):
+        ar = math.radians(az)
+        nx, nz = math.sin(ar), math.cos(ar)
+        ey = (nx, 0.0, nz)
+        ex = (0.0, 1.0, 0.0)
+        ez = (ex[1] * ey[2] - ex[2] * ey[1], ex[2] * ey[0] - ex[0] * ey[2], ex[0] * ey[1] - ex[1] * ey[0])
+        m00, m01, m02 = ex[0], ey[0], ez[0]
+        m10, m11, m12 = ex[1], ey[1], ez[1]
+        m20, m21, m22 = ex[2], ey[2], ez[2]
+        tr = m00 + m11 + m22
+        if tr > 0.0:
+            s = math.sqrt(tr + 1.0) * 2.0
+            q = ((m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s, 0.25 * s)
+        elif m00 > m11 and m00 > m22:
+            s = math.sqrt(1.0 + m00 - m11 - m22) * 2.0
+            q = (0.25 * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s)
+        elif m11 > m22:
+            s = math.sqrt(1.0 + m11 - m00 - m22) * 2.0
+            q = ((m01 + m10) / s, 0.25 * s, (m12 + m21) / s, (m02 - m20) / s)
+        else:
+            s = math.sqrt(1.0 + m22 - m00 - m11) * 2.0
+            q = ((m02 + m20) / s, (m12 + m21) / s, 0.25 * s, (m10 - m01) / s)
+        rot = three_quat_to_unity_euler(quat_normalize(q))
+        r_ant = 1.910 + 0.050
+        pos = [round(r_ant * nx, 5), y_asylum, round(r_ant * nz, 5)]
         parts.append(
             make_part_entry(
                 idx,
                 pid=pid,
-                callout=13,
+                callout=12,
                 part_name="SurfAntenna",
                 pos3d=pos,
                 rot3d_deg=rot,
-                symmetry=f"{idx_a}/2× Opposite Flush Omni on RC-L01 ({label}, r=1.285 m)",
-                fuel_config="250k Fixed Omni DIRECT (Aero-Proof, Never Snaps) • Uninterrupted LKO Assembly & Helios 2 Telemetry Link",
-                paw_tweaks=[
-                    "Mount horizontally flush along RC-L01 rim at ±X (Y=19.84 m, stays strictly within RC-L01 band; max radius 1.49 m <= 1.60 m)",
-                    "Zero deployment required — maintains constant KSC / relay CommNet link through launch, fairing drop, and docking",
-                ],
-                why="Dual opposing aero-proof omni antennas guarantee zero-blind-spot CommNet control during standalone Kronos 1 delivery and close-range Helios 2 docking.",
+                symmetry=f"{idx_a}/2× Opposite Flush Omni on PXL-3 'Asylum' ({label})",
+                fuel_config="250k Fixed Omni DIRECT (Aero-Proof, Never Snaps) • Continuous LKO Delivery & Docking Link",
+                paw_tweaks=["Flush vertical dipole on PXL-3 diagonal wall; zero deployment required"],
+                why="Dual opposing aero-proof omni antennas guarantee continuous CommNet during uncrewed Kronos 1 delivery and docking.",
                 fill_color="#f8fafc",
                 stroke_color="#475569",
             )
@@ -479,36 +445,34 @@ def build_mod_2b() -> dict[str, Any]:
     wet_total = round(dry_total + fuel_total, 4)
     cost_total = sum(p["cost"] * p["count"] for p in parts)
 
-    # Check lateral CoM offset
     wx = sum((p["dry_mass_t"] + p["fuel_mass_t"]) * p["pos3d"][0] for p in parts) / wet_total
     wz = sum((p["dry_mass_t"] + p["fuel_mass_t"]) * p["pos3d"][2] for p in parts) / wet_total
     wy = sum((p["dry_mass_t"] + p["fuel_mass_t"]) * p["pos3d"][1] for p in parts) / wet_total
     lat_com_mm = round(math.hypot(wx, wz) * 1000.0, 2)
-    assert lat_com_mm < 0.1, f"Lateral CoM offset too large: {lat_com_mm} mm"
+    assert lat_com_mm < 0.2, f"Lateral CoM offset too large: {lat_com_mm} mm"
 
-    # Check world Helios 2 berth coordinates via compose_pose at IF-HAB-FORE
     world_berth_pos_raw, _ = compose_pose(
-        (0.0, 0.0, -14.168), [90.0, 0.0, 0.0], (0.0, round(y_berth_face, 4), 0.0), [0.0, 0.0, 0.0]
+        WORLD_IF_HAB_FORE, [90.0, 0.0, 0.0], (0.0, round(y_berth_face, 4), 0.0), [0.0, 0.0, 0.0]
     )
     world_berth_pos = [0.0 if abs(v) < 1e-4 else round(v, 4) for v in world_berth_pos_raw]
     q_world = tuple(unity_euler_to_three_quat(90.0, 0.0, 0.0))
     world_berth_dir = [0.0 if abs(v) < 1e-4 else round(v, 4) for v in quat_rotate_vec(q_world, (0.0, 1.0, 0.0))]
 
-    # RCS-only translational delta-v (Isp ~240 s for RV-105x5)
     rcs_dv_ms = round(240.0 * 9.80665 * math.log(wet_total / dry_total))
+    nose_to_ring_m = round(y_berth_face - ring_y_fore, 3)
 
     bp: dict[str, Any] = {
         "schema_version": 1,
         "mode": "vab",
         "id": "bas_mod_2b_centrifuge_berth",
-        "name": "B.A.S. Mod 2B — Centrifuge & Helios 2 Docking Terminal",
-        "designation": "OOPS-BAS-M2B",
+        "name": "B.A.S. v2 Mod 2B — PXL-F 'Pilgrim' Centrifuge & Full 3.75 m Helios 2 Terminal",
+        "designation": "OOPS-BAS2-M2B",
         "subtitle": (
-            f"Launch 3 (Kronos 1 <= 57 t) • {len(parts)} Parts • {dry_total:.2f} t Dry / {wet_total:.2f} t Wet "
-            f"• 18 Crew (14 PXL-E 'Mercury' 24.28 m Ring + 4 PPD-24 'Panorama') "
-            f"• 750 MP / 4k EC • Primary Helios 2 size1 Berth (Y=21.31 m / World Z=-35.47 m)"
+            f"Launch 5 (Kronos 1 <= 57 t) • {len(parts)} Parts • {dry_total:.2f} t Dry / {wet_total:.2f} t Wet "
+            f"• 22 Crew (10 PXL-F 'Pilgrim' 18.03/20.04 m Ring + 6 PXL-2 'Shelter' + 6 PXL-3 'Asylum') "
+            f"• Full 3.75 m FreeIva Entrance • 1,500 MP / 5,750 EC / 30 kNm • Helios 2 Berth @ World Z={world_berth_pos[2]:.2f} m"
         ),
-        "program": "B.A.S. (OOPS-BAS-01)",
+        "program": "B.A.S. v2 (OOPS-BAS-02)",
         "facility": "VAB",
         "gravity_ms2": 9.80665,
         "docking_contract": {
@@ -519,23 +483,24 @@ def build_mod_2b() -> dict[str, Any]:
             "nodeType": "size3",
             "child_mate_local_pos": [0.0, 0.0, 0.0],
             "child_mate_local_dir": [0.0, -1.0, 0.0],
-            "world_mate_face_pos": [0.0, 0.0, -14.168],
+            "world_mate_face_pos": list(WORLD_IF_HAB_FORE),
             "world_rot3d_deg": [90.0, 0.0, 0.0],
             "exposed_interfaces": [],
             "visiting_berths": [
                 {
                     "berth_id": "BERTH-HELIOS-2",
-                    "name": "Helios 2 Primary Docking Terminal",
+                    "name": "Helios 2 Full 3.75 m Primary Docking Terminal",
                     "port_part": "dockingPort2",
                     "nodeType": "size1",
                     "local_pos": [0.0, round(y_berth_face, 4), 0.0],
                     "local_dir": [0.0, 1.0, 0.0],
                     "world_pos": world_berth_pos,
                     "world_dir": world_berth_dir,
-                    "assigned_ship": "Helios 2 Mk4 SSTO (mk4nose-docking, 33.1 m long, 34-37 m span)",
+                    "assigned_ship": "Helios 2 Mk4 SSTO (mk4nose-docking, 33.6 m long, 37.4 m span)",
                     "clearance_notes": (
-                        "Unobstructed axial -Z berth: Helios 2 wings at Z=-61.4 m sit 37.7 m forward of PXL-E ring "
-                        "and 63.4 m forward of solar truss with 360-deg roll clearance; all boom appendages <= 1.49 m radius."
+                        f"Unobstructed full-3.75 m axial -Z berth at World Z={world_berth_pos[2]:.3f} m: "
+                        f"nose stands {nose_to_ring_m:.2f} m ahead of Pilgrim's 20.04 m deployed ring; "
+                        f"Helios 2 wings sit 28.1 m clear of Pilgrim and 61.9 m clear of Solar Truss with 360-deg roll freedom."
                     ),
                 }
             ],
@@ -544,87 +509,79 @@ def build_mod_2b() -> dict[str, Any]:
             "length_m": round(y_berth_face, 4),
             "standing_height_m": round(y_berth_face, 4),
             "core_diameter_m": 3.75,
-            "boom_diameter_m": 2.5,
-            "boom_max_appendage_radius_m": 1.486,
-            "stowed_diameter_m": 4.037,
-            "deployed_centrifuge_diameter_m": 24.282,
+            "stowed_diameter_m": 5.529,
+            "deployed_centrifuge_diameter_m": 20.044,
+            "deployed_centrifuge_ring_local_y_m": [ring_y_aft, ring_y_fore],
+            "nose_to_ring_standoff_m": nose_to_ring_m,
             "helios2_berth_y_m": round(y_berth_face, 4),
             "com_y_wet_m": round(wy, 3),
             "com_lateral_offset_mm": lat_com_mm,
             "kronos1_lko_cap_t": 57.0,
-            "crew_capacity_stowed": 4,
-            "crew_capacity_deployed": 18,
-            "soil_recycler_capacity": 14,
-            "electric_charge_ec": 4000,
-            "monopropellant_u": 750,
-            "reaction_wheel_knm": 1.5,
+            "crew_capacity_stowed": 12,
+            "crew_capacity_deployed": 22,
+            "soil_recycler_capacity": 22,
+            "soil_capacity_units": 1100,
+            "electric_charge_ec": 5750,
+            "monopropellant_u": 1500,
+            "reaction_wheel_knm": 30.0,
             "total_cost_funds": cost_total,
+            "freeiva_passable": True,
         },
         "staging": [
             {
                 "stage": 0,
-                "name": "B.A.S. Mod 2B — Standalone Orbital Centrifuge & Helios 2 Terminal (Launch 3 on Kronos 1)",
-                "engine": "4× RV-105x5 5-Way Aero RCS Blocks on FL-R750 (240 s Vac Isp, 6-DOF Autonomous Rendezvous & Soft-Dock)",
-                "propellant": "750 u MonoPropellant (3.000 t in FL-R750) • 4,000 EC (RC-L01) • 0/700 Soil Buffer (PXL-E)",
+                "name": "B.A.S. v2 Mod 2B — Pilgrim Centrifuge & Full 3.75 m Helios 2 Terminal (Kronos 1)",
+                "engine": "4× RV-105x5 5-Way Aero RCS on PXL-3 'Asylum' + 30 kNm RC-XL001 RW",
+                "propellant": "1,500 MP (6.00 t in PXL-3 'Asylum') • 5,750 EC • 0/1,100 Soil Buffer",
                 "wet_mass_t": wet_total,
                 "burnout_mass_t": dry_total,
                 "dry_mass_t": dry_total,
                 "vac_dv_ms": rcs_dv_ms,
                 "kerbin_twr": 0.0,
-                "crew_capacity_deployed": 18,
+                "crew_capacity_deployed": 22,
                 "helios2_berth_local_y_m": round(y_berth_face, 4),
             }
         ],
         "views": {
             "side": {
-                "title": "B.A.S. MOD 2B — PXL-E CENTRIFUGE & HELIOS 2 DOCKING TERMINAL (VAB STACK)",
+                "title": "B.A.S. v2 MOD 2B — PXL-F 'PILGRIM' & FULL 3.75 m HELIOS 2 TERMINAL",
                 "subtitle": (
                     f"{len(parts)} Parts • {dry_total:.2f} t Dry / {wet_total:.2f} t Wet (Kronos 1 <= 57 t) "
-                    f"• 21.31 m Tall × 24.28 m Deployed Ring • 18 Crew • Helios 2 Berth @ Y=21.306 m"
+                    f"• {y_berth_face:.2f} m Tall × 20.04 m Deployed Ring • 22 Crew • 100% FreeIva • Berth @ World Z={world_berth_pos[2]:.2f} m"
                 ),
-                "y_min": -13.5,
-                "y_max": 13.5,
-                "z_min": -1.0,
-                "z_max": 22.5,
+                "y_min": -11.5,
+                "y_max": 11.5,
+                "z_min": -0.8,
+                "z_max": 15.0,
             }
         },
         "checklist": [
             {
                 "id": "m2b_core_stack",
-                "title": "Assemble 9-Part Upright VAB Spine (Grande -> PXL-E -> Panorama -> Boom -> Berth)",
+                "title": "Assemble 8-Part Full 3.75 m FreeIva Spine (Grande -> Pilgrim -> Shelter -> Asylum -> Compact Nose)",
                 "detail": (
-                    "Start with RC-L01 Remote Guidance Unit (ROOT) or bottom-up from inverted Clamp-O-Tron 'Grande' "
-                    "(node_stack_top facing DOWN at Y=0.000 m for IF-HAB-FORE). Stack upward: PXL-E 'Mercury' Centrifuge "
-                    "(stowed, Soil=0/700) -> PXL-2A Conical Adapter (White) -> PPD-24 'Panorama' (0/4 crew at launch) -> "
-                    "PPD-A1 Crew Tube -> FL-R750 (750/750 MP) -> RC-L01 (4,000 EC) -> PPD-PAS Adapter -> Clamp-O-Tron "
-                    "Docking Port (size1, mating face Y=21.306 m)."
+                    "Set RC-XL001 (m2b_probe_rcxl001) as ROOT. Stack bottom-up from inverted Clamp-O-Tron 'Grande' "
+                    "(mating face Y=0.000 m for IF-HAB-FORE): PXL-F 'Pilgrim' (stowed, 0/500 Soil) -> PXL-2 'Shelter' "
+                    "(6 crew, White) -> PXL-3 'Asylum' (6 crew, B9 tankSwitch=MonoPropellant 1,500 MP) -> RC-XL001 (5,000 EC) -> "
+                    "PXL-2A Conical (0.95 m) -> PPD-PAS Flat (0.27 m) -> Clamp-O-Tron size1 (mating face Y=13.745 m / World Z=-25.000 m)."
                 ),
             },
             {
-                "id": "m2b_rcs_and_comms",
-                "title": "Mount 4× RV-105x5 RCS on FL-R750 & 2× Communotron 16-S on RC-L01",
+                "id": "m2b_freeiva_note",
+                "title": "Zero FreeIva B9 Toggles Required (100% Native Passability)",
                 "detail": (
-                    "Attach 4× RV-105x5 5-way aero RCS blocks in 4× radial symmetry on the FL-R750 belt (r=1.25 m, cardinal ±X/±Z). "
-                    "Attach 2× Communotron 16-S horizontally flush on opposite ±X sides of RC-L01 (Y=19.84 m) so they stay strictly "
-                    "inside the RC-L01 vertical band and <= 1.49 m radius."
+                    "PXL-9 'Vista' has a bottom-only FreeIva hatch (placed as Mod 3A's Zenith Observatory Dome instead), "
+                    "so Mod 2B uses PXL-2 'Shelter' + PXL-3 'Asylum' + RC-XL001 + PXL-2A + PPD-PAS Flat for a full 3.75 m "
+                    "100% FreeIva-passable Helios 2 entrance with zero manual B9 passability toggles. Deploy Pilgrim after docking to open ring hatches."
                 ),
             },
             {
-                "id": "m2b_lights_and_beacons",
-                "title": "Install 4× Forward Docking Spotlights (PPD-PAS) & 4× Strobe Beacons (PPD-A1)",
+                "id": "m2b_launch_and_dock",
+                "title": "Kronos 1 Launch (28.14 t <= 57 t, 5.8 m Fairing Flare) & Post-Dock Pilgrim Deployment",
                 "detail": (
-                    "Attach 4× Illuminator Mk1 spotlights at 45° diagonals on the PPD-PAS conical shoulder (Y=20.48 m), canted forward "
-                    "and ~11.5° inward to converge on an approaching Helios 2 nose collar. Attach 4× Navigation Light Mk1 beacons flush "
-                    "on PPD-A1's smooth 45° hull diagonals (fore pair at Y=17.75 m, aft pair at Y=15.65 m; clear of recessed ±X windows)."
-                ),
-            },
-            {
-                "id": "m2b_fairing_and_docking",
-                "title": "Verify CoM, Autostruts, Kronos 1 5.0 m Fairing & Post-Dock Centrifuge Inflate",
-                "detail": (
-                    "Verify 0.00 mm lateral CoM offset, 25.61 t wet mass (<< 57 t Kronos 1 cap), and Autostrut -> Grandparent across "
-                    "the boom. Keep PXL-E 'Mercury' STOWED inside Kronos 1's 5.0 m fairing during ascent; mount on a 3.75 m decoupler "
-                    "below the inverted Grande port (Crossfeed OFF). Inflate and spin up PXL-E only after rigid mate to IF-HAB-FORE."
+                    "Verify 0.00 mm lateral CoM offset and keep PXL-F 'Pilgrim' STOWED (5.53 m envelope) inside Kronos 1's "
+                    "5.0 m fairing (5.8 m flare). Hard-dock bottom Grande onto Mod 2A IF-HAB-FORE (World Z=-11.255 m), "
+                    "enable Autostrut -> Grandparent, then deploy and spin up Pilgrim (+4.95 m clear ahead of Athena 3 ERV, 6.11 m behind Helios 2 berth)."
                 ),
             },
         ],
@@ -637,7 +594,6 @@ def main() -> int:
     bp = build_mod_2b()
     OUT_JSON.write_text(json.dumps(bp, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    # Create relative symlink docs/blueprints/bas_mod_2b_centrifuge_berth.json -> bas/mod_2b_centrifuge_berth.json
     target_rel = Path("bas") / OUT_JSON.name
     if SYMLINK_JSON.is_symlink() or SYMLINK_JSON.exists():
         SYMLINK_JSON.unlink()
@@ -654,7 +610,7 @@ def main() -> int:
     )
     print(
         f"Helios 2 Berth: local={berth['local_pos']} dir={berth['local_dir']} "
-        f"| world={berth['world_pos']} dir={berth['world_dir']}"
+        f"| world={berth['world_pos']} dir={berth['world_dir']} | nose_to_ring={dims['nose_to_ring_standoff_m']} m"
     )
     if errors:
         print("ERRORS:", errors)

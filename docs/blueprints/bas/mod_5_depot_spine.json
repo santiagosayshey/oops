@@ -91,8 +91,8 @@
     "core_diameter_m": 3.75,
     "manifold_span_m": 5.722,
     "hub_local_y_m": 19.128,
-    "hub_world_z_m": 27.573,
-    "aft_face_world_z_m": 29.918,
+    "hub_world_z_m": 36.381,
+    "aft_face_world_z_m": 38.726,
     "dry_mass_t": 30.356,
     "launch_dry_lfo_mass_t": 36.96,
     "launch_half_lfo_mass_t": 108.96,
@@ -473,7 +473,7 @@
       "cost": 7200,
       "z_com_m": 19.128,
       "resources": {},
-      "fuel_config": "3.75m Structural Hub @ local Y=19.128m (World Z=+27.573m \u2014 25.6m aft of Solar Truss)",
+      "fuel_config": "3.75m Structural Hub @ local Y=19.128m (World Z=+36.381m \u2014 21.5m aft of Solar Truss)",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
@@ -506,7 +506,7 @@
         "Hosts 3\u00d7 PXL-AR + Grande ports at 120\u00b0 azimuths (ALL 90\u00b0 perpendicular to spine)",
         "Set Rigid Attachment ON for all 3 radial PXL-AR collars"
       ],
-      "why": "Rigid 3.75m manifold hub anchoring the 3 orthogonal 90-deg propellant arms (LFO, LH2, CH4+MP) 25.6 m aft of the solar truss."
+      "why": "Rigid 3.75m manifold hub anchoring the 3 orthogonal 90-deg propellant arms (LFO, LH2, CH4+MP) 21.5 m aft of the solar truss."
     },
     {
       "id": "dock_aft_axial",
@@ -515,7 +515,7 @@
       "title": "Clamp-O-Tron Docking Port 'Grande'",
       "category": "Coupling",
       "tech_node": "metaMaterials",
-      "symmetry": "1\u00d7 (Aft Axial Trunk Port \u2014 IF-DEPOT-AFT)",
+      "symmetry": "1\u00d7 (Unobstructed Aft Axial Trunk Port \u2014 IF-DEPOT-AFT)",
       "count": 1,
       "dry_mass_t": 0.45,
       "fuel_mass_t": 0.0,
@@ -523,7 +523,7 @@
       "cost": 1850,
       "z_com_m": 21.22,
       "resources": {},
-      "fuel_config": "3.75m size3 Axial Expansion / Super-Heavy Tanker Berth (World Z=+29.918m)",
+      "fuel_config": "3.75m size3 Dead-Center Axial Trunk (World Z=+38.726m) \u2014 Reserved for Future Dockable Tug",
       "control_axis": null,
       "is_cargo_door": false,
       "is_internal": false,
@@ -553,9 +553,9 @@
         ]
       },
       "paw_tweaks": [
-        "Disable Crossfeed until refueling; unobstructed aft +Z corridor for giant axial tankers or shipyard"
+        "Disable Crossfeed until refueling; keep dead-center +Z trunk 100% unobstructed for future dockable tug or axial expansion"
       ],
-      "why": "Exposes a full 3.75m axial trunk port at the aft end of the depot for super-heavy tankers or future shipyard expansion."
+      "why": "Exposes an unobstructed dead-center 3.75 m Grande trunk port at the aft end of the depot for a future dockable tug."
     },
     {
       "id": "arm_a_pxl_ar",
