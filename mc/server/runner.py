@@ -162,6 +162,7 @@ class _ManagedRun:
     base_no_warp: bool
     base_verbose: bool
     base_dry_run: bool
+    photo_run_id: str = ""
     proc: subprocess.Popen[str] | None = None
     generation: int = 0
     log_seq: int = 0
@@ -371,6 +372,24 @@ class RunManager:
                 if not mr.info.closed and mr.info.status in ("RUNNING", "HANDOVER")
             )
 
+    def active_photo_run_id(self) -> str | None:
+        """Return the screenshot folder ID for the active mission run (RUNNING > HANDOVER > MANUAL)."""
+        priority = {"RUNNING": 3, "HANDOVER": 2, "MANUAL": 1}
+        best: tuple[int, float, str] | None = None
+        with self._lock:
+            for rid in self._run_order:
+                mr = self._runs.get(rid)
+                if mr is None or mr.info.closed:
+                    continue
+                rank = priority.get(mr.info.status, 0)
+                if rank <= 0:
+                    continue
+                photo_id = mr.photo_run_id or mr.info.run_id
+                cand = (rank, mr.info.started_at, photo_id)
+                if best is None or cand > best:
+                    best = cand
+        return best[2] if best is not None else None
+
     def get_logs(
         self,
         run_id: str,
@@ -523,6 +542,8 @@ class RunManager:
         else:
             env["PYTHONPATH"] = root_str
         env["OOPS_LOG_PATH"] = str(log_path)
+        if mr.photo_run_id:
+            env["OOPS_PHOTO_RUN_ID"] = mr.photo_run_id
         env["NO_COLOR"] = "1"
 
         proc = subprocess.Popen(
@@ -637,7 +658,8 @@ class RunManager:
             rel_under_missions = script_abs.resolve().relative_to(MISSIONS_DIR.resolve()).as_posix()
             display_name = self._mission_display_name(rel_under_missions)
             safe_stem = self._safe_log_stem(script_abs)
-            log_path = RUN_LOGS_DIR / f"{stamp}_{safe_stem}_{run_id}.log"
+            photo_run_id = f"{stamp}_{safe_stem}_{run_id}"
+            log_path = RUN_LOGS_DIR / f"{photo_run_id}.log"
             flags = self._build_flags(
                 from_step=req.from_step,
                 no_warp=req.no_warp,
@@ -670,6 +692,7 @@ class RunManager:
                 base_no_warp=req.no_warp,
                 base_verbose=req.verbose,
                 base_dry_run=req.dry_run,
+                photo_run_id=photo_run_id,
                 last_step=req.from_step,
             )
             self._runs[run_id] = mr

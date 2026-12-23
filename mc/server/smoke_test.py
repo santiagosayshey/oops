@@ -540,7 +540,14 @@ def main() -> int:
         assert cdata["source"] in ("live", "save", "unavailable")
 
         telem = client.get("/api/telemetry")
-        assert telem.status_code == 200 and telem.json()["type"] == "telemetry"
+        assert telem.status_code == 200
+        tdata = telem.json()
+        assert tdata["type"] == "telemetry"
+        for key in ("ut", "rails_warp", "physics_warp", "physics_warp_factor", "trail_delta", "trail_seq", "trail_reset"):
+            assert key in tdata, f"Missing V6 TelemetryMessage key: {key}"
+
+        photo_off = client.post("/api/photo", json={"label": "smoke"})
+        assert photo_off.status_code == 409, f"Expected 409 when kRPC offline, got {photo_off.status_code}"
 
         missions = client.get("/api/missions")
         assert missions.status_code == 200 and isinstance(missions.json(), list)
@@ -633,6 +640,8 @@ def main() -> int:
         with client.websocket_connect("/ws/telemetry") as ws_t:
             msg_t = ws_t.receive_json()
             assert msg_t["type"] == "telemetry"
+            assert msg_t["trail_reset"] is True
+            assert "trail_delta" in msg_t and "trail_seq" in msg_t
 
         with client.websocket_connect("/ws/runs") as ws_r:
             msg_r = ws_r.receive_json()

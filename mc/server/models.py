@@ -1,4 +1,4 @@
-"""Frozen Pydantic API & WebSocket contract for OOPS Mission Control V5."""
+"""Frozen Pydantic API & WebSocket contract for OOPS Mission Control V6."""
 
 from __future__ import annotations
 
@@ -51,6 +51,7 @@ class ResourceLevel(BaseModel):
 
 class TrajectoryPoint(BaseModel):
     t: float
+    ut: float = 0.0
     lat: float
     lon: float
     alt_asl: float
@@ -60,16 +61,27 @@ class TrajectoryPoint(BaseModel):
     heading: float = 0.0
     roll: float = 0.0
     throttle: float = 0.0
-    # Local ENU offset (meters) relative to track origin for direct 3D rendering
+    # Local ENU offset (meters) relative to track origin for legacy/tactical 3D rendering
     x: float = 0.0
     y: float = 0.0
     z: float = 0.0
+    # Inertial position [x, y, z] (meters) in body.non_rotating_reference_frame
+    pos_inertial: list[float] = Field(default_factory=lambda: [0.0, 0.0, 0.0])
+
+
+class NextOrbitSnapshot(BaseModel):
+    body: str
+    pe_m: float = 0.0
+    ap_m: float | None = None
+    time_to_soi_s: float = 0.0
+    inc_deg: float = 0.0
 
 
 class VesselTelemetry(BaseModel):
     name: str
     body: str
     body_radius_m: float = 600000.0
+    body_rotation_angle: float = 0.0
     situation: str
     biome: str = ""
     met_s: float = 0.0
@@ -88,6 +100,19 @@ class VesselTelemetry(BaseModel):
     time_to_periapsis_s: float = 0.0
     inclination_deg: float = 0.0
     eccentricity: float = 0.0
+    # Keplerian orbital elements & next SOI patch
+    sma_m: float = 0.0
+    ecc: float = 0.0
+    inc_deg: float = 0.0
+    lan_deg: float = 0.0
+    argp_deg: float = 0.0
+    ta_rad: float = 0.0
+    ma_rad: float = 0.0
+    next_orbit: NextOrbitSnapshot | None = None
+    # Inertial kinematics in body.non_rotating_reference_frame
+    pos_inertial: list[float] = Field(default_factory=lambda: [0.0, 0.0, 0.0])
+    vel_inertial: list[float] = Field(default_factory=lambda: [0.0, 0.0, 0.0])
+    rot_inertial: list[float] = Field(default_factory=lambda: [0.0, 0.0, 0.0, 1.0])
     # Performance & attitude
     stage_dv_ms: float | None = None
     total_dv_ms: float | None = None
@@ -103,7 +128,7 @@ class VesselTelemetry(BaseModel):
     # Geo
     lat_deg: float = 0.0
     lon_deg: float = 0.0
-    # Local ENU offset (meters) relative to trail origin for 10 Hz 3D pose streaming
+    # Local ENU offset (meters) relative to trail origin for legacy 3D pose streaming
     pos_x: float = 0.0
     pos_y: float = 0.0
     pos_z: float = 0.0
@@ -122,14 +147,20 @@ class FlightGuidanceStatus(BaseModel):
 class TelemetryMessage(BaseModel):
     type: Literal["telemetry"] = "telemetry"
     ts: float
+    ut: float = 0.0
     connected: bool
     scene: str = "offline"
     warp_factor: int = 1
+    rails_warp: int = 0
     physics_warp: bool = False
+    physics_warp_factor: int = 0
     career: CareerSnapshot = Field(default_factory=CareerSnapshot)
     vessel: VesselTelemetry | None = None
     guidance: FlightGuidanceStatus | None = None
     trail: list[TrajectoryPoint] = Field(default_factory=list)
+    trail_delta: list[TrajectoryPoint] = Field(default_factory=list)
+    trail_seq: int = 0
+    trail_reset: bool = False
     trail_unchanged: bool = False
     error: str | None = None
 
@@ -179,3 +210,20 @@ class ActionResponse(BaseModel):
     ok: bool
     detail: str = ""
     run: RunInfo | None = None
+
+
+class PhotoRequest(BaseModel):
+    label: str | None = None
+    hide_ui: bool = True
+    scale: int = Field(default=1, ge=1, le=4)
+
+
+class PhotoResponse(BaseModel):
+    ok: bool = True
+    detail: str = ""
+    label: str
+    run_id: str | None = None
+    filename: str
+    path: str
+    staging_path: str
+    converting: bool = True

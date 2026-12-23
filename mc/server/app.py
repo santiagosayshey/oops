@@ -26,6 +26,8 @@ from .models import (
     LogEntry,
     MissionReportResponse,
     MissionScriptInfo,
+    PhotoRequest,
+    PhotoResponse,
     RunInfo,
     StartRunRequest,
     TelemetryMessage,
@@ -38,7 +40,7 @@ from .runner import (
 )
 from .flights import create_flights_router
 from .studio import LazyStudioProvider, create_studio_router
-from .telemetry import TelemetryBroker
+from .telemetry import PhotoUnavailableError, TelemetryBroker
 from .terminal import TerminalManager, is_allowed_origin
 
 WEB_BUILD_DIR = ROOT / "mc" / "web" / "build"
@@ -145,6 +147,27 @@ def create_app(
     async def api_vessel_disarm() -> ActionResponse:
         ok, detail = await asyncio.to_thread(telemetry.disarm_vessel_krpc)
         return ActionResponse(ok=ok, detail=detail)
+
+    @app.post("/api/photo", response_model=PhotoResponse)
+    async def api_take_photo(
+        req: PhotoRequest | None = Body(default=None),
+    ) -> PhotoResponse:
+        label = req.label if req is not None else None
+        hide_ui = req.hide_ui if req is not None else True
+        scale = req.scale if req is not None else 1
+        active_run_id = runner.active_photo_run_id()
+        try:
+            return await asyncio.to_thread(
+                telemetry.take_photo_krpc,
+                label=label,
+                hide_ui=hide_ui,
+                scale=scale,
+                active_run_id=active_run_id,
+            )
+        except PhotoUnavailableError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     # ------------------------------------------------------------------
     # Missions & Multi-Tab Run Management REST Endpoints
@@ -284,9 +307,9 @@ def create_app(
     @app.websocket("/ws/telemetry")
     async def ws_telemetry(ws: WebSocket) -> None:
         await ws.accept()
-        q = telemetry.subscribe()
+        q, initial_payload = telemetry.subscribe_with_snapshot()
         try:
-            await ws.send_json(telemetry.latest().model_dump())
+            await ws.send_json(initial_payload)
 
             async def _sender() -> None:
                 while True:

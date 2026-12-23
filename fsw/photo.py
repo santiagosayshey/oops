@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import shutil
 import subprocess
+import threading
 import time
 
 from .connection import FlightContext
@@ -12,6 +14,7 @@ from .log import ROOT_DIR, get_logger
 
 log = get_logger("photo")
 
+PHOTO_RUN_ID_ENV = "OOPS_PHOTO_RUN_ID"
 KSP_SCREENSHOTS_WSL = Path(
     "/mnt/c/Program Files (x86)/Steam/steamapps/common/Kerbal Space Program/Screenshots"
 )
@@ -82,6 +85,35 @@ def _slug(text: str) -> str:
     return "".join(c if c.isalnum() or c in "-_" else "_" for c in text.strip().lower()).strip("_") or "shot"
 
 
+def _sanitize_run_id(raw: str) -> str:
+    """Normalize a relative screenshot folder ID (supports 1-2 safe POSIX path segments)."""
+    parts: list[str] = []
+    for seg in str(raw or "").replace("\\", "/").strip("/").split("/"):
+        cleaned = seg.strip()
+        if not cleaned or cleaned in (".", ".."):
+            continue
+        safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in cleaned).lstrip("._")
+        if safe:
+            parts.append(safe)
+    return "/".join(parts)
+
+
+def _sanitize_filename(filename: str) -> str:
+    """Return a safe `.png` basename for KSP screenshot capture."""
+    leaf = Path(str(filename or "")).name
+    stem = Path(leaf).stem if leaf.lower().endswith(".png") else leaf
+    return f"{_slug(stem)}.png"
+
+
+def resolve_photo_run_id(run_id: str, *, use_env: bool = True) -> str:
+    """Resolve effective screenshot subfolder, honoring `OOPS_PHOTO_RUN_ID` when enabled."""
+    if use_env:
+        env_id = _sanitize_run_id(os.environ.get(PHOTO_RUN_ID_ENV, ""))
+        if env_id:
+            return env_id
+    return _sanitize_run_id(run_id) or "mission"
+
+
 def take_screenshot(
     ctx: FlightContext,
     run_id: str,
@@ -90,17 +122,21 @@ def take_screenshot(
     *,
     hide_ui: bool = True,
     scale: int = 1,
+    filename: str | None = None,
+    use_env_run_id: bool = True,
 ) -> Path | None:
     """Temporarily hide HUD (F2 equivalent), capture a native KSP screenshot, and restore HUD."""
-    fname = f"{index:02d}_{_slug(label)}.png"
-    tmp_dir_wsl = KSP_SCREENSHOTS_WSL / "oops_tmp" / run_id
+    eff_run_id = resolve_photo_run_id(run_id, use_env=use_env_run_id)
+    eff_scale = max(1, min(4, int(scale)))
+    fname = _sanitize_filename(filename) if filename else f"{index:02d}_{_slug(label)}.png"
+    tmp_dir_wsl = KSP_SCREENSHOTS_WSL / "oops_tmp" / eff_run_id
     try:
         tmp_dir_wsl.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         log.warning("Could not create screenshot staging dir %s: %s", tmp_dir_wsl, exc)
         return None
 
-    win_path = f"{KSP_SCREENSHOTS_WIN}/oops_tmp/{run_id}/{fname}"
+    win_path = f"{KSP_SCREENSHOTS_WIN}/oops_tmp/{eff_run_id}/{fname}"
     wsl_path = tmp_dir_wsl / fname
     sc = ctx.sc
     was_visible = True
@@ -109,7 +145,7 @@ def take_screenshot(
         if hide_ui and was_visible:
             sc.ui_visible = False
             time.sleep(0.14)
-        sc.screenshot(win_path, scale)
+        sc.screenshot(win_path, eff_scale)
         time.sleep(0.10)
     except Exception as exc:
         log.warning("Screenshot '%s' failed: %s", label, exc)
@@ -125,13 +161,19 @@ def take_screenshot(
     return wsl_path
 
 
-def convert_mission_screenshots(raw_pngs: list[Path], run_id: str) -> Path | None:
+def convert_mission_screenshots(
+    raw_pngs: list[Path],
+    run_id: str,
+    *,
+    use_env_run_id: bool = True,
+) -> Path | None:
     """Convert raw mission PNGs to lossless WebP after mission exit and clean up temp PNGs."""
     existing = _wait_for_pngs_ready(raw_pngs)
     if not existing:
         return None
 
-    dest_dir = ARCHIVE_SCREENSHOTS_DIR / run_id
+    eff_run_id = resolve_photo_run_id(run_id, use_env=use_env_run_id)
+    dest_dir = ARCHIVE_SCREENSHOTS_DIR / eff_run_id
     dest_dir.mkdir(parents=True, exist_ok=True)
     ffmpeg = shutil.which("ffmpeg")
     converted = 0
@@ -173,3 +215,27 @@ def convert_mission_screenshots(raw_pngs: list[Path], run_id: str) -> Path | Non
         log.info("Archived %d mission photo(s) (lossless WebP) -> %s", converted, dest_dir)
         return dest_dir
     return None
+
+
+def convert_mission_screenshots_async(
+    raw_pngs: list[Path],
+    run_id: str,
+    *,
+    use_env_run_id: bool = False,
+) -> threading.Thread:
+    """Convert captured PNGs to lossless WebP on a background daemon thread."""
+    pngs = list(raw_pngs)
+
+    def _worker() -> None:
+        try:
+            convert_mission_screenshots(pngs, run_id, use_env_run_id=use_env_run_id)
+        except Exception as exc:
+            log.warning("Background screenshot conversion failed for %s: %s", run_id, exc)
+
+    thread = threading.Thread(
+        target=_worker,
+        daemon=True,
+        name=f"photo-webp-{_slug(run_id)[:24]}",
+    )
+    thread.start()
+    return thread
