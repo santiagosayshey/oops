@@ -1,0 +1,908 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "bas_mod_2lp_snacks_port",
+  "name": "B.A.S. Mod 2LP \u2014 Port Snacks Logistics Pantry Silo",
+  "designation": "OOPS-BAS-01-M2LP",
+  "subtitle": "Launch 3 (Helios 2 Mk4 Bay <= 40.0 t OR Kronos 1 <= 57 t) \u2022 15 Parts \u2022 9.19 t Dry / 39.59 t Wet \u2022 30,000 Snacks (60k Combined -> 21.5 yr B.A.S. ECLSS) \u2022 8.81 m L \u00d7 4.18 m W \u00d7 2.83 m H \u2022 100 MP (23.9 m/s RCS) \u2022 4,000 EC \u2022 Outer Sr. Resupply Berth",
+  "program": "B.A.S. (OOPS-BAS-01)",
+  "facility": "VAB",
+  "gravity_ms2": 9.80665,
+  "docking_contract": {
+    "module_id": "bas_mod_2lp_snacks_port",
+    "is_root_module": false,
+    "parent_interface": "IF-ECLSS-PORT",
+    "parent_module": "mod_2a_hab_eclss",
+    "port_part": "dockingPortLarge",
+    "node_type": "size2",
+    "child_mate_local_pos": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "child_mate_local_dir": [
+      0.0,
+      -1.0,
+      0.0
+    ],
+    "expected_world_mate_pos": [
+      -2.703,
+      0.0,
+      -14.395
+    ],
+    "world_rot3d_deg": [
+      0.0,
+      0.0,
+      90.0
+    ],
+    "exposed_interfaces": {},
+    "visiting_berths": [
+      {
+        "berth_id": "BERTH-PANTRY-PORT",
+        "name": "Port Pantry Silo Outer Resupply & Expansion Berth",
+        "port_part": "dockingPortLarge",
+        "node_type": "size2",
+        "local_pos": [
+          0.0,
+          8.808,
+          0.0
+        ],
+        "local_dir": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "world_pos": [
+          -11.51101,
+          -1e-05,
+          -14.395
+        ],
+        "world_dir": [
+          -1.0,
+          -0.0,
+          0.0
+        ],
+        "assigned_ship": "2.5 m Snacks Resupply Tankers / Modular Logistics Expansion",
+        "clearance_notes": "Unobstructed -X (Port) size2 berth at World [-11.51101, -1e-05, -14.395]; silo envelope Z=[-15.81,-12.98] m sits +2.64 m aft of PXL-E Centrifuge (Mod 2B) and +13.32 m forward of Mod 4 Trusses."
+      }
+    ]
+  },
+  "dimensions": {
+    "length_m": 8.808,
+    "standing_height_m": 8.808,
+    "core_diameter_m": 2.5,
+    "hull_outer_diameter_m": 2.608,
+    "width_x_m": 4.185,
+    "depth_z_m": 2.828,
+    "dry_mass_t": 9.192,
+    "fuel_mass_t": 30.4,
+    "wet_mass_t": 39.592,
+    "snacks_units": 30000.0,
+    "snacks_mass_t": 30.0,
+    "monopropellant_units": 100.0,
+    "electric_charge_units": 4000.0,
+    "reaction_wheel_knm": 1.5,
+    "rcs_vac_dv_ms": 23.9,
+    "com_y_wet_m": 4.315,
+    "com_lateral_offset_mm": 0.0,
+    "helios2_bay_compatible": true,
+    "helios2_bay_envelope_m": [
+      14.96,
+      6.0,
+      3.8
+    ],
+    "helios2_bay_payload_cap_t": 40.0,
+    "helios2_bay_margins": {
+      "length_margin_m": 6.152,
+      "width_margin_m": 1.815,
+      "height_margin_m": 0.972,
+      "mass_margin_t": 0.408
+    },
+    "kronos1_lko_cap_t": 57.0,
+    "kronos1_mass_margin_t": 17.408,
+    "total_cost_funds": 35600,
+    "local_bounds_min": [
+      -2.0924,
+      -0.0201,
+      -1.4138
+    ],
+    "local_bounds_max": [
+      2.0924,
+      8.8281,
+      1.4138
+    ]
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "B.A.S. Mod 2LP \u2014 Port 30k-Snack Pantry Silo (Helios 2 Bay Release & Berthing -> IF-ECLSS-PORT)",
+      "engine": "4\u00d7 RV-105x5 5-Way Aero RCS (240 s Vac Isp) + 1.5 kNm RC-L01 RW",
+      "propellant": "100 MP (0.400 t in 2\u00d7 Stratus-V -> 23.9 m/s) + 30,000 Snacks (30.000 t in 2\u00d7 PPD-CRG-1) \u2022 4,000 EC",
+      "wet_mass_t": 39.592,
+      "burnout_mass_t": 39.192,
+      "dry_mass_t": 9.192,
+      "vac_dv_ms": 23.9,
+      "kerbin_twr": 0.0
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "B.A.S. MOD 2LP \u2014 PORT 30,000-SNACK LOGISTICS PANTRY SILO (VAB STACK)",
+      "subtitle": "15 Parts \u2022 9.19 t Dry / 39.59 t Wet (<= 40 t Helios 2 Bay / Kronos 1) \u2022 8.81 m L \u00d7 4.18 m W \u00d7 2.83 m H \u2022 30,000 Snacks \u2022 23.9 m/s RCS -> IF-ECLSS-PORT",
+      "y_min": -2.8,
+      "y_max": 2.8,
+      "z_min": -0.5,
+      "z_max": 9.5
+    }
+  },
+  "checklist": [
+    "ROOT & B9 SNACKS CONFIG: Set RC-L01 (p2lp_rgu) as ROOT. Switch BOTH PPD-CRG-1 Logistics Modules to B9PartSwitch 'Snacks' (SSPXSnacks: 15,000 u = 15.00 t ea -> 30,000 Snacks total; 9.19 t dry / 39.59 t wet <= 40.0 t Helios 2 cap).",
+    "HELIOS 2 BAY STOWAGE (OR KRONOS 1): Load horizontally inside Helios 2 Mk4 bay (14.96\u00d76.00\u00d73.80 m) with the 2\u00d7 Stratus-V MP tanks (\u00b1X, 4.18 m <= 6.00 m) aligned across bay width and \u00b1Z (2.83 m <= 3.80 m) vertical; alternatively launch upright inside Kronos 1 5.0 m fairing (17.4 t margin).",
+    "RELEASE & AUTONOMOUS BERTHING: Release at 100 m B.A.S. standoff, confirm 16-S omni CommNet lock, set Control From Here on bottom inverted Clamp-O-Tron Sr., and dock to Mod 2A IF-ECLSS-PORT with MP tanks oriented Zenith/Nadir (\u00b1Y) and Red (Port) beacons active.",
+    "POST-DOCK HYGIENE: Keep Fuel Crossfeed OFF on outer Clamp-O-Tron Sr. resupply cap; enable Autostrut -> Grandparent on both PPD-CRG-1 canisters and bottom mating port; disable RCS after rigid mate."
+  ],
+  "parts": [
+    {
+      "id": "p2lp_dock_mate",
+      "callout": 1,
+      "part_name": "dockingPortLarge",
+      "title": "Clamp-O-Tron Docking Port Sr.",
+      "category": "Coupling",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (Bottom Inverted Axial Mate -> IF-ECLSS-PORT)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 980,
+      "z_com_m": 0.29,
+      "resources": {},
+      "fuel_config": "2.5 m Clamp-O-Tron Sr. (size2, Inverted) \u2022 Mating Face @ Local Y=0.000 m (-Y) -> IF-ECLSS-PORT",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        0.29,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        180.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": -0.02,
+            "w": 2.5,
+            "h": 0.429,
+            "fill": "#94a3b8",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Inverted bottom docking port (node_stack_top @ Y=0.000 m facing -Y to mate Mod 2A IF-ECLSS-PORT)",
+        "Set Fuel Crossfeed: OFF at launch; after hard-dock, set Autostrut -> Grandparent"
+      ],
+      "why": "Provides the rigid 2.5 m size2 structural and Snacks-transfer interface onto Mod 2A IF-ECLSS-PORT."
+    },
+    {
+      "id": "p2lp_crg_lower",
+      "callout": 2,
+      "part_name": "sspx-cargo-container-25-1",
+      "title": "PPD-CRG-1 Logistics Module",
+      "category": "Utility",
+      "tech_node": "logistics",
+      "symmetry": "1\u00d7 (Lower 2.5 m Snacks Pantry Canister)",
+      "count": 1,
+      "dry_mass_t": 4.0,
+      "fuel_mass_t": 15.0,
+      "thrust_kn": 0.0,
+      "cost": 13500,
+      "z_com_m": 2.252,
+      "resources": {
+        "Snacks": 15000.0
+      },
+      "fuel_config": "B9 cargoSwitch = Snacks (SSPXSnacks): 15,000 u Snacks (15.000 t @ 0.001 t/u)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.252,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.304,
+            "y": 0.218,
+            "w": 2.608,
+            "h": 4.045,
+            "fill": "#fde68a",
+            "stroke": "#b45309",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set B9PartSwitch 'Cargo Type' -> Snacks (SSPXSnacks: 15,000 u = 15.000 t, 4.000 t dry, 19.000 t wet)",
+        "Launch 100% full (15,000/15,000 Snacks); set Autostrut -> Grandparent after docking"
+      ],
+      "why": "Stores 15,000 units of dry-pack Snacks (5.38 Kerbin years for 12 crew @ 80% recycling) inside a 2.5 m Helios 2 bay-compatible canister.",
+      "variant_name": "Snacks"
+    },
+    {
+      "id": "p2lp_crg_upper",
+      "callout": 3,
+      "part_name": "sspx-cargo-container-25-1",
+      "title": "PPD-CRG-1 Logistics Module",
+      "category": "Utility",
+      "tech_node": "logistics",
+      "symmetry": "1\u00d7 (Upper 2.5 m Snacks Pantry Canister + Tug Collar)",
+      "count": 1,
+      "dry_mass_t": 4.0,
+      "fuel_mass_t": 15.0,
+      "thrust_kn": 0.0,
+      "cost": 13500,
+      "z_com_m": 6.176,
+      "resources": {
+        "Snacks": 15000.0
+      },
+      "fuel_config": "B9 cargoSwitch = Snacks (SSPXSnacks): 15,000 u Snacks (15.000 t @ 0.001 t/u)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        6.176,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.304,
+            "y": 4.142,
+            "w": 2.608,
+            "h": 4.045,
+            "fill": "#fcd34d",
+            "stroke": "#b45309",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set B9PartSwitch 'Cargo Type' -> Snacks (SSPXSnacks: 15,000 u = 15.000 t, 4.000 t dry, 19.000 t wet)",
+        "Upper collar carries 2\u00d7 Stratus-V MP tanks, 4\u00d7 RV-105x5 RCS quads, 2\u00d7 16-S omnis, and 2\u00d7 NavLights"
+      ],
+      "why": "Doubles silo capacity to 30,000 Snacks (60,000 combined across Port+Stbd silos = 21.5 yr total B.A.S. autonomy) while hosting the self-berthing RCS collar.",
+      "variant_name": "Snacks"
+    },
+    {
+      "id": "p2lp_rgu",
+      "callout": 4,
+      "part_name": "probeStackLarge",
+      "title": "RC-L01 Remote Guidance Unit",
+      "category": "Pods",
+      "tech_node": "largeUnmanned",
+      "symmetry": "1\u00d7 (ROOT Guidance Core)",
+      "count": 1,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 5200,
+      "z_com_m": 8.328,
+      "resources": {
+        "ElectricCharge": 4000.0
+      },
+      "fuel_config": "4,000 EC \u2022 1.5 kNm Reaction Wheel \u2022 Full SAS Prograde/Target Hold",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        8.328,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.285,
+            "y": 8.124,
+            "w": 2.57,
+            "h": 0.408,
+            "fill": "#60a5fa",
+            "stroke": "#1d4ed8",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set as ROOT part for Helios 2 bay release and autonomous free-flyer berthing",
+        "Provides 4,000 EC (hours of unassisted free-flyer ops) and 1.5 kNm reaction wheel damping"
+      ],
+      "why": "Provides autonomous SAS attitude control, 4,000 EC battery reserve, and MechJeb/kRPC control from Helios 2 release through hard-dock."
+    },
+    {
+      "id": "p2lp_dock_outer",
+      "callout": 5,
+      "part_name": "dockingPortLarge",
+      "title": "Clamp-O-Tron Docking Port Sr.",
+      "category": "Coupling",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (Outer Axial Resupply / Expansion Cap)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 980,
+      "z_com_m": 8.518,
+      "resources": {},
+      "fuel_config": "2.5 m Clamp-O-Tron Sr. (size2, Upright) \u2022 Mating Face @ Local Y=8.808 m (+Y -> World -X (Port))",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        8.518,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 8.399,
+            "w": 2.5,
+            "h": 0.429,
+            "fill": "#94a3b8",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set Fuel Crossfeed: OFF; serves as Helios 2 cargo-bay cradle tie-down during launch and external 2.5 m resupply berth once docked",
+        "Allows future Snacks tanker dockings or modular 2.5 m logistics expansion without undocking the silo"
+      ],
+      "why": "Doubles as the Helios 2 cargo-bay retention port during ascent and an unobstructed outer 2.5 m resupply/expansion berth on B.A.S."
+    },
+    {
+      "id": "p2lp_mp_tank_px",
+      "callout": 6,
+      "part_name": "rcsTankRadialLong",
+      "title": "Stratus-V Cylindrified Monopropellant Tank",
+      "category": "FuelTank",
+      "tech_node": "specializedControl",
+      "symmetry": "1/2\u00d7 Radial Opposing on Upper PPD-CRG-1 (+X, World Zenith (+Y))",
+      "count": 1,
+      "dry_mass_t": 0.03,
+      "fuel_mass_t": 0.2,
+      "thrust_kn": 0.0,
+      "cost": 250,
+      "z_com_m": 6.6,
+      "resources": {
+        "MonoPropellant": 50.0
+      },
+      "fuel_config": "50 u MonoPropellant (0.200 t; 100 MP / 0.400 t Silo Total -> 23.9 m/s Vac RCS dV)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.25,
+        6.6,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.251,
+            "y": 5.866,
+            "w": 0.841,
+            "h": 1.473,
+            "fill": "#fef08a",
+            "stroke": "#ca8a04",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 2\u00d7 radial symmetry along \u00b1X at Y=6.60 m (aligned with Helios 2 6.00 m bay width; bay height stays 2.83 m <= 3.80 m)",
+        "Launch 100% full (50/50 MP ea); after station docking, remaining MP joins B.A.S. reserve"
+      ],
+      "why": "Supplies 100 MP (23.9 m/s translation dV for 39.6 t wet mass) at just 0.06 t dry mass so the silo extracts from Helios 2 and berths autonomously."
+    },
+    {
+      "id": "p2lp_mp_tank_mx",
+      "callout": 6,
+      "part_name": "rcsTankRadialLong",
+      "title": "Stratus-V Cylindrified Monopropellant Tank",
+      "category": "FuelTank",
+      "tech_node": "specializedControl",
+      "symmetry": "2/2\u00d7 Radial Opposing on Upper PPD-CRG-1 (-X, World Nadir (-Y))",
+      "count": 1,
+      "dry_mass_t": 0.03,
+      "fuel_mass_t": 0.2,
+      "thrust_kn": 0.0,
+      "cost": 250,
+      "z_com_m": 6.6,
+      "resources": {
+        "MonoPropellant": 50.0
+      },
+      "fuel_config": "50 u MonoPropellant (0.200 t; 100 MP / 0.400 t Silo Total -> 23.9 m/s Vac RCS dV)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.25,
+        6.6,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.092,
+            "y": 5.866,
+            "w": 0.841,
+            "h": 1.473,
+            "fill": "#fef08a",
+            "stroke": "#ca8a04",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 2\u00d7 radial symmetry along \u00b1X at Y=6.60 m (aligned with Helios 2 6.00 m bay width; bay height stays 2.83 m <= 3.80 m)",
+        "Launch 100% full (50/50 MP ea); after station docking, remaining MP joins B.A.S. reserve"
+      ],
+      "why": "Supplies 100 MP (23.9 m/s translation dV for 39.6 t wet mass) at just 0.06 t dry mass so the silo extracts from Helios 2 and berths autonomously."
+    },
+    {
+      "id": "p2lp_rcs_px",
+      "callout": 7,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "1/4\u00d7 Cardinal Radial on Upper PPD-CRG-1 Collar (+X, r=1.30 m)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 7.75,
+      "resources": {},
+      "fuel_config": "5-Way Shrouded Aero RCS Quad (240 s Vac Isp) \u2022 6-DOF Free-Flyer Translation & Attitude",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.3,
+        7.75,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.276,
+            "y": 7.557,
+            "w": 0.138,
+            "h": 0.386,
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 4\u00d7 cardinal symmetry on upper PPD-CRG-1 collar (Y=7.75 m, r=1.30 m; outer radius 1.414 m)",
+        "Enable Fore/Aft + Translate for berthing; disable RCS after rigid mate to Mod 2A"
+      ],
+      "why": "Provides full 6-DOF translation and 3.4 m CoM lever-arm attitude control for smooth autonomous extraction from Helios 2 and docking onto Mod 2A."
+    },
+    {
+      "id": "p2lp_rcs_mx",
+      "callout": 7,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "2/4\u00d7 Cardinal Radial on Upper PPD-CRG-1 Collar (-X, r=1.30 m)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 7.75,
+      "resources": {},
+      "fuel_config": "5-Way Shrouded Aero RCS Quad (240 s Vac Isp) \u2022 6-DOF Free-Flyer Translation & Attitude",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.3,
+        7.75,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.414,
+            "y": 7.557,
+            "w": 0.138,
+            "h": 0.386,
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 4\u00d7 cardinal symmetry on upper PPD-CRG-1 collar (Y=7.75 m, r=1.30 m; outer radius 1.414 m)",
+        "Enable Fore/Aft + Translate for berthing; disable RCS after rigid mate to Mod 2A"
+      ],
+      "why": "Provides full 6-DOF translation and 3.4 m CoM lever-arm attitude control for smooth autonomous extraction from Helios 2 and docking onto Mod 2A."
+    },
+    {
+      "id": "p2lp_rcs_pz",
+      "callout": 7,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "3/4\u00d7 Cardinal Radial on Upper PPD-CRG-1 Collar (+Z, r=1.30 m)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 7.75,
+      "resources": {},
+      "fuel_config": "5-Way Shrouded Aero RCS Quad (240 s Vac Isp) \u2022 6-DOF Free-Flyer Translation & Attitude",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        7.75,
+        1.3
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.193,
+            "y": 7.557,
+            "w": 0.386,
+            "h": 0.386,
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 4\u00d7 cardinal symmetry on upper PPD-CRG-1 collar (Y=7.75 m, r=1.30 m; outer radius 1.414 m)",
+        "Enable Fore/Aft + Translate for berthing; disable RCS after rigid mate to Mod 2A"
+      ],
+      "why": "Provides full 6-DOF translation and 3.4 m CoM lever-arm attitude control for smooth autonomous extraction from Helios 2 and docking onto Mod 2A."
+    },
+    {
+      "id": "p2lp_rcs_mz",
+      "callout": 7,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4/4\u00d7 Cardinal Radial on Upper PPD-CRG-1 Collar (-Z, r=1.30 m)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 7.75,
+      "resources": {},
+      "fuel_config": "5-Way Shrouded Aero RCS Quad (240 s Vac Isp) \u2022 6-DOF Free-Flyer Translation & Attitude",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        7.75,
+        -1.3
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.193,
+            "y": 7.557,
+            "w": 0.386,
+            "h": 0.386,
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount in 4\u00d7 cardinal symmetry on upper PPD-CRG-1 collar (Y=7.75 m, r=1.30 m; outer radius 1.414 m)",
+        "Enable Fore/Aft + Translate for berthing; disable RCS after rigid mate to Mod 2A"
+      ],
+      "why": "Provides full 6-DOF translation and 3.4 m CoM lever-arm attitude control for smooth autonomous extraction from Helios 2 and docking onto Mod 2A."
+    },
+    {
+      "id": "p2lp_comm_16s_pz",
+      "callout": 8,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "start",
+      "symmetry": "1/2\u00d7 Vertical Flush Omni on Upper PPD-CRG-1 (+Z (World Aft), r=1.33 m)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 6.6,
+      "resources": {},
+      "fuel_config": "250k Fixed Omni DIRECT (Aero-Proof, Zero Deploy Clearance) \u2022 Uninterrupted LKO Telemetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        6.6,
+        1.33
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.046,
+            "y": 6.007,
+            "w": 0.092,
+            "h": 1.187,
+            "fill": "#e2e8f0",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount vertically flush along \u00b1Z wall (Y=6.60 m, outer radius 1.40 m <= 1.41 m RCS envelope)",
+        "Fixed aero-proof omni requires no deployment inside Helios 2 cargo bay"
+      ],
+      "why": "Dual opposing surface-mount omni antennas prevent body shadowing and maintain uninterrupted KSC/relay CommNet control during bay extraction and docking."
+    },
+    {
+      "id": "p2lp_comm_16s_mz",
+      "callout": 8,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "start",
+      "symmetry": "2/2\u00d7 Vertical Flush Omni on Upper PPD-CRG-1 (-Z (World Fore), r=1.33 m)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 6.6,
+      "resources": {},
+      "fuel_config": "250k Fixed Omni DIRECT (Aero-Proof, Zero Deploy Clearance) \u2022 Uninterrupted LKO Telemetry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        6.6,
+        -1.33
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.046,
+            "y": 6.007,
+            "w": 0.092,
+            "h": 1.187,
+            "fill": "#e2e8f0",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount vertically flush along \u00b1Z wall (Y=6.60 m, outer radius 1.40 m <= 1.41 m RCS envelope)",
+        "Fixed aero-proof omni requires no deployment inside Helios 2 cargo bay"
+      ],
+      "why": "Dual opposing surface-mount omni antennas prevent body shadowing and maintain uninterrupted KSC/relay CommNet control during bay extraction and docking."
+    },
+    {
+      "id": "p2lp_nav_za",
+      "callout": 9,
+      "part_name": "navLight1",
+      "title": "Navigation Light Mk1",
+      "category": "Utility",
+      "tech_node": "aviation",
+      "symmetry": "1/2\u00d7 Diagonal Collar Beacon on Upper PPD-CRG-1 (+X/+Z (45\u00b0, World Zenith-Aft), r=1.29 m)",
+      "count": 1,
+      "dry_mass_t": 0.001,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 40,
+      "z_com_m": 7.75,
+      "resources": {},
+      "fuel_config": "Navigation Strobe Beacon (Red (Port)) \u2022 Outer Pantry Tip Visibility for Visiting Ships",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.91217,
+        7.75,
+        0.91217
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.843,
+            "y": 7.622,
+            "w": 0.186,
+            "h": 0.241,
+            "fill": "#fca5a5",
+            "stroke": "#b91c1c",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set light color -> Red (Port); bind to Lights / AG8 for nightside Helios 2 & tanker approaches",
+        "Flush diagonal collar mount (outer radius 1.37 m, zero conflict with cardinal RCS quads)"
+      ],
+      "why": "Marks the outboard Port Pantry Silo silhouette with standard Red (Port) orientation beacons during nightside approaches."
+    },
+    {
+      "id": "p2lp_nav_nf",
+      "callout": 9,
+      "part_name": "navLight1",
+      "title": "Navigation Light Mk1",
+      "category": "Utility",
+      "tech_node": "aviation",
+      "symmetry": "2/2\u00d7 Diagonal Collar Beacon on Upper PPD-CRG-1 (-X/-Z (225\u00b0, World Nadir-Fore), r=1.29 m)",
+      "count": 1,
+      "dry_mass_t": 0.001,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 40,
+      "z_com_m": 7.75,
+      "resources": {},
+      "fuel_config": "Navigation Strobe Beacon (Red (Port)) \u2022 Outer Pantry Tip Visibility for Visiting Ships",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.91217,
+        7.75,
+        -0.91217
+      ],
+      "rot3d_deg": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.028,
+            "y": 7.622,
+            "w": 0.186,
+            "h": 0.241,
+            "fill": "#fca5a5",
+            "stroke": "#b91c1c",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set light color -> Red (Port); bind to Lights / AG8 for nightside Helios 2 & tanker approaches",
+        "Flush diagonal collar mount (outer radius 1.37 m, zero conflict with cardinal RCS quads)"
+      ],
+      "why": "Marks the outboard Port Pantry Silo silhouette with standard Red (Port) orientation beacons during nightside approaches."
+    }
+  ]
+}

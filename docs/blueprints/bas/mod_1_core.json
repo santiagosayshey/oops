@@ -1,0 +1,1668 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "bas_mod_1_core",
+  "name": "B.A.S. Mod 1 \u2014 Command Core & 6-Way Spine",
+  "designation": "OOPS-BAS-01-M1",
+  "subtitle": "30 Parts \u2022 18.57 t Wet (17.61 t Dry) on Kronos 1 (<= 57 t) \u2022 12.73 m Tall \u00d7 5.41 m Radial Span \u2022 5 Crew \u2022 70 kNm RW \u2022 25,450 EC \u2022 240 MP (125 m/s RCS)",
+  "program": "B.A.S. (OOPS-BAS-01)",
+  "facility": "VAB",
+  "gravity_ms2": 9.80665,
+  "docking_contract": {
+    "module_id": "bas_mod_1_core",
+    "is_root_module": true,
+    "parent_interface": null,
+    "world_origin_offset": [
+      0.0,
+      0.0,
+      -4.281
+    ],
+    "world_rot3d_deg": [
+      -90.0,
+      0.0,
+      0.0
+    ],
+    "exposed_interfaces": {
+      "IF-FORE": {
+        "local_pos": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "local_dir": [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        "port_part": "restock-docking-375-1",
+        "port_type": "size3"
+      },
+      "IF-AFT": {
+        "local_pos": [
+          0.0,
+          12.726,
+          0.0
+        ],
+        "local_dir": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "port_part": "restock-docking-375-1",
+        "port_type": "size3"
+      },
+      "IF-ZENITH": {
+        "local_pos": [
+          0.0,
+          2.281,
+          -2.703
+        ],
+        "local_dir": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "port_part": "dockingPortLarge",
+        "port_type": "size2"
+      },
+      "IF-NADIR": {
+        "local_pos": [
+          0.0,
+          2.281,
+          2.703
+        ],
+        "local_dir": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "port_part": "dockingPortLarge",
+        "port_type": "size2"
+      },
+      "IF-PORT": {
+        "local_pos": [
+          -2.703,
+          6.281,
+          0.0
+        ],
+        "local_dir": [
+          -1.0,
+          0.0,
+          0.0
+        ],
+        "port_part": "dockingPortLarge",
+        "port_type": "size2"
+      },
+      "IF-STBD": {
+        "local_pos": [
+          2.703,
+          6.281,
+          0.0
+        ],
+        "local_dir": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "port_part": "dockingPortLarge",
+        "port_type": "size2"
+      }
+    }
+  },
+  "dimensions": {
+    "length_m": 12.726,
+    "standing_height_m": 12.726,
+    "core_diameter_m": 3.75,
+    "stowed_diameter_m": 5.406,
+    "stowed_radius_max_m": 2.703,
+    "kronos1_lko_cap_t": 57.0,
+    "kronos1_payload_margin_t": 38.43,
+    "crew_capacity": 5,
+    "reaction_wheel_knm": 70.0,
+    "battery_ec": 25450,
+    "monoprop_units": 240,
+    "rcs_vac_dv_ms": 125.0,
+    "total_cost_funds": 70925
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "B.A.S. Mod 1 Orbital Core (Standalone Free-Flyer @ 200 \u00d7 200 km Equatorial LKO)",
+      "engine": "4\u00d7 RQ-5x4 Heavy Monoprop RCS (10 kN/nozzle, 240 s Vac Isp) + 70 kNm Reaction Wheels",
+      "propellant": "240 MP (0.96 t in FL-T9000, LFO drained 0/0) \u2022 25,450 EC (2\u00d7 Z-10K + RC-XL001 + Harbour)",
+      "wet_mass_t": 18.5665,
+      "burnout_mass_t": 17.6065,
+      "dry_mass_t": 17.6065,
+      "vac_dv_ms": 125.0,
+      "kerbin_twr": 0.0
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "B.A.S. MOD 1 \u2014 COMMAND CORE & 6-WAY SPINE (VAB LAUNCH STACK)",
+      "subtitle": "30 Parts \u2022 18.57 t Wet (Kronos 1 <= 57 t) \u2022 12.73 m Tall \u00d7 5.41 m Span \u2022 2\u00d7 Grande Axial + 4\u00d7 Sr. Radial (2.5 m Zenith/Nadir for Helios 2)",
+      "y_min": -3.5,
+      "y_max": 3.5,
+      "z_min": -0.5,
+      "z_max": 13.5
+    }
+  },
+  "checklist": [
+    "RE-ROOT: Set RC-XL001 Remote Guidance Unit (core_rgu) as ROOT part so Kronos 1 launches uncrewed (0/5 crew) with full autonomous SAS.",
+    "B9PARTSWITCH / FUEL AUDIT: On FL-T9000 Service Tank (service-tank-375), drain LiquidFuel = 0 and Oxidizer = 0; verify MonoPropellant = 240/240 (0.96 t).",
+    "RADIAL PORT VERIFICATION: Confirm ALL FOUR radial ports on PXL-T1 are 2.5 m PPD-AR + Clamp-O-Tron Sr. (Zenith/Nadir at Y = 2.281 m, Port/Stbd at Y = 6.281 m) so Helios 2 can deliver Mod 3A Science & Mod 3B Airlock/ERV inside its Mk4 bay.",
+    "AXIAL PORTS: Confirm bottom Fore Grande (IF-FORE) is inverted (mating face at Y = 0.000 m) and top Aft Grande (IF-AFT) faces +Y (mating face at Y = 12.726 m); disable Fuel Crossfeed on all 6 docking ports.",
+    "LIGHTING & COMMS: Bind 4\u00d7 Illuminator Mk1 docking floodlights + 4\u00d7 Navigation Light Mk1 beacons to Lights AG; verify both Communotron 16-S antennas sit flush on PXL-10 \u00b1X walls.",
+    "LAUNCH INTEGRATION: Mount atop Kronos 1 (57 t LKO cap; 18.57 t wet = 38.4 t margin) inside 5.0 m fairing flared to 5.6 m around the 5.41 m radial Clamp-O-Tron Sr. span; deploy to 200 \u00d7 200 km, 0.0\u00b0 equatorial orbit."
+  ],
+  "parts": [
+    {
+      "id": "core_dock_fore",
+      "callout": 1,
+      "part_name": "restock-docking-375-1",
+      "title": "Clamp-O-Tron Docking Port 'Grande'",
+      "category": "Coupling",
+      "tech_node": "metaMaterials",
+      "symmetry": "1\u00d7 (Bottom Axial \u2014 IF-FORE Mate)",
+      "count": 1,
+      "dry_mass_t": 0.45,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1850,
+      "z_com_m": 0.253,
+      "resources": {},
+      "fuel_config": "3.75 m Size3 Axial Port (IF-FORE) \u2022 Mates Mod 2A Habitation & ECLSS \u2022 Crossfeed OFF",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        0.253,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        180.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.869,
+            "y": -0.045,
+            "w": 3.739,
+            "h": 0.475,
+            "fill": "#94a3b8",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount inverted at bottom of VAB stack (mating face at Y = 0.000 m, pointing -Y / world -Z Fore)",
+        "Disable Fuel Crossfeed; Enable Same-Vessel Interaction = OFF"
+      ],
+      "why": "Primary 3.75 m structural fore docking interface (IF-FORE) carrying the entire Habitation + Centrifuge + Helios 2 terminal wing."
+    },
+    {
+      "id": "core_pxl_t1",
+      "callout": 2,
+      "part_name": "sspx-tube-375-1",
+      "title": "PXL-T1 Pressurized Crew Tube",
+      "category": "Utility",
+      "tech_node": "orbitalAssembly",
+      "symmetry": "1\u00d7 (Central 3.75 m 6-Way Spine)",
+      "count": 1,
+      "dry_mass_t": 7.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 14400,
+      "z_com_m": 4.281,
+      "resources": {},
+      "fuel_config": "7.80 m Pressurized Crew Spine \u2022 Hosts 4\u00d7 Radial 2.5 m Berths (Zenith/Nadir @ -2.0 m, Port/Stbd @ +2.0 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        4.281,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.02,
+            "y": 0.35,
+            "w": 4.037,
+            "h": 7.861,
+            "fill": "#e2e8f0",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Center of PXL-T1 (Y = 4.281 m) defines station world origin (0, 0, 0) once rotated horizontal [-90, 0, 0]",
+        "Surface Variant: White; Endcaps: Classic (BlackHandles)"
+      ],
+      "why": "Provides 4.0 m axial separation between the Zenith/Nadir 2.5 m bays and Port/Starboard solar trusses for collision-free station expansion."
+    },
+    {
+      "id": "core_harbour",
+      "callout": 3,
+      "part_name": "sspx-core-375-1",
+      "title": "PXL-10 'Harbour' Station Control Centre",
+      "category": "Utility",
+      "tech_node": "specializedCommandCenters",
+      "symmetry": "1\u00d7 (Station Command Bridge)",
+      "count": 1,
+      "dry_mass_t": 3.7725,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 9260,
+      "z_com_m": 9.155,
+      "resources": {
+        "ElectricCharge": 450.0
+      },
+      "fuel_config": "5 Crew Seats | 40 kNm Reaction Wheel | 450 EC | Internal 5k Antenna | Station Command Bridge",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        9.155,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.02,
+            "y": 8.152,
+            "w": 4.037,
+            "h": 2.005,
+            "fill": "#cbd5e1",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Launch uncrewed (0/5 crew) on Kronos 1; crew arrives via Helios 2 / Athena 3 after core checkout",
+        "Surface Variant: White; keep reaction wheel enabled for primary station attitude hold"
+      ],
+      "why": "Dedicated 5-seat station command deck providing 40 kNm attitude authority and full local crew control."
+    },
+    {
+      "id": "core_rgu",
+      "callout": 4,
+      "part_name": "restock-drone-core-375-1",
+      "title": "RC-XL001 Remote Guidance Unit",
+      "category": "Pods",
+      "tech_node": "mechatronics",
+      "symmetry": "1\u00d7 (ROOT Avionics Ring)",
+      "count": 1,
+      "dry_mass_t": 0.85,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6300,
+      "z_com_m": 10.324,
+      "resources": {
+        "ElectricCharge": 5000.0
+      },
+      "fuel_config": "ROOT Probe Core | 30 kNm Reaction Wheel | 5,000 EC | KerbNet + Full SAS (70 kNm Core Total)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        10.324,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.874,
+            "y": 10.107,
+            "w": 3.748,
+            "h": 0.475,
+            "fill": "#64748b",
+            "stroke": "#1e293b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "RE-ROOT in VAB so RC-XL001 is the ROOT part (clean autonomous Kronos 1 orbital insertion and docking)",
+        "Verify Hibernate in Warp = OFF so MechJeb / station attitude hold remains live"
+      ],
+      "why": "Gives Mod 1 full uncrewed autonomous attitude/SAS control, 30 kNm backup torque (70 kNm combined), and 5,000 EC avionics buffer."
+    },
+    {
+      "id": "core_battery_1",
+      "callout": 5,
+      "part_name": "restock-battery-375-1",
+      "title": "Z-10K Rechargeable Battery Bank",
+      "category": "Electrical",
+      "tech_node": "experimentalElectrics",
+      "symmetry": "1/2 Stacked 3.75 m Battery Banks",
+      "count": 1,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 11250,
+      "z_com_m": 10.788,
+      "resources": {
+        "ElectricCharge": 10000.0
+      },
+      "fuel_config": "10,000 EC (25,450 EC Core Total incl. RC-XL001 & Harbour)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        10.788,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.874,
+            "y": 10.541,
+            "w": 3.748,
+            "h": 0.474,
+            "fill": "#eab308",
+            "stroke": "#854d0e",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Full 10,000 EC charge at launch; reserve 1\u00d7 Z-10K flow-locked until trusses dock if desired"
+      ],
+      "why": "Provides eclipse power reserve (25,450 EC total) to run core avionics, docking lights, and early ECLSS/ZBO loads prior to truss arrival."
+    },
+    {
+      "id": "core_battery_2",
+      "callout": 6,
+      "part_name": "restock-battery-375-1",
+      "title": "Z-10K Rechargeable Battery Bank",
+      "category": "Electrical",
+      "tech_node": "experimentalElectrics",
+      "symmetry": "2/2 Stacked 3.75 m Battery Banks",
+      "count": 1,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 11250,
+      "z_com_m": 11.218,
+      "resources": {
+        "ElectricCharge": 10000.0
+      },
+      "fuel_config": "10,000 EC (25,450 EC Core Total incl. RC-XL001 & Harbour)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        11.218,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.874,
+            "y": 10.971,
+            "w": 3.748,
+            "h": 0.474,
+            "fill": "#eab308",
+            "stroke": "#854d0e",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Full 10,000 EC charge at launch; reserve 1\u00d7 Z-10K flow-locked until trusses dock if desired"
+      ],
+      "why": "Provides eclipse power reserve (25,450 EC total) to run core avionics, docking lights, and early ECLSS/ZBO loads prior to truss arrival."
+    },
+    {
+      "id": "core_service_tank",
+      "callout": 7,
+      "part_name": "service-tank-375",
+      "title": "FL-T9000 Service Tank",
+      "category": "Payload",
+      "tech_node": "largeVolumeContainment",
+      "symmetry": "1\u00d7 (Aft RCS & Service Ring)",
+      "count": 1,
+      "dry_mass_t": 0.75,
+      "fuel_mass_t": 0.96,
+      "thrust_kn": 0.0,
+      "cost": 2485,
+      "z_com_m": 11.8728,
+      "resources": {
+        "MonoPropellant": 240.0
+      },
+      "fuel_config": "240 MP (0.96 t) \u2022 B9PartSwitch Tank Mode = LF/O Drained to 0/0 (Pure RCS Service Tank)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        11.87277,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.861,
+            "y": 11.408,
+            "w": 3.718,
+            "h": 0.948,
+            "fill": "#94a3b8",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "CRITICAL B9/FUEL AUDIT: Drain LF = 0 and Ox = 0 in VAB; keep MonoPropellant = 240/240 (0.96 t)",
+        "Host ring for 4\u00d7 RQ-5x4 Heavy RCS Blocks at cardinal \u00b1X/\u00b1Z axes"
+      ],
+      "why": "Compact 3.75 m inline monopropellant supply (240 MP) powering station attitude/stationkeeping RCS without extra tank height."
+    },
+    {
+      "id": "core_dock_aft",
+      "callout": 8,
+      "part_name": "restock-docking-375-1",
+      "title": "Clamp-O-Tron Docking Port 'Grande'",
+      "category": "Coupling",
+      "tech_node": "metaMaterials",
+      "symmetry": "1\u00d7 (Top Axial \u2014 IF-AFT Mate)",
+      "count": 1,
+      "dry_mass_t": 0.45,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1850,
+      "z_com_m": 12.473,
+      "resources": {},
+      "fuel_config": "3.75 m Size3 Axial Port (IF-AFT) \u2022 Mates Mod 5 Propellant Depot Spine \u2022 Crossfeed OFF",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        12.47301,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.869,
+            "y": 12.296,
+            "w": 3.739,
+            "h": 0.475,
+            "fill": "#94a3b8",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mating face sits at exact local Y = 12.726 m (world +8.445 m Aft)",
+        "Disable Fuel Crossfeed during launch; toggle ON only during controlled depot transfers"
+      ],
+      "why": "Primary 3.75 m aft structural interface (IF-AFT) connecting the 15 m Propellant Depot Spine (Mod 5)."
+    },
+    {
+      "id": "core_attach_zenith",
+      "callout": 9,
+      "part_name": "sspx-attach-25-1",
+      "title": "PPD-AR Pressurized Radial Attachment Module",
+      "category": "Utility",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (IF-ZENITH 2.5 m Radial Saddle)",
+      "count": 1,
+      "dry_mass_t": 0.4,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1600,
+      "z_com_m": 2.281,
+      "resources": {},
+      "fuel_config": "2.5 m Pressurized Radial Collar (IF-ZENITH, r_orig=1.827 m, r_top=2.413 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.281,
+        -1.827
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.319,
+            "y": 0.962,
+            "w": 2.639,
+            "h": 2.639,
+            "fill": "#cbd5e1",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach flush onto PXL-T1 at Y = 2.281 m along IF-ZENITH axis (r_orig = 1.827 m)",
+        "Keep 2.5 m diameter so Zenith/Nadir child modules fit inside Helios 2 Mk4 cargo bay (14.96\u00d76.0\u00d73.8 m)"
+      ],
+      "why": "Provides a pressurized 2.5 m radial bulkhead saddle on PXL-T1 for Mod 3A 2.5 m Science & Comms (Helios 2 Cargo Bay Launchable)."
+    },
+    {
+      "id": "core_dock_zenith",
+      "callout": 10,
+      "part_name": "dockingPortLarge",
+      "title": "Clamp-O-Tron Docking Port Sr.",
+      "category": "Coupling",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (IF-ZENITH Clamp-O-Tron Sr.)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 980,
+      "z_com_m": 2.281,
+      "resources": {},
+      "fuel_config": "2.5 m Size2 Docking Port (IF-ZENITH, face @ r=2.703 m) \u2022 Mates Mod 3A 2.5 m Science & Comms (Helios 2 Cargo Bay Launchable)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.281,
+        -2.413
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 1.031,
+            "w": 2.5,
+            "h": 2.625,
+            "fill": "#94a3b8",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Stack-snap onto ZENITH PPD-AR top node (face sits at exact r = 2.703 m)",
+        "Disable Fuel Crossfeed; set Acquire Force = 100%"
+      ],
+      "why": "Standard 2.5 m Size2 structural docking interface (IF-ZENITH) mating Mod 3A 2.5 m Science & Comms (Helios 2 Cargo Bay Launchable)."
+    },
+    {
+      "id": "core_attach_nadir",
+      "callout": 11,
+      "part_name": "sspx-attach-25-1",
+      "title": "PPD-AR Pressurized Radial Attachment Module",
+      "category": "Utility",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (IF-NADIR 2.5 m Radial Saddle)",
+      "count": 1,
+      "dry_mass_t": 0.4,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1600,
+      "z_com_m": 2.281,
+      "resources": {},
+      "fuel_config": "2.5 m Pressurized Radial Collar (IF-NADIR, r_orig=1.827 m, r_top=2.413 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.281,
+        1.827
+      ],
+      "rot3d_deg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.319,
+            "y": 0.962,
+            "w": 2.639,
+            "h": 2.639,
+            "fill": "#cbd5e1",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach flush onto PXL-T1 at Y = 2.281 m along IF-NADIR axis (r_orig = 1.827 m)",
+        "Keep 2.5 m diameter so Zenith/Nadir child modules fit inside Helios 2 Mk4 cargo bay (14.96\u00d76.0\u00d73.8 m)"
+      ],
+      "why": "Provides a pressurized 2.5 m radial bulkhead saddle on PXL-T1 for Mod 3B 2.5 m Airlock & Athena 3 ERV (Helios 2 Cargo Bay Launchable)."
+    },
+    {
+      "id": "core_dock_nadir",
+      "callout": 12,
+      "part_name": "dockingPortLarge",
+      "title": "Clamp-O-Tron Docking Port Sr.",
+      "category": "Coupling",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (IF-NADIR Clamp-O-Tron Sr.)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 980,
+      "z_com_m": 2.281,
+      "resources": {},
+      "fuel_config": "2.5 m Size2 Docking Port (IF-NADIR, face @ r=2.703 m) \u2022 Mates Mod 3B 2.5 m Airlock & Athena 3 ERV (Helios 2 Cargo Bay Launchable)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.281,
+        2.413
+      ],
+      "rot3d_deg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 0.906,
+            "w": 2.5,
+            "h": 2.625,
+            "fill": "#94a3b8",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Stack-snap onto NADIR PPD-AR top node (face sits at exact r = 2.703 m)",
+        "Disable Fuel Crossfeed; set Acquire Force = 100%"
+      ],
+      "why": "Standard 2.5 m Size2 structural docking interface (IF-NADIR) mating Mod 3B 2.5 m Airlock & Athena 3 ERV (Helios 2 Cargo Bay Launchable)."
+    },
+    {
+      "id": "core_attach_stbd",
+      "callout": 13,
+      "part_name": "sspx-attach-25-1",
+      "title": "PPD-AR Pressurized Radial Attachment Module",
+      "category": "Utility",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (IF-STBD 2.5 m Radial Saddle)",
+      "count": 1,
+      "dry_mass_t": 0.4,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1600,
+      "z_com_m": 6.281,
+      "resources": {},
+      "fuel_config": "2.5 m Pressurized Radial Collar (IF-STBD, r_orig=1.827 m, r_top=2.413 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.827,
+        6.281,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.253,
+            "y": 4.962,
+            "w": 1.197,
+            "h": 2.639,
+            "fill": "#cbd5e1",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach flush onto PXL-T1 at Y = 6.281 m along IF-STBD axis (r_orig = 1.827 m)",
+        "Keep 2.5 m diameter so Zenith/Nadir child modules fit inside Helios 2 Mk4 cargo bay (14.96\u00d76.0\u00d73.8 m)"
+      ],
+      "why": "Provides a pressurized 2.5 m radial bulkhead saddle on PXL-T1 for Mod 4S Starboard Solar/Thermal Truss (truss-octo-docking-25 Size2)."
+    },
+    {
+      "id": "core_dock_stbd",
+      "callout": 14,
+      "part_name": "dockingPortLarge",
+      "title": "Clamp-O-Tron Docking Port Sr.",
+      "category": "Coupling",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (IF-STBD Clamp-O-Tron Sr.)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 980,
+      "z_com_m": 6.281,
+      "resources": {},
+      "fuel_config": "2.5 m Size2 Docking Port (IF-STBD, face @ r=2.703 m) \u2022 Mates Mod 4S Starboard Solar/Thermal Truss (truss-octo-docking-25 Size2)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        2.413,
+        6.281,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 2.294,
+            "y": 5.031,
+            "w": 0.429,
+            "h": 2.501,
+            "fill": "#94a3b8",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Stack-snap onto STBD PPD-AR top node (face sits at exact r = 2.703 m)",
+        "Disable Fuel Crossfeed; set Acquire Force = 100%"
+      ],
+      "why": "Standard 2.5 m Size2 structural docking interface (IF-STBD) mating Mod 4S Starboard Solar/Thermal Truss (truss-octo-docking-25 Size2)."
+    },
+    {
+      "id": "core_attach_port",
+      "callout": 15,
+      "part_name": "sspx-attach-25-1",
+      "title": "PPD-AR Pressurized Radial Attachment Module",
+      "category": "Utility",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (IF-PORT 2.5 m Radial Saddle)",
+      "count": 1,
+      "dry_mass_t": 0.4,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1600,
+      "z_com_m": 6.281,
+      "resources": {},
+      "fuel_config": "2.5 m Pressurized Radial Collar (IF-PORT, r_orig=1.827 m, r_top=2.413 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.827,
+        6.281,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.45,
+            "y": 4.962,
+            "w": 1.197,
+            "h": 2.639,
+            "fill": "#cbd5e1",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach flush onto PXL-T1 at Y = 6.281 m along IF-PORT axis (r_orig = 1.827 m)",
+        "Keep 2.5 m diameter so Zenith/Nadir child modules fit inside Helios 2 Mk4 cargo bay (14.96\u00d76.0\u00d73.8 m)"
+      ],
+      "why": "Provides a pressurized 2.5 m radial bulkhead saddle on PXL-T1 for Mod 4P Port Solar/Thermal Truss (truss-octo-docking-25 Size2)."
+    },
+    {
+      "id": "core_dock_port",
+      "callout": 16,
+      "part_name": "dockingPortLarge",
+      "title": "Clamp-O-Tron Docking Port Sr.",
+      "category": "Coupling",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (IF-PORT Clamp-O-Tron Sr.)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 980,
+      "z_com_m": 6.281,
+      "resources": {},
+      "fuel_config": "2.5 m Size2 Docking Port (IF-PORT, face @ r=2.703 m) \u2022 Mates Mod 4P Port Solar/Thermal Truss (truss-octo-docking-25 Size2)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -2.413,
+        6.281,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.723,
+            "y": 5.03,
+            "w": 0.429,
+            "h": 2.501,
+            "fill": "#94a3b8",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Stack-snap onto PORT PPD-AR top node (face sits at exact r = 2.703 m)",
+        "Disable Fuel Crossfeed; set Acquire Force = 100%"
+      ],
+      "why": "Standard 2.5 m Size2 structural docking interface (IF-PORT) mating Mod 4P Port Solar/Thermal Truss (truss-octo-docking-25 Size2)."
+    },
+    {
+      "id": "core_rcs_stbd",
+      "callout": 17,
+      "part_name": "nflv-rcs-heavy-4x-1",
+      "title": "RQ-5x4 Heavy RCS Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4\u00d7 Radial (1/4 (+X Stbd) on FL-T9000, skin r=1.86 m)",
+      "count": 1,
+      "dry_mass_t": 0.16,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 11.8728,
+      "resources": {},
+      "fuel_config": "10.0 kN Heavy 4-Way Monoprop RCS \u2022 Aligned to Principal Station Axes",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.955,
+        11.87277,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.771,
+            "y": 11.509,
+            "w": 0.305,
+            "h": 0.718,
+            "fill": "#475569",
+            "stroke": "#0f172a",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry on FL-T9000 (r_skin = 1.86 m; node_attach seated flush on cylinder wall)",
+        "Enable Pitch/Yaw/Roll + Fore/Aft/Translate; disable in stationkeeping once trusses dock"
+      ],
+      "why": "High-authority 10 kN 4-way RCS cluster providing crisp translation/attitude control for heavy core orbital trim and docking."
+    },
+    {
+      "id": "core_rcs_port",
+      "callout": 17,
+      "part_name": "nflv-rcs-heavy-4x-1",
+      "title": "RQ-5x4 Heavy RCS Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4\u00d7 Radial (2/4 (-X Port) on FL-T9000, skin r=1.86 m)",
+      "count": 1,
+      "dry_mass_t": 0.16,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 11.8728,
+      "resources": {},
+      "fuel_config": "10.0 kN Heavy 4-Way Monoprop RCS \u2022 Aligned to Principal Station Axes",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.955,
+        11.87277,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.077,
+            "y": 11.518,
+            "w": 0.305,
+            "h": 0.718,
+            "fill": "#475569",
+            "stroke": "#0f172a",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry on FL-T9000 (r_skin = 1.86 m; node_attach seated flush on cylinder wall)",
+        "Enable Pitch/Yaw/Roll + Fore/Aft/Translate; disable in stationkeeping once trusses dock"
+      ],
+      "why": "High-authority 10 kN 4-way RCS cluster providing crisp translation/attitude control for heavy core orbital trim and docking."
+    },
+    {
+      "id": "core_rcs_nadir",
+      "callout": 17,
+      "part_name": "nflv-rcs-heavy-4x-1",
+      "title": "RQ-5x4 Heavy RCS Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4\u00d7 Radial (3/4 (+Z Nadir) on FL-T9000, skin r=1.86 m)",
+      "count": 1,
+      "dry_mass_t": 0.16,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 11.8728,
+      "resources": {},
+      "fuel_config": "10.0 kN Heavy 4-Way Monoprop RCS \u2022 Aligned to Principal Station Axes",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        11.87277,
+        1.955
+      ],
+      "rot3d_deg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.354,
+            "y": 11.407,
+            "w": 0.718,
+            "h": 0.933,
+            "fill": "#475569",
+            "stroke": "#0f172a",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry on FL-T9000 (r_skin = 1.86 m; node_attach seated flush on cylinder wall)",
+        "Enable Pitch/Yaw/Roll + Fore/Aft/Translate; disable in stationkeeping once trusses dock"
+      ],
+      "why": "High-authority 10 kN 4-way RCS cluster providing crisp translation/attitude control for heavy core orbital trim and docking."
+    },
+    {
+      "id": "core_rcs_zenith",
+      "callout": 17,
+      "part_name": "nflv-rcs-heavy-4x-1",
+      "title": "RQ-5x4 Heavy RCS Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4\u00d7 Radial (4/4 (-Z Zenith) on FL-T9000, skin r=1.86 m)",
+      "count": 1,
+      "dry_mass_t": 0.16,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 11.8728,
+      "resources": {},
+      "fuel_config": "10.0 kN Heavy 4-Way Monoprop RCS \u2022 Aligned to Principal Station Axes",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        11.87277,
+        -1.955
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.354,
+            "y": 11.405,
+            "w": 0.718,
+            "h": 0.933,
+            "fill": "#475569",
+            "stroke": "#0f172a",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry on FL-T9000 (r_skin = 1.86 m; node_attach seated flush on cylinder wall)",
+        "Enable Pitch/Yaw/Roll + Fore/Aft/Translate; disable in stationkeeping once trusses dock"
+      ],
+      "why": "High-authority 10 kN 4-way RCS cluster providing crisp translation/attitude control for heavy core orbital trim and docking."
+    },
+    {
+      "id": "core_light_nadir",
+      "callout": 18,
+      "part_name": "spotLight1_v2",
+      "title": "Illuminator Mk1",
+      "category": "Utility",
+      "tech_node": "electrics",
+      "symmetry": "1\u00d7 (IF-NADIR Docking Floodlight)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 100,
+      "z_com_m": 3.85,
+      "resources": {},
+      "fuel_config": "Docking Target Illuminator \u2022 Aimed Directly Across IF-NADIR Clamp-O-Tron Sr.",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        3.85,
+        2.05
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.197,
+            "y": 3.794,
+            "w": 0.377,
+            "h": 0.31,
+            "fill": "#fef08a",
+            "stroke": "#a16207",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on PXL-T1 mid-span aimed toward IF-NADIR docking ring for eclipse rendezvous",
+        "Bind to Lights action group; tint cool white (R=0.95, G=0.98, B=1.0)"
+      ],
+      "why": "Illuminates the IF-NADIR docking collar during Kerbin night-side approaches by Helios 2 and assembly tugs."
+    },
+    {
+      "id": "core_light_zenith",
+      "callout": 18,
+      "part_name": "spotLight1_v2",
+      "title": "Illuminator Mk1",
+      "category": "Utility",
+      "tech_node": "electrics",
+      "symmetry": "1\u00d7 (IF-ZENITH Docking Floodlight)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 100,
+      "z_com_m": 3.85,
+      "resources": {},
+      "fuel_config": "Docking Target Illuminator \u2022 Aimed Directly Across IF-ZENITH Clamp-O-Tron Sr.",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        3.85,
+        -2.05
+      ],
+      "rot3d_deg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.181,
+            "y": 3.794,
+            "w": 0.377,
+            "h": 0.31,
+            "fill": "#fef08a",
+            "stroke": "#a16207",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on PXL-T1 mid-span aimed toward IF-ZENITH docking ring for eclipse rendezvous",
+        "Bind to Lights action group; tint cool white (R=0.95, G=0.98, B=1.0)"
+      ],
+      "why": "Illuminates the IF-ZENITH docking collar during Kerbin night-side approaches by Helios 2 and assembly tugs."
+    },
+    {
+      "id": "core_light_stbd",
+      "callout": 18,
+      "part_name": "spotLight1_v2",
+      "title": "Illuminator Mk1",
+      "category": "Utility",
+      "tech_node": "electrics",
+      "symmetry": "1\u00d7 (IF-STBD Docking Floodlight)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 100,
+      "z_com_m": 4.712,
+      "resources": {},
+      "fuel_config": "Docking Target Illuminator \u2022 Aimed Directly Across IF-STBD Clamp-O-Tron Sr.",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        2.05,
+        4.712,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        180.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.813,
+            "y": 4.458,
+            "w": 0.42,
+            "h": 0.31,
+            "fill": "#fef08a",
+            "stroke": "#a16207",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on PXL-T1 mid-span aimed toward IF-STBD docking ring for eclipse rendezvous",
+        "Bind to Lights action group; tint cool white (R=0.95, G=0.98, B=1.0)"
+      ],
+      "why": "Illuminates the IF-STBD docking collar during Kerbin night-side approaches by Helios 2 and assembly tugs."
+    },
+    {
+      "id": "core_light_port",
+      "callout": 18,
+      "part_name": "spotLight1_v2",
+      "title": "Illuminator Mk1",
+      "category": "Utility",
+      "tech_node": "electrics",
+      "symmetry": "1\u00d7 (IF-PORT Docking Floodlight)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 100,
+      "z_com_m": 4.712,
+      "resources": {},
+      "fuel_config": "Docking Target Illuminator \u2022 Aimed Directly Across IF-PORT Clamp-O-Tron Sr.",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -2.05,
+        4.712,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        180.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.233,
+            "y": 4.458,
+            "w": 0.42,
+            "h": 0.31,
+            "fill": "#fef08a",
+            "stroke": "#a16207",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on PXL-T1 mid-span aimed toward IF-PORT docking ring for eclipse rendezvous",
+        "Bind to Lights action group; tint cool white (R=0.95, G=0.98, B=1.0)"
+      ],
+      "why": "Illuminates the IF-PORT docking collar during Kerbin night-side approaches by Helios 2 and assembly tugs."
+    },
+    {
+      "id": "core_navlight_ne",
+      "callout": 19,
+      "part_name": "navLight1",
+      "title": "Navigation Light Mk1",
+      "category": "Utility",
+      "tech_node": "aviation",
+      "symmetry": "4\u00d7 Diagonal Beacon (Stbd-Nadir (Green))",
+      "count": 1,
+      "dry_mass_t": 0.001,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 40,
+      "z_com_m": 10.324,
+      "resources": {},
+      "fuel_config": "Orientation Strobe \u2022 Stbd-Nadir (Green) \u2022 Mounted on RC-XL001 Collar",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.32229,
+        10.324,
+        1.32229
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.253,
+            "y": 10.196,
+            "w": 0.186,
+            "h": 0.241,
+            "fill": "#38bdf8",
+            "stroke": "#0369a1",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set blink mode = Double-Flash; color = Stbd-Nadir (Green) for visual roll orientation",
+        "Flush-mounted on RC-XL001 at 45\u00b0 diagonals clear of RCS plumes"
+      ],
+      "why": "Provides unmistakable visual roll/orientation cues during dark-side approaches and multi-module assembly."
+    },
+    {
+      "id": "core_navlight_nw",
+      "callout": 19,
+      "part_name": "navLight1",
+      "title": "Navigation Light Mk1",
+      "category": "Utility",
+      "tech_node": "aviation",
+      "symmetry": "4\u00d7 Diagonal Beacon (Port-Nadir (Red))",
+      "count": 1,
+      "dry_mass_t": 0.001,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 40,
+      "z_com_m": 10.324,
+      "resources": {},
+      "fuel_config": "Orientation Strobe \u2022 Port-Nadir (Red) \u2022 Mounted on RC-XL001 Collar",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.32229,
+        10.324,
+        1.32229
+      ],
+      "rot3d_deg": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.438,
+            "y": 10.196,
+            "w": 0.186,
+            "h": 0.241,
+            "fill": "#38bdf8",
+            "stroke": "#0369a1",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set blink mode = Double-Flash; color = Port-Nadir (Red) for visual roll orientation",
+        "Flush-mounted on RC-XL001 at 45\u00b0 diagonals clear of RCS plumes"
+      ],
+      "why": "Provides unmistakable visual roll/orientation cues during dark-side approaches and multi-module assembly."
+    },
+    {
+      "id": "core_navlight_sw",
+      "callout": 19,
+      "part_name": "navLight1",
+      "title": "Navigation Light Mk1",
+      "category": "Utility",
+      "tech_node": "aviation",
+      "symmetry": "4\u00d7 Diagonal Beacon (Port-Zenith (Red))",
+      "count": 1,
+      "dry_mass_t": 0.001,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 40,
+      "z_com_m": 10.324,
+      "resources": {},
+      "fuel_config": "Orientation Strobe \u2022 Port-Zenith (Red) \u2022 Mounted on RC-XL001 Collar",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.32229,
+        10.324,
+        -1.32229
+      ],
+      "rot3d_deg": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.438,
+            "y": 10.196,
+            "w": 0.186,
+            "h": 0.241,
+            "fill": "#38bdf8",
+            "stroke": "#0369a1",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set blink mode = Double-Flash; color = Port-Zenith (Red) for visual roll orientation",
+        "Flush-mounted on RC-XL001 at 45\u00b0 diagonals clear of RCS plumes"
+      ],
+      "why": "Provides unmistakable visual roll/orientation cues during dark-side approaches and multi-module assembly."
+    },
+    {
+      "id": "core_navlight_se",
+      "callout": 19,
+      "part_name": "navLight1",
+      "title": "Navigation Light Mk1",
+      "category": "Utility",
+      "tech_node": "aviation",
+      "symmetry": "4\u00d7 Diagonal Beacon (Stbd-Zenith (Green))",
+      "count": 1,
+      "dry_mass_t": 0.001,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 40,
+      "z_com_m": 10.324,
+      "resources": {},
+      "fuel_config": "Orientation Strobe \u2022 Stbd-Zenith (Green) \u2022 Mounted on RC-XL001 Collar",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.32229,
+        10.324,
+        -1.32229
+      ],
+      "rot3d_deg": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.252,
+            "y": 10.196,
+            "w": 0.186,
+            "h": 0.241,
+            "fill": "#38bdf8",
+            "stroke": "#0369a1",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set blink mode = Double-Flash; color = Stbd-Zenith (Green) for visual roll orientation",
+        "Flush-mounted on RC-XL001 at 45\u00b0 diagonals clear of RCS plumes"
+      ],
+      "why": "Provides unmistakable visual roll/orientation cues during dark-side approaches and multi-module assembly."
+    },
+    {
+      "id": "core_comm_stbd",
+      "callout": 20,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "start",
+      "symmetry": "2\u00d7 Opposite (1/2 (+X Stbd) on PXL-10)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 9.155,
+      "resources": {},
+      "fuel_config": "250k Direct Fixed Omni \u2022 Dual-Side Redundant LKO Telemetry & KSC Relay Link",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        2.011,
+        9.155,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.921,
+            "y": 8.562,
+            "w": 0.157,
+            "h": 1.187,
+            "fill": "#38bdf8",
+            "stroke": "#0284c7",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount vertically along PXL-10 \u00b1X meridian so 1.19 m dipole hugs hull cleanly",
+        "Aero-proof fixed omni guarantees live Hardcore CommNet link from launch through full assembly"
+      ],
+      "why": "Provides redundant 360\u00b0 LKO CommNet link (zero occlusion by station core) before Mod 3A high-gain comms arrive."
+    },
+    {
+      "id": "core_comm_port",
+      "callout": 20,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "start",
+      "symmetry": "2\u00d7 Opposite (2/2 (-X Port) on PXL-10)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 9.155,
+      "resources": {},
+      "fuel_config": "250k Direct Fixed Omni \u2022 Dual-Side Redundant LKO Telemetry & KSC Relay Link",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -2.011,
+        9.155,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.079,
+            "y": 8.562,
+            "w": 0.157,
+            "h": 1.187,
+            "fill": "#38bdf8",
+            "stroke": "#0284c7",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount vertically along PXL-10 \u00b1X meridian so 1.19 m dipole hugs hull cleanly",
+        "Aero-proof fixed omni guarantees live Hardcore CommNet link from launch through full assembly"
+      ],
+      "why": "Provides redundant 360\u00b0 LKO CommNet link (zero occlusion by station core) before Mod 3A high-gain comms arrive."
+    }
+  ]
+}

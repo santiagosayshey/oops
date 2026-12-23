@@ -1,0 +1,1234 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "bas_mod_2a_hab_eclss",
+  "name": "B.A.S. Mod 2A \u2014 Habitation & Closed-Loop ECLSS",
+  "designation": "OOPS-BAS-01-M2A",
+  "subtitle": "22 Parts \u2022 25.07 t Wet (21.86 t Dry) on Kronos 1 (<= 57 t) \u2022 13.82 m Tall \u00d7 5.41 m Radial Span \u2022 15 Crew \u2022 130% ECLSS + 2,250 Snacks + Dual 30k Pantry Hub \u2022 30 kNm \u2022 5,000 EC \u2022 240 MP (107 m/s RCS)",
+  "program": "B.A.S. (OOPS-BAS-01)",
+  "facility": "VAB",
+  "gravity_ms2": 9.80665,
+  "docking_contract": {
+    "module_id": "bas_mod_2a_hab_eclss",
+    "is_root_module": false,
+    "parent_interface": "IF-FORE",
+    "child_mate_local_pos": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "child_mate_local_dir": [
+      0.0,
+      -1.0,
+      0.0
+    ],
+    "child_mate_port_part": "restock-docking-375-1",
+    "child_mate_port_type": "size3",
+    "exposed_interfaces": {
+      "IF-HAB-FORE": {
+        "local_pos": [
+          0.0,
+          13.817,
+          0.0
+        ],
+        "local_dir": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "port_part": "restock-docking-375-1",
+        "port_type": "size3"
+      },
+      "IF-ECLSS-STBD": {
+        "local_pos": [
+          2.703,
+          10.114,
+          0.0
+        ],
+        "local_dir": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "port_part": "dockingPortLarge",
+        "port_type": "size2"
+      },
+      "IF-ECLSS-PORT": {
+        "local_pos": [
+          -2.703,
+          10.114,
+          0.0
+        ],
+        "local_dir": [
+          -1.0,
+          0.0,
+          0.0
+        ],
+        "port_part": "dockingPortLarge",
+        "port_type": "size2"
+      }
+    }
+  },
+  "dimensions": {
+    "length_m": 13.817,
+    "standing_height_m": 13.817,
+    "core_diameter_m": 3.75,
+    "stowed_diameter_m": 5.406,
+    "stowed_radius_max_m": 2.703,
+    "kronos1_lko_cap_t": 57.0,
+    "kronos1_payload_margin_t": 31.93,
+    "crew_capacity": 15,
+    "soil_recycler_capacity": 15,
+    "snacks_launch_units": 2250,
+    "soil_capacity_units": 3150,
+    "reaction_wheel_knm": 30.0,
+    "battery_ec": 5000,
+    "monoprop_units": 240,
+    "rcs_vac_dv_ms": 107.2,
+    "total_cost_funds": 53115
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "B.A.S. Mod 2A Free-Flyer (Rendezvous & Hard-Dock to Mod 1 IF-FORE @ 200 km LKO)",
+      "engine": "4\u00d7 RV-105x5 5-Way Aero RCS (0.7 kN/nozzle, 240 s Vac Isp) + 30 kNm RC-XL001 RW",
+      "propellant": "240 MP (0.96 t in FL-T9000, LFO drained 0/0) + 2,250 Snacks (2.25 t in S-4500, 0 Soil) \u2022 5,000 EC",
+      "wet_mass_t": 25.069,
+      "burnout_mass_t": 24.109,
+      "dry_mass_t": 21.859,
+      "vac_dv_ms": 107.2,
+      "kerbin_twr": 0.0
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "B.A.S. MOD 2A \u2014 HABITATION, ECLSS & 20-YR PANTRY HUB (VAB LAUNCH STACK)",
+      "subtitle": "22 Parts \u2022 25.07 t Wet (Kronos 1 <= 57 t) \u2022 13.82 m Tall \u00d7 5.41 m Span \u2022 15 Crew + 2,250 Snacks + Dual 2.5 m Pantry Berths (IF-ECLSS-PORT/STBD) -> IF-HAB-FORE",
+      "y_min": -3.5,
+      "y_max": 3.5,
+      "z_min": -0.5,
+      "z_max": 14.5
+    }
+  },
+  "checklist": [
+    "RE-ROOT: Set RC-XL001 Remote Guidance Unit (hab_rgu) as ROOT part for uncrewed Kronos 1 ascent and autonomous IF-FORE docking.",
+    "B9PARTSWITCH / FUEL AUDIT: On FL-T9000 Service Tank (service-tank-375), drain LiquidFuel = 0 and Oxidizer = 0; keep MonoPropellant = 240/240 (0.96 t).",
+    "SNACKS / SOIL AUDIT: On S-4500 Snack Tin (snackTin4500), verify Snacks = 2,250/2,250 (2.25 t) and Soil = 0/2,250 (wet = 2.70 t); confirm Hostel (0/600) and R4NCH-3R (0/300) Soil = 0 at launch.",
+    "ECLSS PANTRY HUB: Verify PXL-T2 carries two 2.5 m PPD-AR + Clamp-O-Tron Sr. ports at Y = 10.114 m along +X (IF-ECLSS-STBD) and -X (IF-ECLSS-PORT) for dual 30k-Snack Helios 2 Pantry Silos.",
+    "AXIAL PORTS: Confirm bottom Grande (hab_dock_aft) is inverted (mating face at Y = 0.000 m to mate IF-FORE) and top Grande (hab_dock_fore) faces +Y (IF-HAB-FORE at Y = 13.817 m); disable Fuel Crossfeed on all 4 docking ports.",
+    "LAUNCH INTEGRATION: Mount atop Kronos 1 (57 t LKO cap; 25.07 t wet = 31.9 t margin) inside 5.0 m fairing flared to 5.6 m around the 5.41 m radial Clamp-O-Tron Sr. span; dock bottom port to Mod 1 IF-FORE."
+  ],
+  "parts": [
+    {
+      "id": "hab_dock_aft",
+      "callout": 1,
+      "part_name": "restock-docking-375-1",
+      "title": "Clamp-O-Tron Docking Port 'Grande'",
+      "category": "Coupling",
+      "tech_node": "metaMaterials",
+      "symmetry": "1\u00d7 (Bottom Axial \u2014 Mates IF-FORE)",
+      "count": 1,
+      "dry_mass_t": 0.45,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1850,
+      "z_com_m": 0.253,
+      "resources": {},
+      "fuel_config": "3.75 m Size3 Mating Port (Inverted, Face @ Y=0.000 m) \u2022 Docks Directly to Mod 1 IF-FORE",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        0.253,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        180.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.869,
+            "y": -0.045,
+            "w": 3.739,
+            "h": 0.475,
+            "fill": "#94a3b8",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount inverted at Y = 0.000 m mating face so Mod 2A hard-docks directly onto Mod 1 IF-FORE",
+        "Disable Fuel Crossfeed during launch; set Acquire Force = 100%"
+      ],
+      "why": "Provides exact 3.75 m structural root docking interface mating Mod 1's IF-FORE port."
+    },
+    {
+      "id": "hab_hostel",
+      "callout": 2,
+      "part_name": "sspx-habitation-375-1",
+      "title": "PXL-1 'Hostel' Deep-Space Habitation Module",
+      "category": "Utility",
+      "tech_node": "orbitalAssembly",
+      "symmetry": "1\u00d7 (Primary 12-Crew Quarters)",
+      "count": 1,
+      "dry_mass_t": 7.5,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 12000,
+      "z_com_m": 2.324,
+      "resources": {
+        "Soil": 0.0
+      },
+      "fuel_config": "12 Crew Seats | SoilRecycler (Cap 12, 100% Soil->Snacks @ 3.0 EC/s) | 0/600 Soil at Launch",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.324,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.02,
+            "y": 0.35,
+            "w": 4.037,
+            "h": 3.947,
+            "fill": "#e2e8f0",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Launch uncrewed (0/12 crew) with Soil = 0/600; activate Soil Recycler once station power trusses dock",
+        "Surface Variant: White; Endcaps: Classic (BlackHandles)"
+      ],
+      "why": "Primary pressurized living quarters for 12 kerbals with integrated 12-kerbal Soil Recycler for closed-loop life support."
+    },
+    {
+      "id": "hab_greenhouse",
+      "callout": 3,
+      "part_name": "sspx-greenhouse-375-1",
+      "title": "PXL-R4NCH-3R Hydroponics Module",
+      "category": "Utility",
+      "tech_node": "advLogistics",
+      "symmetry": "1\u00d7 (130% Closed-Loop Hydroponics)",
+      "count": 1,
+      "dry_mass_t": 6.375,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 12000,
+      "z_com_m": 5.241,
+      "resources": {
+        "Soil": 0.0
+      },
+      "fuel_config": "3 Crew Seats | 130% Hydroponic SoilRecycler (Cap 3 @ 3.9 EC/s) + SnackProcessor | 0/300 Soil",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        5.241,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.02,
+            "y": 4.238,
+            "w": 4.037,
+            "h": 2.005,
+            "fill": "#86efac",
+            "stroke": "#15803d",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Launch uncrewed (0/3 crew) with Soil = 0/300; shutter shutters open in orbit after Mod 4 trusses supply power",
+        "Pairs with Hostel SoilRecycler for high-efficiency Snacks regeneration"
+      ],
+      "why": "Adds 130%-efficiency hydroponic Soil-to-Snacks regeneration and 3 extra crew stations (15 total in Mod 2A)."
+    },
+    {
+      "id": "hab_snack_tin",
+      "callout": 4,
+      "part_name": "snackTin4500",
+      "title": "S-4500 Snack Tin",
+      "category": "Utility",
+      "tech_node": "largeVolumeContainment",
+      "symmetry": "1\u00d7 (3.75 m Station Pantry)",
+      "count": 1,
+      "dry_mass_t": 0.45,
+      "fuel_mass_t": 2.25,
+      "thrust_kn": 0.0,
+      "cost": 3250,
+      "z_com_m": 7.1815,
+      "resources": {
+        "Snacks": 2250.0,
+        "Soil": 0.0
+      },
+      "fuel_config": "2,250/2,250 Snacks (2.25 t) + 0/2,250 Soil (0.00 t) = 2.70 t Wet at Launch",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        7.1815,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.875,
+            "y": 6.213,
+            "w": 3.75,
+            "h": 1.937,
+            "fill": "#fbbf24",
+            "stroke": "#92400e",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Verify Snacks = 2,250/2,250 (2.25 t) and Soil = 0/2,250 at launch (2.70 t wet total)",
+        "Acts as primary local pantry + 2,250-unit Soil buffer paired with dual 30k Pantry Silos on PXL-T2"
+      ],
+      "why": "Provides 2,250 initial Snacks and 2,250 Soil surge capacity right beside Hostel & R4NCH-3R recyclers."
+    },
+    {
+      "id": "hab_pxl_t2_hub",
+      "callout": 5,
+      "part_name": "sspx-tube-375-2",
+      "title": "PXL-T2 Pressurized Crew Tube",
+      "category": "Utility",
+      "tech_node": "orbitalAssembly",
+      "symmetry": "1\u00d7 (ECLSS 20-Year Pantry Logistics Hub)",
+      "count": 1,
+      "dry_mass_t": 3.6,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 7200,
+      "z_com_m": 10.114,
+      "resources": {},
+      "fuel_config": "3.93 m Pressurized 3.75 m Hub \u2022 Hosts Dual 2.5 m Radial Berths (IF-ECLSS-PORT / IF-ECLSS-STBD) for 2\u00d7 30,000-Snack Silos",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        10.114,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.02,
+            "y": 8.119,
+            "w": 4.037,
+            "h": 3.989,
+            "fill": "#e2e8f0",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Center sits at Y = 10.114 m; hosts Port (-X) and Starboard (+X) PPD-AR + Clamp-O-Tron Sr. berths",
+        "Surface Variant: White; Endcaps: Classic (BlackHandles)"
+      ],
+      "why": "Adds two unobstructed 2.5 m radial logistics berths for Helios 2-deliverable 30k-Snack Pantry Silos (66k total Snacks = 21.5 Kerbin years for 12 crew @ 80% recycling)."
+    },
+    {
+      "id": "hab_attach_eclss_stbd",
+      "callout": 6,
+      "part_name": "sspx-attach-25-1",
+      "title": "PPD-AR Pressurized Radial Attachment Module",
+      "category": "Utility",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (IF-ECLSS-STBD 2.5 m Radial Saddle)",
+      "count": 1,
+      "dry_mass_t": 0.4,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1600,
+      "z_com_m": 10.114,
+      "resources": {},
+      "fuel_config": "2.5 m Pressurized Radial Collar (IF-ECLSS-STBD, r_orig=1.827 m, r_top=2.413 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.827,
+        10.114,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.253,
+            "y": 8.795,
+            "w": 1.197,
+            "h": 2.639,
+            "fill": "#cbd5e1",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach flush onto PXL-T2 centerline at Y = 10.114 m along IF-ECLSS-STBD axis",
+        "2.5 m berth sized for Helios 2 Mk4 cargo-bay pantry silo delivery"
+      ],
+      "why": "Provides pressurized 2.5 m structural saddle on PXL-T2 for mod_2ls_snacks_stbd (30,000-Snack Helios 2 Pantry Silo)."
+    },
+    {
+      "id": "hab_dock_eclss_stbd",
+      "callout": 7,
+      "part_name": "dockingPortLarge",
+      "title": "Clamp-O-Tron Docking Port Sr.",
+      "category": "Coupling",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (IF-ECLSS-STBD Clamp-O-Tron Sr.)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 980,
+      "z_com_m": 10.114,
+      "resources": {},
+      "fuel_config": "2.5 m Size2 Docking Port (IF-ECLSS-STBD, face @ r=2.703 m) \u2022 Mates mod_2ls_snacks_stbd (30,000-Snack Helios 2 Pantry Silo)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        2.413,
+        10.114,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 2.294,
+            "y": 8.864,
+            "w": 0.429,
+            "h": 2.501,
+            "fill": "#94a3b8",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Stack-snap onto STBD PPD-AR top node (face at exact r = 2.703 m, Y = 10.114 m)",
+        "Disable Fuel Crossfeed during launch; Enable Acquire Force = 100%"
+      ],
+      "why": "Exposes IF-ECLSS-STBD 2.5 m Size2 berth for mod_2ls_snacks_stbd (30,000-Snack Helios 2 Pantry Silo) to meet the 20-Kerbin-year ECLSS endurance requirement."
+    },
+    {
+      "id": "hab_attach_eclss_port",
+      "callout": 8,
+      "part_name": "sspx-attach-25-1",
+      "title": "PPD-AR Pressurized Radial Attachment Module",
+      "category": "Utility",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (IF-ECLSS-PORT 2.5 m Radial Saddle)",
+      "count": 1,
+      "dry_mass_t": 0.4,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1600,
+      "z_com_m": 10.114,
+      "resources": {},
+      "fuel_config": "2.5 m Pressurized Radial Collar (IF-ECLSS-PORT, r_orig=1.827 m, r_top=2.413 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.827,
+        10.114,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.45,
+            "y": 8.795,
+            "w": 1.197,
+            "h": 2.639,
+            "fill": "#cbd5e1",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach flush onto PXL-T2 centerline at Y = 10.114 m along IF-ECLSS-PORT axis",
+        "2.5 m berth sized for Helios 2 Mk4 cargo-bay pantry silo delivery"
+      ],
+      "why": "Provides pressurized 2.5 m structural saddle on PXL-T2 for mod_2lp_snacks_port (30,000-Snack Helios 2 Pantry Silo)."
+    },
+    {
+      "id": "hab_dock_eclss_port",
+      "callout": 9,
+      "part_name": "dockingPortLarge",
+      "title": "Clamp-O-Tron Docking Port Sr.",
+      "category": "Coupling",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (IF-ECLSS-PORT Clamp-O-Tron Sr.)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 980,
+      "z_com_m": 10.114,
+      "resources": {},
+      "fuel_config": "2.5 m Size2 Docking Port (IF-ECLSS-PORT, face @ r=2.703 m) \u2022 Mates mod_2lp_snacks_port (30,000-Snack Helios 2 Pantry Silo)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -2.413,
+        10.114,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.723,
+            "y": 8.863,
+            "w": 0.429,
+            "h": 2.501,
+            "fill": "#94a3b8",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Stack-snap onto PORT PPD-AR top node (face at exact r = 2.703 m, Y = 10.114 m)",
+        "Disable Fuel Crossfeed during launch; Enable Acquire Force = 100%"
+      ],
+      "why": "Exposes IF-ECLSS-PORT 2.5 m Size2 berth for mod_2lp_snacks_port (30,000-Snack Helios 2 Pantry Silo) to meet the 20-Kerbin-year ECLSS endurance requirement."
+    },
+    {
+      "id": "hab_service_tank",
+      "callout": 10,
+      "part_name": "service-tank-375",
+      "title": "FL-T9000 Service Tank",
+      "category": "Payload",
+      "tech_node": "largeVolumeContainment",
+      "symmetry": "1\u00d7 (Free-Flyer RCS Propellant Ring)",
+      "count": 1,
+      "dry_mass_t": 0.75,
+      "fuel_mass_t": 0.96,
+      "thrust_kn": 0.0,
+      "cost": 2485,
+      "z_com_m": 12.5308,
+      "resources": {
+        "MonoPropellant": 240.0
+      },
+      "fuel_config": "240 MP (0.96 t) \u2022 B9PartSwitch Tank Mode = LF/O Drained to 0/0 (Pure RCS Supply)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        12.53077,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.861,
+            "y": 12.066,
+            "w": 3.718,
+            "h": 0.948,
+            "fill": "#94a3b8",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "CRITICAL B9/FUEL AUDIT: Drain LF = 0 and Ox = 0 in VAB; keep MonoPropellant = 240/240 (0.96 t)",
+        "Host ring for 4\u00d7 RV-105x5 5-Way Aero RCS blocks for autonomous Mod 1 rendezvous/docking"
+      ],
+      "why": "Supplies 240 MP for Mod 2A's standalone orbital rendezvous and docking to Mod 1 IF-FORE, then augments station MP reserve."
+    },
+    {
+      "id": "hab_rgu",
+      "callout": 11,
+      "part_name": "restock-drone-core-375-1",
+      "title": "RC-XL001 Remote Guidance Unit",
+      "category": "Pods",
+      "tech_node": "mechatronics",
+      "symmetry": "1\u00d7 (ROOT Free-Flyer Avionics)",
+      "count": 1,
+      "dry_mass_t": 0.85,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6300,
+      "z_com_m": 13.2,
+      "resources": {
+        "ElectricCharge": 5000.0
+      },
+      "fuel_config": "ROOT Probe Core | 30 kNm Reaction Wheel | 5,000 EC | Autonomous Rendezvous & Docking Control",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        13.20001,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.874,
+            "y": 12.983,
+            "w": 3.748,
+            "h": 0.475,
+            "fill": "#64748b",
+            "stroke": "#1e293b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "RE-ROOT in VAB so RC-XL001 is the ROOT part for autonomous Kronos 1 launch and IF-FORE docking",
+        "Control from bottom hab_dock_aft ('Control From Here') during final approach to Mod 1 IF-FORE"
+      ],
+      "why": "Enables completely self-contained uncrewed delivery and docking without an external tug while adding +30 kNm and +5,000 EC to the station."
+    },
+    {
+      "id": "hab_dock_fore",
+      "callout": 12,
+      "part_name": "restock-docking-375-1",
+      "title": "Clamp-O-Tron Docking Port 'Grande'",
+      "category": "Coupling",
+      "tech_node": "metaMaterials",
+      "symmetry": "1\u00d7 (Top Axial \u2014 IF-HAB-FORE Mate)",
+      "count": 1,
+      "dry_mass_t": 0.45,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1850,
+      "z_com_m": 13.564,
+      "resources": {},
+      "fuel_config": "3.75 m Size3 Forward Port (IF-HAB-FORE, Face @ Y=13.817 m) \u2022 Mates Mod 2B Centrifuge & Helios 2 Berth",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        13.56401,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.869,
+            "y": 13.387,
+            "w": 3.739,
+            "h": 0.475,
+            "fill": "#94a3b8",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mating face sits at exact local Y = 13.817 m (world Z = -18.098 m Fore)",
+        "Disable Fuel Crossfeed; set Acquire Force = 100%"
+      ],
+      "why": "Exposed 3.75 m forward interface (IF-HAB-FORE) receiving Mod 2B (PXL-E Centrifuge + Helios 2 nose terminal)."
+    },
+    {
+      "id": "hab_rcs_port",
+      "callout": 13,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4\u00d7 Radial (1/4 (-X Port) on FL-T9000)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 12.5308,
+      "resources": {},
+      "fuel_config": "0.7 kN 5-Way Aero Monoprop RCS \u2022 Fine 6-DOF Translation for IF-FORE Docking",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.835,
+        12.53077,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.949,
+            "y": 12.338,
+            "w": 0.138,
+            "h": 0.386,
+            "fill": "#475569",
+            "stroke": "#0f172a",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry on FL-T9000 at cardinal \u00b1X/\u00b1Z axes",
+        "Low-thrust 0.7 kN jets give ultra-smooth, low-overshoot docking alignment against Mod 1 IF-FORE"
+      ],
+      "why": "Provides precision 6-DOF fine translation during autonomous rendezvous and hard-docking to Mod 1."
+    },
+    {
+      "id": "hab_rcs_stbd",
+      "callout": 13,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4\u00d7 Radial (2/4 (+X Stbd) on FL-T9000)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 12.5308,
+      "resources": {},
+      "fuel_config": "0.7 kN 5-Way Aero Monoprop RCS \u2022 Fine 6-DOF Translation for IF-FORE Docking",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.835,
+        12.53077,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.811,
+            "y": 12.338,
+            "w": 0.138,
+            "h": 0.386,
+            "fill": "#475569",
+            "stroke": "#0f172a",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry on FL-T9000 at cardinal \u00b1X/\u00b1Z axes",
+        "Low-thrust 0.7 kN jets give ultra-smooth, low-overshoot docking alignment against Mod 1 IF-FORE"
+      ],
+      "why": "Provides precision 6-DOF fine translation during autonomous rendezvous and hard-docking to Mod 1."
+    },
+    {
+      "id": "hab_rcs_nadir",
+      "callout": 13,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4\u00d7 Radial (3/4 (+Z) on FL-T9000)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 12.5308,
+      "resources": {},
+      "fuel_config": "0.7 kN 5-Way Aero Monoprop RCS \u2022 Fine 6-DOF Translation for IF-FORE Docking",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        12.53077,
+        1.835
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.193,
+            "y": 12.338,
+            "w": 0.386,
+            "h": 0.386,
+            "fill": "#475569",
+            "stroke": "#0f172a",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry on FL-T9000 at cardinal \u00b1X/\u00b1Z axes",
+        "Low-thrust 0.7 kN jets give ultra-smooth, low-overshoot docking alignment against Mod 1 IF-FORE"
+      ],
+      "why": "Provides precision 6-DOF fine translation during autonomous rendezvous and hard-docking to Mod 1."
+    },
+    {
+      "id": "hab_rcs_zenith",
+      "callout": 13,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4\u00d7 Radial (4/4 (-Z) on FL-T9000)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 12.5308,
+      "resources": {},
+      "fuel_config": "0.7 kN 5-Way Aero Monoprop RCS \u2022 Fine 6-DOF Translation for IF-FORE Docking",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        12.53077,
+        -1.835
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.193,
+            "y": 12.338,
+            "w": 0.386,
+            "h": 0.386,
+            "fill": "#475569",
+            "stroke": "#0f172a",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 radial symmetry on FL-T9000 at cardinal \u00b1X/\u00b1Z axes",
+        "Low-thrust 0.7 kN jets give ultra-smooth, low-overshoot docking alignment against Mod 1 IF-FORE"
+      ],
+      "why": "Provides precision 6-DOF fine translation during autonomous rendezvous and hard-docking to Mod 1."
+    },
+    {
+      "id": "hab_navlight_ne",
+      "callout": 14,
+      "part_name": "navLight1",
+      "title": "Navigation Light Mk1",
+      "category": "Utility",
+      "tech_node": "aviation",
+      "symmetry": "4\u00d7 Diagonal Beacon (Stbd-Zenith (Green))",
+      "count": 1,
+      "dry_mass_t": 0.001,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 40,
+      "z_com_m": 13.2,
+      "resources": {},
+      "fuel_config": "Orientation Strobe \u2022 Stbd-Zenith (Green) \u2022 Mounted on RC-XL001 Collar Below IF-HAB-FORE",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.32229,
+        13.20001,
+        1.32229
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.253,
+            "y": 13.072,
+            "w": 0.186,
+            "h": 0.241,
+            "fill": "#38bdf8",
+            "stroke": "#0369a1",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set blink mode = Double-Flash; color = Stbd-Zenith (Green) to guide Mod 2B Centrifuge docking",
+        "Flush-mounted on RC-XL001 at 45\u00b0 diagonals"
+      ],
+      "why": "Marks the IF-HAB-FORE docking perimeter and roll alignment for Mod 2B Centrifuge assembly."
+    },
+    {
+      "id": "hab_navlight_nw",
+      "callout": 14,
+      "part_name": "navLight1",
+      "title": "Navigation Light Mk1",
+      "category": "Utility",
+      "tech_node": "aviation",
+      "symmetry": "4\u00d7 Diagonal Beacon (Port-Zenith (Red))",
+      "count": 1,
+      "dry_mass_t": 0.001,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 40,
+      "z_com_m": 13.2,
+      "resources": {},
+      "fuel_config": "Orientation Strobe \u2022 Port-Zenith (Red) \u2022 Mounted on RC-XL001 Collar Below IF-HAB-FORE",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.32229,
+        13.20001,
+        1.32229
+      ],
+      "rot3d_deg": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.438,
+            "y": 13.072,
+            "w": 0.186,
+            "h": 0.241,
+            "fill": "#38bdf8",
+            "stroke": "#0369a1",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set blink mode = Double-Flash; color = Port-Zenith (Red) to guide Mod 2B Centrifuge docking",
+        "Flush-mounted on RC-XL001 at 45\u00b0 diagonals"
+      ],
+      "why": "Marks the IF-HAB-FORE docking perimeter and roll alignment for Mod 2B Centrifuge assembly."
+    },
+    {
+      "id": "hab_navlight_sw",
+      "callout": 14,
+      "part_name": "navLight1",
+      "title": "Navigation Light Mk1",
+      "category": "Utility",
+      "tech_node": "aviation",
+      "symmetry": "4\u00d7 Diagonal Beacon (Port-Nadir (Red))",
+      "count": 1,
+      "dry_mass_t": 0.001,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 40,
+      "z_com_m": 13.2,
+      "resources": {},
+      "fuel_config": "Orientation Strobe \u2022 Port-Nadir (Red) \u2022 Mounted on RC-XL001 Collar Below IF-HAB-FORE",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.32229,
+        13.20001,
+        -1.32229
+      ],
+      "rot3d_deg": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.438,
+            "y": 13.072,
+            "w": 0.186,
+            "h": 0.241,
+            "fill": "#38bdf8",
+            "stroke": "#0369a1",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set blink mode = Double-Flash; color = Port-Nadir (Red) to guide Mod 2B Centrifuge docking",
+        "Flush-mounted on RC-XL001 at 45\u00b0 diagonals"
+      ],
+      "why": "Marks the IF-HAB-FORE docking perimeter and roll alignment for Mod 2B Centrifuge assembly."
+    },
+    {
+      "id": "hab_navlight_se",
+      "callout": 14,
+      "part_name": "navLight1",
+      "title": "Navigation Light Mk1",
+      "category": "Utility",
+      "tech_node": "aviation",
+      "symmetry": "4\u00d7 Diagonal Beacon (Stbd-Nadir (Green))",
+      "count": 1,
+      "dry_mass_t": 0.001,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 40,
+      "z_com_m": 13.2,
+      "resources": {},
+      "fuel_config": "Orientation Strobe \u2022 Stbd-Nadir (Green) \u2022 Mounted on RC-XL001 Collar Below IF-HAB-FORE",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.32229,
+        13.20001,
+        -1.32229
+      ],
+      "rot3d_deg": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.252,
+            "y": 13.072,
+            "w": 0.186,
+            "h": 0.241,
+            "fill": "#38bdf8",
+            "stroke": "#0369a1",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set blink mode = Double-Flash; color = Stbd-Nadir (Green) to guide Mod 2B Centrifuge docking",
+        "Flush-mounted on RC-XL001 at 45\u00b0 diagonals"
+      ],
+      "why": "Marks the IF-HAB-FORE docking perimeter and roll alignment for Mod 2B Centrifuge assembly."
+    },
+    {
+      "id": "hab_comm_stbd",
+      "callout": 15,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "start",
+      "symmetry": "2\u00d7 Opposite (1/2 (+X Stbd) on S-4500)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 7.1815,
+      "resources": {},
+      "fuel_config": "250k Direct Fixed Omni \u2022 Dual-Side Redundant LKO Telemetry During Rendezvous",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.92,
+        7.1815,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.83,
+            "y": 6.588,
+            "w": 0.157,
+            "h": 1.187,
+            "fill": "#38bdf8",
+            "stroke": "#0284c7",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount vertically along S-4500 \u00b1X cylinder wall (1.19 m dipole fits within 1.935 m tank length)",
+        "Guarantees uninterrupted Hardcore CommNet control during uncrewed rendezvous & docking"
+      ],
+      "why": "Provides redundant 360\u00b0 CommNet coverage for autonomous free-flyer rendezvous and docking to Mod 1."
+    },
+    {
+      "id": "hab_comm_port",
+      "callout": 15,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "start",
+      "symmetry": "2\u00d7 Opposite (2/2 (-X Port) on S-4500)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 7.1815,
+      "resources": {},
+      "fuel_config": "250k Direct Fixed Omni \u2022 Dual-Side Redundant LKO Telemetry During Rendezvous",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.92,
+        7.1815,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.988,
+            "y": 6.588,
+            "w": 0.157,
+            "h": 1.187,
+            "fill": "#38bdf8",
+            "stroke": "#0284c7",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount vertically along S-4500 \u00b1X cylinder wall (1.19 m dipole fits within 1.935 m tank length)",
+        "Guarantees uninterrupted Hardcore CommNet control during uncrewed rendezvous & docking"
+      ],
+      "why": "Provides redundant 360\u00b0 CommNet coverage for autonomous free-flyer rendezvous and docking to Mod 1."
+    }
+  ]
+}

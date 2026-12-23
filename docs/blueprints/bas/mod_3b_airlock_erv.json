@@ -1,0 +1,1191 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "bas_mod_3b_airlock_erv",
+  "name": "B.A.S. Mod 3B \u2014 Nadir EVA Airlock, Cupola & Athena 3 ERV Node",
+  "designation": "OOPS-BAS-03B",
+  "subtitle": "Helios 2 Reusable Mk4 Bay Payload (5.96\u00d75.45\u00d73.57 m \u2264 14.96\u00d76.00\u00d73.80 m) \u2022 20 Parts \u2022 7.42 t Dry / 11.21 t Wet (\u2264 40 t Cap) \u2022 PPD-MULT + Nadir PPD-12 Cupola + PPD-EVAC-U-8 Airlock + Athena 3 ERV & Backup Berths + 3,750 Snacks",
+  "program": "B.A.S.",
+  "facility": "VAB",
+  "gravity_ms2": 9.80665,
+  "dimensions": {
+    "length_m": 5.958,
+    "standing_height_m": 5.958,
+    "width_x_m": 5.448,
+    "height_z_m": 3.566,
+    "core_diameter_m": 2.5,
+    "crew_capacity": 3,
+    "dry_mass_t": 7.424,
+    "wet_mass_t": 11.214,
+    "snacks_reserve_units": 3750.0,
+    "monopropellant_units": 10.0,
+    "electric_charge_units": 4200.0,
+    "reaction_wheel_knm": 10.5,
+    "helios2_bay_compatible": true,
+    "helios2_bay_envelope_m": [
+      14.96,
+      6.0,
+      3.8
+    ],
+    "helios2_bay_payload_cap_t": 40.0,
+    "helios2_bay_margins_m": {
+      "length_margin_m": 9.002,
+      "width_margin_m": 0.552,
+      "height_margin_m": 0.234,
+      "mass_margin_t": 28.786
+    },
+    "local_bounds_min": [
+      -2.0358,
+      -0.0201,
+      -2.0358
+    ],
+    "local_bounds_max": [
+      3.4121,
+      5.9376,
+      1.5298
+    ]
+  },
+  "docking_contract": {
+    "parent_interface": "IF-NADIR",
+    "parent_module": "mod_1_core",
+    "port_part": "dockingPortLarge",
+    "node_type": "size2",
+    "child_mate_local_pos": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "child_mate_local_dir": [
+      0.0,
+      -1.0,
+      0.0
+    ],
+    "expected_world_mate_pos": [
+      0.0,
+      -2.703,
+      -2.0
+    ],
+    "expected_world_rot3d_deg": [
+      0.0,
+      0.0,
+      180.0
+    ],
+    "exposed_interfaces": {},
+    "visiting_berths": {
+      "athena_3_erv": {
+        "part_id": "erv_berth",
+        "port_part": "dockingPort2",
+        "node_type": "size1",
+        "local_pos": [
+          0.0,
+          3.138,
+          -2.0329
+        ],
+        "local_dir": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "world_pos": [
+          0.0,
+          -5.841,
+          -4.0329
+        ],
+        "world_dir": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "assigned_ship": "Athena 3 ERV (10.15 m long, >2.0 m below Hab, >6.2 m aft of Centrifuge)"
+      },
+      "crew_taxi_backup": {
+        "part_id": "taxi_berth",
+        "port_part": "dockingPort2",
+        "node_type": "size1",
+        "local_pos": [
+          -2.0329,
+          3.138,
+          0.0
+        ],
+        "local_dir": [
+          -1.0,
+          0.0,
+          0.0
+        ],
+        "world_pos": [
+          2.0329,
+          -5.841,
+          -2.0
+        ],
+        "world_dir": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "assigned_ship": "Helios 1 / Secondary Crew Taxi (+X Starboard approach)"
+      },
+      "eva_airlock_collar": {
+        "part_id": "eva_airlock",
+        "port_part": "sspx-airlock-25-1",
+        "node_type": "size1 (retractable EVA/docking collar)",
+        "local_pos": [
+          2.241,
+          4.397,
+          0.0
+        ],
+        "local_dir": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "world_pos": [
+          -2.241,
+          -7.1,
+          -2.0
+        ],
+        "world_dir": [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        "assigned_ship": "EVA Airlock & Auxiliary Nadir Size-1 Collar (-X Port side)"
+      }
+    },
+    "nadir_cupola_dome": {
+      "part_id": "nadir_cupola",
+      "world_pos": [
+        0.0,
+        -8.6406,
+        -2.0
+      ],
+      "world_dir": [
+        0.0,
+        -1.0,
+        0.0
+      ]
+    }
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "Mod 3B \u2014 Helios 2 Cargo Bay Deployment & Nadir Berthing (IF-NADIR)",
+      "engine": "4\u00d7 RV-105x5 5-Way Aero RCS + 10.5 kNm RW (Cupola + RC-L01) for Nadir Berthing",
+      "propellant": "3,750 Snacks (3.750 t) + 10 MP (0.040 t) + 4,200 EC \u2022 Delivered reusably by Helios 2 ($10.3k fuel, 11.21 t / 40 t cap; 5.96\u00d75.45\u00d73.57 m fits 14.96\u00d76.00\u00d73.80 m bay)",
+      "wet_mass_t": 11.214,
+      "dry_mass_t": 7.424,
+      "vac_dv_ms": 0,
+      "vac_twr": 0.0
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "B.A.S. MOD 3B \u2014 NADIR AIRLOCK, CUPOLA & ATHENA 3 ERV (2.5 m HELIOS 2 PAYLOAD)",
+      "subtitle": "20 Parts \u2022 7.42 t Dry / 11.21 t Wet \u2022 5.96m L \u00d7 5.45m W \u00d7 3.57m H (Fits Helios 2 Mk4 Bay)",
+      "y_min": -2.8,
+      "y_max": 4.2,
+      "z_min": -0.5,
+      "z_max": 6.7
+    }
+  },
+  "checklist": [
+    "HELIOS 2 BAY STOWAGE: Load Mod 3B horizontally in Helios 2 Mk4 bay (CRG-120 + CRG-240 = 14.96\u00d76.00\u00d73.80 m, 40 t cap) with Airlock/Taxi axis (+X/-X = 5.45 m \u2264 6.00 m) across bay width and ERV axis (-Z/+Z = 3.57 m \u2264 3.80 m) vertical.",
+    "ORBITAL RELEASE & NADIR BERTHING: Release Mod 3B from Helios 2 at 100 m standoff; align roll so local -Z ERV berth faces station Fore (-Z) and local +X Airlock faces Port (-X), then dock bottom Clamp-O-Tron Sr. to Mod 1 Core IF-NADIR.",
+    "VISITING BERTH SAFETY: Disable Fuel Crossfeed on BOTH 1.25 m Clamp-O-Tron ports (Athena 3 ERV at world (0.00, -5.84, -4.03) facing -Z; Backup Taxi at (+2.03, -5.84, -2.00) facing +X) before visiting ship arrival; test EVA worklights on Lights AG."
+  ],
+  "parts": [
+    {
+      "id": "dock_sr_nadir",
+      "callout": 1,
+      "part_name": "dockingPortLarge",
+      "title": "Clamp-O-Tron Docking Port Sr.",
+      "category": "Coupling",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (Bottom Inverted Mate -> IF-NADIR)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 980,
+      "z_com_m": 0.29,
+      "resources": {},
+      "fuel_config": "Size-2 Clamp-O-Tron Sr. (Mates Mod 1 Core IF-NADIR at Y=0.000; flips [0,0,180] in world)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        0.29,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        180.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": -0.02,
+            "w": 2.5,
+            "h": 0.429,
+            "fill": "#94a3b8",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Autostrut: Grandparent",
+        "Fuel Crossfeed: Enabled internally post-dock"
+      ],
+      "why": "2.5 m Nadir docking interface allowing Mod 3B delivery inside Helios 2's Mk4 cargo bay."
+    },
+    {
+      "id": "rgu_25",
+      "callout": 2,
+      "part_name": "probeStackLarge",
+      "title": "RC-L01 Remote Guidance Unit",
+      "category": "Pods",
+      "tech_node": "largeUnmanned",
+      "symmetry": "1\u00d7 (Autonomous Berthing Guidance & 4k EC)",
+      "count": 1,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 5200,
+      "z_com_m": 0.48,
+      "resources": {
+        "ElectricCharge": 4000.0
+      },
+      "fuel_config": "RC-L01 2.5 m Probe Core (4,000 EC \u2022 1.5 kNm RW \u2022 Autonomous Nadir Berthing)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        0.48,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.285,
+            "y": 0.276,
+            "w": 2.57,
+            "h": 0.408,
+            "fill": "#cbd5e1",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Control from Clamp-O-Tron Sr. during final IF-NADIR docking"
+      ],
+      "why": "Provides autonomous attitude control and 4,000 EC power buffer for bay release and berthing."
+    },
+    {
+      "id": "cargo_snacks",
+      "callout": 3,
+      "part_name": "sspx-cargo-container-25-3",
+      "title": "PPD-CRG-3 Logistics Module",
+      "category": "Utility",
+      "tech_node": "logistics",
+      "symmetry": "1\u00d7 (3,750 Snacks EVA / ERV Logistics Reserve)",
+      "count": 1,
+      "dry_mass_t": 1.0,
+      "fuel_mass_t": 3.75,
+      "thrust_kn": 0.0,
+      "cost": 1500,
+      "z_com_m": 1.163,
+      "resources": {
+        "Snacks": 3750.0
+      },
+      "fuel_config": "PPD-CRG-3 Logistics Module (B9 Switch: Snacks \u2022 3,750 Snacks = 3.750 t reserve)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        1.163,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.304,
+            "y": 0.631,
+            "w": 2.608,
+            "h": 1.067,
+            "fill": "#a7f3d0",
+            "stroke": "#047857",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 Cargo Switch: Snacks (3,750 units)",
+        "Autostrut: Grandparent"
+      ],
+      "why": "Stages 3,750 Snacks directly beside the EVA airlock and Athena 3 ERV for emergency rations."
+    },
+    {
+      "id": "hub_mult",
+      "callout": 4,
+      "part_name": "sspx-hub-25-1",
+      "title": "PPD-MULT Multi-Point Station Connector",
+      "category": "Utility",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (6-Way Nadir Distribution Hub)",
+      "count": 1,
+      "dry_mass_t": 3.0,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 4000,
+      "z_com_m": 3.138,
+      "resources": {},
+      "fuel_config": "PPD-MULT 6-Way Pressurized Node (\u00b11.482 m faces; origin Y=3.138 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        3.138,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.53,
+            "y": 1.608,
+            "w": 3.06,
+            "h": 3.06,
+            "fill": "#e2e8f0",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Regular (6-Way)",
+        "Autostrut: Grandparent"
+      ],
+      "why": "Connects Nadir Cupola (+Y), Port Airlock (+X), Stbd Backup Taxi (-X), and Fore ERV Berth (-Z)."
+    },
+    {
+      "id": "nadir_cupola",
+      "callout": 5,
+      "part_name": "cupola",
+      "title": "PPD-12 Cupola Module",
+      "category": "Utility",
+      "tech_node": "heavyCommandModules",
+      "symmetry": "1\u00d7 (+Y Local -> -Y World Nadir Earth/Kerbin Observation Dome)",
+      "count": 1,
+      "dry_mass_t": 0.94,
+      "fuel_mass_t": 0.04,
+      "thrust_kn": 0.0,
+      "cost": 3200,
+      "z_com_m": 5.02,
+      "resources": {
+        "ElectricCharge": 200.0,
+        "MonoPropellant": 10.0
+      },
+      "fuel_config": "PPD-12 Cupola Module (1 Crew \u2022 9 kNm RW \u2022 200 EC \u2022 10 MP = 0.040 t \u2022 Pure Kerbin Nadir View)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        5.02,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.369,
+            "y": 4.576,
+            "w": 2.735,
+            "h": 1.361,
+            "fill": "#bae6fd",
+            "stroke": "#0369a1",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Insulated",
+        "Faces straight -Y Nadir toward Kerbin after docking to IF-NADIR"
+      ],
+      "why": "Gives B.A.S. crew an unobstructed ISS-style Nadir observation cupola looking directly down at Kerbin."
+    },
+    {
+      "id": "eva_airlock",
+      "callout": 6,
+      "part_name": "sspx-airlock-25-1",
+      "title": "PPD-EVAC-U-8 Service Airlock",
+      "category": "Cargo",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (+X Local -> -X World Port EVA Airlock)",
+      "count": 1,
+      "dry_mass_t": 1.25,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2500,
+      "z_com_m": 3.138,
+      "resources": {},
+      "fuel_config": "PPD-EVAC-U-8 Service Airlock (2 Crew \u2022 Retractable Side EVA/Size-1 Collar faces world -Y Nadir)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        2.241,
+        3.138,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.438,
+            "y": 1.819,
+            "w": 1.974,
+            "h": 2.639,
+            "fill": "#cbd5e1",
+            "stroke": "#334155",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Variant: Insulated",
+        "Open airlock doors only in vacuum; size-1 collar extends Nadir"
+      ],
+      "why": "Dedicated 2-crew EVA airlock & auxiliary size-1 collar on the Port (-X) side of the Nadir hub."
+    },
+    {
+      "id": "taxi_adapter",
+      "callout": 7,
+      "part_name": "sspx-adapter-125-25-1",
+      "title": "PPD-PAS Flat Adapter",
+      "category": "Utility",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (-X Local -> +X World Stbd Taxi Berth Adapter)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 3.138,
+      "resources": {},
+      "fuel_config": "PPD-PAS Flat 2.5->1.25 m Adapter (Keeps total X width 5.445 m \u2264 6.00 m bay)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.566,
+        3.138,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.796,
+            "y": 1.819,
+            "w": 0.358,
+            "h": 2.639,
+            "fill": "#cbd5e1",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Autostrut: Grandparent"
+      ],
+      "why": "Compact flat adapter preserving 0.55 m Helios 2 cargo bay width clearance."
+    },
+    {
+      "id": "taxi_berth",
+      "callout": 8,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "specializedConstruction",
+      "symmetry": "1\u00d7 (-X Local -> +X World Stbd Backup Crew Taxi Berth)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 3.138,
+      "resources": {},
+      "fuel_config": "Size-1 Clamp-O-Tron (World (+2.03, -5.84, -2.00) facing +X Stbd; Crossfeed OFF)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.75,
+        3.138,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.036,
+            "y": 2.515,
+            "w": 0.594,
+            "h": 1.245,
+            "fill": "#94a3b8",
+            "stroke": "#1e293b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Fuel Crossfeed: DISABLED for visiting spacecraft",
+        "Set as Backup Taxi Berth"
+      ],
+      "why": "Secondary 1.25 m visiting crew berth for Helios 1 or backup Athena 3 taxi."
+    },
+    {
+      "id": "erv_adapter",
+      "callout": 9,
+      "part_name": "sspx-adapter-125-25-1",
+      "title": "PPD-PAS Flat Adapter",
+      "category": "Utility",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (-Z Local -> -Z World Fore Athena 3 ERV Adapter)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 3.138,
+      "resources": {},
+      "fuel_config": "PPD-PAS Flat 2.5->1.25 m Adapter (Keeps total Z span 3.566 m \u2264 3.80 m bay height)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        3.138,
+        -1.566
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.319,
+            "y": 1.819,
+            "w": 2.639,
+            "h": 2.639,
+            "fill": "#cbd5e1",
+            "stroke": "#475569",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Autostrut: Grandparent"
+      ],
+      "why": "Compact flat adapter fitting Mod 3B's total Z depth inside Helios 2's 3.80 m bay height."
+    },
+    {
+      "id": "erv_berth",
+      "callout": 10,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "specializedConstruction",
+      "symmetry": "1\u00d7 (-Z Local -> -Z World Fore Athena 3 ERV Berth)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 3.138,
+      "resources": {},
+      "fuel_config": "Size-1 Clamp-O-Tron (World (0.00, -5.84, -4.03) facing -Z Fore; >2.0 m below Hab, >6 m aft of Centrifuge)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        3.138,
+        -1.75
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.623,
+            "y": 2.515,
+            "w": 1.245,
+            "h": 1.245,
+            "fill": "#38bdf8",
+            "stroke": "#0369a1",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Fuel Crossfeed: DISABLED",
+        "Primary Athena 3 ERV permanent lifeboat berth"
+      ],
+      "why": "Permanent fore-facing under-belly ERV berth with >2 m clearance below Hab and >6 m aft of Centrifuge."
+    },
+    {
+      "id": "eva_light_aft",
+      "callout": 11,
+      "part_name": "spotLight1_v2",
+      "title": "Illuminator Mk1",
+      "category": "Utility",
+      "tech_node": "electrics",
+      "symmetry": "1\u00d7 (+Z Airlock Shoulder EVA Worklight)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 100,
+      "z_com_m": 4.0983,
+      "resources": {},
+      "fuel_config": "Illuminator Mk1 (Aimed onto PPD-EVAC-U-8 EVA Hatch & Work Zone)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        2.65,
+        4.09832,
+        1.14447
+      ],
+      "rot3d_deg": [
+        40.0,
+        0.0,
+        180.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 2.469,
+            "y": 3.752,
+            "w": 0.377,
+            "h": 0.507,
+            "fill": "#fef08a",
+            "stroke": "#ca8a04",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Toggle via Lights AG for orbital night EVA operations"
+      ],
+      "why": "Illuminates the PPD-EVAC-U-8 EVA hatch during orbital night while staying within bay Z bounds."
+    },
+    {
+      "id": "eva_light_fore",
+      "callout": 12,
+      "part_name": "spotLight1_v2",
+      "title": "Illuminator Mk1",
+      "category": "Utility",
+      "tech_node": "electrics",
+      "symmetry": "1\u00d7 (-Z Airlock Shoulder EVA Worklight)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 100,
+      "z_com_m": 4.0983,
+      "resources": {},
+      "fuel_config": "Illuminator Mk1 (Aimed onto PPD-EVAC-U-8 EVA Hatch & Work Zone)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        2.65,
+        4.09832,
+        -1.14447
+      ],
+      "rot3d_deg": [
+        40.0,
+        180.0,
+        180.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 2.453,
+            "y": 3.752,
+            "w": 0.377,
+            "h": 0.507,
+            "fill": "#fef08a",
+            "stroke": "#ca8a04",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Toggle via Lights AG for orbital night EVA operations"
+      ],
+      "why": "Illuminates the PPD-EVAC-U-8 EVA hatch during orbital night while staying within bay Z bounds."
+    },
+    {
+      "id": "rcs_pxpz",
+      "callout": 13,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "1\u00d7 (1 of 4\u00d7 PPD-CRG-3 +X/+Z +45\u00b0 Diagonal RCS)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 1.163,
+      "resources": {},
+      "fuel_config": "RV-105x5 Shrouded 5-Way RCS (Draws Cupola/Station MP for Nadir berthing trim)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.89449,
+        1.163,
+        0.89449
+      ],
+      "rot3d_deg": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.741,
+            "y": 0.97,
+            "w": 0.37,
+            "h": 0.386,
+            "fill": "#fbbf24",
+            "stroke": "#b45309",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Disable RCS thrusters post-docking; 45\u00b0 mount keeps stowed bay X/Z clean"
+      ],
+      "why": "Provides 6-DOF berthing attitude/translation trim without widening the Helios 2 bay envelope."
+    },
+    {
+      "id": "rcs_mxpz",
+      "callout": 14,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "1\u00d7 (1 of 4\u00d7 PPD-CRG-3 -X/+Z 135\u00b0 Diagonal RCS)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 1.163,
+      "resources": {},
+      "fuel_config": "RV-105x5 Shrouded 5-Way RCS (Draws Cupola/Station MP for Nadir berthing trim)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.89449,
+        1.163,
+        0.89449
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.111,
+            "y": 0.97,
+            "w": 0.37,
+            "h": 0.386,
+            "fill": "#fbbf24",
+            "stroke": "#b45309",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Disable RCS thrusters post-docking; 45\u00b0 mount keeps stowed bay X/Z clean"
+      ],
+      "why": "Provides 6-DOF berthing attitude/translation trim without widening the Helios 2 bay envelope."
+    },
+    {
+      "id": "rcs_pxmz",
+      "callout": 15,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "1\u00d7 (1 of 4\u00d7 PPD-CRG-3 +X/-Z -45\u00b0 Diagonal RCS)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 1.163,
+      "resources": {},
+      "fuel_config": "RV-105x5 Shrouded 5-Way RCS (Draws Cupola/Station MP for Nadir berthing trim)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.89449,
+        1.163,
+        -0.89449
+      ],
+      "rot3d_deg": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.741,
+            "y": 0.97,
+            "w": 0.37,
+            "h": 0.386,
+            "fill": "#fbbf24",
+            "stroke": "#b45309",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Disable RCS thrusters post-docking; 45\u00b0 mount keeps stowed bay X/Z clean"
+      ],
+      "why": "Provides 6-DOF berthing attitude/translation trim without widening the Helios 2 bay envelope."
+    },
+    {
+      "id": "rcs_mxmz",
+      "callout": 16,
+      "part_name": "rcsblock-aero-5way-1",
+      "title": "RV-105x5 RCS Thruster Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "1\u00d7 (1 of 4\u00d7 PPD-CRG-3 -X/-Z -135\u00b0 Diagonal RCS)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 65,
+      "z_com_m": 1.163,
+      "resources": {},
+      "fuel_config": "RV-105x5 Shrouded 5-Way RCS (Draws Cupola/Station MP for Nadir berthing trim)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.89449,
+        1.163,
+        -0.89449
+      ],
+      "rot3d_deg": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.111,
+            "y": 0.97,
+            "w": 0.37,
+            "h": 0.386,
+            "fill": "#fbbf24",
+            "stroke": "#b45309",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Disable RCS thrusters post-docking; 45\u00b0 mount keeps stowed bay X/Z clean"
+      ],
+      "why": "Provides 6-DOF berthing attitude/translation trim without widening the Helios 2 bay envelope."
+    },
+    {
+      "id": "nav_pxpz",
+      "callout": 17,
+      "part_name": "navLight1",
+      "title": "Navigation Light Mk1",
+      "category": "Utility",
+      "tech_node": "aviation",
+      "symmetry": "1\u00d7 (1 of 4\u00d7 PPD-MULT Upper Collar Nav Light \u2014 +X/+Z)",
+      "count": 1,
+      "dry_mass_t": 0.001,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 40,
+      "z_com_m": 4.372,
+      "resources": {},
+      "fuel_config": "Navigation Light Mk1 (Nadir Docking / ERV Approach Beacon)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.89838,
+        4.372,
+        0.89838
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.829,
+            "y": 4.244,
+            "w": 0.186,
+            "h": 0.241,
+            "fill": "#fde047",
+            "stroke": "#a16207",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set Red/Green/White nav markers for Athena 3 ERV & Taxi night approaches"
+      ],
+      "why": "Marks the Nadir hub & visiting berths cleanly on the 45\u00b0 collar diagonals with zero bay penalty."
+    },
+    {
+      "id": "nav_mxpz",
+      "callout": 18,
+      "part_name": "navLight1",
+      "title": "Navigation Light Mk1",
+      "category": "Utility",
+      "tech_node": "aviation",
+      "symmetry": "1\u00d7 (1 of 4\u00d7 PPD-MULT Upper Collar Nav Light \u2014 -X/+Z)",
+      "count": 1,
+      "dry_mass_t": 0.001,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 40,
+      "z_com_m": 4.372,
+      "resources": {},
+      "fuel_config": "Navigation Light Mk1 (Nadir Docking / ERV Approach Beacon)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.89838,
+        4.372,
+        0.89838
+      ],
+      "rot3d_deg": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.014,
+            "y": 4.244,
+            "w": 0.186,
+            "h": 0.241,
+            "fill": "#fde047",
+            "stroke": "#a16207",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set Red/Green/White nav markers for Athena 3 ERV & Taxi night approaches"
+      ],
+      "why": "Marks the Nadir hub & visiting berths cleanly on the 45\u00b0 collar diagonals with zero bay penalty."
+    },
+    {
+      "id": "nav_pxmz",
+      "callout": 19,
+      "part_name": "navLight1",
+      "title": "Navigation Light Mk1",
+      "category": "Utility",
+      "tech_node": "aviation",
+      "symmetry": "1\u00d7 (1 of 4\u00d7 PPD-MULT Upper Collar Nav Light \u2014 +X/-Z)",
+      "count": 1,
+      "dry_mass_t": 0.001,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 40,
+      "z_com_m": 4.372,
+      "resources": {},
+      "fuel_config": "Navigation Light Mk1 (Nadir Docking / ERV Approach Beacon)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.89838,
+        4.372,
+        -0.89838
+      ],
+      "rot3d_deg": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.829,
+            "y": 4.244,
+            "w": 0.186,
+            "h": 0.241,
+            "fill": "#fde047",
+            "stroke": "#a16207",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set Red/Green/White nav markers for Athena 3 ERV & Taxi night approaches"
+      ],
+      "why": "Marks the Nadir hub & visiting berths cleanly on the 45\u00b0 collar diagonals with zero bay penalty."
+    },
+    {
+      "id": "nav_mxmz",
+      "callout": 20,
+      "part_name": "navLight1",
+      "title": "Navigation Light Mk1",
+      "category": "Utility",
+      "tech_node": "aviation",
+      "symmetry": "1\u00d7 (1 of 4\u00d7 PPD-MULT Upper Collar Nav Light \u2014 -X/-Z)",
+      "count": 1,
+      "dry_mass_t": 0.001,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 40,
+      "z_com_m": 4.372,
+      "resources": {},
+      "fuel_config": "Navigation Light Mk1 (Nadir Docking / ERV Approach Beacon)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.89838,
+        4.372,
+        -0.89838
+      ],
+      "rot3d_deg": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.014,
+            "y": 4.244,
+            "w": 0.186,
+            "h": 0.241,
+            "fill": "#fde047",
+            "stroke": "#a16207",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set Red/Green/White nav markers for Athena 3 ERV & Taxi night approaches"
+      ],
+      "why": "Marks the Nadir hub & visiting berths cleanly on the 45\u00b0 collar diagonals with zero bay penalty."
+    }
+  ]
+}
