@@ -654,6 +654,91 @@ class TestInspectCraft(unittest.TestCase):
         self.assertIsNone(snap_ok.cryo_eclipse_warning)
         self.assertIsNone(snap_dumb.cryo_eclipse_warning)
 
+    def test_realchute_high_alt_drogue_warning_with_heat_shield(self) -> None:
+        cat = _synthetic_catalog()
+
+        def _rc_stack_block(*, drogue_min_dep: float, drogue_min_is_p: bool = False, include_drogue: bool = True) -> str:
+            drogue_blk = (
+                "\t\tPARACHUTE\n"
+                "\t\t{\n"
+                "\t\t\tmaterial = Kevlar\n"
+                f"\t\t\tminIsPressure = {drogue_min_is_p}\n"
+                f"\t\t\tminDeployment = {drogue_min_dep}\n"
+                "\t\t\tdeploymentAlt = 2500\n"
+                "\t\t\tcutAlt = 1000\n"
+                "\t\t\tpreDeployedDiameter = 4\n"
+                "\t\t\tdeployedDiameter = 8\n"
+                "\t\t}\n"
+                if include_drogue
+                else ""
+            )
+            return (
+                "PART\n{\n"
+                "\tpart = RC.stack_200\n"
+                "\tpos = 0,11,0\n"
+                "\tistg = 0\n"
+                "\tMODULE\n\t{\n"
+                "\t\tname = RealChuteModule\n"
+                "\t\tmustGoDown = True\n"
+                "\t\tPARACHUTE\n\t\t{\n"
+                "\t\t\tmaterial = Nylon\n"
+                "\t\t\tminIsPressure = False\n"
+                "\t\t\tminDeployment = 900\n"
+                "\t\t\tdeploymentAlt = 700\n"
+                "\t\t\tcutAlt = -1\n"
+                "\t\t\tpreDeployedDiameter = 3\n"
+                "\t\t\tdeployedDiameter = 60\n"
+                "\t\t}\n"
+                f"{drogue_blk}"
+                "\t}\n}\n"
+            )
+
+        def _analyze_case(*, with_hs: bool, drogue_min_dep: float, drogue_min_is_p: bool = False, include_drogue: bool = True):
+            links = ["RC.stack_200", "solarPanelSP10L_201", "mediumDishAntenna_202"]
+            if with_hs:
+                links.append("HeatShield2_203")
+            blocks = [
+                _part_block("command-25-1_1", istg=0, y=10.0, links=links, modules=[("ModuleCommand", {})]),
+                _rc_stack_block(drogue_min_dep=drogue_min_dep, drogue_min_is_p=drogue_min_is_p, include_drogue=include_drogue),
+                _part_block("solarPanelSP10L_201", istg=0, y=10.0, modules=[("ModuleDeployableSolarPanel", {})]),
+                _part_block("mediumDishAntenna_202", istg=0, y=10.0),
+            ]
+            if with_hs:
+                blocks.append(_part_block("HeatShield2_203", istg=0, y=9.0, modules=[("ModuleAblator", {})]))
+            with tempfile.TemporaryDirectory() as tmp:
+                p = Path(tmp) / "VAB" / "Cap.craft"
+                p.parent.mkdir(parents=True)
+                p.write_text(_craft_text("Cap", blocks), encoding="utf-8")
+                return inspect_craft.analyze_craft(p, catalog=cat)
+
+        # 1. Heat shield + 30,000 m drogue -> WARNING (not blocker)
+        snap_30k = _analyze_case(with_hs=True, drogue_min_dep=30000.0)
+        self.assertEqual(snap_30k.blockers, [])
+        self.assertTrue(
+            any("MinTrig = 30000 m (>= 15,000 m)" in w and "heat-shielded" in w for w in snap_30k.warnings),
+            snap_30k.warnings,
+        )
+
+        # 2. Heat shield + 15,000 m boundary drogue -> WARNING
+        snap_15k = _analyze_case(with_hs=True, drogue_min_dep=15000.0)
+        self.assertTrue(any("MinTrig = 15000 m (>= 15,000 m)" in w for w in snap_15k.warnings), snap_15k.warnings)
+
+        # 3. Heat shield + 12,000 m drogue -> NO high-alt warning
+        snap_12k = _analyze_case(with_hs=True, drogue_min_dep=12000.0)
+        self.assertFalse(any(">= 15,000 m" in w for w in snap_12k.warnings), snap_12k.warnings)
+
+        # 4. Heat shield + pressure-triggered drogue -> NO high-alt warning
+        snap_p = _analyze_case(with_hs=True, drogue_min_dep=30000.0, drogue_min_is_p=True)
+        self.assertFalse(any(">= 15,000 m" in w for w in snap_p.warnings), snap_p.warnings)
+
+        # 5. No heat shield + 30,000 m drogue -> NO high-alt warning
+        snap_no_hs = _analyze_case(with_hs=False, drogue_min_dep=30000.0)
+        self.assertFalse(any(">= 15,000 m" in w for w in snap_no_hs.warnings), snap_no_hs.warnings)
+
+        # 6. Heat shield + main-only (900 m) -> NO high-alt warning
+        snap_main = _analyze_case(with_hs=True, drogue_min_dep=30000.0, include_drogue=False)
+        self.assertFalse(any(">= 15,000 m" in w for w in snap_main.warnings), snap_main.warnings)
+
     def test_load_catalog_optional_returns_none_when_missing(self) -> None:
         orig_cat = inspect_craft._OPTIONAL_CATALOG
         orig_loaded = inspect_craft._OPTIONAL_CATALOG_LOADED

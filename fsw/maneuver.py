@@ -327,6 +327,110 @@ def execute_next_node(
     return Ok(detail=ctx.status_line())
 
 
+def _resolve_target(ctx: FlightContext, target_name: str):
+    """Resolve `target_name` to a celestial body or in-SOI vessel; returns `(target, is_vessel)`."""
+    bodies = ctx.sc.bodies
+    if target_name in bodies:
+        return bodies[target_name], False
+
+    from .rendezvous import find_vessel_in_soi
+
+    cur_body = _body_name(getattr(getattr(ctx.vessel, "orbit", None), "body", None))
+    try:
+        return find_vessel_in_soi(ctx, target_name, body_name=cur_body), True
+    except RuntimeError as exc:
+        raise ValueError(f"Unknown body or in-SOI vessel '{target_name}': {exc}") from exc
+
+
+def _select_target(ctx: FlightContext, target, *, is_vessel: bool) -> Failed | None:
+    """Select `target` in kRPC and wait for MechJeb TargetController lock on target vessels."""
+    if not is_vessel:
+        ctx.sc.target_body = target
+        time.sleep(0.2)
+        return None
+    ctx.sc.target_vessel = target
+    tc = getattr(ctx.mj, "target_controller", None)
+    if tc is not None:
+        t_wait = time.monotonic()
+        while not getattr(tc, "normal_target_exists", True) and (time.monotonic() - t_wait) < 3.0:
+            time.sleep(0.1)
+        if not getattr(tc, "normal_target_exists", True):
+            tname = getattr(target, "name", str(target))
+            return Failed(reason=f"MechJeb TargetController did not acquire target '{tname}'.")
+    else:
+        time.sleep(0.2)
+    return None
+
+
+def _obstructing_orbit_moon(node, cur_body):
+    """Return an obstructing moon Body if `node.orbit.next_orbit` enters a satellite of `cur_body`."""
+    n_nxt = getattr(getattr(node, "orbit", None), "next_orbit", None)
+    if n_nxt is None:
+        return None
+    n_body = getattr(n_nxt, "body", None)
+    if n_body is None or n_body == cur_body:
+        return None
+    cur_name = _body_name(cur_body)
+    n_name = _body_name(n_body)
+    if n_name is not None and n_name in (cur_name, "Sun"):
+        return None
+    n_parent = getattr(getattr(n_body, "orbit", None), "body", None)
+    if n_parent is None:
+        return None
+    if n_parent == cur_body or (cur_name is not None and _body_name(n_parent) == cur_name):
+        return n_body
+    return None
+
+
+def _node_lan_err_deg(node, target_lan_deg: float) -> tuple[float, float] | None:
+    """Return `(pred_lan_deg, abs_err_deg)` for `node.orbit.longitude_of_ascending_node`, or None."""
+    raw = _finite_float(getattr(getattr(node, "orbit", None), "longitude_of_ascending_node", None))
+    if raw is None:
+        return None
+    pred_deg = math.degrees(raw) % 360.0
+    err_deg = abs(((pred_deg - target_lan_deg + 180.0) % 360.0) - 180.0)
+    return pred_deg, err_deg
+
+
+_REL_TIME_REFS = frozenset({"rel_ascending", "rel_descending", "rel_nearest_ad", "rel_highest_ad"})
+
+
+def _resolve_rel_node_lead_s(
+    ctx: FlightContext,
+    target_orbit,
+    time_ref: str,
+    *,
+    min_lead_s: float = 90.0,
+) -> float:
+    """Resolve `rel_*` TimeReference against `target_orbit` to an `x_from_now` lead_time (s)."""
+    orb = ctx.vessel.orbit
+    ut_now = float(ctx.sc.ut)
+    period = _finite_float(getattr(orb, "period", None))
+    if period is None or period <= 0.0:
+        raise RuntimeError(f"Cannot resolve '{time_ref}' on non-closed orbit (period={period}).")
+
+    def _next_ut(nu: float) -> float:
+        t = float(orb.ut_at_true_anomaly(nu))
+        while t < ut_now + min_lead_s:
+            t += period
+        while t - period >= ut_now + min_lead_s:
+            t -= period
+        return t
+
+    if time_ref == "rel_ascending":
+        return _next_ut(float(orb.true_anomaly_at_an(target_orbit))) - ut_now
+    if time_ref == "rel_descending":
+        return _next_ut(float(orb.true_anomaly_at_dn(target_orbit))) - ut_now
+
+    t_an = _next_ut(float(orb.true_anomaly_at_an(target_orbit)))
+    t_dn = _next_ut(float(orb.true_anomaly_at_dn(target_orbit)))
+    if time_ref == "rel_highest_ad":
+        r_an = float(orb.radius_at(t_an))
+        r_dn = float(orb.radius_at(t_dn))
+        return (t_an if r_an >= r_dn else t_dn) - ut_now
+    return min(t_an, t_dn) - ut_now
+
+
 def change_apoapsis(
     ctx: FlightContext,
     alt_km: float,
@@ -335,18 +439,93 @@ def change_apoapsis(
     execute: bool = True,
     wait_comms: bool = True,
     *,
+    target: str | None = None,
+    avoid_obstruction: bool = False,
+    max_avoid_attempts: int = 8,
     max_dv_ms: float | None = None,
     max_wait_s: float | None = None,
 ) -> Outcome:
-    """Plan (and optionally execute) a MechJeb OperationApoapsis node to `alt_km`."""
-    clear_nodes(ctx)
+    """Plan (and optionally execute) a MechJeb OperationApoapsis node to `alt_km` (optional target & moon-SOI guard)."""
+    tgt_obj = None
+    if target is not None:
+        tgt_obj, is_vessel = _resolve_target(ctx, target)
+        sel_err = _select_target(ctx, tgt_obj, is_vessel=is_vessel)
+        if sel_err is not None:
+            return sel_err
+    elif time_ref in _REL_TIME_REFS:
+        tgt_obj = getattr(ctx.sc, "target_vessel", None) or getattr(ctx.sc, "target_body", None)
+        if tgt_obj is None:
+            raise RuntimeError(f"change_apoapsis(time_ref='{time_ref}') requires target= or an active target.")
+
     op = ctx.mj.maneuver_planner.operation_apoapsis
-    op.new_apoapsis = alt_km * 1000.0
-    op.time_selector.time_reference = _time_ref(ctx, time_ref)
-    if time_ref == "x_from_now":
-        op.time_selector.lead_time = lead_time
-    op.make_nodes()
-    _check_op_error(op, f"change_apoapsis({alt_km} km)")
+    cur_body = ctx.vessel.orbit.body
+    attempts = max(1, max_avoid_attempts) if (avoid_obstruction and execute) else 1
+
+    for attempt in range(attempts):
+        clear_nodes(ctx)
+        if time_ref in _REL_TIME_REFS:
+            assert tgt_obj is not None
+            eff_ref = "x_from_now"
+            eff_lead = _resolve_rel_node_lead_s(ctx, tgt_obj.orbit, time_ref)
+        else:
+            eff_ref = time_ref
+            eff_lead = lead_time
+        op.new_apoapsis = alt_km * 1000.0
+        op.time_selector.time_reference = _time_ref(ctx, eff_ref)
+        if eff_ref == "x_from_now":
+            op.time_selector.lead_time = eff_lead
+        op.make_nodes()
+        _check_op_error(op, f"change_apoapsis({alt_km} km)")
+
+        if not (avoid_obstruction and execute):
+            break
+        nodes = ctx.vessel.control.nodes
+        if not nodes:
+            break
+        time.sleep(0.1)
+        obs_body = _obstructing_orbit_moon(nodes[0], cur_body)
+        if obs_body is None:
+            break
+
+        obs_name = _body_name(obs_body) or "moon"
+        if attempt + 1 >= attempts:
+            log.error(
+                "Apoapsis raise to %.0f km still obstructed by %s after %d attempts — clearing node.",
+                alt_km,
+                obs_name,
+                attempts,
+            )
+            clear_nodes(ctx)
+            return Failed(
+                reason=f"Apoapsis raise to {alt_km:.0f} km still obstructed by {obs_name} after {attempts} attempts."
+            )
+        if not getattr(ctx, "autowarp", True):
+            log.error(
+                "Planned %.0f km apoapsis raise clips %s SOI while autowarp is disabled — clearing node.",
+                alt_km,
+                obs_name,
+            )
+            clear_nodes(ctx)
+            return Failed(
+                reason=f"Apoapsis raise to {alt_km:.0f} km obstructed by {obs_name} while autowarp is disabled."
+            )
+
+        period = _finite_float(getattr(ctx.vessel.orbit, "period", None)) or 0.0
+        if time_ref == "x_from_now" and period > 60.0:
+            step_s = max(1, math.ceil(7200.0 / period)) * period
+        else:
+            step_s = max(7200.0, period)
+        log.warning(
+            "Planned %.0f km apoapsis raise #%d clips %s SOI — clearing node and warping %.2f h to clear %s.",
+            alt_km,
+            attempt + 1,
+            obs_name,
+            step_s / 3600.0,
+            obs_name,
+        )
+        clear_nodes(ctx)
+        warp.warp_to(ctx, ctx.sc.ut + step_s, lead_s=0.0, label=f"clear {obs_name} phase")
+
     return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
 
 
@@ -376,6 +555,7 @@ def change_periapsis(
 def circularize(
     ctx: FlightContext,
     time_ref: str = "apoapsis",
+    lead_time: float = 30.0,
     execute: bool = True,
     wait_comms: bool = True,
     *,
@@ -386,6 +566,8 @@ def circularize(
     clear_nodes(ctx)
     op = ctx.mj.maneuver_planner.operation_circularize
     op.time_selector.time_reference = _time_ref(ctx, time_ref)
+    if time_ref == "x_from_now":
+        op.time_selector.lead_time = lead_time
     op.make_nodes()
     _check_op_error(op, f"circularize({time_ref})")
     return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
@@ -399,18 +581,97 @@ def change_inclination(
     execute: bool = True,
     wait_comms: bool = True,
     *,
+    target_lan_deg: float | None = None,
+    lan_tolerance_deg: float = 20.0,
     max_dv_ms: float | None = None,
     max_wait_s: float | None = None,
 ) -> Outcome:
-    """Plan (and optionally execute) a MechJeb OperationInclination node to `inc_deg`."""
-    clear_nodes(ctx)
+    """Plan (and optionally execute) a MechJeb OperationInclination node to `inc_deg` (optional LAN sign guard)."""
     op = ctx.mj.maneuver_planner.operation_inclination
-    op.new_inclination = inc_deg
-    op.time_selector.time_reference = _time_ref(ctx, time_ref)
-    if time_ref == "x_from_now":
-        op.time_selector.lead_time = lead_time
-    op.make_nodes()
+    eff_ref = time_ref
+    eff_lead = lead_time
+    if time_ref == "apoapsis":
+        t_ap = _finite_float(getattr(ctx.vessel.orbit, "time_to_apoapsis", None))
+        if t_ap is None:
+            raise RuntimeError("change_inclination(time_ref='apoapsis') requires a valid time_to_apoapsis.")
+        eff_ref = "x_from_now"
+        eff_lead = max(60.0, t_ap)
+    elif time_ref == "periapsis":
+        t_pe = _finite_float(getattr(ctx.vessel.orbit, "time_to_periapsis", None))
+        if t_pe is None:
+            raise RuntimeError("change_inclination(time_ref='periapsis') requires a valid time_to_periapsis.")
+        eff_ref = "x_from_now"
+        eff_lead = max(60.0, t_pe)
+
+    def _plan(cand_inc: float) -> None:
+        clear_nodes(ctx)
+        op.new_inclination = cand_inc
+        op.time_selector.time_reference = _time_ref(ctx, eff_ref)
+        if eff_ref == "x_from_now":
+            op.time_selector.lead_time = eff_lead
+        op.make_nodes()
+        if target_lan_deg is not None:
+            time.sleep(0.1)
+
+    _plan(inc_deg)
     _check_op_error(op, f"change_inclination({inc_deg} deg)")
+
+    if target_lan_deg is not None:
+        tgt_lan = float(target_lan_deg) % 360.0
+        nodes = ctx.vessel.control.nodes
+        pos_check = _node_lan_err_deg(nodes[0], tgt_lan) if nodes else None
+        if pos_check is None:
+            clear_nodes(ctx)
+            return Failed(reason=f"Cannot verify post-burn LAN for change_inclination({inc_deg} deg).")
+        pos_lan, pos_err = pos_check
+        if pos_err <= lan_tolerance_deg:
+            log.info(
+                "Inclination node (%+.2f deg) matches target LAN %.2f deg (pred %.2f deg, err %.1f deg).",
+                inc_deg,
+                tgt_lan,
+                pos_lan,
+                pos_err,
+            )
+        else:
+            log.info(
+                "Inclination node (%+.2f deg) gave LAN %.2f deg (err %.1f deg vs %.2f deg) — testing flipped sign %+.2f deg.",
+                inc_deg,
+                pos_lan,
+                pos_err,
+                tgt_lan,
+                -inc_deg,
+            )
+            _plan(-inc_deg)
+            neg_err_msg = (getattr(op, "error_message", None) or "").strip()
+            neg_nodes = ctx.vessel.control.nodes
+            neg_check = _node_lan_err_deg(neg_nodes[0], tgt_lan) if (not neg_err_msg and neg_nodes) else None
+            if neg_check is not None and neg_check[1] <= lan_tolerance_deg:
+                log.info(
+                    "Flipped inclination sign to %+.2f deg -> pred LAN %.2f deg (err %.1f deg vs %.2f deg).",
+                    -inc_deg,
+                    neg_check[0],
+                    neg_check[1],
+                    tgt_lan,
+                )
+            else:
+                clear_nodes(ctx)
+                neg_desc = f"{neg_check[0]:.1f} deg (err {neg_check[1]:.1f} deg)" if neg_check is not None else (neg_err_msg or "no node")
+                log.error(
+                    "Inclination LAN guard failed: +%s -> %.1f deg (err %.1f deg), -%s -> %s vs target LAN %.1f deg.",
+                    f"{inc_deg:.2f}",
+                    pos_lan,
+                    pos_err,
+                    f"{inc_deg:.2f}",
+                    neg_desc,
+                    tgt_lan,
+                )
+                return Failed(
+                    reason=(
+                        f"Inclination node LAN mismatch vs target {tgt_lan:.1f} deg "
+                        f"(+{inc_deg:.2f} -> {pos_lan:.1f} deg, -{inc_deg:.2f} -> {neg_desc}) — aborted before ignition."
+                    )
+                )
+
     return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
 
 
@@ -447,18 +708,16 @@ def match_planes(
     max_dv_ms: float | None = None,
     max_wait_s: float | None = None,
 ) -> Outcome:
-    """Match orbital plane with a target body via MechJeb OperationPlane."""
-    bodies = ctx.sc.bodies
-    if body_name not in bodies:
-        raise ValueError(f"Unknown body '{body_name}'.")
-    target_body = bodies[body_name]
-    rel_inc = math.degrees(ctx.vessel.orbit.relative_inclination(target_body.orbit))
+    """Match orbital plane with a target celestial body or in-SOI vessel via MechJeb OperationPlane."""
+    target, is_vessel = _resolve_target(ctx, body_name)
+    rel_inc = math.degrees(ctx.vessel.orbit.relative_inclination(target.orbit))
     if rel_inc <= min_rel_inc_deg:
         log.info("Already co-planar with %s (rel inc %.2f deg <= %.2f deg).", body_name, rel_inc, min_rel_inc_deg)
         return Ok(detail=f"rel_inc={rel_inc:.2f} deg")
 
-    ctx.sc.target_body = target_body
-    time.sleep(0.2)
+    sel_err = _select_target(ctx, target, is_vessel=is_vessel)
+    if sel_err is not None:
+        return sel_err
     clear_nodes(ctx)
     op = ctx.mj.maneuver_planner.operation_plane
     op.time_selector.time_reference = _time_ref(ctx, time_ref)

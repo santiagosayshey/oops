@@ -25,13 +25,27 @@ from .log import get_logger, play_jingle
 from .maneuver import circularize, clear_nodes, set_smart_ass
 from .outcomes import BurnedOut, Failed, Ok, Outcome
 from .recorder import clear_guidance_status, publish_guidance_status, record_event, record_sample
-from .reentry import SPACEPLANE_DESCENT_ANGLES
+from .reentry import (
+    SPACEPLANE_DESCENT_ANGLES,
+    SPACEPLANE_GATE_ALT_KM,
+    SPACEPLANE_RIDGE_LON_DEG,
+    _configure_trajectories,
+    _query_live_altitude_crossing,
+)
 from . import warp
 
 log = get_logger("spaceplane")
 
+_KSC_CENTER_LAT_DEG = -0.05
 _KSC_CENTER_LON_DEG = -74.61
 _REENTRY_AIRBRAKE_WEST_LIMIT_DEG = -8.0
+_REENTRY_GUIDANCE_MAX_ALT_KM = 65.0
+_REENTRY_GUIDANCE_MIN_ALT_KM = 15.0
+_REENTRY_GUIDANCE_KP = 3.0
+_REENTRY_GUIDANCE_MIN_AOA_DEG = 15.0
+_REENTRY_GUIDANCE_MAX_AOA_DEG = 45.0
+_REENTRY_GUIDANCE_NOMINAL_AOA_DEG = 25.0
+_REENTRY_GUIDANCE_MAX_STEP_DEG = 1.5
 _SPACE_ALT_KM = 70.5
 
 
@@ -63,6 +77,36 @@ def _launch_azimuth_deg(inc_deg: float, lat_deg: float = 0.0) -> float:
 
 def _multimodal_engines(vessel) -> list:
     return [eng for eng in vessel.parts.engines if getattr(eng, "has_modes", False)]
+
+
+def _activate_spaceplane_engines(vessel, *, engine_part: str | None = None) -> int:
+    """Activate only `engine_part` (or multimodal engines when present) so stowed payload engines stay off."""
+    if engine_part is not None:
+        return _activate_all_engines(vessel, part_name=engine_part)
+    mm = _multimodal_engines(vessel)
+    if mm:
+        count = 0
+        for eng in mm:
+            if not eng.active:
+                eng.active = True
+                count += 1
+        return count
+    return _activate_all_engines(vessel)
+
+
+def _infer_takeoff_engine_part(vessel, engine_part: str | None) -> str | None:
+    """Return explicit `engine_part`, or infer uniform multimodal part name when cargo engines coexist."""
+    if engine_part is not None:
+        return engine_part
+    mm = _multimodal_engines(vessel)
+    if not mm or len(mm) == len(vessel.parts.engines):
+        return None
+    names = {
+        name
+        for eng in mm
+        if isinstance((name := getattr(getattr(eng, "part", None), "name", None)), str) and name
+    }
+    return next(iter(names)) if len(names) == 1 else None
 
 
 def _disable_auto_mode_switch(vessel) -> int:
@@ -154,6 +198,50 @@ def _reentry_target_aoa(
     return float(final_aoa_deg)
 
 
+def _thermal_aoa_floor_deg(
+    peak_skin_k: float,
+    max_skin_temp_k: float,
+    *,
+    nominal_aoa_deg: float = _REENTRY_GUIDANCE_NOMINAL_AOA_DEG,
+    max_aoa_deg: float = _REENTRY_GUIDANCE_MAX_AOA_DEG,
+) -> float | None:
+    """Return upward AoA thermal clamp (deg) when `peak_skin_k > max_skin_temp_k - 150 K`, else None."""
+    thresh_k = float(max_skin_temp_k) - 150.0
+    if float(peak_skin_k) <= thresh_k:
+        return None
+    excess_k = float(peak_skin_k) - thresh_k
+    return min(float(max_aoa_deg), float(nominal_aoa_deg) + (excess_k / 150.0) * 15.0)
+
+
+def _compute_guided_reentry_aoa(
+    err_east_deg: float,
+    *,
+    nominal_aoa_deg: float = _REENTRY_GUIDANCE_NOMINAL_AOA_DEG,
+    prev_aoa_deg: float | None = None,
+    peak_skin_k: float = 0.0,
+    max_skin_temp_k: float = 1850.0,
+    kp: float = _REENTRY_GUIDANCE_KP,
+    min_aoa_deg: float = _REENTRY_GUIDANCE_MIN_AOA_DEG,
+    max_aoa_deg: float = _REENTRY_GUIDANCE_MAX_AOA_DEG,
+    max_step_deg: float = _REENTRY_GUIDANCE_MAX_STEP_DEG,
+) -> float:
+    """Compute rate-limited, thermally clamped closed-loop reentry AoA from 8 km ridge longitude error."""
+    desired = max(float(min_aoa_deg), min(float(max_aoa_deg), float(nominal_aoa_deg) + float(kp) * float(err_east_deg)))
+    t_floor = _thermal_aoa_floor_deg(
+        peak_skin_k,
+        max_skin_temp_k,
+        nominal_aoa_deg=nominal_aoa_deg,
+        max_aoa_deg=max_aoa_deg,
+    )
+    if t_floor is not None:
+        desired = max(desired, t_floor)
+    if prev_aoa_deg is not None and max_step_deg > 0.0:
+        delta = desired - float(prev_aoa_deg)
+        if abs(delta) > float(max_step_deg):
+            desired = float(prev_aoa_deg) + math.copysign(float(max_step_deg), delta)
+    return round(max(float(min_aoa_deg), min(float(max_aoa_deg), desired)), 1)
+
+
 def _pick_ksc_runway_gate(lon_deg: float, runway_end: str) -> tuple[str, str]:
     """Return `(gate_key, prefer_end)` for KSC approach ('ksc_09' if west of KSC, 'ksc_27' if east)."""
     end = runway_end.strip().lower()
@@ -182,6 +270,7 @@ def ssto_to_orbit(
     max_skin_temp_k: float = 2100.0,
     pid_config: AircraftPidConfig | None = None,
     authority_schedule: AuthoritySchedule | None = None,
+    engine_part: str | None = None,
     max_warp: int = 2,
     user_warp: bool = False,
     dry_run: bool = False,
@@ -215,6 +304,7 @@ def ssto_to_orbit(
         log.info("Dry-run complete (not launching SSTO).")
         return Ok(detail="dry-run")
 
+    takeoff_engine_part = _infer_takeoff_engine_part(v, engine_part)
     if v.situation.name in ("landed", "pre_launch") or fl.surface_altitude < 150.0:
         res = takeoff_runway(
             ctx,
@@ -229,6 +319,7 @@ def ssto_to_orbit(
             handoff_to_autopilot=False,
             pid_config=pid_config,
             authority_schedule=authority_schedule,
+            engine_part=takeoff_engine_part,
             max_warp=max_warp,
             user_warp=user_warp,
             dry_run=False,
@@ -243,7 +334,7 @@ def ssto_to_orbit(
     v.control.abort = False
     _clear_aircraft_thrust_limiters(ctx)
     _disable_auto_mode_switch(v)
-    _activate_all_engines(v)
+    _activate_spaceplane_engines(v, engine_part=engine_part)
     v.control.throttle = 1.0
 
     ramp_start_pitch = (
@@ -488,6 +579,9 @@ def land_spaceplane_at_ksc(
     high_aoa_deg: float = SPACEPLANE_DESCENT_ANGLES[1],
     low_aoa_deg: float = SPACEPLANE_DESCENT_ANGLES[2],
     final_aoa_deg: float = SPACEPLANE_DESCENT_ANGLES[3],
+    target_lon_deg: float = SPACEPLANE_RIDGE_LON_DEG,
+    target_alt_km: float = SPACEPLANE_GATE_ALT_KM,
+    max_skin_temp_k: float = 1850.0,
     airbrake_max_mach: float = 1.8,
     airbrake_max_skin_k: float = 900.0,
     jet_switch_alt_km: float = 10.0,
@@ -504,12 +598,13 @@ def land_spaceplane_at_ksc(
     reverse_thrust: bool = False,
     progressive_brakes: tuple[float, float] | None = None,
     drag_chute_parts: tuple[str, ...] | None = None,
+    engine_part: str | None = None,
     max_warp: int = 4,
     user_warp: bool = False,
     dry_run: bool = False,
     wait_fn: Callable[[str], None] | None = None,
 ) -> Outcome:
-    """Fly lifting spaceplane atmospheric reentry, airbrake gating, AirBreathing switch, and KSC autoland."""
+    """Fly lifting spaceplane atmospheric reentry, live Trajectories 8 km ridge guidance, AirBreathing recovery, and KSC autoland."""
     ctx.require_flight(require_mechjeb=True)
     ctx.wait_for_comms()
 
@@ -520,13 +615,15 @@ def land_spaceplane_at_ksc(
     alt_km_now = fl.mean_altitude / 1000.0
 
     log.info(
-        "Spaceplane KSC return: %s | Alt %.1f km | AoA %.0f/%.0f/%.0f/%.0f deg | Airbrakes < M%.1f & %.0f K | End=%s",
+        "Spaceplane KSC return: %s | Alt %.1f km | AoA %.0f/%.0f/%.0f/%.0f deg | Ridge %.1f km @ %+.1f deg | Airbrakes < M%.1f & %.0f K | End=%s",
         v.name,
         alt_km_now,
         entry_aoa_deg,
         high_aoa_deg,
         low_aoa_deg,
         final_aoa_deg,
+        target_alt_km,
+        target_lon_deg,
         airbrake_max_mach,
         airbrake_max_skin_k,
         runway_end,
@@ -550,8 +647,21 @@ def land_spaceplane_at_ksc(
     v.control.brakes = False
     v.control.gear = False
 
+    tr = getattr(getattr(ctx, "conn", None), "trajectories", None)
+    use_traj = bool(tr is not None and getattr(tr, "available", False) is True)
+    if use_traj:
+        _configure_trajectories(
+            tr,
+            body,
+            _KSC_CENTER_LAT_DEG,
+            target_lon_deg,
+            srf_frame,
+            angles=(entry_aoa_deg, high_aoa_deg, low_aoa_deg, final_aoa_deg),
+        )
+
     in_blackout_sas = False
     last_aoa: float | None = None
+    last_logged_aoa: float | None = None
     brakes_on = False
     last_debug = 0.0
 
@@ -582,11 +692,13 @@ def land_spaceplane_at_ksc(
                     v.control.sas = False
                     v.control.abort = False
                     last_aoa = None
+                    last_logged_aoa = None
                     continue
             elif v.control.abort:
                 if check_pilot_takeover(ctx, expect_autopilot=False, wait_fn=wait_fn):
                     in_blackout_sas = False
                     last_aoa = None
+                    last_logged_aoa = None
                     continue
 
             fl = v.flight(srf_frame)
@@ -614,7 +726,28 @@ def land_spaceplane_at_ksc(
             if alt_km_now <= jet_switch_alt_km and spd <= jet_switch_speed_ms:
                 break
 
-            target_aoa = _reentry_target_aoa(alt_km_now, entry_aoa_deg, high_aoa_deg, low_aoa_deg, final_aoa_deg)
+            nom_aoa = _reentry_target_aoa(alt_km_now, entry_aoa_deg, high_aoa_deg, low_aoa_deg, final_aoa_deg)
+            in_guidance_band = _REENTRY_GUIDANCE_MIN_ALT_KM <= alt_km_now <= _REENTRY_GUIDANCE_MAX_ALT_KM
+            pred_err_east: float | None = None
+            if use_traj and in_guidance_band and not in_blackout_sas:
+                cross = _query_live_altitude_crossing(tr, body, srf_frame, target_alt_km=target_alt_km)
+                if cross is not None:
+                    pred_err_east = wrap_deg(cross[1] - target_lon_deg)
+
+            if in_guidance_band and pred_err_east is not None:
+                target_aoa = _compute_guided_reentry_aoa(
+                    pred_err_east,
+                    nominal_aoa_deg=float(high_aoa_deg),
+                    prev_aoa_deg=last_aoa if last_aoa is not None else nom_aoa,
+                    peak_skin_k=peak_skin,
+                    max_skin_temp_k=max_skin_temp_k,
+                )
+            else:
+                target_aoa = nom_aoa
+                if in_guidance_band:
+                    t_floor = _thermal_aoa_floor_deg(peak_skin, max_skin_temp_k, nominal_aoa_deg=float(high_aoa_deg))
+                    if t_floor is not None:
+                        target_aoa = round(max(target_aoa, t_floor), 1)
             has_link = _has_control_link(v)
 
             if (
@@ -633,6 +766,7 @@ def land_spaceplane_at_ksc(
                     pass
                 in_blackout_sas = True
                 last_aoa = None
+                last_logged_aoa = None
                 record_event(ctx, "reentry", "Blackout SAS Hold", kind="aircraft", srf_frame=srf_frame)
                 log.info(
                     "Uncrewed plasma blackout guard (Alt %.1f km, %.0f m/s, CommNet lost) — holding stock SAS stability_assist.",
@@ -643,28 +777,46 @@ def land_spaceplane_at_ksc(
                 v.control.sas = False
                 in_blackout_sas = False
                 last_aoa = None
+                last_logged_aoa = None
                 record_event(ctx, "reentry", "Smart A.S.S. Resumed", kind="aircraft", srf_frame=srf_frame)
                 log.info("Plasma blackout cleared (Alt %.1f km, %.0f m/s) — resuming Smart A.S.S. AoA.", alt_km_now, spd)
 
-            if not in_blackout_sas and target_aoa != last_aoa:
+            if not in_blackout_sas and (last_aoa is None or abs(target_aoa - last_aoa) >= 0.2):
                 _set_smart_ass_aoa(ctx, target_aoa, 0.0)
                 last_aoa = target_aoa
-                log.info("Reentry AoA -> %.0f deg (Alt %.1f km, M%.2f, %.0f m/s).", target_aoa, alt_km_now, mach, spd)
+                if last_logged_aoa is None or abs(target_aoa - last_logged_aoa) >= 2.0 or pred_err_east is None:
+                    err_txt = f", 8 km err {pred_err_east:+.2f} deg" if pred_err_east is not None else ""
+                    log.info(
+                        "Reentry AoA -> %.1f deg (Alt %.1f km, M%.2f, %.0f m/s%s).",
+                        target_aoa,
+                        alt_km_now,
+                        mach,
+                        spd,
+                        err_txt,
+                    )
+                    last_logged_aoa = target_aoa
 
             lon_diff = wrap_deg(fl.longitude - _KSC_CENTER_LON_DEG)
             safe_brakes = (mach < airbrake_max_mach) and (peak_skin < airbrake_max_skin_k)
-            in_brake_zone = _REENTRY_AIRBRAKE_WEST_LIMIT_DEG <= lon_diff <= 180.0
-            want_brakes = (alt_km_now <= 35.0) and safe_brakes and in_brake_zone
+            if pred_err_east is not None:
+                if brakes_on:
+                    want_brakes = (alt_km_now <= 35.0) and safe_brakes and (pred_err_east > 0.0)
+                else:
+                    want_brakes = (alt_km_now <= 35.0) and safe_brakes and (pred_err_east > 0.5)
+            else:
+                in_brake_zone = _REENTRY_AIRBRAKE_WEST_LIMIT_DEG <= lon_diff <= 180.0
+                want_brakes = (alt_km_now <= 35.0) and safe_brakes and in_brake_zone
             if want_brakes != brakes_on:
                 v.control.brakes = want_brakes
                 brakes_on = want_brakes
                 log.info(
-                    "Airbrakes %s (Alt %.1f km, M%.2f, Skin %.0f K, dLon %+.1f deg).",
+                    "Airbrakes %s (Alt %.1f km, M%.2f, Skin %.0f K, dLon %+.1f deg%s).",
                     "DEPLOYED" if brakes_on else "RETRACTED",
                     alt_km_now,
                     mach,
                     peak_skin,
                     lon_diff,
+                    f", 8 km err {pred_err_east:+.2f} deg" if pred_err_east is not None else "",
                 )
 
             record_sample(ctx, "reentry", kind="aircraft", srf_frame=srf_frame)
@@ -730,7 +882,7 @@ def land_spaceplane_at_ksc(
 
         if v.resources.amount("LiquidFuel") > 1.0:
             switched = _switch_multimodal_mode(v, "AirBreathing")
-            _activate_all_engines(v)
+            _activate_spaceplane_engines(v, engine_part=engine_part)
             record_event(ctx, "approach", "AirBreathing Switch", kind="aircraft", srf_frame=srf_frame)
             log.info("Subsonic jet recovery: switched %d multimodal engine(s) -> AirBreathing.", switched)
 
@@ -789,4 +941,9 @@ def land_spaceplane_at_ksc(
         disarm_aircraft(ctx, cut_throttle=True)
         raise
     finally:
+        if use_traj:
+            try:
+                tr.always_update = False
+            except Exception:
+                pass
         warp.stop(ctx)

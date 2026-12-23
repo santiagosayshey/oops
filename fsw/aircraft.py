@@ -21,6 +21,10 @@ from . import warp
 
 log = get_logger("aircraft")
 
+_TERRAIN_LOOKAHEAD_KM: tuple[float, ...] = (0.0, 3.0, 6.0, 10.0, 15.0, 20.0, 25.0, 30.0)
+_APPROACH_GLIDE_DEG: float = 11.0
+_DEFAULT_MIN_AGL_M: float = 600.0
+
 
 @dataclass(frozen=True)
 class AircraftPidConfig:
@@ -935,16 +939,142 @@ def _clear_aircraft_thrust_limiters(ctx: FlightContext) -> None:
         log.info("Cleared sticky MechJeb thrust limiter(s): %s.", ", ".join(cleared))
 
 
-def _sample_terrain_m(body, fl) -> float:
-    """Return non-negative terrain elevation (m MSL) beneath the aircraft."""
+def _sample_terrain_ahead_m(
+    body,
+    fl,
+    bearing_deg: float,
+    dist_m: float,
+    radius_m: float,
+    *,
+    lookahead_km: tuple[float, ...] = _TERRAIN_LOOKAHEAD_KM,
+) -> float:
+    """Return peak non-negative terrain elevation (m MSL) at and ahead along `bearing_deg` (clamped <= `dist_m`)."""
     terrain_m = max(0.0, float(fl.mean_altitude) - float(fl.surface_altitude))
+    lat0 = float(fl.latitude)
+    lon0 = float(fl.longitude)
+    max_d = max(0.0, float(dist_m))
+    sampled_dists: list[float] = []
+    for km in lookahead_km:
+        d = min(max_d, max(0.0, float(km) * 1000.0))
+        if sampled_dists and abs(d - sampled_dists[-1]) < 1.0:
+            continue
+        sampled_dists.append(d)
+    if not sampled_dists:
+        sampled_dists = [0.0]
+
+    for d in sampled_dists:
+        if d <= 0.0:
+            lat_s, lon_s = lat0, lon0
+        else:
+            lat_s, lon_s = _great_circle_destination(lat0, lon0, bearing_deg, d, radius_m)
+        try:
+            sh = body.surface_height(lat_s, lon_s)
+            if isinstance(sh, (int, float)) and not isinstance(sh, bool) and math.isfinite(sh):
+                terrain_m = max(terrain_m, max(0.0, float(sh)))
+        except Exception:
+            pass
+    return terrain_m
+
+
+def _compute_tod_km(
+    alt_now_m: float,
+    gate_alt_m: float,
+    descent_km: float,
+    arrival_km: float,
+    *,
+    glide_deg: float = _APPROACH_GLIDE_DEG,
+) -> float:
+    """Compute dynamic top-of-descent distance (km) to hit `gate_alt_m` on a `glide_deg` slope."""
+    glide_tan = math.tan(math.radians(float(glide_deg)))
+    alt_drop_km = max(0.0, float(alt_now_m) - float(gate_alt_m)) / (1000.0 * glide_tan)
+    return max(float(descent_km), alt_drop_km) + float(arrival_km)
+
+
+def _glide_profile_alt_m(
+    gate_alt_m: float,
+    dist_m: float,
+    arrival_m: float,
+    terrain_ahead_m: float,
+    min_agl_m: float,
+    *,
+    glide_deg: float = _APPROACH_GLIDE_DEG,
+) -> tuple[float, float]:
+    """Return `(raw_glide_alt_m, terrain_safe_alt_m)` for ridge-to-gate descent scheduling."""
+    raw_glide_m = float(gate_alt_m) + max(0.0, float(dist_m) - float(arrival_m)) * math.tan(math.radians(float(glide_deg)))
+    terrain_floor_m = (max(0.0, float(terrain_ahead_m)) + float(min_agl_m)) if float(min_agl_m) > 0.0 else 0.0
+    return raw_glide_m, max(raw_glide_m, terrain_floor_m)
+
+
+def _required_descent_vs_ms(
+    alt_now_m: float,
+    gate_alt_m: float,
+    dist_m: float,
+    ground_speed_ms: float,
+    *,
+    min_vs_ms: float = 12.0,
+    max_vs_ms: float = 40.0,
+    scale: float = 1.25,
+) -> tuple[float, float]:
+    """Return `(req_vs_ms, vert_speed_target_ms)` scaled and clamped for dynamic gate descent."""
+    time_to_gate_s = max(10.0, max(0.0, float(dist_m)) / max(50.0, float(ground_speed_ms)))
+    req_vs = (float(alt_now_m) - float(gate_alt_m)) / time_to_gate_s
+    vs_target = max(float(min_vs_ms), min(float(max_vs_ms), req_vs * float(scale)))
+    return req_vs, round(vs_target, 1)
+
+
+def _release_runway_brakes(vessel) -> int:
+    """Release standard wheel brakes and disengage any active ParkingBrake module before takeoff roll."""
     try:
-        sh = body.surface_height(fl.latitude, fl.longitude)
-        if isinstance(sh, (int, float)) and math.isfinite(sh):
-            terrain_m = max(terrain_m, max(0.0, float(sh)))
+        vessel.control.brakes = False
     except Exception:
         pass
-    return terrain_m
+    released = 0
+    for part in getattr(getattr(vessel, "parts", None), "all", ()) or ():
+        for mod in getattr(part, "modules", ()) or ():
+            mname = str(getattr(mod, "name", "") or "").lower()
+            if "parkingbrake" not in mname:
+                continue
+            mod_released = False
+            toggle_ev = None
+            for ev in getattr(mod, "event_list", ()) or ():
+                if not getattr(ev, "active", False):
+                    continue
+                ev_name = str(getattr(ev, "name", "") or "").lower()
+                ev_gui = str(getattr(ev, "gui_name", "") or "").lower()
+                if (
+                    ev_name == "disengageparkingbrake"
+                    or "disengage" in ev_gui
+                    or "release" in ev_gui
+                    or "disable" in ev_gui
+                ):
+                    try:
+                        ev.trigger()
+                        released += 1
+                        mod_released = True
+                        break
+                    except Exception as exc:
+                        log.warning("ParkingBrake release failed on %s: %s", getattr(part, "title", "?"), exc)
+                elif ev_name == "toggleparkingbrake" or "parking" in ev_gui:
+                    toggle_ev = ev
+            if mod_released or toggle_ev is None:
+                continue
+            engaged = False
+            for fld in getattr(mod, "field_list", ()) or ():
+                fname = str(getattr(fld, "name", "") or "").lower()
+                if fname in ("onparkingbrake", "brakeactive", "currentbrakestate", "engaged"):
+                    fval = str(getattr(fld, "value", "") or "").strip().lower()
+                    if getattr(fld, "bool_value", False) is True or fval in ("true", "1", "on", "engaged"):
+                        engaged = True
+                        break
+            if engaged:
+                try:
+                    toggle_ev.trigger()
+                    released += 1
+                except Exception as exc:
+                    log.warning("ParkingBrake toggle-release failed on %s: %s", getattr(part, "title", "?"), exc)
+    if released:
+        log.info("Released ParkingBrake on %d command part(s) before takeoff roll.", released)
+    return released
 
 
 def _clamp_cruise_altitude_m(
@@ -1021,9 +1151,11 @@ def _configure_autopilot(
     time.sleep(0.1)
 
 
-def _activate_all_engines(vessel) -> int:
+def _activate_all_engines(vessel, *, part_name: str | None = None) -> int:
     count = 0
     for eng in vessel.parts.engines:
+        if part_name is not None and getattr(getattr(eng, "part", None), "name", None) != part_name:
+            continue
         if not eng.active:
             eng.active = True
             count += 1
@@ -1190,6 +1322,7 @@ def takeoff_runway(
     handoff_to_autopilot: bool = True,
     pid_config: AircraftPidConfig | None = None,
     authority_schedule: AuthoritySchedule | None = None,
+    engine_part: str | None = None,
     max_warp: int = 2,
     user_warp: bool = False,
     dry_run: bool = False,
@@ -1253,11 +1386,11 @@ def takeoff_runway(
     v.control.thrust_reversers = False
     # Give Wheesley thrust-reverser door time to stow cleanly before spooling takeoff thrust.
     time.sleep(0.25)
-    v.control.brakes = False
+    _release_runway_brakes(v)
     v.control.sas = False
     v.control.abort = False
 
-    activated = _activate_all_engines(v)
+    activated = _activate_all_engines(v, part_name=engine_part)
     if activated:
         log.info("Activated %d engine(s) for takeoff.", activated)
 
@@ -1361,7 +1494,7 @@ def takeoff_runway(
                     return Ok(detail=f"Alt {fl.mean_altitude:.0f} m (manual takeover)")
                 if v.situation.name in ("landed", "pre_launch"):
                     v.control.thrust_reversers = False
-                    v.control.brakes = False
+                    _release_runway_brakes(v)
                 v.control.sas = False
                 v.control.abort = False
                 _clear_aircraft_thrust_limiters(ctx)
@@ -1601,7 +1734,8 @@ def cruise_to_coords(
     climb_vs_ms: float = 10.0,
     pitch_down_limit: float = 10.0,
     roll_limit: float = 25.0,
-    min_agl_m: float = 400.0,
+    min_agl_m: float = _DEFAULT_MIN_AGL_M,
+    glide_slope_deg: float | None = None,
     pid_config: AircraftPidConfig | None = None,
     authority_schedule: AuthoritySchedule | None = None,
     max_warp: int = 4,
@@ -1624,8 +1758,32 @@ def cruise_to_coords(
     fl = v.flight(srf_frame)
 
     dist_m, bearing_deg = _great_circle_nav(fl.latitude, fl.longitude, target_lat_deg, target_lon_deg, radius_m)
+    arrival_m = arrival_km * 1000.0
     eta_init_s = dist_m / max(speed_ms, 1.0)
-    cmd_alt_m = _clamp_cruise_altitude_m(alt_m, _sample_terrain_m(body, fl), min_agl_m)
+    terrain_init_m = _sample_terrain_ahead_m(body, fl, bearing_deg, dist_m, radius_m)
+    glide_alt_cap_m = max(float(alt_m), float(fl.mean_altitude))
+
+    def _compute_targets(fl_cur, dist_cur_m: float, terrain_cur_m: float, prev_cmd: float | None) -> tuple[float, float, float, float]:
+        if glide_slope_deg is not None:
+            raw_prof, _ = _glide_profile_alt_m(
+                alt_m,
+                dist_cur_m,
+                arrival_m,
+                terrain_cur_m,
+                min_agl_m,
+                glide_deg=glide_slope_deg,
+            )
+            prof_m = min(raw_prof, glide_alt_cap_m)
+            floor_m = (max(0.0, float(terrain_cur_m)) + float(min_agl_m)) if min_agl_m > 0.0 else 0.0
+            cmd_m = max(prof_m, floor_m)
+            gspd = max(float(getattr(fl_cur, "horizontal_speed", 0.0) or 0.0), float(fl_cur.speed))
+            _req_vs, dyn_vs = _required_descent_vs_ms(fl_cur.mean_altitude, alt_m, dist_cur_m, gspd)
+            eff_pdown = 20.0 if float(fl_cur.mean_altitude) > (cmd_m + 50.0) else float(pitch_down_limit)
+            return prof_m, cmd_m, dyn_vs, eff_pdown
+        cmd_m = _clamp_cruise_altitude_m(alt_m, terrain_cur_m, min_agl_m, prev_cmd_alt_m=prev_cmd)
+        return float(alt_m), cmd_m, float(climb_vs_ms), float(pitch_down_limit)
+
+    profile_alt_m, cmd_alt_m, eff_vs_ms, eff_pitch_down = _compute_targets(fl, dist_m, terrain_init_m, None)
     log.info(
         "Cruise -> (lat=%+.3f, lon=%+.3f): dist %.1f km | hdg %.1f deg | alt %.0f m (min AGL %.0f m) | spd %.0f m/s | ETA ~%s (arrive <= %.1f km)",
         target_lat_deg,
@@ -1643,7 +1801,7 @@ def cruise_to_coords(
         log.info("Dry-run complete (not cruising).")
         return Ok(detail="dry-run")
 
-    if dist_m <= arrival_km * 1000.0:
+    if dist_m <= arrival_m:
         log.info("Already within arrival radius (%.1f km <= %.1f km).", dist_m / 1000.0, arrival_km)
         return Ok(detail=f"Dist {dist_m / 1000.0:.1f} km")
 
@@ -1656,20 +1814,21 @@ def cruise_to_coords(
         heading_deg=bearing_deg,
         speed_ms=speed_ms,
         alt_m=cmd_alt_m,
-        vert_speed_ms=climb_vs_ms,
-        pitch_down_limit=pitch_down_limit,
+        vert_speed_ms=eff_vs_ms,
+        pitch_down_limit=eff_pitch_down,
         roll_limit=roll_limit,
         pid_config=pid_config,
     )
 
     auth_sched = DynamicAuthorityScheduler(authority_schedule)
-    vs_warp_limit = max(15.0, abs(climb_vs_ms) + 4.0)
+    vs_warp_limit = max(15.0, 44.0 if glide_slope_deg is not None else abs(climb_vs_ms) + 4.0)
     warp_gov = AeroWarpGovernor(
         max_warp=max_warp,
         min_agl_m=300.0,
         high_agl_m=1500.0,
         max_vs_ms=vs_warp_limit,
         max_climb_vs_ms=max(16.0, vs_warp_limit),
+        max_climb_pitch_deg=22.0 if glide_slope_deg is not None else 18.0,
         tiered=True,
         auto_ramp=not user_warp,
         label="cruise",
@@ -1678,8 +1837,7 @@ def cruise_to_coords(
     last_nav = 0.0
     last_debug = 0.0
     last_biome_key: tuple[str, str] | None = None
-    agl_floor_active = cmd_alt_m > alt_m + 1.0
-    arrival_m = arrival_km * 1000.0
+    agl_floor_active = cmd_alt_m > profile_alt_m + 1.0
     airbrakes_deployed = False
     cruise_phase = phase_label or f"Cruise -> ({target_lat_deg:+.2f}, {target_lon_deg:+.2f})"
 
@@ -1715,14 +1873,16 @@ def cruise_to_coords(
                     return Ok(detail=f"Dist {dist_m / 1000.0:.1f} km (manual takeover)")
                 v.control.sas = False
                 v.control.abort = False
-                cmd_alt_m = _clamp_cruise_altitude_m(alt_m, _sample_terrain_m(body, fl), min_agl_m)
+                glide_alt_cap_m = max(float(alt_m), float(fl.mean_altitude))
+                terrain_m = _sample_terrain_ahead_m(body, fl, bearing_deg, dist_m, radius_m)
+                profile_alt_m, cmd_alt_m, eff_vs_ms, eff_pitch_down = _compute_targets(fl, dist_m, terrain_m, None)
                 _configure_autopilot(
                     ctx,
                     heading_deg=bearing_deg,
                     speed_ms=speed_ms,
                     alt_m=cmd_alt_m,
-                    vert_speed_ms=climb_vs_ms,
-                    pitch_down_limit=pitch_down_limit,
+                    vert_speed_ms=eff_vs_ms,
+                    pitch_down_limit=eff_pitch_down,
                     roll_limit=roll_limit,
                     pid_config=pid_config,
                 )
@@ -1748,19 +1908,28 @@ def cruise_to_coords(
 
             if use_airbrakes and sit == "flying":
                 if fl.surface_altitude > 100.0:
-                    if not airbrakes_deployed and fl.speed > speed_ms + 25.0:
+                    high_alt = (fl.mean_altitude > cmd_alt_m + 200.0) and (fl.speed >= speed_ms - 15.0)
+                    high_spd = fl.speed > speed_ms + 15.0
+                    if not airbrakes_deployed and (high_alt or high_spd):
                         if _set_airbrakes(v, True) > 0:
                             airbrakes_deployed = True
                             log.info(
-                                "Hot approach descent (%.0f m/s > %.0f + 25 m/s) — deployed airbrakes.",
+                                "High/fast approach descent (Alt %.0f/%.0f m, Spd %.0f/%.0f m/s) — deployed airbrakes.",
+                                fl.mean_altitude,
+                                cmd_alt_m,
                                 fl.speed,
                                 speed_ms,
                             )
-                    elif airbrakes_deployed and fl.speed <= speed_ms + 10.0:
+                    elif airbrakes_deployed and (
+                        (fl.mean_altitude <= cmd_alt_m + 100.0 and fl.speed <= speed_ms + 10.0)
+                        or fl.speed < speed_ms - 20.0
+                    ):
                         _set_airbrakes(v, False)
                         airbrakes_deployed = False
                         log.info(
-                            "Descent speed settled (%.0f m/s <= %.0f + 10 m/s) — retracted airbrakes.",
+                            "Descent profile settled (Alt %.0f/%.0f m, Spd %.0f/%.0f m/s) — retracted airbrakes.",
+                            fl.mean_altitude,
+                            cmd_alt_m,
                             fl.speed,
                             speed_ms,
                         )
@@ -1773,22 +1942,25 @@ def cruise_to_coords(
                 dist_m, bearing_deg = _great_circle_nav(
                     fl.latitude, fl.longitude, target_lat_deg, target_lon_deg, radius_m
                 )
-                terrain_m = _sample_terrain_m(body, fl)
-                cmd_alt_m = _clamp_cruise_altitude_m(alt_m, terrain_m, min_agl_m, prev_cmd_alt_m=cmd_alt_m)
-                now_floored = cmd_alt_m > alt_m + 1.0
+                terrain_m = _sample_terrain_ahead_m(body, fl, bearing_deg, dist_m, radius_m)
+                profile_alt_m, cmd_alt_m, eff_vs_ms, eff_pitch_down = _compute_targets(fl, dist_m, terrain_m, cmd_alt_m)
+                now_floored = cmd_alt_m > profile_alt_m + 1.0
                 if now_floored and not agl_floor_active:
                     log.info(
-                        "AGL terrain floor engaged: terrain %.0f m -> target alt %.0f m (min AGL %.0f m).",
+                        "AGL terrain look-ahead engaged: peak terrain %.0f m -> target alt %.0f m (min AGL %.0f m).",
                         terrain_m,
                         cmd_alt_m,
                         min_agl_m,
                     )
                 elif not now_floored and agl_floor_active:
-                    log.info("AGL terrain floor cleared -> resuming %.0f m MSL.", alt_m)
+                    log.info("AGL terrain look-ahead cleared -> resuming %.0f m MSL.", profile_alt_m)
                 agl_floor_active = now_floored
                 ap.heading_target = bearing_deg
                 ap.altitude_target = cmd_alt_m
                 ap.speed_target = speed_ms
+                if glide_slope_deg is not None:
+                    ap.vert_speed_target = eff_vs_ms
+                    ap.pitch_down_limit = eff_pitch_down
                 last_nav = now
 
                 if dist_m <= arrival_m:
@@ -1896,6 +2068,7 @@ def align_approach_gate(
     descent_km: float = 12.0,
     align_timeout_s: float = 90.0,
     roll_limit: float = 25.0,
+    min_agl_m: float = _DEFAULT_MIN_AGL_M,
     pid_config: AircraftPidConfig | None = None,
     authority_schedule: AuthoritySchedule | None = None,
     max_warp: int = 4,
@@ -1905,7 +2078,7 @@ def align_approach_gate(
     dry_run: bool = False,
     wait_fn: Callable[[str], None] | None = None,
 ) -> Outcome:
-    """Fly high to a named `RUNWAY_GATES` IAF box, step down cleanly, and stabilize wings-level on runway heading."""
+    """Fly high to a named `RUNWAY_GATES` IAF box, glide down dynamically with ridge look-ahead, and stabilize on runway heading."""
     key = gate_key.strip().lower()
     gate = RUNWAY_GATES.get(key)
     if gate is None:
@@ -1940,13 +2113,15 @@ def align_approach_gate(
         gate_lat, gate_lon = gate.lat_deg, gate.lon_deg
 
     dist_m, _ = _great_circle_nav(fl.latitude, fl.longitude, gate_lat, gate_lon, radius_m)
+    tod_km = _compute_tod_km(fl.mean_altitude, gate.alt_m, descent_km, arrival_km, glide_deg=_APPROACH_GLIDE_DEG)
 
     log.info(
-        "Approach gate '%s' (lat=%+.4f, lon=%+.4f): dist %.1f km | transit %.0f m @ %.0f m/s -> gate %.0f m @ %.0f m/s hdg %03.0f deg",
+        "Approach gate '%s' (lat=%+.4f, lon=%+.4f): dist %.1f km | ToD %.1f km | transit %.0f m @ %.0f m/s -> gate %.0f m @ %.0f m/s hdg %03.0f deg",
         gate.name,
         gate_lat,
         gate_lon,
         dist_m / 1000.0,
+        tod_km,
         transit_alt_m,
         transit_speed_ms,
         gate.alt_m,
@@ -1960,8 +2135,8 @@ def align_approach_gate(
 
     gate_label = _format_gate_label(gate.name)
 
-    # Leg 1a: high-altitude transit clearing terrain/structures until descent gate.
-    if dist_m > descent_km * 1000.0:
+    # Leg 1a: high-altitude transit with 30 km ridge look-ahead until dynamic top-of-descent.
+    if dist_m > tod_km * 1000.0:
         high_transit = fl.mean_altitude > (transit_alt_m + 1500.0)
         res = cruise_to_coords(
             ctx,
@@ -1969,10 +2144,11 @@ def align_approach_gate(
             gate_lon,
             alt_m=transit_alt_m,
             speed_ms=transit_speed_ms,
-            arrival_km=descent_km,
+            arrival_km=tod_km,
             climb_vs_ms=24.0 if high_transit else 10.0,
             pitch_down_limit=15.0 if high_transit else 10.0,
             roll_limit=roll_limit,
+            min_agl_m=min_agl_m,
             pid_config=pid_config,
             authority_schedule=authority_schedule,
             max_warp=max_warp,
@@ -1987,8 +2163,15 @@ def align_approach_gate(
         if not isinstance(res, Ok):
             return res
 
-    # Leg 1b: descent & deceleration into the IAF standoff box (faster VS when starting > 1500 m high).
+    # Leg 1b: dynamic 11 deg ridge-to-gate glide descent with on-the-fly VS/pitch scaling & alt+speed airbrakes.
     fl_leg1b = ctx.vessel.flight(srf_frame)
+    dist_leg1b_m, _ = _great_circle_nav(fl_leg1b.latitude, fl_leg1b.longitude, gate_lat, gate_lon, radius_m)
+    _req1b, leg1b_vs_ms = _required_descent_vs_ms(
+        fl_leg1b.mean_altitude,
+        gate.alt_m,
+        dist_leg1b_m,
+        max(float(getattr(fl_leg1b, "horizontal_speed", 0.0) or 0.0), float(fl_leg1b.speed)),
+    )
     high_descent = fl_leg1b.mean_altitude > (gate.alt_m + 1500.0)
     res = cruise_to_coords(
         ctx,
@@ -1997,9 +2180,11 @@ def align_approach_gate(
         alt_m=gate.alt_m,
         speed_ms=target_gate_speed,
         arrival_km=arrival_km,
-        climb_vs_ms=24.0 if high_descent else 12.0,
+        climb_vs_ms=leg1b_vs_ms,
         pitch_down_limit=15.0 if high_descent else 10.0,
         roll_limit=roll_limit,
+        min_agl_m=min_agl_m,
+        glide_slope_deg=_APPROACH_GLIDE_DEG,
         pid_config=pid_config,
         authority_schedule=authority_schedule,
         max_warp=max_warp,
@@ -2017,10 +2202,15 @@ def align_approach_gate(
     # Leg 2: align on final approach heading, wings level, at gate altitude and speed (straight-line descent allows 2x-4x).
     warp.stop(ctx)
     fl_leg2 = ctx.vessel.flight(srf_frame)
-    high_gate_descent = fl_leg2.mean_altitude > (gate.alt_m + 1500.0)
-    gate_vs_ms = 24.0 if high_gate_descent else 10.0
-    gate_pitch_down = 15.0 if high_gate_descent else 10.0
     rwy_lat, rwy_lon = _great_circle_destination(gate.lat_deg, gate.lon_deg, gate.heading_deg, 12_000.0, radius_m)
+    dist_rwy_init_m, _ = _great_circle_nav(fl_leg2.latitude, fl_leg2.longitude, rwy_lat, rwy_lon, radius_m)
+    _req2, gate_vs_ms = _required_descent_vs_ms(
+        fl_leg2.mean_altitude,
+        gate.alt_m,
+        max(1000.0, dist_rwy_init_m - 6000.0),
+        max(float(getattr(fl_leg2, "horizontal_speed", 0.0) or 0.0), float(fl_leg2.speed)),
+    )
+    gate_pitch_down = 20.0 if fl_leg2.mean_altitude > (gate.alt_m + 200.0) else 10.0
 
     def _configure_gate_hold() -> None:
         ctrl = ctx.vessel.control
@@ -2038,12 +2228,13 @@ def align_approach_gate(
         )
 
     _configure_gate_hold()
+    ap = ctx.mj.aircraft_autopilot
     auth_sched = DynamicAuthorityScheduler(authority_schedule)
     gate_warp_gov = AeroWarpGovernor(
         max_warp=min(4, max(1, max_warp)),
         max_roll_deg=5.0,
         max_hdg_err_deg=3.0,
-        max_pitch_deg=18.0,
+        max_pitch_deg=22.0,
         max_vs_ms=max(15.0, gate_vs_ms + 4.0),
         min_agl_m=300.0,
         tiered=False,
@@ -2107,22 +2298,41 @@ def align_approach_gate(
             auth_sched.tick(v, fl, now=now)
             record_sample(ctx, "approach_gate", kind="aircraft", srf_frame=srf_frame)
 
+            dist_rwy_m, _ = _great_circle_nav(fl.latitude, fl.longitude, rwy_lat, rwy_lon, radius_m)
+            _req_g, dyn_gate_vs = _required_descent_vs_ms(
+                fl.mean_altitude,
+                gate.alt_m,
+                max(1000.0, dist_rwy_m - 6000.0),
+                max(float(getattr(fl, "horizontal_speed", 0.0) or 0.0), float(fl.speed)),
+            )
+            ap.vert_speed_target = dyn_gate_vs
+            ap.pitch_down_limit = 20.0 if fl.mean_altitude > (gate.alt_m + 200.0) else 10.0
+
             if sit == "flying" and fl.surface_altitude > 100.0:
-                if not airbrakes_deployed and fl.speed > max_spd_ms:
+                high_alt = (fl.mean_altitude > gate.alt_m + 200.0) and (fl.speed >= target_gate_speed - 15.0)
+                high_spd = fl.speed > target_gate_speed + 15.0
+                if not airbrakes_deployed and (high_alt or high_spd):
                     if _set_airbrakes(v, True) > 0:
                         airbrakes_deployed = True
                         log.info(
-                            "Gate '%s' overspeed (%.0f m/s > %.0f m/s) — deployed airbrakes.",
+                            "Gate '%s' high/fast (Alt %.0f/%.0f m, Spd %.0f/%.0f m/s) — deployed airbrakes.",
                             gate.name,
+                            fl.mean_altitude,
+                            gate.alt_m,
                             fl.speed,
-                            max_spd_ms,
+                            target_gate_speed,
                         )
-                elif airbrakes_deployed and fl.speed <= target_gate_speed + 10.0:
+                elif airbrakes_deployed and (
+                    (fl.mean_altitude <= gate.alt_m + 100.0 and fl.speed <= target_gate_speed + 10.0)
+                    or fl.speed < target_gate_speed - 20.0
+                ):
                     _set_airbrakes(v, False)
                     airbrakes_deployed = False
                     log.info(
-                        "Gate '%s' speed settled (%.0f m/s <= %.0f + 10 m/s) — retracted airbrakes.",
+                        "Gate '%s' profile settled (Alt %.0f/%.0f m, Spd %.0f/%.0f m/s) — retracted airbrakes.",
                         gate.name,
+                        fl.mean_altitude,
+                        gate.alt_m,
                         fl.speed,
                         target_gate_speed,
                     )
@@ -2149,7 +2359,6 @@ def align_approach_gate(
                 )
                 return Ok(detail=f"Gate {gate.name} (Alt {alt_m:.0f} m, Hdg {att.heading:.0f} deg)")
 
-            dist_rwy_m, _ = _great_circle_nav(fl.latitude, fl.longitude, rwy_lat, rwy_lon, radius_m)
             straight_gate_descent = (
                 roll_abs < 5.0
                 and hdg_err < 3.0

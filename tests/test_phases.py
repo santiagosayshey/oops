@@ -1270,8 +1270,8 @@ class TestPhaseOperations(unittest.TestCase):
             phases.deorbit(craft_sp, "Kerbin", actor=specs.HELIOS_2)
         m_prep.assert_called_once()
         self.assertEqual(m_sp.call_args.kwargs["profile"], "spaceplane")
-        self.assertEqual(m_sp.call_args.kwargs["pe_km"], 40.0)
-        self.assertEqual(m_sp.call_args.kwargs["target_lon"], -73.5)
+        self.assertEqual(m_sp.call_args.kwargs["pe_km"], 34.0)
+        self.assertEqual(m_sp.call_args.kwargs["target_lon"], -79.5)
 
     def test_reenter_capsule_control_before_decouple_and_collect_science_false(self) -> None:
         pod = _make_part("command-25-1")
@@ -1368,6 +1368,79 @@ class TestPhaseOperations(unittest.TestCase):
         self.assertAlmostEqual(specs.ARES_3_ASCENT.lander.dry_mass_t, 1.442, places=3)
         assert specs.ARES_3_CAPSULE.reentry is not None
         self.assertEqual(specs.ARES_3_CAPSULE.reentry.pe_km, 32.0)
+
+    def test_reenter_defers_high_alt_realchute_drogue_above_70km_and_prearms_low_alt_main(self) -> None:
+        pod = _make_part("mk1pod.v2")
+        hs = _make_part("HeatShield1", parent=pod)
+        dec = _make_part("Decoupler.1", parent=hs)
+
+        def _rc_chute(canopy_cfg: str) -> MagicMock:
+            ch = MagicMock(state=SimpleNamespace(name="stowed"), armed=False, deployed=False)
+            ch.part = SimpleNamespace(
+                name="RC.stack",
+                title="RealChute Stack Chute",
+                modules=[
+                    SimpleNamespace(
+                        name="RealChuteModule",
+                        field_list=[],
+                        action_list=[],
+                        event_list=[],
+                        config=canopy_cfg,
+                    )
+                ],
+            )
+            return ch
+
+        # 1. Above 70 km with Dual RealChute (Main 900 m + Drogue 30,000 m): skipped above 70 km, armed in reenter_and_land
+        ch_high = _rc_chute(
+            "PARACHUTE { minIsPressure = False\n minDeployment = 900 }\n"
+            "PARACHUTE { minIsPressure = False\n minDeployment = 30000 }"
+        )
+        craft_hi, _, ctx_hi = _make_craft(pe_m=32_000.0, parts=[pod, hs, dec])
+        ctx_hi.vessel.flight.return_value.mean_altitude = 95_000.0
+        ctx_hi.vessel.parts.parachutes = [ch_high]
+        with (
+            patch.object(craft_hi, "warp_to_altitude"),
+            patch.object(craft_hi, "stow_payload"),
+            patch.object(craft_hi, "lock_sas_retrograde"),
+            patch.object(craft_hi, "decouple_part", return_value=True),
+            patch.object(craft_hi, "arm_parachutes") as m_arm_hi,
+            patch.object(craft_hi, "reenter_and_land", return_value=Ok("splashed")) as m_land_hi,
+        ):
+            phases.reenter(craft_hi, "Kerbin", actor=specs.M1_PAYLOAD_2_CAPSULE, drop=specs.M1_PAYLOAD_2_SM)
+        m_arm_hi.assert_not_called()
+        m_land_hi.assert_called_once_with(collect_science=False, arm_chutes_alt_km=15.0)
+
+        # 2. Above 70 km with normal low-altitude RealChute main canopy (900 m < 15 km): still pre-armed before blackout!
+        ch_low = _rc_chute("PARACHUTE { minIsPressure = False\n minDeployment = 900 }")
+        craft_lo, _, ctx_lo = _make_craft(pe_m=32_000.0, parts=[pod, hs, dec])
+        ctx_lo.vessel.flight.return_value.mean_altitude = 95_000.0
+        ctx_lo.vessel.parts.parachutes = [ch_low]
+        with (
+            patch.object(craft_lo, "warp_to_altitude"),
+            patch.object(craft_lo, "stow_payload"),
+            patch.object(craft_lo, "lock_sas_retrograde"),
+            patch.object(craft_lo, "decouple_part", return_value=True),
+            patch.object(craft_lo, "arm_parachutes") as m_arm_lo,
+            patch.object(craft_lo, "reenter_and_land", return_value=Ok("splashed")),
+        ):
+            phases.reenter(craft_lo, "Kerbin", actor=specs.M1_PAYLOAD_2_CAPSULE, drop=specs.M1_PAYLOAD_2_SM)
+        m_arm_lo.assert_called_once_with(part_name="RC.stack")
+
+        # 3. Below 70 km (12 km resume): high-alt RealChute is armed cleanly without deferral
+        craft_below, _, ctx_below = _make_craft(pe_m=32_000.0, parts=[pod, hs, dec])
+        ctx_below.vessel.flight.return_value.mean_altitude = 12_000.0
+        ctx_below.vessel.parts.parachutes = [ch_high]
+        with (
+            patch.object(craft_below, "warp_to_altitude"),
+            patch.object(craft_below, "stow_payload"),
+            patch.object(craft_below, "lock_sas_retrograde"),
+            patch.object(craft_below, "decouple_part", return_value=True),
+            patch.object(craft_below, "arm_parachutes") as m_arm_below,
+            patch.object(craft_below, "reenter_and_land", return_value=Ok("splashed")),
+        ):
+            phases.reenter(craft_below, "Kerbin", actor=specs.M1_PAYLOAD_2_CAPSULE, drop=specs.M1_PAYLOAD_2_SM)
+        m_arm_below.assert_called_once_with(part_name="RC.stack")
 
     def test_separate_and_handover_revalidating_loops(self) -> None:
         s2_marker = _make_part("nflv-drone-core-5-1")
@@ -2063,6 +2136,151 @@ class TestVerifyContract(unittest.TestCase):
             contract=ssto_contract,
         )
         self.assertEqual(phases.verify_contract(craft_ssto), [])
+
+    def test_verify_contract_allows_crew_in_cargo_reentry_capsule_on_ssto(self) -> None:
+        m1_contract = specs.MissionContract(
+            craft="SPH/Helios 2 M1",
+            stages=(specs.HELIOS_2, specs.M1_PAYLOAD_1, specs.M1_PAYLOAD_2_SM, specs.M1_PAYLOAD_2_CAPSULE),
+            crew=(2, 5),
+        )
+        parts = [
+            _make_part("mk4cockpit-1", crew=["Jeb"]),
+            _make_part("mk4drone-1"),
+            _make_part("mk4nose-docking"),
+            _make_part("RC.radial"),
+            _make_part("HECS2.ProbeCore"),
+            _make_part("science.module"),
+            _make_part("mk1pod.v2", crew=["Bill"]),
+            _make_part("probeStackSmall"),
+            _make_part("HeatShield1"),
+            _make_part("Decoupler.1"),
+            _make_part("RC.stack"),
+            _make_part("fuelTank.long"),
+            _make_part("cargoContainer"),
+        ]
+        engines = [
+            _make_engine("nfa-multimodal-25-2", stage=5),
+            _make_engine("liquidEngineMini.v2", stage=3),
+            _make_engine("liquidEngine3.v2", stage=2),
+        ]
+        craft_m1, _, _ = _make_craft(
+            situation="pre_launch",
+            parts=parts,
+            engines=engines,
+            vessel_resources={"MonoPropellant": 1750.0, "ElectricCharge": 9850.0},
+            vessel_resources_max={"MonoPropellant": 1750.0, "ElectricCharge": 9850.0},
+            mass_t=225.54,
+            crew_count=2,
+            pitch_deg=0.0,
+            current_stage=6,
+            contract=m1_contract,
+        )
+        self.assertEqual(phases.verify_contract(craft_m1), [])
+
+    def test_match_orbit_nodal_transfer_near_ap_circularize_and_lpe_shaping(self) -> None:
+        parts = [_make_part("HECS2.ProbeCore"), _make_part("science.module")]
+        eng = _make_engine("liquidEngineMini.v2", stage=0)
+        craft, _, _ = _make_craft(parts=parts, engines=[eng], body_name="Kerbin")
+        vessel = craft.vessel
+        vessel.orbit.body.equatorial_radius = 600_000.0
+        vessel.orbit.apoapsis_altitude = 100_000.0
+        vessel.orbit.periapsis_altitude = 100_000.0
+        vessel.orbit.inclination = math.radians(0.1)
+        vessel.orbit.longitude_of_ascending_node = 0.0
+        vessel.orbit.argument_of_periapsis = 0.0
+        vessel.orbit.true_anomaly = math.radians(10.0)
+        vessel.orbit.period = 1958.0
+        vessel.orbit.eccentricity = 0.001
+        flight_state = SimpleNamespace(mean_altitude=100_000.0)
+        vessel.flight.return_value = flight_state
+
+        calls: list[tuple] = []
+
+        def _chg_ap(alt_km, at="periapsis", lead_time=30.0, **kw):
+            calls.append(("ap", round(alt_km, 1), at, round(lead_time, 1), kw.get("avoid_obstruction")))
+            vessel.orbit.apoapsis_altitude = alt_km * 1000.0
+            if alt_km > 49_000.0:
+                vessel.orbit.eccentricity = 0.042
+            return Ok()
+
+        def _chg_inc(inc_deg, at="eq_highest_ad", **kw):
+            calls.append(("inc", round(inc_deg, 2), at, round(kw.get("target_lan_deg") or 0.0, 2)))
+            vessel.orbit.inclination = math.radians(inc_deg)
+            # Simulate finishing plane flip right near apoapsis -> next Pe raise must burn immediately (x_from_now).
+            flight_state.mean_altitude = 47_500_000.0
+            return Ok()
+
+        def _circ(at="periapsis", lead_time=30.0, **kw):
+            calls.append(("circ", at, round(lead_time, 1)))
+            vessel.orbit.periapsis_altitude = 47_550_000.0
+            vessel.orbit.eccentricity = 0.001
+            vessel.orbit.period = 1_119_000.0
+            vessel.orbit.argument_of_periapsis = math.radians(180.0)
+            vessel.orbit.true_anomaly = 0.0
+            return Ok()
+
+        def _chg_pe(alt_km, at="apoapsis", lead_time=30.0, **kw):
+            calls.append(("pe", round(alt_km, 1), at, round(lead_time, 1)))
+            vessel.orbit.periapsis_altitude = alt_km * 1000.0
+            vessel.orbit.eccentricity = 0.02
+            return Ok()
+
+        with (
+            patch.object(craft, "change_apoapsis", side_effect=_chg_ap),
+            patch.object(craft, "change_inclination", side_effect=_chg_inc),
+            patch.object(craft, "circularize", side_effect=_circ),
+            patch.object(craft, "change_periapsis", side_effect=_chg_pe),
+        ):
+            phases.match_orbit(
+                craft,
+                actor=specs.M1_PAYLOAD_1,
+                pe_km=46_289.0,
+                ap_km=50_413.3,
+                inc_deg=156.207,
+                lan_deg=71.114,
+                lpe_deg=108.832,
+                max_transfer_dv_ms=1150.0,
+                max_flip_dv_ms=350.0,
+                max_shape_dv_ms=120.0,
+            )
+
+        # 1. Nodal Ap raise to ~47,608.5 km with avoid_obstruction=True
+        self.assertEqual(calls[0][0], "ap")
+        self.assertAlmostEqual(calls[0][1], 47_608.5, delta=1.0)
+        self.assertEqual(calls[0][2], "x_from_now")
+        self.assertTrue(calls[0][4])
+        # 2. Inclination flip at apoapsis with target_lan_deg=71.11
+        self.assertEqual(calls[1], ("inc", 156.21, "apoapsis", 71.11))
+        # 3. Circularize burned immediately (x_from_now, 60 s) because vessel is near apoapsis!
+        self.assertEqual(calls[2], ("circ", "x_from_now", 60.0))
+        # 4. Pe shaping at u = 288.83 deg -> Ap shaping to 50,413.3 km at periapsis
+        self.assertEqual(calls[3][0], "pe")
+        self.assertAlmostEqual(calls[3][1], 46_289.0, delta=0.5)
+        self.assertEqual(calls[3][2], "x_from_now")
+        self.assertEqual(calls[4][:3], ("ap", 50_413.3, "periapsis"))
+
+        # Resume case: if far from apoapsis after flip, circularize falls back to at='apoapsis'.
+        calls.clear()
+        vessel.orbit.apoapsis_altitude = 47_609_000.0
+        vessel.orbit.periapsis_altitude = 100_000.0
+        vessel.orbit.inclination = math.radians(156.2)
+        flight_state.mean_altitude = 10_000_000.0
+        with (
+            patch.object(craft, "change_apoapsis", side_effect=_chg_ap),
+            patch.object(craft, "change_inclination", side_effect=_chg_inc),
+            patch.object(craft, "circularize", side_effect=_circ),
+            patch.object(craft, "change_periapsis", side_effect=_chg_pe),
+        ):
+            phases.match_orbit(
+                craft,
+                actor=specs.M1_PAYLOAD_1,
+                pe_km=46_289.0,
+                ap_km=50_413.3,
+                inc_deg=156.207,
+                lan_deg=71.114,
+                lpe_deg=108.832,
+            )
+        self.assertEqual(calls[0], ("circ", "apoapsis", 60.0))
 
 
 if __name__ == "__main__":

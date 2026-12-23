@@ -195,6 +195,136 @@ class TestReentry(unittest.TestCase):
         cut_chute.arm.assert_not_called()
         fresh_chute.arm.assert_called_once()
 
+    def test_arm_parachutes_skips_high_alt_realchute_and_keeps_low_alt_and_stock(self) -> None:
+        ctx = _make_ctx()
+
+        def _cfg_node(canopies: list[dict[str, str]]) -> SimpleNamespace:
+            nodes = [
+                SimpleNamespace(
+                    name="PARACHUTE",
+                    values=c,
+                    get_value=lambda k, _c=c: _c.get(k),
+                )
+                for c in canopies
+            ]
+            return SimpleNamespace(find_nodes=lambda n: nodes if n == "PARACHUTE" else [])
+
+        # 1. Dual RealChute (Main 900 m + Drogue 30,000 m) -> high-alt trigger detected & skipped when flag=True
+        rc_dual = MagicMock(state=SimpleNamespace(name="stowed"), armed=False, deployed=False)
+        rc_dual.part = SimpleNamespace(
+            name="RC.stack",
+            title="RealChute Dual",
+            modules=[
+                SimpleNamespace(
+                    name="RealChuteModule",
+                    field_list=[],
+                    action_list=[],
+                    event_list=[],
+                    config=_cfg_node(
+                        [
+                            {"minIsPressure": "False", "minDeployment": "900"},
+                            {"minIsPressure": "False", "minDeployment": "30000"},
+                        ]
+                    ),
+                )
+            ],
+        )
+        rc_dual.deploy.side_effect = lambda: setattr(rc_dual, "armed", True)
+
+        # 2. Boundary RealChute string config at 15,000 m -> high-alt trigger detected
+        rc_15k = MagicMock(state=SimpleNamespace(name="stowed"), armed=False, deployed=False)
+        rc_15k.part = SimpleNamespace(
+            name="RC.radial",
+            title="RealChute 15km",
+            modules=[
+                SimpleNamespace(
+                    name="RealChuteModule",
+                    field_list=[],
+                    action_list=[],
+                    event_list=[],
+                    config="PARACHUTE { minIsPressure = False\n minDeployment = 15000 }",
+                )
+            ],
+        )
+
+        # 3. Low-altitude RealChute main canopy (2,500 m < 15,000 m) -> safe to pre-arm
+        rc_low = MagicMock(state=SimpleNamespace(name="stowed"), armed=False, deployed=False)
+        rc_low.part = SimpleNamespace(
+            name="RC.cone",
+            title="RealChute Low Main",
+            modules=[
+                SimpleNamespace(
+                    name="RealChuteModule",
+                    field_list=[],
+                    action_list=[],
+                    event_list=[],
+                    config=_cfg_node([{"minIsPressure": "False", "minDeployment": "2500"}]),
+                )
+            ],
+        )
+        rc_low.deploy.side_effect = lambda: setattr(rc_low, "armed", True)
+
+        # 4. Pressure-triggered RealChute (minIsPressure=True even with stale minDeployment=30000) -> safe
+        rc_press = MagicMock(state=SimpleNamespace(name="stowed"), armed=False, deployed=False)
+        rc_press.part = SimpleNamespace(
+            name="RC.cone",
+            title="RealChute Pressure",
+            modules=[
+                SimpleNamespace(
+                    name="RealChuteModule",
+                    field_list=[],
+                    action_list=[],
+                    event_list=[],
+                    config=_cfg_node([{"minIsPressure": "True", "minDeployment": "30000"}]),
+                )
+            ],
+        )
+        rc_press.deploy.side_effect = lambda: setattr(rc_press, "armed", True)
+
+        # 5. ProceduralChute reports Drogue canopy without readable minDeployment -> conservatively skipped
+        rc_proc_drogue = MagicMock(state=SimpleNamespace(name="stowed"), armed=False, deployed=False)
+        rc_proc_drogue.part = SimpleNamespace(
+            name="RC.stack",
+            title="RealChute Proc Drogue",
+            modules=[
+                SimpleNamespace(name="RealChuteModule", field_list=[], action_list=[], event_list=[], config=None),
+                SimpleNamespace(
+                    name="ProceduralChute",
+                    field_list=[SimpleNamespace(name="currentCanopies", gui_name="Canopies", value="Main chute, Drogue chute")],
+                ),
+            ],
+        )
+
+        # 6. Stock parachute -> never flagged as high-alt RealChute
+        stock_chute = MagicMock(state=SimpleNamespace(name="stowed"), armed=False, deployed=False)
+        stock_chute.part = SimpleNamespace(name="parachuteSingle", title="Mk16", modules=[])
+        stock_chute.arm.side_effect = lambda: setattr(stock_chute, "armed", True)
+
+        self.assertTrue(reentry._has_high_alt_realchute_trigger(rc_dual))
+        self.assertTrue(reentry._has_high_alt_realchute_trigger(rc_15k))
+        self.assertFalse(reentry._has_high_alt_realchute_trigger(rc_low))
+        self.assertFalse(reentry._has_high_alt_realchute_trigger(rc_press))
+        self.assertTrue(reentry._has_high_alt_realchute_trigger(rc_proc_drogue))
+        self.assertFalse(reentry._has_high_alt_realchute_trigger(stock_chute))
+
+        ctx.vessel.parts.parachutes = [rc_dual, rc_15k, rc_low, rc_press, rc_proc_drogue, stock_chute]
+        with patch("fsw.reentry.time.sleep", return_value=None):
+            armed_pre = reentry.arm_parachutes(ctx, skip_high_alt_triggers=True)
+        self.assertEqual(armed_pre, 3)
+        rc_dual.deploy.assert_not_called()
+        rc_15k.deploy.assert_not_called()
+        rc_proc_drogue.deploy.assert_not_called()
+        rc_low.deploy.assert_called_once()
+        rc_press.deploy.assert_called_once()
+        stock_chute.arm.assert_called_once()
+
+        # Without skip_high_alt_triggers (e.g. reenter_and_land below 15 km & 450 m/s), rc_dual arms normally
+        ctx.vessel.parts.parachutes = [rc_dual]
+        with patch("fsw.reentry.time.sleep", return_value=None):
+            armed_low = reentry.arm_parachutes(ctx, skip_high_alt_triggers=False)
+        self.assertEqual(armed_low, 1)
+        rc_dual.deploy.assert_called_once()
+
     @patch("fsw.reentry.time.sleep", return_value=None)
     @patch("fsw.reentry.execute_next_node")
     @patch("fsw.reentry.warp.warp_to")
@@ -2104,6 +2234,249 @@ class TestLandingChuteTrigger(unittest.TestCase):
         kerbin_chute.arm.assert_not_called()
         kerbin_chute.deploy.assert_not_called()
         self.assertFalse(kerbin_chute.armed)
+
+    @patch("fsw.maneuver.time.sleep", return_value=None)
+    @patch("fsw.maneuver.execute_next_node", return_value=Ok(detail="burned"))
+    def test_match_planes_supports_vessel_target_and_coplanar_skip(
+        self,
+        mock_exec: MagicMock,
+        _mock_sleep: MagicMock,
+    ) -> None:
+        kerbin = SimpleNamespace(name="Kerbin")
+        tgt_sat = SimpleNamespace(
+            name="Aging Kerbin AS-P Satellite 0-4T8",
+            situation=SimpleNamespace(name="orbiting"),
+            orbit=SimpleNamespace(body=kerbin, apoapsis_altitude=10_686_000.0),
+        )
+        ctx = _make_ctx()
+        ctx.sc.bodies = {"Kerbin": kerbin}
+        ctx.sc.vessels = [ctx.vessel, tgt_sat]
+        ctx.mj.target_controller.normal_target_exists = True
+        ctx.mj.maneuver_planner.operation_plane.error_message = ""
+        ctx.vessel.orbit = SimpleNamespace(
+            body=kerbin,
+            relative_inclination=lambda _orb: math.radians(15.12),
+        )
+
+        res = maneuver.match_planes(ctx, "Aging Kerbin AS-P Satellite 0-4T8", time_ref="rel_highest_ad", wait_comms=False)
+        self.assertIsInstance(res, Ok)
+        self.assertIs(ctx.sc.target_vessel, tgt_sat)
+        ctx.mj.maneuver_planner.operation_plane.make_nodes.assert_called_once()
+        mock_exec.assert_called_once()
+
+        # Co-planar vessel skips burn before touching TargetController.
+        mock_exec.reset_mock()
+        ctx.mj.maneuver_planner.operation_plane.make_nodes.reset_mock()
+        ctx.vessel.orbit.relative_inclination = lambda _orb: math.radians(0.2)
+        res_skip = maneuver.match_planes(ctx, "0-4T8", min_rel_inc_deg=0.5, wait_comms=False)
+        self.assertIsInstance(res_skip, Ok)
+        ctx.mj.maneuver_planner.operation_plane.make_nodes.assert_not_called()
+        mock_exec.assert_not_called()
+
+        # Unknown body/vessel raises ValueError.
+        with self.assertRaises(ValueError):
+            maneuver.match_planes(ctx, "Nonexistent Craft", wait_comms=False)
+
+    @patch("fsw.maneuver.time.sleep", return_value=None)
+    @patch("fsw.maneuver.execute_next_node", return_value=Ok(detail="burned"))
+    @patch("fsw.maneuver.warp.warp_to")
+    def test_change_apoapsis_target_node_and_moon_obstruction_avoidance(
+        self,
+        mock_warp: MagicMock,
+        mock_exec: MagicMock,
+        _mock_sleep: MagicMock,
+    ) -> None:
+        kerbin = SimpleNamespace(name="Kerbin", orbit=None)
+        minmus = SimpleNamespace(name="Minmus", orbit=SimpleNamespace(body=kerbin))
+        tgt_sat = SimpleNamespace(
+            name="Damaged Kerbin SecS Satellite 9549V",
+            situation=SimpleNamespace(name="orbiting"),
+            orbit=SimpleNamespace(body=kerbin, apoapsis_altitude=16_880_000.0),
+        )
+
+        # 1. Target vessel locked and rel_nearest_ad resolved analytically to x_from_now (never raw rel_* to OpApoapsis).
+        ctx = _make_ctx()
+        ctx.sc.bodies = {"Kerbin": kerbin, "Minmus": minmus}
+        ctx.sc.vessels = [ctx.vessel, tgt_sat]
+        ctx.sc.ut = 5_000.0
+        ctx.mj.target_controller.normal_target_exists = True
+        ctx.vessel.orbit = SimpleNamespace(
+            body=kerbin,
+            period=1958.0,
+            true_anomaly_at_an=lambda _tgt: 1.0,
+            true_anomaly_at_dn=lambda _tgt: 4.14,
+            ut_at_true_anomaly=lambda nu: 5_400.0 if nu < 2.0 else 6_380.0,
+        )
+        op = ctx.mj.maneuver_planner.operation_apoapsis
+        op.error_message = ""
+        res_tgt = maneuver.change_apoapsis(
+            ctx,
+            70_000.0,
+            time_ref="rel_nearest_ad",
+            target="9549V",
+            wait_comms=False,
+        )
+        self.assertIsInstance(res_tgt, Ok)
+        self.assertIs(ctx.sc.target_vessel, tgt_sat)
+        self.assertEqual(op.new_apoapsis, 70_000_000.0)
+        self.assertIs(op.time_selector.time_reference, ctx.mj.TimeReference.x_from_now)
+        self.assertAlmostEqual(op.time_selector.lead_time, 400.0)
+        mock_exec.assert_called_once()
+
+        # 1b. rel_nearest_ad + avoid_obstruction recomputes lead_time after warping past Minmus SOI.
+        mock_exec.reset_mock()
+        mock_warp.reset_mock()
+        op.make_nodes.reset_mock()
+        ctx.sc.ut = 5_000.0
+        ctx.vessel.orbit.ut_at_true_anomaly = lambda nu: (ctx.sc.ut + 300.0) if nu < 2.0 else (ctx.sc.ut + 1_200.0)
+        n_rel_obs = MagicMock()
+        n_rel_obs.orbit = SimpleNamespace(body=kerbin, next_orbit=SimpleNamespace(body=minmus))
+        n_rel_obs.remove.side_effect = lambda: ctx.vessel.control.nodes.remove(n_rel_obs) if n_rel_obs in ctx.vessel.control.nodes else None
+        n_rel_ok = MagicMock()
+        n_rel_ok.orbit = SimpleNamespace(body=kerbin, next_orbit=None)
+        n_rel_ok.remove.side_effect = lambda: ctx.vessel.control.nodes.remove(n_rel_ok) if n_rel_ok in ctx.vessel.control.nodes else None
+        rel_seq = [n_rel_obs, n_rel_ok]
+        rel_leads: list[float] = []
+
+        def _make_rel_node() -> None:
+            rel_leads.append(float(op.time_selector.lead_time))
+            ctx.vessel.control.nodes = [rel_seq[min(len(rel_leads) - 1, len(rel_seq) - 1)]]
+
+        op.make_nodes.side_effect = _make_rel_node
+        mock_warp.side_effect = lambda _c, t_ut, **_kw: setattr(ctx.sc, "ut", t_ut)
+        res_rel_avoid = maneuver.change_apoapsis(
+            ctx,
+            70_000.0,
+            time_ref="rel_nearest_ad",
+            target="9549V",
+            avoid_obstruction=True,
+            wait_comms=False,
+        )
+        self.assertIsInstance(res_rel_avoid, Ok)
+        self.assertEqual(len(rel_leads), 2)
+        self.assertAlmostEqual(rel_leads[0], 300.0)
+        self.assertAlmostEqual(rel_leads[1], 300.0)
+        self.assertAlmostEqual(mock_warp.call_args.args[1], 5_000.0 + 7_200.0)
+        mock_warp.reset_mock()
+
+        # 2. avoid_obstruction=True on x_from_now warps by integer LKO periods to preserve longitude phasing.
+        mock_exec.reset_mock()
+        op.make_nodes.reset_mock()
+        ctx.sc.ut = 5_000.0
+        n_obs = MagicMock()
+        n_obs.orbit = SimpleNamespace(body=kerbin, next_orbit=SimpleNamespace(body=minmus))
+        n_obs.remove.side_effect = lambda: ctx.vessel.control.nodes.remove(n_obs) if n_obs in ctx.vessel.control.nodes else None
+        n_clear = MagicMock()
+        n_clear.orbit = SimpleNamespace(body=kerbin, next_orbit=None)
+        n_clear.remove.side_effect = lambda: ctx.vessel.control.nodes.remove(n_clear) if n_clear in ctx.vessel.control.nodes else None
+        seq = [n_obs, n_clear]
+        idx = {"i": 0}
+        op.make_nodes.side_effect = lambda: (
+            setattr(ctx.vessel.control, "nodes", [seq[min(idx["i"], len(seq) - 1)]]),
+            idx.__setitem__("i", idx["i"] + 1),
+        )
+        mock_warp.side_effect = lambda _c, t_ut, **_kw: setattr(ctx.sc, "ut", t_ut)
+
+        res_avoid = maneuver.change_apoapsis(
+            ctx,
+            47_609.0,
+            time_ref="x_from_now",
+            lead_time=450.0,
+            avoid_obstruction=True,
+            wait_comms=False,
+        )
+        self.assertIsInstance(res_avoid, Ok)
+        mock_warp.assert_called_once()
+        # ceil(7200 / 1958) = 4 integer orbits -> 4 * 1958 = 7832 s added to UT 5000.
+        self.assertAlmostEqual(mock_warp.call_args.args[1], 5_000.0 + 4 * 1958.0)
+        mock_exec.assert_called_once()
+
+    @patch("fsw.maneuver.time.sleep", return_value=None)
+    @patch("fsw.maneuver.execute_next_node", return_value=Ok(detail="burned"))
+    def test_change_inclination_target_lan_deg_selects_sign_or_aborts(
+        self,
+        mock_exec: MagicMock,
+        mock_sleep: MagicMock,
+    ) -> None:
+        ctx = _make_ctx()
+        ctx.vessel.orbit = SimpleNamespace(time_to_apoapsis=18_500.0)
+        op = ctx.mj.maneuver_planner.operation_inclination
+        op.error_message = ""
+        lan_by_sign = {1: 251.1, -1: 71.2}
+
+        def _make_lan_node() -> None:
+            sign = 1 if op.new_inclination >= 0 else -1
+            node = MagicMock()
+            node.orbit = SimpleNamespace(longitude_of_ascending_node=math.radians(lan_by_sign[sign]))
+            node.remove.side_effect = lambda: ctx.vessel.control.nodes.clear()
+            ctx.vessel.control.nodes = [node]
+
+        op.make_nodes.side_effect = _make_lan_node
+
+        # 1. apoapsis resolves to x_from_now(time_to_apoapsis); mirrored LAN flips sign and burns after 0.1 s settle.
+        res = maneuver.change_inclination(
+            ctx,
+            156.21,
+            time_ref="apoapsis",
+            target_lan_deg=71.11,
+            wait_comms=False,
+        )
+        self.assertIsInstance(res, Ok)
+        self.assertIs(op.time_selector.time_reference, ctx.mj.TimeReference.x_from_now)
+        self.assertAlmostEqual(op.time_selector.lead_time, 18_500.0)
+        self.assertAlmostEqual(op.new_inclination, -156.21)
+        self.assertEqual(mock_sleep.call_count, 2)
+        mock_exec.assert_called_once()
+
+        # 2. Both signs miss target LAN -> aborts cleanly BEFORE ignition.
+        mock_exec.reset_mock()
+        lan_by_sign[-1] = 250.5
+        res_fail = maneuver.change_inclination(
+            ctx,
+            156.21,
+            time_ref="apoapsis",
+            target_lan_deg=71.11,
+            wait_comms=False,
+        )
+        self.assertIsInstance(res_fail, Failed)
+        self.assertEqual(ctx.vessel.control.nodes, [])
+        mock_exec.assert_not_called()
+
+    def test_craft_wait_skips_on_dry_run_and_sleeps_live(self) -> None:
+        from fsw.craft import Craft
+
+        mission = SimpleNamespace(ctx=_make_ctx(), dry_run=True)
+        craft = Craft(mission)
+        with patch("fsw.craft.time.sleep") as mock_sleep:
+            craft.wait(10.0, label="hold")
+        mock_sleep.assert_not_called()
+
+        mission.dry_run = False
+        now = {"t": 100.0}
+
+        def _fake_sleep(dt: float) -> None:
+            now["t"] += dt
+
+        with (
+            patch("fsw.craft.time.monotonic", side_effect=lambda: now["t"]),
+            patch("fsw.craft.time.sleep", side_effect=_fake_sleep) as mock_sleep,
+        ):
+            craft.wait(1.2, label="contract hold")
+        self.assertGreaterEqual(now["t"], 101.2)
+        self.assertEqual(mock_sleep.call_count, 3)
+
+    @patch("fsw.maneuver.execute_next_node", return_value=Ok(detail="burned"))
+    def test_circularize_supports_x_from_now_lead_time(self, mock_exec: MagicMock) -> None:
+        ctx = _make_ctx()
+        op = ctx.mj.maneuver_planner.operation_circularize
+        op.error_message = ""
+
+        res = maneuver.circularize(ctx, time_ref="x_from_now", lead_time=60.0, wait_comms=False)
+        self.assertIsInstance(res, Ok)
+        self.assertIs(op.time_selector.time_reference, ctx.mj.TimeReference.x_from_now)
+        self.assertAlmostEqual(op.time_selector.lead_time, 60.0)
+        op.make_nodes.assert_called_once()
+        mock_exec.assert_called_once()
 
 
 if __name__ == "__main__":

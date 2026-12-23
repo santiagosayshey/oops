@@ -41,6 +41,8 @@ from .payload import (
 )
 from .reentry import (
     SPACEPLANE_DESCENT_ANGLES,
+    SPACEPLANE_GATE_ALT_KM,
+    SPACEPLANE_RIDGE_LON_DEG,
     arm_parachutes as _arm_parachutes,
     deorbit_to_ksc as _deorbit_to_ksc,
     lock_sas_retrograde as _lock_sas_retrograde,
@@ -371,6 +373,19 @@ class Craft:
         """Zero both rails and physics time warp cleanly."""
         warp.stop(self.ctx)
 
+    def wait(self, seconds: float, *, label: str = "") -> None:
+        """Wait `seconds` of real time at 1x (skipped on --dry-run), e.g. for contract stability holds."""
+        if self.mission.dry_run or seconds <= 0.0:
+            return
+        tag = f" ({label})" if label else ""
+        log.info("Waiting %.0f s%s.", seconds, tag)
+        deadline = time.monotonic() + float(seconds)
+        while True:
+            rem = deadline - time.monotonic()
+            if rem <= 0.0:
+                break
+            time.sleep(min(0.5, rem))
+
     # --- MechJeb flight operations ---
 
     def launch_to_orbit(
@@ -483,7 +498,7 @@ class Craft:
         max_dv_ms: float | None = None,
         max_wait_s: float | None = None,
     ) -> Outcome:
-        """Match orbital plane with `body_name` via MechJeb OperationPlane."""
+        """Match orbital plane with celestial body or in-SOI vessel `body_name` via MechJeb OperationPlane."""
         return _match_planes(
             self.ctx,
             body_name,
@@ -515,6 +530,7 @@ class Craft:
     def circularize(
         self,
         at: str = "periapsis",
+        lead_time: float = 30.0,
         *,
         max_dv_ms: float | None = None,
         max_wait_s: float | None = None,
@@ -523,6 +539,7 @@ class Craft:
         res = _circularize(
             self.ctx,
             time_ref=at,
+            lead_time=lead_time,
             execute=True,
             wait_comms=True,
             max_dv_ms=max_dv_ms,
@@ -537,10 +554,13 @@ class Craft:
         at: str = "periapsis",
         lead_time: float = 30.0,
         *,
+        target: str | None = None,
+        avoid_obstruction: bool = False,
+        max_avoid_attempts: int = 8,
         max_dv_ms: float | None = None,
         max_wait_s: float | None = None,
     ) -> Outcome:
-        """Change apoapsis to `alt_km` via MechJeb Maneuver Planner (pre-burn KER dV guarded)."""
+        """Change apoapsis to `alt_km` via MechJeb Maneuver Planner (optional target node & moon-SOI guard)."""
         return _change_apoapsis(
             self.ctx,
             alt_km,
@@ -548,6 +568,9 @@ class Craft:
             lead_time=lead_time,
             execute=True,
             wait_comms=True,
+            target=target,
+            avoid_obstruction=avoid_obstruction,
+            max_avoid_attempts=max_avoid_attempts,
             max_dv_ms=max_dv_ms,
             max_wait_s=max_wait_s,
         )
@@ -579,10 +602,12 @@ class Craft:
         at: str = "eq_highest_ad",
         lead_time: float = 30.0,
         *,
+        target_lan_deg: float | None = None,
+        lan_tolerance_deg: float = 20.0,
         max_dv_ms: float | None = None,
         max_wait_s: float | None = None,
     ) -> Outcome:
-        """Change orbital inclination to `inc_deg` via MechJeb (use `eq_highest_ad` on ellipses)."""
+        """Change orbital inclination to `inc_deg` via MechJeb (optional `target_lan_deg` sign guard)."""
         return _change_inclination(
             self.ctx,
             inc_deg,
@@ -590,6 +615,8 @@ class Craft:
             lead_time=lead_time,
             execute=True,
             wait_comms=True,
+            target_lan_deg=target_lan_deg,
+            lan_tolerance_deg=lan_tolerance_deg,
             max_dv_ms=max_dv_ms,
             max_wait_s=max_wait_s,
         )
@@ -767,6 +794,7 @@ class Craft:
         handoff_to_autopilot: bool = True,
         pid_config: AircraftPidConfig | None = None,
         authority_schedule: AuthoritySchedule | None = None,
+        engine_part: str | None = None,
         max_warp: int = 2,
         user_warp: bool = False,
     ) -> Outcome:
@@ -787,6 +815,7 @@ class Craft:
             handoff_to_autopilot=handoff_to_autopilot,
             pid_config=pid_config,
             authority_schedule=authority_schedule,
+            engine_part=engine_part,
             max_warp=max_warp,
             user_warp=user_warp,
             dry_run=self.mission.dry_run,
@@ -803,7 +832,7 @@ class Craft:
         arrival_km: float = 10.0,
         climb_vs_ms: float = 10.0,
         roll_limit: float = 25.0,
-        min_agl_m: float = 400.0,
+        min_agl_m: float = 600.0,
         pid_config: AircraftPidConfig | None = None,
         authority_schedule: AuthoritySchedule | None = None,
         max_warp: int = 4,
@@ -934,6 +963,7 @@ class Craft:
         max_skin_temp_k: float = 2100.0,
         pid_config: AircraftPidConfig | None = None,
         authority_schedule: AuthoritySchedule | None = None,
+        engine_part: str | None = None,
         max_warp: int = 2,
         user_warp: bool = False,
     ) -> Outcome:
@@ -955,6 +985,7 @@ class Craft:
             max_skin_temp_k=max_skin_temp_k,
             pid_config=pid_config,
             authority_schedule=authority_schedule,
+            engine_part=engine_part,
             max_warp=max_warp,
             user_warp=user_warp,
             dry_run=self.mission.dry_run,
@@ -969,6 +1000,9 @@ class Craft:
         high_aoa_deg: float = SPACEPLANE_DESCENT_ANGLES[1],
         low_aoa_deg: float = SPACEPLANE_DESCENT_ANGLES[2],
         final_aoa_deg: float = SPACEPLANE_DESCENT_ANGLES[3],
+        target_lon_deg: float = SPACEPLANE_RIDGE_LON_DEG,
+        target_alt_km: float = SPACEPLANE_GATE_ALT_KM,
+        max_skin_temp_k: float = 1850.0,
         airbrake_max_mach: float = 1.8,
         airbrake_max_skin_k: float = 900.0,
         jet_switch_alt_km: float = 10.0,
@@ -985,6 +1019,7 @@ class Craft:
         reverse_thrust: bool = False,
         progressive_brakes: tuple[float, float] | None = None,
         drag_chute_parts: tuple[str, ...] | None = None,
+        engine_part: str | None = None,
         max_warp: int = 4,
         user_warp: bool = False,
     ) -> Outcome:
@@ -996,6 +1031,9 @@ class Craft:
             high_aoa_deg=high_aoa_deg,
             low_aoa_deg=low_aoa_deg,
             final_aoa_deg=final_aoa_deg,
+            target_lon_deg=target_lon_deg,
+            target_alt_km=target_alt_km,
+            max_skin_temp_k=max_skin_temp_k,
             airbrake_max_mach=airbrake_max_mach,
             airbrake_max_skin_k=airbrake_max_skin_k,
             jet_switch_alt_km=jet_switch_alt_km,
@@ -1012,6 +1050,7 @@ class Craft:
             reverse_thrust=reverse_thrust,
             progressive_brakes=progressive_brakes,
             drag_chute_parts=drag_chute_parts,
+            engine_part=engine_part,
             max_warp=max_warp,
             user_warp=user_warp,
             dry_run=self.mission.dry_run,
@@ -1025,6 +1064,7 @@ class Craft:
         pe_km: float | None = None,
         target_lat: float = -0.05,
         target_lon: float | None = None,
+        target_alt_km: float | None = None,
         sm_sep_bias_deg: float | None = None,
         profile: str = "capsule",
         descent_angles: tuple[float, float, float, float] | None = None,
@@ -1038,6 +1078,7 @@ class Craft:
             pe_km=pe_km,
             target_lat=target_lat,
             target_lon=target_lon,
+            target_alt_km=target_alt_km,
             sm_sep_bias_deg=sm_sep_bias_deg,
             profile=profile,
             descent_angles=descent_angles,
@@ -1048,9 +1089,18 @@ class Craft:
             wait_comms=True,
         )
 
-    def arm_parachutes(self, *, part_name: str | None = None) -> int:
-        """Arm stock/RealChute parachutes on the active vessel (optionally filtered by `part_name`)."""
-        return _arm_parachutes(self.ctx, part_name=part_name)
+    def arm_parachutes(
+        self,
+        *,
+        part_name: str | None = None,
+        skip_high_alt_triggers: bool = False,
+    ) -> int:
+        """Arm stock/RealChute parachutes on the active vessel (optionally filtered by `part_name` & high-alt skip)."""
+        return _arm_parachutes(
+            self.ctx,
+            part_name=part_name,
+            skip_high_alt_triggers=skip_high_alt_triggers,
+        )
 
     def lock_sas_retrograde(self, settle_s: float = 4.0, retract_antennas: bool = True) -> None:
         """Lock stock SAS Retrograde (survives plasmaBlackout) and optionally retract antennas/bays."""

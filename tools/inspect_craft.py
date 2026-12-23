@@ -884,6 +884,10 @@ def _audit_realchutes(
 
     blocker_counts: dict[tuple[str, int, str], int] = defaultdict(int)
     warning_counts: dict[tuple[str, int, str], int] = defaultdict(int)
+    has_heatshield = any(
+        "heatshield" in p["uid"].lower() or "ModuleAblator" in p["modules"]
+        for p in parts
+    )
 
     for p in rc_parts:
         rc = p["realchute"]
@@ -924,6 +928,17 @@ def _audit_realchutes(
                         stg,
                         f"({ctype}) cutAlt ({cut_alt:.0f} m) >= deploymentAlt ({dep_alt:.0f} m) "
                         "— chute would cut before full inflation.",
+                    )
+                ] += 1
+
+            if has_heatshield and ctype == "drogue" and not min_is_p and min_dep >= 15_000.0:
+                warning_counts[
+                    (
+                        base,
+                        stg,
+                        f"(drogue) MinTrig = {min_dep:.0f} m (>= 15,000 m) on a heat-shielded craft "
+                        "— pre-arming above atmosphere would deploy drogue in reentry plasma; "
+                        "lower pre-deployment altitude below 15,000 m or arm below 15 km & 450 m/s.",
                     )
                 ] += 1
 

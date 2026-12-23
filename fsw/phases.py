@@ -12,6 +12,7 @@ from .log import get_logger
 from .maneuver import clear_nodes
 from .mission import Mission
 from .outcomes import Ok
+from .reentry import _has_high_alt_realchute_trigger
 from .rendezvous import find_vessel_in_soi
 from .specs import (
     CANONICAL_STAGES,
@@ -753,9 +754,15 @@ def verify_contract(
                 primary_pod_name = root_name
 
     if primary_pod_name is not None:
+        allowed_pod_parts = {primary_pod_name} | {
+            st.control_part
+            for st in contract.stages
+            if st.control_part is not None
+            and (st.reentry is not None or st.les_part is not None or st.spaceplane is not None)
+        }
         checked_passenger_parts: set[str] = set()
         for st in contract.stages:
-            if st.control_part is None or st.control_part == primary_pod_name:
+            if st.control_part is None or st.control_part in allowed_pod_parts:
                 continue
             if st.control_part in checked_passenger_parts:
                 continue
@@ -1688,8 +1695,34 @@ def reenter(
 
     # Rule 4: lock retained capsule control point BEFORE decoupling the Service Module.
     _set_stage_control(craft, actor)
-    # Pre-arm capsule chutes while orbital comms are live so RealChutes open autonomously through blackout.
+    # Pre-arm low-altitude capsule chutes while orbital comms are live, but defer high-altitude
+    # RealChute drogues (>= 15 km trigger) above the atmosphere so they do not burn off in plasma.
+    raw_alt_m = None
+    try:
+        raw_alt_m = getattr(craft.vessel.flight(), "mean_altitude", None)
+    except Exception:
+        pass
+    if isinstance(raw_alt_m, (int, float)) and not isinstance(raw_alt_m, bool) and math.isfinite(float(raw_alt_m)):
+        above_atmo = (float(raw_alt_m) / 1000.0) >= bspec.atmo_depth_km
+    else:
+        above_atmo = warp_km >= bspec.atmo_depth_km
+    all_chutes = list(getattr(getattr(craft.vessel, "parts", None), "parachutes", ()) or ())
     for chute_part in reentry_spec.chute_parts:
+        if above_atmo:
+            matching = [c for c in all_chutes if getattr(getattr(c, "part", None), "name", None) == chute_part]
+            high_alt = [c for c in matching if _has_high_alt_realchute_trigger(c)]
+            if matching and len(high_alt) == len(matching):
+                log.info(
+                    "Deferring orbital pre-arm on '%s' above %.0f km (RealChute trigger >= 15 km); "
+                    "reenter_and_land will arm safely below %.0f km & 450 m/s.",
+                    chute_part,
+                    bspec.atmo_depth_km,
+                    reentry_spec.arm_chutes_alt_km,
+                )
+                continue
+            if high_alt:
+                craft.arm_parachutes(part_name=chute_part, skip_high_alt_triggers=True)
+                continue
         craft.arm_parachutes(part_name=chute_part)
     if drop is not None:
         dec_part = actor.interstage_decoupler or drop.interstage_decoupler
@@ -1744,3 +1777,149 @@ def handover(
         mission.wait_for_player(prompt, next_script=next_script)
         if mission.dry_run:
             break
+
+
+def _lead_to_angle_deg(current_deg: float, target_deg: float, period_s: float, *, min_lead_s: float = 90.0) -> float:
+    """Return seconds until a closed orbit advances from `current_deg` to `target_deg`."""
+    delta = (target_deg - current_deg) % 360.0
+    lead_s = (delta / 360.0) * period_s
+    if lead_s < min_lead_s:
+        lead_s += period_s
+    return lead_s
+
+
+def _is_near_apoapsis(craft: Craft, *, frac: float = 0.9) -> bool:
+    """Return True if the active vessel's current altitude exceeds `frac` of its apoapsis altitude."""
+    ap_m = _finite_positive(getattr(craft.vessel.orbit, "apoapsis_altitude", None))
+    if ap_m <= 0.0:
+        return False
+    try:
+        alt_m = float(craft.vessel.flight().mean_altitude)
+    except Exception:
+        return False
+    return math.isfinite(alt_m) and alt_m > frac * ap_m
+
+
+def match_orbit(
+    craft: Craft,
+    *,
+    actor: StageSpec,
+    pe_km: float,
+    ap_km: float,
+    inc_deg: float,
+    lan_deg: float,
+    lpe_deg: float,
+    passive: StageSpec | Sequence[StageSpec] = (),
+    max_transfer_dv_ms: float | None = None,
+    max_flip_dv_ms: float | None = None,
+    max_shape_dv_ms: float | None = None,
+) -> None:
+    """Transfer from near-equatorial orbit into a target Keplerian orbit (nodal Ap raise, LAN-verified flip, LPE shape)."""
+    arm_stage(craft, actor, passive=passive, disable_crossfeed=True)
+
+    orb = craft.vessel.orbit
+    body_r_m = _finite_positive(getattr(getattr(orb, "body", None), "equatorial_radius", None))
+    if body_r_m <= 0.0:
+        body_r_m = 600_000.0
+    body_r_km = body_r_m / 1000.0
+
+    r_pe = body_r_km + float(pe_km)
+    r_ap = body_r_km + float(ap_km)
+    sma_km = 0.5 * (r_pe + r_ap)
+    ecc = max(0.0, (r_ap - r_pe) / (r_ap + r_pe)) if (r_ap + r_pe) > 0.0 else 0.0
+    p_km = sma_km * (1.0 - ecc * ecc)
+    # Target orbit altitude at its descending node (u = 180 deg, inertial longitude lan_deg + 180 deg).
+    nu_dn = math.radians(180.0 - float(lpe_deg))
+    node_alt_km = (p_km / (1.0 + ecc * math.cos(nu_dn))) - body_r_km
+    ap_u_deg = (float(lpe_deg) + 180.0) % 360.0
+    transfer_tol_km = max(200.0, 0.04 * node_alt_km)
+    shape_tol_km = max(100.0, min(400.0, 0.008 * max(float(ap_km), float(pe_km), 1000.0)))
+
+    # 1. Raise apoapsis at target LAN so transfer apoapsis sits on target descending node.
+    orb = craft.vessel.orbit
+    if (
+        orb.apoapsis_altitude / 1000.0 < node_alt_km - transfer_tol_km
+        and abs(math.degrees(orb.inclination) - float(inc_deg)) > 3.0
+    ):
+        lam_now = math.degrees(
+            orb.longitude_of_ascending_node + orb.argument_of_periapsis + orb.true_anomaly
+        ) % 360.0
+        lead_s = _lead_to_angle_deg(lam_now, float(lan_deg), float(orb.period))
+        craft.require(
+            craft.change_apoapsis(
+                node_alt_km,
+                at="x_from_now",
+                lead_time=lead_s,
+                avoid_obstruction=True,
+                max_dv_ms=max_transfer_dv_ms,
+            ),
+            f"{actor.name} nodal apoapsis raise to {node_alt_km:.0f} km",
+        )
+
+    # 2. Flip inclination at apoapsis (verified against target LAN) and circularize right near apoapsis.
+    orb = craft.vessel.orbit
+    if abs(math.degrees(orb.inclination) - float(inc_deg)) > 3.0:
+        craft.require(
+            craft.change_inclination(
+                float(inc_deg),
+                at="apoapsis",
+                target_lan_deg=float(lan_deg),
+                max_dv_ms=max_flip_dv_ms,
+            ),
+            f"{actor.name} inclination flip to {inc_deg:.2f} deg",
+        )
+
+    orb = craft.vessel.orbit
+    if orb.periapsis_altitude / 1000.0 < min(float(pe_km), node_alt_km) - transfer_tol_km:
+        # Circularize immediately if already near/past apoapsis (avoids OpPeriapsis > current-alt rejection and full-orbit plunge).
+        pe_at = "x_from_now" if _is_near_apoapsis(craft) else "apoapsis"
+        craft.require(
+            craft.circularize(
+                at=pe_at,
+                lead_time=60.0,
+                max_dv_ms=max_flip_dv_ms,
+            ),
+            f"{actor.name} circularize in target plane",
+        )
+
+    # 3. Shape periapsis and apoapsis aligned to target argument of periapsis (LPE).
+    orb = craft.vessel.orbit
+    if abs(orb.periapsis_altitude / 1000.0 - float(pe_km)) > shape_tol_km:
+        u_now = math.degrees(orb.argument_of_periapsis + orb.true_anomaly) % 360.0
+        lead_s = _lead_to_angle_deg(u_now, ap_u_deg, float(orb.period))
+        craft.require(
+            craft.change_periapsis(
+                float(pe_km),
+                at="x_from_now",
+                lead_time=lead_s,
+                max_dv_ms=max_shape_dv_ms,
+            ),
+            f"{actor.name} periapsis shaping to {pe_km:.0f} km",
+        )
+
+    orb = craft.vessel.orbit
+    if abs(orb.apoapsis_altitude / 1000.0 - float(ap_km)) > shape_tol_km:
+        if float(orb.eccentricity) < 0.01:
+            u_now = math.degrees(orb.argument_of_periapsis + orb.true_anomaly) % 360.0
+            lead_s = _lead_to_angle_deg(u_now, float(lpe_deg), float(orb.period))
+            craft.require(
+                craft.change_apoapsis(
+                    float(ap_km),
+                    at="x_from_now",
+                    lead_time=lead_s,
+                    max_dv_ms=max_shape_dv_ms,
+                ),
+                f"{actor.name} apoapsis shaping to {ap_km:.0f} km",
+            )
+        else:
+            craft.require(
+                craft.change_apoapsis(float(ap_km), at="periapsis", max_dv_ms=max_shape_dv_ms),
+                f"{actor.name} apoapsis shaping to {ap_km:.0f} km",
+            )
+
+    orb = craft.vessel.orbit
+    if abs(orb.periapsis_altitude / 1000.0 - float(pe_km)) > shape_tol_km:
+        craft.require(
+            craft.change_periapsis(float(pe_km), at="apoapsis", max_dv_ms=max_shape_dv_ms),
+            f"{actor.name} periapsis trim to {pe_km:.0f} km",
+        )

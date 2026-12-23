@@ -355,7 +355,7 @@ class Helios2:
         self.craft.set_control_from(self._flight_control_part())
         if not self.craft.mission.dry_run:
             self.craft.set_engine_mode("ClosedCycle", auto_switch=False)
-            self.craft.activate_engines()
+            self.craft.activate_engines(part_name=self.SPEC.engine_part)
         disabled = _disable_auto_mode_switch(self.craft.vessel)
         if disabled:
             log.info("Disabled auto_mode_switch on %d multimodal engine(s) for reentry.", disabled)
@@ -385,6 +385,7 @@ class Helios2:
             ground_roll_smart_ass=True,
             pid_config=self.PID,
             authority_schedule=self.AUTH,
+            engine_part=self.SPEC.engine_part,
             max_warp=max_warp,
             user_warp=user_warp,
         )
@@ -409,6 +410,7 @@ class Helios2:
             max_skin_temp_k=1850.0,
             pid_config=self.PID,
             authority_schedule=self.AUTH,
+            engine_part=self.SPEC.engine_part,
             max_warp=max_warp,
             user_warp=user_warp,
         )
@@ -462,7 +464,7 @@ class Helios2:
         alt_m: float = 1800.0,
         speed_ms: float = 160.0,
         arrival_km: float = 2.0,
-        min_agl_m: float = 400.0,
+        min_agl_m: float = 600.0,
         max_warp: int = 4,
         user_warp: bool = True,
     ) -> Outcome:
@@ -534,6 +536,7 @@ class Helios2:
             reverse_thrust=False,
             progressive_brakes=(45.0, 130.0),
             drag_chute_parts=self.DRAG_CHUTE_PARTS,
+            engine_part=self.SPEC.engine_part,
             max_warp=max_warp,
             user_warp=user_warp,
         )

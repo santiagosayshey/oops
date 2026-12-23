@@ -571,6 +571,55 @@ ARES_3: tuple[StageSpec, StageSpec, StageSpec] = (
     ARES_3_CAPSULE,
 )
 
+M1_PAYLOAD_1 = StageSpec(
+    name="Helios 2 M1 Payload 1",
+    control_part="HECS2.ProbeCore",
+    engine_part="liquidEngineMini.v2",
+    marker_parts=("HECS2.ProbeCore", "science.module", "liquidEngineMini.v2"),
+    deploy_parent_parts=("HECS2.ProbeCore", "science.module"),
+    wet_mass_t=2.113,
+    dry_mass_t=1.153,
+    transfer=TransferCapable(min_disposal_reserve_dv_ms=0.0),
+    docking=DockingCapable(port_part="dockingPort2", shielded=False, has_rcs=True),
+)
+
+M1_PAYLOAD_2_SM = StageSpec(
+    name="Helios 2 M1 Payload 2 SM",
+    control_part="mk1pod.v2",
+    fallback_probe_part="probeStackSmall",
+    engine_part="liquidEngine3.v2",
+    interstage_decoupler="Decoupler.1",
+    decoupler_neighbor="HeatShield1",
+    marker_parts=("liquidEngine3.v2", "fuelTank.long", "cargoContainer"),
+    deploy_parent_parts=("cargoContainer",),
+    wet_mass_t=7.620,
+    dry_mass_t=1.800,
+    transfer=TransferCapable(min_disposal_reserve_dv_ms=0.0),
+    docking=DockingCapable(port_part="dockingPort3", shielded=False, has_rcs=True),
+)
+M1_PAYLOAD_2_CAPSULE = StageSpec(
+    name="Helios 2 M1 Payload 2 Capsule",
+    control_part="mk1pod.v2",
+    fallback_probe_part="probeStackSmall",
+    interstage_decoupler="Decoupler.1",
+    decoupler_neighbor="HeatShield1",
+    marker_parts=("mk1pod.v2", "HeatShield1", "RC.stack"),
+    wet_mass_t=1.528,
+    dry_mass_t=1.238,
+    reentry=ReentryCapable(
+        profile="capsule",
+        pe_km=32.0,
+        heat_shield_part="HeatShield1",
+        chute_parts=("RC.stack",),
+        arm_chutes_alt_km=15.0,
+        warp_alt_km=120.0,
+        collect_science=False,
+        science_box_count=0,
+        retract_antennas=True,
+    ),
+)
+M1_PAYLOAD_2: tuple[StageSpec, StageSpec] = (M1_PAYLOAD_2_SM, M1_PAYLOAD_2_CAPSULE)
+
 HELIOS_1 = StageSpec(
     name="Helios 1",
     control_part="mk2Cockpit.Standard",
@@ -583,8 +632,8 @@ HELIOS_1 = StageSpec(
     docking=DockingCapable(port_part="mk2DockingPort", shielded=True, has_rcs=True),
     reentry=ReentryCapable(
         profile="spaceplane",
-        pe_km=40.0,
-        target_lon_deg=-73.5,
+        pe_km=34.0,
+        target_lon_deg=-79.5,
         warp_alt_km=72.0,
         collect_science=False,
         retract_antennas=True,
@@ -605,8 +654,8 @@ HELIOS_2 = StageSpec(
     docking=DockingCapable(port_part="mk4nose-docking", shielded=True, has_rcs=True),
     reentry=ReentryCapable(
         profile="spaceplane",
-        pe_km=40.0,
-        target_lon_deg=-73.5,
+        pe_km=34.0,
+        target_lon_deg=-79.5,
         chute_parts=("RC.radial",),
         warp_alt_km=72.0,
         collect_science=False,

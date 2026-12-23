@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 import time
 
 from .bodies import body_spec
@@ -20,12 +21,16 @@ log = get_logger("reentry")
 
 _KSC_KERBIN_ATMO_KM = 70.0
 _CAPSULE_DESCENT_ANGLES = (180.0, 180.0, 180.0, 180.0)
-SPACEPLANE_DESCENT_ANGLES: tuple[float, float, float, float] = (30.0, 20.0, 15.0, 5.0)
+SPACEPLANE_DESCENT_ANGLES: tuple[float, float, float, float] = (25.0, 25.0, 15.0, 15.0)
 _SPACEPLANE_DESCENT_ANGLES = SPACEPLANE_DESCENT_ANGLES
+SPACEPLANE_RIDGE_LON_DEG: float = -79.5
+SPACEPLANE_GATE_ALT_KM: float = 8.0
+_HIGH_ALT_CHUTE_TRIGGER_M = 15_000.0
 _DEFAULT_CAPSULE_PE_KM = 24.0
 _DEFAULT_CAPSULE_TARGET_LON = -66.0
-_DEFAULT_SPACEPLANE_PE_KM = 40.0
-_DEFAULT_SPACEPLANE_TARGET_LON = -73.5
+_DEFAULT_SPACEPLANE_PE_KM = 34.0
+_DEFAULT_SPACEPLANE_TARGET_LON = SPACEPLANE_RIDGE_LON_DEG
+_DEFAULT_SPACEPLANE_TARGET_ALT_KM = SPACEPLANE_GATE_ALT_KM
 _TRIM_MIN_ALT_KM = 90.0
 _TRIM_MAX_DV_MS = 20.0
 _TRIM_PE_MIN_KM = 25.0
@@ -216,18 +221,99 @@ def _configure_trajectories(
     *,
     angles: tuple[float, float, float, float] = _CAPSULE_DESCENT_ANGLES,
 ) -> None:
-    """Configure KRPC.Trajectories AoA descent profile nodes and surface target."""
+    """Configure KRPC.Trajectories AoA descent profile nodes, save profile, and set surface target."""
     dp = tr.descent_profile
     aoa_mode = tr.DescentProfileMode.angle_of_attack
     for prof_node, ang in zip((dp.entry, dp.high_altitude, dp.low_altitude, dp.final_approach), angles):
         prof_node.mode = aoa_mode
         prof_node.angle = float(ang)
+    save_fn = getattr(dp, "save", None)
+    if callable(save_fn):
+        try:
+            save_fn()
+        except Exception as exc:
+            log.debug("Trajectories descent_profile.save() skipped: %s", exc)
     tr.always_update = True
     try:
         tgt_pos = body.surface_position(target_lat, target_lon, srf_frame)
         tr.set_target(srf_frame, tgt_pos, body)
     except Exception as exc:
         log.debug("Trajectories set_target skipped: %s", exc)
+
+
+def _extract_altitude_crossing(
+    patch,
+    body,
+    srf_frame,
+    target_alt_m: float,
+) -> tuple[float, float, float] | None:
+    """Interpolate the descending `(lat_deg, lon_deg, ut)` crossing at `target_alt_m` from `patch.atmospheric_trajectory`."""
+    try:
+        traj = patch.atmospheric_trajectory(srf_frame)
+    except Exception as exc:
+        log.debug("Trajectories atmospheric_trajectory() failed: %s", exc)
+        return None
+    if not isinstance(traj, (list, tuple)) or len(traj) < 2:
+        return None
+
+    radius_m = float(body.equatorial_radius)
+    crossing: tuple[tuple[float, float, float], float] | None = None
+    prev: tuple[float, float, float, float, float] | None = None
+
+    for pt in traj:
+        if not isinstance(pt, (list, tuple)) or len(pt) != 4:
+            return None
+        ut_raw, x_raw, y_raw, z_raw = pt
+        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (ut_raw, x_raw, y_raw, z_raw)):
+            return None
+        ut = float(ut_raw)
+        x, y, z = float(x_raw), float(y_raw), float(z_raw)
+        alt_m = math.sqrt(x * x + y * y + z * z) - radius_m
+        if prev is not None:
+            ut0, x0, y0, z0, alt0 = prev
+            if alt0 >= target_alt_m >= alt_m and alt0 > alt_m:
+                frac = max(0.0, min(1.0, (alt0 - target_alt_m) / (alt0 - alt_m)))
+                pos = (
+                    x0 + frac * (x - x0),
+                    y0 + frac * (y - y0),
+                    z0 + frac * (z - z0),
+                )
+                crossing = (pos, ut0 + frac * (ut - ut0))
+        prev = (ut, x, y, z, alt_m)
+
+    if crossing is None:
+        return None
+    cross_pos, cross_ut = crossing
+    try:
+        lat = float(body.latitude_at_position(cross_pos, srf_frame))
+        lon = float(body.longitude_at_position(cross_pos, srf_frame))
+        return lat, lon, cross_ut
+    except Exception as exc:
+        log.debug("Trajectories altitude crossing decode failed: %s", exc)
+        return None
+
+
+def _query_live_altitude_crossing(
+    tr,
+    body,
+    srf_frame,
+    *,
+    target_alt_km: float = SPACEPLANE_GATE_ALT_KM,
+) -> tuple[float, float, float] | None:
+    """Read the live `(lat_deg, lon_deg, ut)` crossing at `target_alt_km` from the active Trajectories patch."""
+    try:
+        patch = tr.impact_patch()
+    except Exception as exc:
+        log.debug("Trajectories live impact_patch() failed: %s", exc)
+        return None
+    if patch is None:
+        return None
+    try:
+        if patch.body.name != body.name:
+            return None
+    except Exception:
+        return None
+    return _extract_altitude_crossing(patch, body, srf_frame, float(target_alt_km) * 1000.0)
 
 
 def _query_trajectories_impact(
@@ -238,8 +324,9 @@ def _query_trajectories_impact(
     ref_ut: float,
     max_flight_s: float,
     settle_s: float = 0.35,
+    target_alt_km: float = 0.0,
 ) -> tuple[float, float, float] | None:
-    """Refresh Trajectories and return (lat_deg, lon_deg, impact_ut) for a single-pass impact on `body`."""
+    """Refresh Trajectories and return `(lat_deg, lon_deg, ut)` at `target_alt_km` (falling back to surface impact)."""
     try:
         tr.update_trajectory()
     except Exception:
@@ -252,7 +339,7 @@ def _query_trajectories_impact(
     except Exception as exc:
         log.debug("Trajectories impact query failed: %s", exc)
         return None
-    if pos is None or patch is None:
+    if patch is None:
         return None
     try:
         if patch.body.name != body.name:
@@ -260,6 +347,18 @@ def _query_trajectories_impact(
         end_ut = float(patch.end_ut)
         if end_ut <= ref_ut or (end_ut - ref_ut) > max_flight_s:
             return None
+    except Exception as exc:
+        log.debug("Trajectories patch validation failed: %s", exc)
+        return None
+
+    if target_alt_km > 0.0:
+        gate_hit = _extract_altitude_crossing(patch, body, srf_frame, float(target_alt_km) * 1000.0)
+        if gate_hit is not None and gate_hit[2] > ref_ut:
+            return gate_hit
+
+    if pos is None:
+        return None
+    try:
         lat = float(body.latitude_at_position(pos, srf_frame))
         lon = float(body.longitude_at_position(pos, srf_frame))
         return lat, lon, end_ut
@@ -289,6 +388,7 @@ def deorbit_to_ksc(
     pe_km: float | None = None,
     target_lat: float = -0.05,
     target_lon: float | None = None,
+    target_alt_km: float | None = None,
     sm_sep_bias_deg: float | None = None,
     profile: str = "capsule",
     descent_angles: tuple[float, float, float, float] | None = None,
@@ -301,9 +401,9 @@ def deorbit_to_ksc(
     """Plan and execute a daylight, KSC-targeted Kerbin deorbit burn via KRPC.Trajectories and MechJeb.
 
     `profile='capsule'` (default) uses ballistic 180 deg AoA and defaults to Pe 24 km, lon -66.0 deg
-    (open KSC eastern ocean, clear of mountains/Island Airfield), and 0.0 deg bias.
-    `profile='spaceplane'` uses lifting AoA `SPACEPLANE_DESCENT_ANGLES` `(30, 20, 15, 5)` deg and
-    defaults to Pe 40 km, lon -73.5 deg (calibrated for straight-in Runway 09 jet recovery), and 0.0 deg bias.
+    (open KSC eastern ocean, clear of mountains/Island Airfield), surface impact (0 km), and 0.0 deg bias.
+    `profile='spaceplane'` uses flat lifting AoA `SPACEPLANE_DESCENT_ANGLES` `(25, 25, 15, 15)` deg and
+    defaults to Pe 34 km, KSC western ridge crossing at alt 8.0 km / lon -79.5 deg, and 0.0 deg bias.
     """
     ctx.require_flight(require_mechjeb=True)
 
@@ -319,9 +419,11 @@ def deorbit_to_ksc(
     if prof == "spaceplane":
         effective_pe_km = _DEFAULT_SPACEPLANE_PE_KM if pe_km is None else float(pe_km)
         effective_target_lon = _DEFAULT_SPACEPLANE_TARGET_LON if target_lon is None else float(target_lon)
+        effective_target_alt_km = _DEFAULT_SPACEPLANE_TARGET_ALT_KM if target_alt_km is None else max(0.0, float(target_alt_km))
     else:
         effective_pe_km = _DEFAULT_CAPSULE_PE_KM if pe_km is None else float(pe_km)
         effective_target_lon = _DEFAULT_CAPSULE_TARGET_LON if target_lon is None else float(target_lon)
+        effective_target_alt_km = 0.0 if target_alt_km is None else max(0.0, float(target_alt_km))
     effective_bias_deg = 0.0 if sm_sep_bias_deg is None else float(sm_sep_bias_deg)
 
     v = ctx.vessel
@@ -491,7 +593,13 @@ def deorbit_to_ksc(
             node.ut = cur_ut
             node.prograde = -cur_dv
             refined = _query_trajectories_impact(
-                tr, body, srf_frame, ref_ut=cur_ut, max_flight_s=max_single_pass_s, settle_s=0.35
+                tr,
+                body,
+                srf_frame,
+                ref_ut=cur_ut,
+                max_flight_s=max_single_pass_s,
+                settle_s=0.35,
+                target_alt_km=effective_target_alt_km,
             )
             if refined is None:
                 break
@@ -502,11 +610,23 @@ def deorbit_to_ksc(
         if use_traj:
             _configure_trajectories(tr, body, target_lat, aim_lon, srf_frame, angles=profile_angles)
             node_impact = _query_trajectories_impact(
-                tr, body, srf_frame, ref_ut=ut_burn, max_flight_s=max_single_pass_s, settle_s=0.4
+                tr,
+                body,
+                srf_frame,
+                ref_ut=ut_burn,
+                max_flight_s=max_single_pass_s,
+                settle_s=0.4,
+                target_alt_km=effective_target_alt_km,
             )
             if node_impact is None:
                 node_impact = _query_trajectories_impact(
-                    tr, body, srf_frame, ref_ut=ut_burn, max_flight_s=max_single_pass_s, settle_s=0.45
+                    tr,
+                    body,
+                    srf_frame,
+                    ref_ut=ut_burn,
+                    max_flight_s=max_single_pass_s,
+                    settle_s=0.45,
+                    target_alt_km=effective_target_alt_km,
                 )
 
             if node_impact is not None:
@@ -550,7 +670,13 @@ def deorbit_to_ksc(
                             node.ut = shifted_ut
                             node.prograde = -shifted_dv
                             shifted_imp = _query_trajectories_impact(
-                                tr, body, srf_frame, ref_ut=shifted_ut, max_flight_s=max_single_pass_s, settle_s=0.45
+                                tr,
+                                body,
+                                srf_frame,
+                                ref_ut=shifted_ut,
+                                max_flight_s=max_single_pass_s,
+                                settle_s=0.45,
+                                target_alt_km=effective_target_alt_km,
                             )
                             if shifted_imp is not None:
                                 ut_burn, dv_ms, node_impact = _converge_traj_node(shifted_ut, shifted_dv, shifted_imp)
@@ -598,7 +724,13 @@ def deorbit_to_ksc(
             v = ctx.vessel
             time.sleep(0.3)
             post_impact = _query_trajectories_impact(
-                tr, body, srf_frame, ref_ut=float(ctx.sc.ut), max_flight_s=max_single_pass_s, settle_s=0.5
+                tr,
+                body,
+                srf_frame,
+                ref_ut=float(ctx.sc.ut),
+                max_flight_s=max_single_pass_s,
+                settle_s=0.5,
+                target_alt_km=effective_target_alt_km,
             )
             alt_now_km = float(v.flight().mean_altitude) / 1000.0
             if post_impact is not None and alt_now_km >= _TRIM_MIN_ALT_KM:
@@ -629,7 +761,13 @@ def deorbit_to_ksc(
                         cand_err = prev_err
                         for _poll in range(3):
                             cand_imp = _query_trajectories_impact(
-                                tr, body, srf_frame, ref_ut=trim_ut, max_flight_s=max_single_pass_s, settle_s=0.45
+                                tr,
+                                body,
+                                srf_frame,
+                                ref_ut=trim_ut,
+                                max_flight_s=max_single_pass_s,
+                                settle_s=0.45,
+                                target_alt_km=effective_target_alt_km,
                             )
                             if cand_imp is None:
                                 continue
@@ -671,7 +809,13 @@ def deorbit_to_ksc(
                             return trim_res
                         time.sleep(0.3)
                         post_impact = _query_trajectories_impact(
-                            tr, body, srf_frame, ref_ut=float(ctx.sc.ut), max_flight_s=max_single_pass_s, settle_s=0.5
+                            tr,
+                            body,
+                            srf_frame,
+                            ref_ut=float(ctx.sc.ut),
+                            max_flight_s=max_single_pass_s,
+                            settle_s=0.5,
+                            target_alt_km=effective_target_alt_km,
                         )
                     else:
                         clear_nodes(ctx)
@@ -751,6 +895,144 @@ def _is_realchute(chute) -> bool:
         return False
 
 
+def _parse_float_token(raw: object) -> float | None:
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        val = float(raw)
+        return val if math.isfinite(val) else None
+    if isinstance(raw, str):
+        m = re.search(r"[-+]?\d+(?:\.\d+)?", raw)
+        if m:
+            try:
+                val = float(m.group(0))
+                return val if math.isfinite(val) else None
+            except ValueError:
+                return None
+    return None
+
+
+def _realchute_cfg_trigger_alts(cfg: object) -> list[float]:
+    """Extract altitude trigger values (m) from a RealChuteModule ConfigNode or string config."""
+    alts: list[float] = []
+    if cfg is None:
+        return alts
+
+    # 1. kRPC SpaceCenter.ConfigNode (find_nodes / nodes / get_value / values).
+    find_nodes = getattr(cfg, "find_nodes", None)
+    if callable(find_nodes):
+        try:
+            para_nodes = list(find_nodes("PARACHUTE") or ())
+        except Exception:
+            para_nodes = []
+        target_nodes = para_nodes if para_nodes else [cfg]
+        for node in target_nodes:
+            min_is_p = False
+            min_dep: float | None = None
+            get_val = getattr(node, "get_value", None)
+            if callable(get_val):
+                try:
+                    raw_p = get_val("minIsPressure")
+                    if raw_p is not None and str(raw_p).strip().lower() == "true":
+                        min_is_p = True
+                except Exception:
+                    pass
+                try:
+                    min_dep = _parse_float_token(get_val("minDeployment"))
+                except Exception:
+                    pass
+            if min_dep is None:
+                raw_vals = getattr(node, "values", None)
+                if isinstance(raw_vals, dict):
+                    for k, v in raw_vals.items():
+                        kl = str(k).strip().lower()
+                        if kl == "minispressure" and str(v).strip().lower() == "true":
+                            min_is_p = True
+                        elif kl == "mindeployment":
+                            min_dep = _parse_float_token(v)
+            if min_is_p:
+                alts.append(0.0)
+            elif min_dep is not None:
+                alts.append(min_dep)
+        return alts
+
+    # 2. Raw text config (e.g. unit-test fixtures or stringified ConfigNode).
+    if isinstance(cfg, str) and cfg.strip():
+        blocks = re.findall(r"PARACHUTE\s*\{([^}]*)\}", cfg, re.I | re.S)
+        chunks = blocks if blocks else [cfg]
+        for chunk in chunks:
+            m_p = re.search(r"minIsPressure\s*=\s*(\S+)", chunk, re.I)
+            if m_p and m_p.group(1).strip().lower() == "true":
+                alts.append(0.0)
+                continue
+            m_d = re.search(r"minDeployment\s*=\s*([0-9.eE+-]+)", chunk, re.I)
+            if m_d:
+                parsed = _parse_float_token(m_d.group(1))
+                if parsed is not None:
+                    alts.append(parsed)
+    return alts
+
+
+def _realchute_max_trigger_alt_m(chute) -> float | None:
+    """Return max altitude pre-deploy trigger (m) across canopies on a RealChute part, or None if unavailable."""
+    if not _is_realchute(chute):
+        return None
+    modules = list(getattr(getattr(chute, "part", None), "modules", ()) or ())
+    rc_mods = [m for m in modules if getattr(m, "name", "") in ("RealChuteModule", "ProceduralChute")]
+
+    field_alts: list[float] = []
+    field_min_is_p = False
+    saw_drogue_or_combo = False
+
+    for mod in rc_mods:
+        for fld in getattr(mod, "field_list", ()) or ():
+            fname = str(getattr(fld, "name", "") or "").lower()
+            fgui = str(getattr(fld, "gui_name", "") or "").lower()
+            fval = str(getattr(fld, "value", "") or "").strip()
+            fval_l = fval.lower()
+            if "minispressure" in fname or "min is pressure" in fgui:
+                if getattr(fld, "bool_value", False) is True or fval_l == "true":
+                    field_min_is_p = True
+            elif "mindeployment" in fname or "min deployment" in fgui or "minimum deployment alt" in fgui:
+                for tok in re.findall(r"\d+(?:\.\d+)?", fval):
+                    parsed = _parse_float_token(tok)
+                    if parsed is not None:
+                        field_alts.append(parsed)
+                if not field_alts:
+                    for attr in ("double_value", "float_value", "int_value"):
+                        parsed = _parse_float_token(getattr(fld, attr, None))
+                        if parsed is not None:
+                            field_alts.append(parsed)
+                            break
+            if any(k in fname or k in fgui for k in ("canop", "case", "type", "chute", "secondary")):
+                if any(tok in fval_l for tok in ("drogue", "combo", "dual")):
+                    saw_drogue_or_combo = True
+                elif "secondarychute" in fname and (getattr(fld, "bool_value", False) is True or fval_l == "true"):
+                    saw_drogue_or_combo = True
+
+    if field_alts:
+        return 0.0 if field_min_is_p else max(field_alts)
+
+    cfg_alts: list[float] = []
+    for mod in rc_mods:
+        if getattr(mod, "name", "") == "RealChuteModule":
+            cfg_alts.extend(_realchute_cfg_trigger_alts(getattr(mod, "config", None)))
+    if cfg_alts:
+        return max(cfg_alts)
+
+    if saw_drogue_or_combo:
+        return 30_000.0
+    return None
+
+
+def _has_high_alt_realchute_trigger(
+    chute,
+    *,
+    max_trigger_alt_m: float = _HIGH_ALT_CHUTE_TRIGGER_M,
+) -> bool:
+    """Return True if `chute` is a RealChute with any canopy trigger altitude >= `max_trigger_alt_m` (15 km)."""
+    trig_m = _realchute_max_trigger_alt_m(chute)
+    return trig_m is not None and trig_m >= float(max_trigger_alt_m)
+
+
 def _is_chute_cut(chute) -> bool:
     """Return True if this parachute has already been cut (spent)."""
     try:
@@ -813,12 +1095,30 @@ def _arm_parachute(chute) -> bool:
     return bool(chute.armed or chute.deployed)
 
 
-def arm_parachutes(ctx: FlightContext, *, part_name: str | None = None) -> int:
-    """Arm stock/RealChute parachutes on the active vessel (skipping cut chutes; optional `part_name` filter)."""
+def arm_parachutes(
+    ctx: FlightContext,
+    *,
+    part_name: str | None = None,
+    skip_high_alt_triggers: bool = False,
+    max_trigger_alt_m: float = _HIGH_ALT_CHUTE_TRIGGER_M,
+) -> int:
+    """Arm stock/RealChute parachutes on the active vessel (optional `part_name` & high-altitude RealChute skip)."""
     chutes = [
         c for c in ctx.vessel.parts.parachutes
         if not _is_chute_cut(c) and (part_name is None or c.part.name == part_name)
     ]
+    if skip_high_alt_triggers:
+        safe_chutes = []
+        for c in chutes:
+            if _has_high_alt_realchute_trigger(c, max_trigger_alt_m=max_trigger_alt_m):
+                log.info(
+                    "Skipping orbital pre-arm on %s (RealChute trigger >= %.0f m — will arm safely below 15 km & 450 m/s).",
+                    getattr(getattr(c, "part", None), "title", part_name or "RealChute"),
+                    max_trigger_alt_m,
+                )
+            else:
+                safe_chutes.append(c)
+        chutes = safe_chutes
     armed = sum(1 for c in chutes if _arm_parachute(c))
     if chutes:
         label = f" ({part_name})" if part_name else ""
