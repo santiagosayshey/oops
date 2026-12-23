@@ -428,6 +428,7 @@ def _assemble_draft_3d(
         draft_var_name, draft_hidden, draft_visible = compute_instance_visibility(
             spec,
             selected_variant=item.get("variant_name"),
+            b9_subtypes=item.get("b9_subtypes"),
         )
 
         def _emit(
@@ -1028,13 +1029,19 @@ def parse_saved_craft(
                         procedural_meshes = pm
                         procedural_animations = pa
                         anim_defaults["fairing"] = 0.0
-            elif mname in ("ModuleDeployableSolarPanel", "ModuleDeployableAntenna", "ModuleDeployablePart"):
+            elif mname in (
+                "ModuleDeployableSolarPanel",
+                "ModuleDeployableAntenna",
+                "ModuleDeployableRadiator",
+                "ModuleDeployablePart",
+            ):
                 mds = re.search(r"^\s*deployState\s*=\s*(\S+)", mblk, re.M)
                 mat = re.search(r"^\s*storedAnimationTime\s*=\s*([0-9.eE+-]+)", mblk, re.M)
                 aspec = _spec_for_mod((mname,))
                 cat = aspec["category"] if aspec else (
                     "solar" if mname == "ModuleDeployableSolarPanel"
                     else "comms" if mname == "ModuleDeployableAntenna"
+                    else "thermal" if mname == "ModuleDeployableRadiator"
                     else "science"
                 )
                 if mds:
@@ -1049,6 +1056,14 @@ def parse_saved_craft(
                 elif mat:
                     raw_t = max(0.0, min(1.0, _safe_float(mat.group(1), 0.0)))
                     anim_defaults[cat] = round(1.0 - raw_t, 4) if (aspec and aspec.get("reverse")) else round(raw_t, 4)
+            elif mname in ("ModuleDeployableCentrifuge", "ModuleDeployableHabitat"):
+                aspec = _spec_for_mod((mname,))
+                cat = aspec["category"] if aspec else (
+                    "centrifuge" if mname == "ModuleDeployableCentrifuge" else "habitat"
+                )
+                mdep = re.search(r"^\s*Deployed\s*=\s*(\S+)", mblk, re.M)
+                if mdep:
+                    anim_defaults[cat] = 1.0 if mdep.group(1).strip().lower() == "true" else 0.0
             elif mname in ("ModuleAnimateGeneric", "ModuleAnimationGroup"):
                 aspec = _spec_for_mod((mname,))
                 if aspec:
@@ -2424,7 +2439,7 @@ def run_self_test(dist_dir: Path) -> int:
             ("strutConnector", ("strut_metal", "strut_white", "strut_target")),
             ("fuelLine", ("line_yellow", "pipe_target")),
         ):
-            cm = _get_json(f"/api/mesh/{urllib.parse.quote(cp_pn)}?v=9")
+            cm = _get_json(f"/api/mesh/{urllib.parse.quote(cp_pn)}?v=11")
             if cm["fallback"]:
                 errors.append(f"CompoundPart mesh fallback: {cp_pn}")
             bad_subs = [
@@ -2461,6 +2476,52 @@ def run_self_test(dist_dir: Path) -> int:
             f"CoM_wet={v16['metrics']['com_wet']}, CoL={v16['metrics']['col_est']}, "
             f"margin={v16['metrics']['static_margin_m']}m"
         )
+
+        # Verify SSPXr 3.75m B9PartSwitch outer-wall visibility and ModuleB9DisableTransform filtering
+        sspx_outer_checks = (
+            ("sspx-adapter-25-375-1", ("375AdapterTall",), ("EndcapInsulated", "EndcapInsulatedBare")),
+            ("sspx-tube-375-1", ("CrewTubeLarge",), ()),
+            ("sspx-tube-375-2", ("CrewTubeMed",), ()),
+            ("sspx-greenhouse-375-1", ("375mGreenhouse", "CommonHatchOblong", "GreenhousePlants"), ()),
+            ("sspx-habitation-375-1", ("375HabLong", "CommonHatchOblong"), ()),
+            ("sspx-core-375-1", ("375Control",), ()),
+        )
+        for spn, req_visible, req_hidden in sspx_outer_checks:
+            sm_data = _get_json(f"/api/mesh/{urllib.parse.quote(spn)}?v=11")
+            if sm_data["fallback"]:
+                errors.append(f"SSPXr mesh fallback: {spn}")
+                continue
+            by_name = {s["name"]: s for s in sm_data["submeshes"]}
+            for rname in req_visible:
+                sub = by_name.get(rname)
+                if not sub or not sub.get("default_visible") or len(sub.get("indices", [])) < 3:
+                    errors.append(f"{spn} missing visible outer-wall submesh '{rname}'")
+            for hname in req_hidden:
+                sub = by_name.get(hname)
+                if sub and sub.get("default_visible"):
+                    errors.append(f"{spn} disabled transform '{hname}' should not be default_visible")
+        print(f"[OK] SSPXr 3.75m B9PartSwitch outer-wall & DisableTransform checks ({len(sspx_outer_checks)}/6 parts)")
+
+        # Verify Thermal Control Systems (ModuleDeployableRadiator) & SSPXr centrifuge/habitat deploy animations
+        deploy_anim_checks = (
+            ("foldingRadSmall", "thermal"),
+            ("foldingRadMed", "thermal"),
+            ("foldingRadLarge", "thermal"),
+            ("radiator-universal-2", "thermal"),
+            ("sspx-expandable-centrifuge-375-1", "centrifuge"),
+            ("sspx-expandable-centrifuge-375-2", "centrifuge"),
+            ("sspx-inflatable-centrifuge-25-1", "centrifuge"),
+            ("sspx-inflatable-centrifuge-125-2", "centrifuge"),
+        )
+        for apn, want_cat in deploy_anim_checks:
+            am_data = _get_json(f"/api/mesh/{urllib.parse.quote(apn)}?v=11")
+            if am_data["fallback"]:
+                errors.append(f"Deploy animation part mesh fallback: {apn}")
+                continue
+            matched_anims = [a for a in am_data.get("animations", []) if a.get("category") == want_cat]
+            if not matched_anims or not matched_anims[0].get("submesh_indices"):
+                errors.append(f"{apn} missing '{want_cat}' deploy animation (got {am_data.get('animations')})")
+        print(f"[OK] Radiator & SSPXr centrifuge deploy animations ({len(deploy_anim_checks)}/{len(deploy_anim_checks)} parts)")
 
         # Verify V3 ctrl_hinge & gimbal_hinge mesh tagging
         for ctrl_pn in ("elevon2", "elevon3", "R8winglet", "tailfin"):

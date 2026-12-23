@@ -124,7 +124,7 @@ export function fetchTerrain(body: string): Promise<TerrainPayload> {
 }
 
 // Client-side in-memory mesh cache + schema version query param to bust stale HTTP caches
-const MESH_SCHEMA_VERSION = 9;
+const MESH_SCHEMA_VERSION = 11;
 const meshCache = new Map<string, Promise<MeshData>>();
 
 export function clearMeshCache(): void {

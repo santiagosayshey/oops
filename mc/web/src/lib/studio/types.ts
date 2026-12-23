@@ -49,6 +49,9 @@ export type PartResourceMap = Record<string, PartResourceValue>;
 export type AnimCategory =
   | 'bay'
   | 'solar'
+  | 'thermal'
+  | 'centrifuge'
+  | 'habitat'
   | 'comms'
   | 'science'
   | 'gear'

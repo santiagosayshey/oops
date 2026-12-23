@@ -1876,5 +1876,592 @@ class TestRunnerHandoverNextScript(unittest.TestCase):
                     rm.shutdown()
 
 
+class MuParserB9SwitchTests(unittest.TestCase):
+    """Regression tests for B9PartSwitch / ModuleB9DisableTransform mesh visibility."""
+
+    def test_nested_texture_and_material_transforms_ignored(self) -> None:
+        from tools import mu_parser
+
+        part_cfg = """
+        name = sspx-tube-375-1
+        MODULE
+        {
+            name = ModuleB9PartSwitch
+            moduleID = surfaceSwitch
+            SUBTYPE
+            {
+                name = White
+                title = White
+            }
+            SUBTYPE
+            {
+                name = Metal
+                title = Metal
+                TEXTURE
+                {
+                    texture = StationPartsExpansionRedux/Parts/Rigid/station-375/sspx-375-5-alt
+                    transform = CrewTubeLarge
+                    shaderProperty = _MainTex
+                }
+                MATERIAL
+                {
+                    transform = CrewTubeLarge
+                    FLOAT
+                    {
+                        shaderProperty = _Shininess
+                        value = 0.08
+                    }
+                }
+            }
+        }
+        MODULE
+        {
+            name = ModuleB9PartSwitch
+            moduleID = endcapSwitch
+            SUBTYPE
+            {
+                name = BlackHandles
+                transform = EndcapBlack
+                transform = EndcapHatchRoundWhite
+            }
+            SUBTYPE
+            {
+                name = WhiteHandles
+                transform = EndcapWhite
+                transform = EndcapHatchRoundWhite
+            }
+        }
+        """
+        _, b9_switches, b9_disabled, _, _, default_hidden = mu_parser._parse_variant_and_switch_defs(part_cfg)
+        self.assertEqual([sw["module_id"] for sw in b9_switches], ["endcapSwitch"])
+        self.assertEqual(b9_disabled, [])
+        self.assertNotIn("CrewTubeLarge", default_hidden)
+        self.assertIn("EndcapWhite", default_hidden)
+        self.assertNotIn("EndcapBlack", default_hidden)
+
+    def test_mixed_top_level_and_nested_texture_transform(self) -> None:
+        from tools import mu_parser
+
+        part_cfg = """
+        name = sspx-airlock-125-1
+        MODULE
+        {
+            name = ModuleB9PartSwitch
+            moduleID = surfaceSwitch
+            SUBTYPE
+            {
+                name = White
+                transform = CommonHatchOblongWhite
+                TEXTURE
+                {
+                    texture = StationPartsExpansionRedux/Parts/Rigid/station-125/sspx-125-1
+                    transform = 125Airlock
+                }
+            }
+            SUBTYPE
+            {
+                name = Insulated
+                defaultSubtypePriority = 10
+                transform = CommonHatchOblongWhite
+                TEXTURE
+                {
+                    texture = StationPartsExpansionRedux/Parts/Rigid/station-125/sspx-125-1-insulated
+                    transform = 125Airlock
+                }
+            }
+            SUBTYPE
+            {
+                name = Metal
+                transform = CommonHatchOblongMetal
+                TEXTURE
+                {
+                    texture = StationPartsExpansionRedux/Parts/Rigid/station-125/sspx-125-1-alt
+                    transform = 125Airlock
+                }
+            }
+        }
+        """
+        _, b9_switches, _, _, _, default_hidden = mu_parser._parse_variant_and_switch_defs(part_cfg)
+        self.assertEqual(len(b9_switches), 1)
+        sw = b9_switches[0]
+        self.assertEqual(sw["default_subtype"], "Insulated")
+        self.assertEqual(sw["all_transforms"], ["CommonHatchOblongMetal", "CommonHatchOblongWhite"])
+        self.assertNotIn("125Airlock", default_hidden)
+        self.assertIn("CommonHatchOblongMetal", default_hidden)
+        self.assertNotIn("CommonHatchOblongWhite", default_hidden)
+
+    def test_b9_disable_transform_and_subtype_override(self) -> None:
+        from tools import mu_parser
+
+        part_cfg = """
+        name = sspx-adapter-and-cargo-test
+        MODULE
+        {
+            name = ModuleB9DisableTransform
+            transform = EndcapInsulated
+            transform = EndcapInsulatedBare
+            transform = MetallicOreDecal
+        }
+        MODULE
+        {
+            name = ModuleB9PartSwitch
+            moduleID = cargoSwitch
+            SUBTYPE
+            {
+                name = Ore
+                transform = OreDecal
+            }
+            SUBTYPE
+            {
+                name = Snacks
+                transform = SnacksDecal
+            }
+            SUBTYPE
+            {
+                name = MetallicOre
+                transform = MetallicOreDecal
+            }
+        }
+        """
+        _, b9_switches, b9_disabled, _, _, default_hidden = mu_parser._parse_variant_and_switch_defs(part_cfg)
+        self.assertEqual(b9_disabled, ["EndcapInsulated", "EndcapInsulatedBare", "MetallicOreDecal"])
+        self.assertIn("EndcapInsulated", default_hidden)
+        self.assertIn("EndcapInsulatedBare", default_hidden)
+        self.assertIn("MetallicOreDecal", default_hidden)
+        self.assertIn("SnacksDecal", default_hidden)
+        self.assertNotIn("OreDecal", default_hidden)
+
+        spec = {"module_hints": {"b9_switches": b9_switches, "b9_disabled": b9_disabled}}
+        # Default Ore hides disabled transforms and non-active decals
+        _, hid_def, vis_def = mu_parser.compute_instance_visibility(spec)
+        self.assertIn("EndcapInsulated", hid_def)
+        self.assertIn("SnacksDecal", hid_def)
+        self.assertIn("OreDecal", vis_def)
+        # Unambiguous draft variant_name selects Snacks on B9-only part
+        _, hid_snk, vis_snk = mu_parser.compute_instance_visibility(spec, selected_variant="Snacks")
+        self.assertIn("SnacksDecal", vis_snk)
+        self.assertIn("OreDecal", hid_snk)
+        self.assertIn("EndcapInsulated", hid_snk)
+        # Explicit MetallicOre subtype re-enables MetallicOreDecal while keeping EndcapInsulated hidden
+        _, hid_met, vis_met = mu_parser.compute_instance_visibility(
+            spec, b9_subtypes={"cargoSwitch": "MetallicOre"}
+        )
+        self.assertIn("MetallicOreDecal", vis_met)
+        self.assertNotIn("MetallicOreDecal", hid_met)
+        self.assertIn("EndcapInsulated", hid_met)
+
+    def test_nested_subtype_module_block_ignored_and_sequential_switches(self) -> None:
+        from tools import mu_parser
+
+        part_cfg = """
+        name = multi-switch-test
+        MODULE
+        {
+            name = ModuleB9PartSwitch
+            moduleID = endcapSwitch
+            SUBTYPE
+            {
+                name = BlackHandles
+                transform = EndcapBlack
+                transform = Ladders
+                MODULE
+                {
+                    IDENTIFIER
+                    {
+                        name = ModuleB9DisableTransform
+                    }
+                    DATA
+                    {
+                        transform = MustNotBeDisabled
+                    }
+                }
+            }
+            SUBTYPE
+            {
+                name = Black
+                transform = EndcapBlackBare
+            }
+        }
+        MODULE
+        {
+            name = ModuleB9PartSwitch
+            moduleID = endcapSwitch2
+            SUBTYPE
+            {
+                name = BlackHandles
+                transform = EndcapBlackFlip
+                transform = Ladders
+            }
+            SUBTYPE
+            {
+                name = Black
+                transform = EndcapBlackBareFlip
+            }
+        }
+        """
+        _, b9_switches, b9_disabled, _, _, default_hidden = mu_parser._parse_variant_and_switch_defs(part_cfg)
+        self.assertEqual(b9_disabled, [])
+        self.assertNotIn("MustNotBeDisabled", default_hidden)
+        self.assertNotIn("Ladders", default_hidden)
+        spec = {"module_hints": {"b9_switches": b9_switches, "b9_disabled": b9_disabled}}
+        # Ambiguous selected_variant="Black" (matches both switches) must NOT silently flip both
+        _, hid_amb, vis_amb = mu_parser.compute_instance_visibility(spec, selected_variant="Black")
+        self.assertIn("EndcapBlack", vis_amb)
+        self.assertIn("EndcapBlackFlip", vis_amb)
+        self.assertIn("Ladders", vis_amb)
+        self.assertNotIn("Ladders", hid_amb)
+        # Sequential explicit subtypes: switch 1 hides Ladders, switch 2 re-enables Ladders
+        _, hid_seq, vis_seq = mu_parser.compute_instance_visibility(
+            spec, b9_subtypes={"endcapSwitch": "Black", "endcapSwitch2": "BlackHandles"}
+        )
+        self.assertIn("EndcapBlackBare", vis_seq)
+        self.assertIn("EndcapBlackFlip", vis_seq)
+        self.assertIn("Ladders", vis_seq)
+        self.assertNotIn("Ladders", hid_seq)
+
+    def test_live_sspxr_375m_repro_parts_and_bas_assembled_visibility(self) -> None:
+        from tools import mu_parser, parts as parts_mod, studio_server
+
+        if not parts_mod.MM_CACHE.is_file():
+            self.skipTest("KSP ModuleManager.ConfigCache not available")
+
+        def _visible_submeshes(mesh: dict, hidden: list[str], visible: list[str]) -> dict[str, int]:
+            h_low = {s.lower() for s in hidden}
+            v_low = {s.lower() for s in visible}
+            out: dict[str, int] = {}
+            for sm in mesh["submeshes"]:
+                toks = {sm["name"].lower()} | {seg.lower() for seg in sm.get("path", "").split("/") if seg}
+                if toks & h_low:
+                    show = False
+                elif sm.get("is_shroud") or sm.get("is_truss"):
+                    show = False
+                elif toks & v_low:
+                    show = True
+                else:
+                    show = sm.get("default_visible", True) is not False
+                if show:
+                    out[sm["name"]] = out.get(sm["name"], 0) + len(sm.get("indices", [])) // 3
+            return out
+
+        index = mu_parser.PartConfigIndex.load()
+        repro_expectations = {
+            "sspx-adapter-25-375-1": (
+                ("375AdapterTall", "EndcapBlack", "EndcapBlackFlip"),
+                ("EndcapInsulated", "EndcapInsulatedBare", "EndcapWhite", "EndcapMetal", "EndcapWhiteFlip"),
+            ),
+            "sspx-tube-375-1": (
+                ("CrewTubeLarge", "375mLadders", "EndcapBlack", "EndcapBlackFlip"),
+                ("EndcapWhite", "EndcapMetal", "EndcapBlackBare", "EndcapWhiteFlip"),
+            ),
+            "sspx-tube-375-2": (
+                ("CrewTubeMed", "375mLadders", "EndcapBlack", "EndcapBlackFlip"),
+                ("EndcapWhite", "EndcapMetal", "EndcapBlackBare", "EndcapWhiteFlip"),
+            ),
+            "sspx-greenhouse-375-1": (
+                ("375mGreenhouse", "CommonHatchOblong", "GreenhousePlants", "GreenhouseGlass", "EndcapBlack", "EndcapBlackFlip"),
+                ("EndcapWhite", "EndcapMetal", "EndcapWhiteFlip"),
+            ),
+            "sspx-habitation-375-1": (
+                ("375HabLong", "CommonHatchOblong", "375mLadders", "EndcapBlack", "EndcapBlackFlip"),
+                ("EndcapWhite", "EndcapMetal", "EndcapWhiteFlip"),
+            ),
+            "sspx-core-375-1": (
+                ("375Control", "EndcapBlack", "EndcapBlackFlip"),
+                ("EndcapWhite", "EndcapMetal", "EndcapWhiteFlip"),
+            ),
+        }
+        for pname, (req_show, req_hide) in repro_expectations.items():
+            with self.subTest(part=pname):
+                spec = index.resolve(pname)
+                self.assertIsNotNone(spec)
+                mesh = mu_parser.build_part_mesh(pname, index)
+                self.assertFalse(mesh["fallback"])
+                _, hid, vis = mu_parser.compute_instance_visibility(spec)
+                shown = _visible_submeshes(mesh, hid, vis)
+                for name in req_show:
+                    self.assertGreater(shown.get(name, 0), 0, f"{pname}: expected visible '{name}', got {shown}")
+                for name in req_hide:
+                    self.assertNotIn(name, shown, f"{pname}: expected hidden '{name}', got {shown}")
+
+        # Verify bas_assembled.json instances all render non-zero visible triangles & Snacks cargo decals clean
+        state = studio_server.StudioState()
+        draft = state.get_draft("bas_assembled")
+        self.assertIsNotNone(draft)
+        assert draft is not None
+        seen_checks: set[tuple[str, str | None]] = set()
+        for inst in draft["parts"]:
+            key = (inst["part_name"], inst.get("variant_name"))
+            if key in seen_checks:
+                continue
+            seen_checks.add(key)
+            mesh = state.get_mesh(inst["part_name"])
+            self.assertIsNotNone(mesh)
+            assert mesh is not None
+            self.assertFalse(mesh["fallback"], f"Fallback mesh in bas_assembled: {inst['part_name']}")
+            shown = _visible_submeshes(mesh, inst.get("hidden_submeshes", []), inst.get("visible_submeshes", []))
+            self.assertGreater(sum(shown.values()), 0, f"Zero visible tris in bas_assembled: {inst['part_name']}")
+            if inst["part_name"] == "sspx-cargo-container-25-1" and inst.get("variant_name") == "Snacks":
+                self.assertIn("SnacksDecal", shown)
+                self.assertNotIn("OreDecal", shown)
+                self.assertNotIn("DirtDecal", shown)
+
+
+class MuParserDeployAnimationsTests(unittest.TestCase):
+    """Regression tests for radiator, centrifuge, and inflatable habitat deploy animations."""
+
+    def test_classify_radiator_centrifuge_and_habitat_anim_specs(self) -> None:
+        from tools import mu_parser
+
+        raw_mm = """
+UrlConfig
+{
+\tparentUrl = Squad/Parts/Thermal/FoldingRadiators/foldingRadLarge.cfg
+\tPART
+\t{
+\t\tname = foldingRadLarge
+\t\ttitle = Thermal Control System (large)
+\t\tcategory = Thermal
+\t\tMODULE
+\t\t{
+\t\t\tname = ModuleDeployableRadiator
+\t\t\tanimationName = RadiatorExtend
+\t\t\tpivotName = B_LargeRad_PanelPivot
+\t\t}
+\t}
+}
+UrlConfig
+{
+\tparentUrl = StationPartsExpansionRedux/Parts/Extendable/extendable-375/sspx-expandable-centrifuge-375-2.cfg
+\tPART
+\t{
+\t\tname = sspx-expandable-centrifuge-375-2
+\t\ttitle = PXL-F 'Pilgrim' Extensible Centrifuge
+\t\tcategory = Utility
+\t\tMODULE
+\t\t{
+\t\t\tname = ModuleDeployableCentrifuge
+\t\t\tDeployAnimationName = Retract
+\t\t\tDeployed = True
+\t\t\tSpinTransformName = SpinCenter
+\t\t\tSpinRate = 25
+\t\t}
+\t}
+}
+UrlConfig
+{
+\tparentUrl = StationPartsExpansionRedux/Parts/Extendable/extendable-25/sspx-inflatable-hab-25-1.cfg
+\tPART
+\t{
+\t\tname = sspx-inflatable-hab-25-1
+\t\ttitle = PPF-A 'Dirigible' Inflatable Habitation Module
+\t\tcategory = Utility
+\t\tMODULE
+\t\t{
+\t\t\tname = ModuleDeployableHabitat
+\t\t\tDeployAnimationName = Expand
+\t\t\tDeployed = True
+\t\t}
+\t}
+}
+"""
+        parsed = mu_parser._parse_config_cache_parts(raw_mm)
+
+        rad_anims = parsed["foldingradlarge"]["module_hints"]["anim_specs"]
+        self.assertEqual(len(rad_anims), 1)
+        self.assertEqual(rad_anims[0]["category"], "thermal")
+        self.assertEqual(rad_anims[0]["clip_name"], "RadiatorExtend")
+        self.assertFalse(rad_anims[0]["reverse"])
+        self.assertEqual(rad_anims[0]["default_t"], 0.0)
+
+        cen_anims = parsed["sspx-expandable-centrifuge-375-2"]["module_hints"]["anim_specs"]
+        self.assertEqual(len(cen_anims), 1)
+        self.assertEqual(cen_anims[0]["category"], "centrifuge")
+        self.assertEqual(cen_anims[0]["clip_name"], "Retract")
+        self.assertTrue(cen_anims[0]["reverse"])
+        self.assertEqual(cen_anims[0]["default_t"], 0.0)
+
+        hab_anims = parsed["sspx-inflatable-hab-25-1"]["module_hints"]["anim_specs"]
+        self.assertEqual(len(hab_anims), 1)
+        self.assertEqual(hab_anims[0]["category"], "habitat")
+        self.assertEqual(hab_anims[0]["clip_name"], "Expand")
+        self.assertTrue(hab_anims[0]["reverse"])
+        self.assertEqual(hab_anims[0]["default_t"], 0.0)
+
+    def test_craft_saved_deploy_states_for_radiator_and_centrifuge(self) -> None:
+        from tools import mu_parser, studio_server
+
+        index = mu_parser.PartConfigIndex(
+            {
+                "foldingradlarge": {
+                    "name": "foldingRadLarge",
+                    "title": "Thermal Control System (large)",
+                    "category": "Thermal",
+                    "mass": 1.0,
+                    "wet_mass": 1.0,
+                    "cost": 15500,
+                    "scale": 1.0,
+                    "rescale_factor": 1.0,
+                    "com_offset_rh": [0.0, 0.0, 0.0],
+                    "col_offset_rh": [0.0, 0.0, 0.0],
+                    "models": [],
+                    "nodes": {},
+                    "resources": {},
+                    "module_hints": {
+                        "anim_specs": [
+                            {
+                                "module": "ModuleDeployableRadiator",
+                                "clip_name": "RadiatorExtend",
+                                "category": "thermal",
+                                "label": "Extend Radiator",
+                                "default_t": 0.0,
+                                "reverse": False,
+                            }
+                        ]
+                    },
+                },
+                "sspx-expandable-centrifuge-375-2": {
+                    "name": "sspx-expandable-centrifuge-375-2",
+                    "title": "PXL-F 'Pilgrim' Extensible Centrifuge",
+                    "category": "Utility",
+                    "mass": 9.25,
+                    "wet_mass": 9.25,
+                    "cost": 35000,
+                    "scale": 1.0,
+                    "rescale_factor": 1.0,
+                    "com_offset_rh": [0.0, 0.0, 0.0],
+                    "col_offset_rh": [0.0, 0.0, 0.0],
+                    "models": [],
+                    "nodes": {},
+                    "resources": {},
+                    "module_hints": {
+                        "anim_specs": [
+                            {
+                                "module": "ModuleDeployableCentrifuge",
+                                "clip_name": "Retract",
+                                "category": "centrifuge",
+                                "label": "Deploy Centrifuge",
+                                "default_t": 0.0,
+                                "reverse": True,
+                            }
+                        ]
+                    },
+                },
+            }
+        )
+        craft_txt = _craft_text(
+            "Station Test",
+            [
+                _part_block(
+                    "sspx-expandable-centrifuge-375-2_1001",
+                    modules=[("ModuleDeployableCentrifuge", {"Deployed": "True", "Rotating": "False"})],
+                ),
+                _part_block(
+                    "sspx-expandable-centrifuge-375-2_1002",
+                    modules=[("ModuleDeployableCentrifuge", {"Deployed": "False", "Rotating": "False"})],
+                ),
+                _part_block(
+                    "foldingRadLarge_1003",
+                    modules=[("ModuleDeployableRadiator", {"deployState": "EXTENDED"})],
+                ),
+                _part_block(
+                    "foldingRadLarge_1004",
+                    modules=[("ModuleDeployableRadiator", {"deployState": "RETRACTED"})],
+                ),
+            ],
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            cp = Path(tmp) / "Station Test.craft"
+            cp.write_text(craft_txt, encoding="utf-8")
+            doc = studio_server.parse_saved_craft(
+                cp,
+                editor="VAB",
+                index=index,
+                catalog={},
+            )
+        by_uid = {p["uid"]: p for p in doc["parts"]}
+        self.assertEqual(by_uid["sspx-expandable-centrifuge-375-2_1001"]["anim_defaults"]["centrifuge"], 1.0)
+        self.assertEqual(by_uid["sspx-expandable-centrifuge-375-2_1002"]["anim_defaults"]["centrifuge"], 0.0)
+        self.assertEqual(by_uid["foldingRadLarge_1003"]["anim_defaults"]["thermal"], 1.0)
+        self.assertEqual(by_uid["foldingRadLarge_1004"]["anim_defaults"]["thermal"], 0.0)
+
+    def test_live_radiator_centrifuge_and_habitat_deploy_poses(self) -> None:
+        from tools import mu_parser, parts as parts_mod, studio_server
+
+        if not parts_mod.MM_CACHE.is_file():
+            self.skipTest("KSP ModuleManager.ConfigCache not available")
+
+        def _bbox_span(mesh: dict, sample_idx: int) -> tuple[float, float, float]:
+            min_x = min_y = min_z = float("inf")
+            max_x = max_y = max_z = float("-inf")
+            for sm in mesh["submeshes"]:
+                if not sm.get("default_visible", True) or sm.get("is_shroud") or sm.get("is_truss"):
+                    continue
+                pts = sm["positions"]
+                samples = sm.get("anim_samples")
+                bt = samples[sample_idx] if samples else sm.get("base_transform")
+                if bt is not None:
+                    mat = mu_parser.mat4_from_trs(
+                        (bt[0], bt[1], bt[2]),
+                        (bt[3], bt[4], bt[5], bt[6]),
+                        (bt[7], bt[8], bt[9]),
+                    )
+                    for i in range(0, len(pts), 3):
+                        vx, vy, vz = pts[i], pts[i + 1], pts[i + 2]
+                        x = mat[0][0] * vx + mat[0][1] * vy + mat[0][2] * vz + mat[0][3]
+                        y = mat[1][0] * vx + mat[1][1] * vy + mat[1][2] * vz + mat[1][3]
+                        z = mat[2][0] * vx + mat[2][1] * vy + mat[2][2] * vz + mat[2][3]
+                        min_x, max_x = min(min_x, x), max(max_x, x)
+                        min_y, max_y = min(min_y, y), max(max_y, y)
+                        min_z, max_z = min(min_z, z), max(max_z, z)
+                else:
+                    for i in range(0, len(pts), 3):
+                        x, y, z = pts[i], pts[i + 1], pts[i + 2]
+                        min_x, max_x = min(min_x, x), max(max_x, x)
+                        min_y, max_y = min(min_y, y), max(max_y, y)
+                        min_z, max_z = min(min_z, z), max(max_z, z)
+            return (max_x - min_x, max_y - min_y, max_z - min_z)
+
+        index = mu_parser.PartConfigIndex.load()
+        checks = (
+            ("foldingRadSmall", "thermal"),
+            ("foldingRadMed", "thermal"),
+            ("foldingRadLarge", "thermal"),
+            ("radiator-universal-2", "thermal"),
+            ("sspx-expandable-centrifuge-375-1", "centrifuge"),
+            ("sspx-expandable-centrifuge-375-2", "centrifuge"),
+            ("sspx-inflatable-centrifuge-25-1", "centrifuge"),
+            ("sspx-inflatable-centrifuge-125-1", "centrifuge"),
+            ("sspx-inflatable-centrifuge-125-2", "centrifuge"),
+            ("sspx-inflatable-hab-25-1", "habitat"),
+        )
+        for pname, want_cat in checks:
+            with self.subTest(part=pname):
+                mesh = mu_parser.build_part_mesh(pname, index)
+                self.assertFalse(mesh["fallback"])
+                anims = [a for a in mesh.get("animations", []) if a["category"] == want_cat]
+                self.assertEqual(len(anims), 1, f"{pname}: expected 1 '{want_cat}' anim, got {mesh.get('animations')}")
+                self.assertEqual(anims[0]["default_t"], 0.0)
+                self.assertGreater(len(anims[0]["submesh_indices"]), 0)
+                stow = _bbox_span(mesh, 0)
+                deploy = _bbox_span(mesh, -1)
+                if want_cat == "thermal":
+                    self.assertGreater(max(deploy), max(stow) * 1.35, f"{pname}: {stow} -> {deploy}")
+                    max_axis_growth = max(deploy[i] / max(stow[i], 0.1) for i in range(3))
+                    self.assertGreater(max_axis_growth, 5.0, f"{pname}: {stow} -> {deploy}")
+                else:
+                    # Centrifuges & inflatable habitats expand radially in XZ when deployed (u=0 -> u=1)
+                    self.assertGreater(max(deploy[0], deploy[2]), max(stow[0], stow[2]) * 1.15, f"{pname}: {stow} -> {deploy}")
+
+        # Verify bas_assembled draft carries both thermal (8 radiators) and centrifuge (1 Mercury) defaults
+        state = studio_server.StudioState()
+        draft = state.get_draft("bas_assembled")
+        self.assertIsNotNone(draft)
+        assert draft is not None
+        thermal_n = sum(1 for p in draft["parts"] if "thermal" in (p.get("anim_defaults") or {}))
+        cent_n = sum(1 for p in draft["parts"] if "centrifuge" in (p.get("anim_defaults") or {}))
+        self.assertEqual(thermal_n, 8)
+        self.assertEqual(cent_n, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

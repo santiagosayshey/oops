@@ -36,7 +36,7 @@ from tools.parts import KSP_ROOT, MM_CACHE, RESOURCE_DENSITY, _extract_subblocks
 GAMEDATA_DIR = KSP_ROOT / "GameData"
 PART_DATABASE = KSP_ROOT / "PartDatabase.cfg"
 STUDIO_INDEX_CACHE = ROOT / "logs/studio_part_index.json"
-STUDIO_INDEX_SCHEMA = 10
+STUDIO_INDEX_SCHEMA = 12
 
 MU_MAGIC = 76543
 
@@ -899,25 +899,27 @@ def _select_flag_mesh_name(
 
 def _parse_variant_and_switch_defs(
     part_block: str,
-) -> tuple[dict[str, Any] | None, list[dict[str, Any]], list[str], dict[str, Any] | None, set[str]]:
-    """Parse ModulePartVariants, ModuleB9PartSwitch, ModuleDynamicNodes, and FlagDecalBackground.
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]], list[str], list[str], dict[str, Any] | None, set[str]]:
+    """Parse ModulePartVariants, ModuleB9PartSwitch, ModuleB9DisableTransform, ModuleDynamicNodes, and FlagDecalBackground.
 
-    Returns (part_variants_dict, b9_switches_list, dynamic_node_transforms, flag_meshes_dict, default_hidden_set).
+    Returns (part_variants_dict, b9_switches_list, b9_disabled_list, dynamic_node_transforms, flag_meshes_dict, default_hidden_set).
     """
     part_variants: dict[str, Any] | None = None
     b9_switches: list[dict[str, Any]] = []
+    b9_disabled_set: set[str] = set()
     dynamic_nodes: list[str] = []
     flag_meshes: dict[str, Any] | None = None
     default_hidden: set[str] = set()
 
     for mod in _extract_subblocks(part_block, "MODULE"):
-        m_name = re.search(r"^\s*name\s*=\s*(\S+)", mod, re.M)
+        top_mod = _strip_subblocks(mod)
+        m_name = re.search(r"^\s*name\s*=\s*(\S+)", top_mod, re.M)
         if not m_name:
             continue
         mname = m_name.group(1).strip()
 
         if mname == "ModulePartVariants":
-            m_base = re.search(r"^\s*baseVariant\s*=\s*(.+)", mod, re.M)
+            m_base = re.search(r"^\s*baseVariant\s*=\s*(.+)", top_mod, re.M)
             base_var = m_base.group(1).strip() if m_base else ""
             raw_variants = _extract_subblocks(mod, "VARIANT")
             if not raw_variants:
@@ -927,11 +929,12 @@ def _parse_variant_and_switch_defs(
             var_map: dict[str, dict[str, Any]] = {}
             ordered_names: list[str] = []
             for vb in raw_variants:
-                mv = re.search(r"^\s*name\s*=\s*(.+)", vb, re.M)
+                top_vb = _strip_subblocks(vb)
+                mv = re.search(r"^\s*name\s*=\s*(.+)", top_vb, re.M)
                 if not mv:
                     continue
                 vname = mv.group(1).strip()
-                md = re.search(r"^\s*displayName\s*=\s*(.+)", vb, re.M)
+                md = re.search(r"^\s*displayName\s*=\s*(.+)", top_vb, re.M)
                 dname = md.group(1).strip() if md else vname
                 show_list: list[str] = []
                 hide_list: list[str] = []
@@ -979,8 +982,14 @@ def _parse_variant_and_switch_defs(
                     if k not in show_set:
                         default_hidden.add(k)
 
+        elif mname == "ModuleB9DisableTransform":
+            for mt in re.finditer(r"^\s*transform\s*=\s*(.+)", top_mod, re.M):
+                val = mt.group(1).strip()
+                if val:
+                    b9_disabled_set.add(val)
+
         elif mname == "ModuleB9PartSwitch":
-            m_id = re.search(r"^\s*moduleID\s*=\s*(\S+)", mod, re.M)
+            m_id = re.search(r"^\s*moduleID\s*=\s*(\S+)", top_mod, re.M)
             mod_id = m_id.group(1).strip() if m_id else "meshSwitch"
             subtypes = _extract_subblocks(mod, "SUBTYPE")
             if not subtypes:
@@ -989,23 +998,28 @@ def _parse_variant_and_switch_defs(
             st_map: dict[str, dict[str, list[str]]] = {}
             ordered_st: list[tuple[float, int, str]] = []
             for st_idx, sb in enumerate(subtypes):
-                ms = re.search(r"^\s*name\s*=\s*(.+)", sb, re.M)
+                # Strip nested TEXTURE/MATERIAL/TRANSFORM/MODULE/NODE subblocks so texture/material
+                # target `transform = ...` keys are never mistaken for visibility-toggled submeshes.
+                top_sb = _strip_subblocks(sb)
+                ms = re.search(r"^\s*name\s*=\s*(.+)", top_sb, re.M)
                 if not ms:
                     continue
                 sname = ms.group(1).strip()
-                mprio = re.search(r"^\s*defaultSubtypePriority\s*=\s*([0-9.eE+-]+)", sb, re.M)
+                mprio = re.search(r"^\s*defaultSubtypePriority\s*=\s*([0-9.eE+-]+)", top_sb, re.M)
                 prio = float(mprio.group(1)) if mprio else 0.0
                 show_ts: list[str] = []
                 hide_ts: list[str] = []
-                for mt in re.finditer(r"^\s*transform\s*=\s*(.+)", sb, re.M):
+                for mt in re.finditer(r"^\s*transform\s*=\s*(.+)", top_sb, re.M):
                     val = mt.group(1).strip()
                     if val:
-                        show_ts.append(val)
+                        if val not in show_ts:
+                            show_ts.append(val)
                         all_ts.add(val)
-                for mt in re.finditer(r"^\s*transformDisabled\s*=\s*(.+)", sb, re.M):
+                for mt in re.finditer(r"^\s*transformDisabled\s*=\s*(.+)", top_sb, re.M):
                     val = mt.group(1).strip()
                     if val:
-                        hide_ts.append(val)
+                        if val not in hide_ts:
+                            hide_ts.append(val)
                         all_ts.add(val)
                 st_map[sname] = {"show": show_ts, "hide": hide_ts}
                 ordered_st.append((prio, st_idx, sname))
@@ -1021,9 +1035,6 @@ def _parse_variant_and_switch_defs(
                         "subtypes": st_map,
                     }
                 )
-                def_show = set(st_map[def_st]["show"])
-                default_hidden.update(all_ts - def_show)
-                default_hidden.update(st_map[def_st]["hide"])
 
         elif mname == "ModuleDynamicNodes":
             for nsb in _extract_subblocks(mod, "NODE_SET"):
@@ -1073,6 +1084,19 @@ def _parse_variant_and_switch_defs(
                     "all_meshes": sorted(f_all_meshes),
                 }
 
+    # Apply B9 default visibility in runtime order: ModuleB9DisableTransform first, then each switch.
+    b9_disabled = sorted(b9_disabled_set)
+    b9_default_hidden: set[str] = set(b9_disabled)
+    for sw in b9_switches:
+        def_info = sw["subtypes"][sw["default_subtype"]]
+        def_show = set(def_info["show"])
+        def_hide = set(def_info["hide"])
+        all_ts = set(sw["all_transforms"])
+        def_show_low = {s.lower() for s in def_show}
+        b9_default_hidden = {h for h in b9_default_hidden if h.lower() not in def_show_low}
+        b9_default_hidden.update((all_ts - def_show) | def_hide)
+    default_hidden.update(b9_default_hidden)
+
     if flag_meshes is not None:
         base_var_name = part_variants.get("base_variant") if part_variants else None
         active_flag_mesh = _select_flag_mesh_name(
@@ -1085,7 +1109,7 @@ def _parse_variant_and_switch_defs(
             if not active_flag_mesh or mname_f.lower() != active_flag_mesh.lower():
                 default_hidden.add(mname_f)
 
-    return part_variants, b9_switches, dynamic_nodes, flag_meshes, default_hidden
+    return part_variants, b9_switches, b9_disabled, dynamic_nodes, flag_meshes, default_hidden
 
 
 def _classify_anim_specs(
@@ -1122,6 +1146,19 @@ def _classify_anim_specs(
         elif mod == "ModuleDeployableAntenna":
             category = "comms"
             label = "Deploy Antenna"
+        elif mod == "ModuleDeployableRadiator":
+            category = "thermal"
+            label = "Extend Radiator"
+        elif mod == "ModuleDeployableCentrifuge":
+            category = "centrifuge"
+            label = "Deploy Centrifuge"
+            default_t = 0.0
+            reverse = True
+        elif mod == "ModuleDeployableHabitat":
+            category = "habitat"
+            label = "Inflate Habitat"
+            default_t = 0.0
+            reverse = True
         elif mod == "ModuleWheelDeployment":
             category = "gear"
             is_leg = "leg" in low_meta and "gear" not in low_meta and "wheel" not in low_meta
@@ -1652,10 +1689,26 @@ def _parse_config_cache_parts(
                         "pitch_default": float(m_pd_all[-1]) if m_pd_all else 0.0,
                         "rotate_default": float(m_rd_all[-1]) if m_rd_all else 0.0,
                     }
-            elif mname in ("ModuleDeployableSolarPanel", "ModuleDeployableAntenna", "ModuleDeployablePart"):
-                man = re.search(r"^\s*animationName\s*=\s*(.+)", mod, re.M)
+            elif mname in (
+                "ModuleDeployableSolarPanel",
+                "ModuleDeployableAntenna",
+                "ModuleDeployableRadiator",
+                "ModuleDeployablePart",
+            ):
+                man = re.search(r"^\s*animationName\s*=\s*(.+)", _strip_subblocks(mod), re.M)
                 if man:
                     raw_anims.append({"module": mname, "clip_name": man.group(1).strip()})
+            elif mname in ("ModuleDeployableCentrifuge", "ModuleDeployableHabitat"):
+                # Extract deploy/retract clip only (never endless spin transforms); SSPXr clips run deployed->stowed.
+                man = re.search(r"^\s*(?:DeployAnimationName|animationName)\s*=\s*(.+)", _strip_subblocks(mod), re.M | re.I)
+                if man:
+                    raw_anims.append(
+                        {
+                            "module": mname,
+                            "clip_name": man.group(1).strip(),
+                            "reverse": True,
+                        }
+                    )
             elif mname in ("ModuleAnimateGeneric", "ModuleAnimationGroup"):
                 man = re.search(r"^\s*(?:animationName|deployAnimationName)\s*=\s*(.+)", mod, re.M)
                 ms = re.search(r"^\s*startEventGUIName\s*=\s*(.+)", mod, re.M)
@@ -1738,7 +1791,7 @@ def _parse_config_cache_parts(
                 "modes": engine_modes,
             }
 
-        part_variants, b9_switches, dynamic_nodes, flag_meshes, variant_hidden = _parse_variant_and_switch_defs(pb)
+        part_variants, b9_switches, b9_disabled, dynamic_nodes, flag_meshes, variant_hidden = _parse_variant_and_switch_defs(pb)
         anim_specs = _classify_anim_specs(
             raw_anims,
             raw_name=raw_name,
@@ -1779,6 +1832,7 @@ def _parse_config_cache_parts(
                 "variant_hidden": sorted(variant_hidden),
                 "part_variants": part_variants,
                 "b9_switches": b9_switches,
+                "b9_disabled": b9_disabled,
                 "dynamic_nodes": dynamic_nodes,
                 "flag_meshes": flag_meshes,
                 "light_mount": light_mount,
@@ -3203,13 +3257,34 @@ def compute_instance_visibility(
             hidden.update(all_ctrl - v_show)
             visible.update(v_show)
 
+    b9_disabled = hints.get("b9_disabled", [])
+    if b9_disabled:
+        hidden.update(b9_disabled)
+
+    b9_switches = hints.get("b9_switches", [])
     b9_map = b9_subtypes or {}
-    for sw in hints.get("b9_switches", []):
+    fallback_b9_mod: str | None = None
+    if selected_variant and not pv and b9_switches:
+        sv_low = selected_variant.strip().lower()
+        matched_mods = [
+            sw.get("module_id", "")
+            for sw in b9_switches
+            if sw.get("module_id", "") not in b9_map
+            and any(sk.lower() == sv_low for sk in (sw.get("subtypes") or {}))
+        ]
+        if len(matched_mods) == 1:
+            fallback_b9_mod = matched_mods[0]
+
+    for sw in b9_switches:
         mod_id = sw.get("module_id", "")
         subtypes = sw.get("subtypes", {})
         if not subtypes:
             continue
-        req_st = b9_map.get(mod_id) or sw.get("default_subtype", "")
+        req_st = b9_map.get(mod_id)
+        if not req_st and fallback_b9_mod == mod_id:
+            req_st = selected_variant
+        if not req_st:
+            req_st = sw.get("default_subtype", "")
         chosen_st: str | None = None
         if req_st:
             for sk in subtypes:
@@ -3224,7 +3299,12 @@ def compute_instance_visibility(
         s_show = set(sinfo.get("show", []))
         s_hide = set(sinfo.get("hide", []))
         all_ts = set(sw.get("all_transforms", []))
-        hidden.update((all_ts - s_show) | s_hide)
+        s_show_low = {s.lower() for s in s_show}
+        s_hide_all = (all_ts - s_show) | s_hide
+        s_hide_low = {h.lower() for h in s_hide_all}
+        hidden = {h for h in hidden if h.lower() not in s_show_low}
+        hidden.update(s_hide_all)
+        visible = {v for v in visible if v.lower() not in s_hide_low}
         visible.update(s_show)
 
     dyn_nodes: list[str] = hints.get("dynamic_nodes", [])
