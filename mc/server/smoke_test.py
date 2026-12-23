@@ -427,7 +427,7 @@ def _verify_inspect_craft_stoichiometry() -> None:
             "decoupled_child": decoupled_child,
             "is_clamp": False,
             "is_fairing": is_fairing,
-            "realchute": None,
+            "parachute": None,
         }
 
     vulture = {

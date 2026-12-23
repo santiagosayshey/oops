@@ -36,7 +36,7 @@ from tools.parts import KSP_ROOT, MM_CACHE, RESOURCE_DENSITY, _extract_subblocks
 GAMEDATA_DIR = KSP_ROOT / "GameData"
 PART_DATABASE = KSP_ROOT / "PartDatabase.cfg"
 STUDIO_INDEX_CACHE = ROOT / "logs/studio_part_index.json"
-STUDIO_INDEX_SCHEMA = 12
+STUDIO_INDEX_SCHEMA = 13
 
 MU_MAGIC = 76543
 
@@ -1460,6 +1460,7 @@ def _parse_config_cache_parts(
         has_command = False
         has_science = False
         has_scansat = False
+        is_parachute = False
         engine_modes: list[dict[str, Any]] = []
 
         for mod in _extract_subblocks(pb, "MODULE"):
@@ -1473,6 +1474,15 @@ def _parse_config_cache_parts(
             elif mname == "ModuleWheelDamage":
                 for mt in re.finditer(r"^\s*damagedTransformName\s*=\s*(.+)", mod, re.M):
                     depth_masks.add(mt.group(1).strip())
+            elif mname in ("ModuleParachute", "ModuleOOPSParachute"):
+                is_parachute = True
+                for mt in re.finditer(r"^\s*canopyName\s*=\s*(.+)", mod, re.M):
+                    depth_masks.add(mt.group(1).strip())
+            elif mname == "ModuleOOPSParachuteHousing":
+                is_parachute = True
+                for k in ("canopyRootName", "riserStropName"):
+                    for mt in re.finditer(rf"^\s*{k}\s*=\s*(.+)", mod, re.M):
+                        depth_masks.add(mt.group(1).strip())
             elif mname in ("CModuleLinkedMesh", "ModuleRestockLinkedMesh"):
                 lm: dict[str, str] = {}
                 for cfg_k, out_k in (
@@ -1844,6 +1854,7 @@ def _parse_config_cache_parts(
                 "constrain_links": constrain_links,
                 "is_cargo_bay": is_cargo_bay,
                 "is_fairing": is_fairing,
+                "is_parachute": is_parachute,
                 "is_wheel": is_wheel,
                 "is_control_surface": is_control_surface,
                 "is_lifting_surface": is_lifting_surface,
@@ -2131,7 +2142,13 @@ def _make_fallback_box_mesh(spec: dict[str, Any] | None, part_name: str) -> dict
     }
 
 
-def _should_skip_node(node: MuNode, hard_skip_names: set[str], materials: list[MuMaterial]) -> bool:
+def _should_skip_node(
+    node: MuNode,
+    hard_skip_names: set[str],
+    materials: list[MuMaterial],
+    *,
+    skip_icon_hidden: bool = False,
+) -> bool:
     name_low = node.name.lower()
     if node.name in hard_skip_names or name_low in hard_skip_names:
         return True
@@ -2140,9 +2157,14 @@ def _should_skip_node(node: MuNode, hard_skip_names: set[str], materials: list[M
     # Unity layer 21 = Part Triggers (airlocks/ladders), layer 26 = WheelCollidersIgnore
     if node.layer in (21, 26):
         return True
-    # Icon_Only = VAB part-picker dummy (e.g. FairingIconDummy); note Icon_Hidden IS shown in flight!
-    if node.tag and node.tag.lower() in ("airlock", "ladder", "icon_only"):
-        return True
+    # Icon_Only = VAB part-picker dummy (e.g. FairingIconDummy); note Icon_Hidden IS shown in flight
+    # except on stowed parachutes (where canopies and riser strops are tagged Icon_Hidden).
+    if node.tag:
+        tag_low = node.tag.lower()
+        if tag_low in ("airlock", "ladder", "icon_only"):
+            return True
+        if skip_icon_hidden and tag_low == "icon_hidden":
+            return True
     # Check material shaders/names if available (skip invisible depth masks, particles, and volumetric flares/glows)
     if node.material_indices and materials:
         used_mats = [materials[idx] for idx in node.material_indices if 0 <= idx < len(materials)]
@@ -2597,6 +2619,7 @@ def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str
     truss_names = {t["root_object"].lower() for t in hints.get("truss_nodes", []) if t.get("root_object")}
     is_cargo_bay = bool(hints.get("is_cargo_bay", False))
     is_fairing = bool(hints.get("is_fairing", False))
+    is_parachute = bool(hints.get("is_parachute", False))
     anim_specs: list[dict[str, Any]] = list(hints.get("anim_specs") or [])
     light_rot_override = _light_mount_rot_override(hints.get("light_mount"))
     aero_spec: dict[str, Any] | None = spec.get("aero")
@@ -2813,7 +2836,9 @@ def build_part_mesh(part_name_or_title: str, index: PartConfigIndex) -> dict[str
             if matched_g_key is not None and name_low == matched_g_key:
                 cur_gimbal_pivot, _ = _hinge_from_mat4_lh(world_mat)
 
-            is_hard_skip = ancestor_hard_skip or _should_skip_node(node, hard_skip_names, mu.materials)
+            is_hard_skip = ancestor_hard_skip or _should_skip_node(
+                node, hard_skip_names, mu.materials, skip_icon_hidden=is_parachute
+            )
             is_def_hidden = ancestor_default_hidden or (name_low in default_hidden_names)
             is_shroud = ancestor_shroud or (name_low in shroud_names) or (
                 has_jettison and bool(_SHROUD_NAME_RE.search(node_name))

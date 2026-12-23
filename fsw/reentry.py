@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import re
 import time
 
 from .bodies import body_spec
@@ -25,7 +24,6 @@ SPACEPLANE_DESCENT_ANGLES: tuple[float, float, float, float] = (25.0, 25.0, 15.0
 _SPACEPLANE_DESCENT_ANGLES = SPACEPLANE_DESCENT_ANGLES
 SPACEPLANE_RIDGE_LON_DEG: float = -79.5
 SPACEPLANE_GATE_ALT_KM: float = 8.0
-_HIGH_ALT_CHUTE_TRIGGER_M = 15_000.0
 _DEFAULT_CAPSULE_PE_KM = 24.0
 _DEFAULT_CAPSULE_TARGET_LON = -66.0
 _DEFAULT_SPACEPLANE_PE_KM = 34.0
@@ -887,152 +885,6 @@ def lock_sas_retrograde(ctx: FlightContext, settle_s: float = 4.0, retract_anten
         time.sleep(0.5)
 
 
-def _is_realchute(chute) -> bool:
-    """Return True if this kRPC Parachute wraps a RealChuteModule part."""
-    try:
-        return any(m.name == "RealChuteModule" for m in chute.part.modules)
-    except Exception:
-        return False
-
-
-def _parse_float_token(raw: object) -> float | None:
-    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
-        val = float(raw)
-        return val if math.isfinite(val) else None
-    if isinstance(raw, str):
-        m = re.search(r"[-+]?\d+(?:\.\d+)?", raw)
-        if m:
-            try:
-                val = float(m.group(0))
-                return val if math.isfinite(val) else None
-            except ValueError:
-                return None
-    return None
-
-
-def _realchute_cfg_trigger_alts(cfg: object) -> list[float]:
-    """Extract altitude trigger values (m) from a RealChuteModule ConfigNode or string config."""
-    alts: list[float] = []
-    if cfg is None:
-        return alts
-
-    # 1. kRPC SpaceCenter.ConfigNode (find_nodes / nodes / get_value / values).
-    find_nodes = getattr(cfg, "find_nodes", None)
-    if callable(find_nodes):
-        try:
-            para_nodes = list(find_nodes("PARACHUTE") or ())
-        except Exception:
-            para_nodes = []
-        target_nodes = para_nodes if para_nodes else [cfg]
-        for node in target_nodes:
-            min_is_p = False
-            min_dep: float | None = None
-            get_val = getattr(node, "get_value", None)
-            if callable(get_val):
-                try:
-                    raw_p = get_val("minIsPressure")
-                    if raw_p is not None and str(raw_p).strip().lower() == "true":
-                        min_is_p = True
-                except Exception:
-                    pass
-                try:
-                    min_dep = _parse_float_token(get_val("minDeployment"))
-                except Exception:
-                    pass
-            if min_dep is None:
-                raw_vals = getattr(node, "values", None)
-                if isinstance(raw_vals, dict):
-                    for k, v in raw_vals.items():
-                        kl = str(k).strip().lower()
-                        if kl == "minispressure" and str(v).strip().lower() == "true":
-                            min_is_p = True
-                        elif kl == "mindeployment":
-                            min_dep = _parse_float_token(v)
-            if min_is_p:
-                alts.append(0.0)
-            elif min_dep is not None:
-                alts.append(min_dep)
-        return alts
-
-    # 2. Raw text config (e.g. unit-test fixtures or stringified ConfigNode).
-    if isinstance(cfg, str) and cfg.strip():
-        blocks = re.findall(r"PARACHUTE\s*\{([^}]*)\}", cfg, re.I | re.S)
-        chunks = blocks if blocks else [cfg]
-        for chunk in chunks:
-            m_p = re.search(r"minIsPressure\s*=\s*(\S+)", chunk, re.I)
-            if m_p and m_p.group(1).strip().lower() == "true":
-                alts.append(0.0)
-                continue
-            m_d = re.search(r"minDeployment\s*=\s*([0-9.eE+-]+)", chunk, re.I)
-            if m_d:
-                parsed = _parse_float_token(m_d.group(1))
-                if parsed is not None:
-                    alts.append(parsed)
-    return alts
-
-
-def _realchute_max_trigger_alt_m(chute) -> float | None:
-    """Return max altitude pre-deploy trigger (m) across canopies on a RealChute part, or None if unavailable."""
-    if not _is_realchute(chute):
-        return None
-    modules = list(getattr(getattr(chute, "part", None), "modules", ()) or ())
-    rc_mods = [m for m in modules if getattr(m, "name", "") in ("RealChuteModule", "ProceduralChute")]
-
-    field_alts: list[float] = []
-    field_min_is_p = False
-    saw_drogue_or_combo = False
-
-    for mod in rc_mods:
-        for fld in getattr(mod, "field_list", ()) or ():
-            fname = str(getattr(fld, "name", "") or "").lower()
-            fgui = str(getattr(fld, "gui_name", "") or "").lower()
-            fval = str(getattr(fld, "value", "") or "").strip()
-            fval_l = fval.lower()
-            if "minispressure" in fname or "min is pressure" in fgui:
-                if getattr(fld, "bool_value", False) is True or fval_l == "true":
-                    field_min_is_p = True
-            elif "mindeployment" in fname or "min deployment" in fgui or "minimum deployment alt" in fgui:
-                for tok in re.findall(r"\d+(?:\.\d+)?", fval):
-                    parsed = _parse_float_token(tok)
-                    if parsed is not None:
-                        field_alts.append(parsed)
-                if not field_alts:
-                    for attr in ("double_value", "float_value", "int_value"):
-                        parsed = _parse_float_token(getattr(fld, attr, None))
-                        if parsed is not None:
-                            field_alts.append(parsed)
-                            break
-            if any(k in fname or k in fgui for k in ("canop", "case", "type", "chute", "secondary")):
-                if any(tok in fval_l for tok in ("drogue", "combo", "dual")):
-                    saw_drogue_or_combo = True
-                elif "secondarychute" in fname and (getattr(fld, "bool_value", False) is True or fval_l == "true"):
-                    saw_drogue_or_combo = True
-
-    if field_alts:
-        return 0.0 if field_min_is_p else max(field_alts)
-
-    cfg_alts: list[float] = []
-    for mod in rc_mods:
-        if getattr(mod, "name", "") == "RealChuteModule":
-            cfg_alts.extend(_realchute_cfg_trigger_alts(getattr(mod, "config", None)))
-    if cfg_alts:
-        return max(cfg_alts)
-
-    if saw_drogue_or_combo:
-        return 30_000.0
-    return None
-
-
-def _has_high_alt_realchute_trigger(
-    chute,
-    *,
-    max_trigger_alt_m: float = _HIGH_ALT_CHUTE_TRIGGER_M,
-) -> bool:
-    """Return True if `chute` is a RealChute with any canopy trigger altitude >= `max_trigger_alt_m` (15 km)."""
-    trig_m = _realchute_max_trigger_alt_m(chute)
-    return trig_m is not None and trig_m >= float(max_trigger_alt_m)
-
-
 def _is_chute_cut(chute) -> bool:
     """Return True if this parachute has already been cut (spent)."""
     try:
@@ -1042,56 +894,23 @@ def _is_chute_cut(chute) -> bool:
 
 
 def _deploy_altitude_m(chute, default: float = 1000.0, *, body_name: str | None = None) -> float:
-    """Return full-deploy altitude (m), avoiding CheckStock() RemoteError on RealChutes."""
-    if _is_realchute(chute):
-        spec = body_spec(body_name) if body_name else None
-        if spec is not None and spec.chute_deploy_m is not None:
-            return spec.chute_deploy_m
-        return 2600.0
+    """Return full-deploy altitude (m) for a stock or OOPS parachute."""
     try:
         return float(chute.deploy_altitude)
     except Exception:
+        spec = body_spec(body_name) if body_name else None
+        if spec is not None and spec.chute_deploy_m is not None:
+            return spec.chute_deploy_m
         return default
 
 
 def _arm_parachute(chute) -> bool:
-    """Arm a stock or RealChute parachute and return True if it is now armed or deployed."""
+    """Arm a stock or OOPS parachute and return True if it is now armed or deployed."""
     if _is_chute_cut(chute):
         return False
     if chute.armed or chute.deployed:
         return True
-    if not _is_realchute(chute):
-        chute.arm()
-        return bool(chute.armed or chute.deployed)
-
-    # RealChute with autoArm=True disables GUIArm/ActionArm; Deploy() auto-arms until safe/minDeployment.
-    try:
-        chute.deploy()
-        time.sleep(0.2)
-    except Exception as exc:
-        log.warning("RealChute deploy() failed on %s: %s", chute.part.title, exc)
-    if chute.armed or chute.deployed:
-        return True
-
-    for mod in chute.part.modules:
-        if mod.name != "RealChuteModule":
-            continue
-        for act in mod.action_list:
-            if act.name == "ActionDeploy":
-                try:
-                    act.activated = True
-                except Exception as exc:
-                    log.warning("RealChute ActionDeploy failed on %s: %s", chute.part.title, exc)
-                if chute.armed or chute.deployed:
-                    return True
-        for ev in mod.event_list:
-            if ev.name == "GUIDeploy" and ev.active:
-                try:
-                    ev.trigger()
-                except Exception as exc:
-                    log.warning("RealChute GUIDeploy failed on %s: %s", chute.part.title, exc)
-                if chute.armed or chute.deployed:
-                    return True
+    chute.arm()
     return bool(chute.armed or chute.deployed)
 
 
@@ -1099,26 +918,12 @@ def arm_parachutes(
     ctx: FlightContext,
     *,
     part_name: str | None = None,
-    skip_high_alt_triggers: bool = False,
-    max_trigger_alt_m: float = _HIGH_ALT_CHUTE_TRIGGER_M,
 ) -> int:
-    """Arm stock/RealChute parachutes on the active vessel (optional `part_name` & high-altitude RealChute skip)."""
+    """Arm stock or OOPS parachutes on the active vessel (optionally filtered by `part_name`)."""
     chutes = [
         c for c in ctx.vessel.parts.parachutes
         if not _is_chute_cut(c) and (part_name is None or c.part.name == part_name)
     ]
-    if skip_high_alt_triggers:
-        safe_chutes = []
-        for c in chutes:
-            if _has_high_alt_realchute_trigger(c, max_trigger_alt_m=max_trigger_alt_m):
-                log.info(
-                    "Skipping orbital pre-arm on %s (RealChute trigger >= %.0f m — will arm safely below 15 km & 450 m/s).",
-                    getattr(getattr(c, "part", None), "title", part_name or "RealChute"),
-                    max_trigger_alt_m,
-                )
-            else:
-                safe_chutes.append(c)
-        chutes = safe_chutes
     armed = sum(1 for c in chutes if _arm_parachute(c))
     if chutes:
         label = f" ({part_name})" if part_name else ""
@@ -1133,7 +938,7 @@ def reenter_and_land(
     collect_science: bool = True,
     arm_chutes_alt_km: float = 15.0,
 ) -> None:
-    """Collect science, arm stock/RealChute parachutes at safe speed, and wait for touchdown/splashdown."""
+    """Collect science, arm stock/OOPS parachutes at safe speed, and wait for touchdown/splashdown."""
     ctx.require_flight(require_mechjeb=False)
 
     if collect_science:

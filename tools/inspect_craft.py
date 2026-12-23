@@ -204,56 +204,93 @@ def _safe_float(val: str | None, default: float = 0.0) -> float:
         return default
 
 
-_RC_TYPE_MAP = {0: "main", 1: "drogue", 2: "drag"}
+_PRS_ROLE_DEFAULTS: dict[str, dict[str, float | bool | str]] = {
+    "main": {
+        "role_id": "Main",
+        "ground_only": False,
+        "clamp_min_pressure": 0.01,
+        "default_min_pressure": 0.04,
+        "default_deploy_alt": 1000.0,
+        "auto_cut_speed": 0.5,
+    },
+    "drogue": {
+        "role_id": "Drogue",
+        "ground_only": False,
+        "clamp_min_pressure": 0.005,
+        "default_min_pressure": 0.02,
+        "default_deploy_alt": 2500.0,
+        "auto_cut_speed": 0.5,
+    },
+    "drag": {
+        "role_id": "Drag",
+        "ground_only": True,
+        "clamp_min_pressure": 0.04,
+        "default_min_pressure": 0.04,
+        "default_deploy_alt": 50.0,
+        "auto_cut_speed": 5.0,
+    },
+}
 
 
-def _parse_realchute(rc_mblk: str, proc_mblk: str | None) -> dict:
-    """Extract RealChuteModule settings and per-canopy PARACHUTE parameters."""
-    kv = _parse_kv_top_level(rc_mblk)
-    proc_types: list[str | None] = []
-    if proc_mblk:
-        for cblk in _extract_subblocks(proc_mblk, "CHUTE"):
-            ckv = _parse_kv_top_level(cblk)
-            tid_raw = ckv.get("typeID")
-            try:
-                proc_types.append(_RC_TYPE_MAP.get(int(tid_raw)) if tid_raw is not None else None)
-            except ValueError:
-                proc_types.append(None)
+def _parse_parachute(
+    mod_name: str,
+    chute_mblk: str,
+    b9_role_subtype: str | None,
+    spec: dict,
+    base_name: str,
+) -> dict:
+    """Extract ModuleOOPSParachute or stock ModuleParachute parameters."""
+    kv = _parse_kv_top_level(chute_mblk)
+    is_oops = mod_name == "ModuleOOPSParachute"
+    spec_chute = spec.get("parachute") if isinstance(spec.get("parachute"), dict) else {}
 
-    canopies: list[dict] = []
-    for idx, pblk in enumerate(_extract_subblocks(rc_mblk, "PARACHUTE")):
-        pkv = _parse_kv_top_level(pblk)
-        material = pkv.get("material", "?")
-        ctype = proc_types[idx] if idx < len(proc_types) and proc_types[idx] else None
-        if ctype is None:
-            mat_l = material.lower()
-            if "kevlar" in mat_l:
-                ctype = "drogue"
-            elif "silk" in mat_l:
-                ctype = "drag"
-            else:
-                ctype = "main"
-        canopies.append(
-            {
-                "type": ctype,
-                "material": material,
-                "min_is_pressure": pkv.get("minIsPressure", "False").lower() == "true",
-                "min_deployment": _safe_float(pkv.get("minDeployment"), 0.0),
-                "min_pressure": _safe_float(pkv.get("minPressure"), 0.0),
-                "deployment_alt": _safe_float(pkv.get("deploymentAlt"), 0.0),
-                "cut_alt": _safe_float(pkv.get("cutAlt"), -1.0),
-                "pre_diam": _safe_float(pkv.get("preDeployedDiameter"), 0.0),
-                "dep_diam": _safe_float(pkv.get("deployedDiameter"), 0.0),
-                "canopy_count": int(_safe_float(pkv.get("canopyCount"), 1.0)),
-            }
+    if is_oops:
+        raw_role = kv.get("roleId") or b9_role_subtype or str(spec_chute.get("role_id") or "Main")
+        role_key = raw_role.strip().lower()
+        roles_map = spec_chute.get("roles") if isinstance(spec_chute.get("roles"), dict) else {}
+        role_cfg = roles_map.get(role_key) or _PRS_ROLE_DEFAULTS.get(role_key) or _PRS_ROLE_DEFAULTS["main"]
+        role_id = str(role_cfg.get("role_id") or raw_role)
+        ground_only = (
+            kv["groundOnly"].strip().lower() == "true"
+            if "groundOnly" in kv
+            else bool(role_cfg.get("ground_only", False))
         )
+        clamp_min_p = (
+            _safe_float(kv.get("clampMinAirPressure"), float(role_cfg.get("clamp_min_pressure", 0.01)))
+            if "clampMinAirPressure" in kv
+            else float(role_cfg.get("clamp_min_pressure", 0.01))
+        )
+        default_min_p = float(role_cfg.get("default_min_pressure", 0.04))
+        default_dep_alt = float(role_cfg.get("default_deploy_alt", 1000.0))
+        auto_cut_speed = (
+            _safe_float(kv.get("autoCutSpeed"), float(role_cfg.get("auto_cut_speed", 0.5)))
+            if "autoCutSpeed" in kv
+            else float(role_cfg.get("auto_cut_speed", 0.5))
+        )
+    else:
+        role_id = "Drogue" if "drogue" in base_name.lower() else str(spec_chute.get("role_id") or "Main")
+        ground_only = False
+        default_clamp = float(spec_chute.get("clamp_min_pressure", 0.02 if role_id.lower() == "drogue" else 0.04))
+        clamp_min_p = (
+            _safe_float(kv.get("clampMinAirPressure"), default_clamp)
+            if "clampMinAirPressure" in kv
+            else default_clamp
+        )
+        default_min_p = float(spec_chute.get("min_pressure", 0.04))
+        default_dep_alt = float(spec_chute.get("deploy_alt", 1000.0))
+        auto_cut_speed = _safe_float(kv.get("autoCutSpeed"), 0.5)
 
     return {
-        "must_go_down": kv.get("mustGoDown", "True").lower() == "true",
-        "cut_speed": _safe_float(kv.get("cutSpeed"), 0.5),
-        "deploy_on_ground": kv.get("deployOnGround", "False").lower() == "true",
+        "module": mod_name,
+        "is_oops": is_oops,
+        "role_id": role_id,
+        "ground_only": ground_only,
+        "clamp_min_pressure": clamp_min_p,
+        "min_pressure": _safe_float(kv.get("minAirPressureToOpen"), default_min_p),
+        "deploy_alt": _safe_float(kv.get("deployAltitude"), default_dep_alt),
+        "auto_cut_speed": auto_cut_speed,
+        "safe_deploy": int(_safe_float(kv.get("automateSafeDeploy"), 0.0)),
         "staging_enabled": kv.get("stagingEnabled", "True").lower() == "true",
-        "canopies": canopies,
     }
 
 
@@ -316,8 +353,9 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
         modules: set[str] = set()
         abort_actions: dict[str, set[str]] = defaultdict(set)
         fairing_interstage_id = ""
-        rc_mblk: str | None = None
-        proc_mblk: str | None = None
+        chute_mod_name: str | None = None
+        chute_mblk: str | None = None
+        b9_role_subtype: str | None = None
         for mblk in _extract_subblocks(block, "MODULE"):
             m_name = re.search(r"^\s*name\s*=\s*(\S+)", mblk, re.M)
             mod_name = m_name.group(1).strip() if m_name else ""
@@ -337,16 +375,23 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
                 m_ic = re.search(r"^\s*interstageCraftID\s*=\s*(\S+)", mblk, re.M)
                 if m_ic and m_ic.group(1).strip() not in ("", "0"):
                     fairing_interstage_id = m_ic.group(1).strip()
-            elif mod_name == "RealChuteModule":
-                rc_mblk = mblk
-            elif mod_name == "ProceduralChute":
-                proc_mblk = mblk
+            elif mod_name == "ModuleOOPSParachute":
+                chute_mod_name = mod_name
+                chute_mblk = mblk
+            elif mod_name == "ModuleParachute" and chute_mod_name is None:
+                chute_mod_name = mod_name
+                chute_mblk = mblk
+            elif mod_name == "ModuleB9PartSwitch":
+                m_mid = re.search(r"^\s*moduleID\s*=\s*(\S+)", mblk, re.M)
+                if m_mid and m_mid.group(1).strip() == "parachuteRole":
+                    m_sub = re.search(r"^\s*currentSubtype\s*=\s*(\S+)", mblk, re.M)
+                    if m_sub:
+                        b9_role_subtype = m_sub.group(1).strip()
             if mod_name:
                 for ablk in _extract_subblocks(mblk, "ACTIONS"):
                     bound = _parse_abort_actions(ablk)
                     if bound:
                         abort_actions[mod_name].update(bound)
-        realchute = _parse_realchute(rc_mblk, proc_mblk) if rc_mblk is not None else None
 
         resources: dict[str, float] = {}
         for rblk in _extract_subblocks(block, "RESOURCE"):
@@ -356,6 +401,11 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
                 resources[rn.group(1)] = float(ra.group(1))
 
         spec = catalog.get(key, {})
+        parachute = (
+            _parse_parachute(chute_mod_name, chute_mblk, b9_role_subtype, spec, base_name)
+            if chute_mod_name is not None and chute_mblk is not None
+            else None
+        )
         parsed.append(
             {
                 "uid": uid,
@@ -387,7 +437,7 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
                 "is_fairing": bool(spec.get("is_fairing", False)),
                 "category": str(spec.get("category", "")),
                 "docking_crossfeed": docking_crossfeed,
-                "realchute": realchute,
+                "parachute": parachute,
             }
         )
     return parsed
@@ -864,134 +914,99 @@ def _check_les_abort(
     return f"OK ({'; '.join(details)})"
 
 
-def _audit_realchutes(
+def _audit_parachutes(
     parts: list[dict],
     body_name: str,
     blockers: list[str],
     warnings: list[str],
 ) -> list[str]:
-    """Audit RealChuteModule parts and append any blockers/warnings; returns formatted report lines."""
-    rc_parts = [p for p in parts if p.get("realchute")]
-    if not rc_parts:
+    """Audit ModuleOOPSParachute and stock ModuleParachute parts; returns formatted report lines."""
+    chute_parts = [p for p in parts if p.get("parachute")]
+    if not chute_parts:
         return []
-    rc_parts.sort(key=lambda p: (-p["y"], p["base"], p["uid"]))
+    chute_parts.sort(key=lambda p: (-p["y"], p["base"], p["uid"]))
 
-    part_w = max(10, max(len(p["base"]) for p in rc_parts))
+    part_w = max(10, max(len(p["base"]) for p in chute_parts))
     lines = [
-        f"  {'Part':<{part_w}s} | Stg | Type   | Mat    | GoDown | MinP  | MinTrig    | DepAlt | CutAlt | PreD   | DepD",
-        f"  {'-' * part_w}-+-----+--------+--------+--------+-------+------------+--------+--------+--------+-------",
+        f"  {'Part':<{part_w}s} | Stg | Mod   | Role   | Ground | ClampP | MinP     | DepAlt",
+        f"  {'-' * part_w}-+-----+-------+--------+--------+--------+----------+-------",
     ]
 
     blocker_counts: dict[tuple[str, int, str], int] = defaultdict(int)
     warning_counts: dict[tuple[str, int, str], int] = defaultdict(int)
-    has_heatshield = any(
-        "heatshield" in p["uid"].lower() or "ModuleAblator" in p["modules"]
-        for p in parts
-    )
 
-    for p in rc_parts:
-        rc = p["realchute"]
+    for p in chute_parts:
+        ch = p["parachute"]
         base = p["base"]
         stg = p["istg"]
-        go_down = rc["must_go_down"]
-        is_ground_drag = (
-            bool(rc["canopies"])
-            and all(c["type"] == "drag" for c in rc["canopies"])
-            and rc["deploy_on_ground"]
+        mod_lbl = "PRS" if ch["is_oops"] else "Stock"
+        role = ch["role_id"]
+        role_l = role.lower()
+        ground_only = bool(ch["ground_only"])
+        clamp_p = float(ch["clamp_min_pressure"])
+        min_p = float(ch["min_pressure"])
+        dep_alt = float(ch["deploy_alt"])
+
+        lines.append(
+            f"  {base:<{part_w}s} | {stg:3d} | {mod_lbl:<5s} | {role:<6s} | "
+            f"{str(ground_only):<6s} | {clamp_p:6.3g} | {min_p:4.3g} atm | {dep_alt:4.0f} m"
         )
-        if not go_down and not is_ground_drag:
-            blocker_counts[(base, stg, "mustGoDown = False — parachute can pre-deploy on ascent!")] += 1
 
-        for can in rc["canopies"]:
-            ctype = can["type"]
-            mat = can["material"]
-            min_is_p = can["min_is_pressure"]
-            min_dep = can["min_deployment"]
-            min_p = can["min_pressure"]
-            dep_alt = can["deployment_alt"]
-            cut_alt = can["cut_alt"]
-            pre_d = can["pre_diam"]
-            dep_d = can["dep_diam"]
+        if role_l == "drag" and not ground_only:
+            warning_counts[(base, stg, "(Drag) groundOnly is False — runway drag chute may deploy airborne.")] += 1
 
-            trig_s = f"{min_p:.3g} atm" if min_is_p else f"{min_dep:.0f} m"
-            cut_s = f"{cut_alt:.0f} m" if cut_alt > 0.0 else "off"
-            lines.append(
-                f"  {base:<{part_w}s} | {stg:3d} | {ctype:<6s} | {mat:<6s} | "
-                f"{str(go_down):<6s} | {str(min_is_p):<5s} | {trig_s:<10s} | "
-                f"{dep_alt:4.0f} m | {cut_s:>6s} | {pre_d:4.1f} m | {dep_d:4.1f} m"
-            )
-
-            if cut_alt > 0.0 and cut_alt >= dep_alt:
+        if body_name == "Duna" and role_l != "drag":
+            if clamp_p >= 0.04:
+                blocker_counts[
+                    (
+                        base,
+                        stg,
+                        f"({role}) clampMinAirPressure = {clamp_p:.3g} atm (>= 0.04 atm on Duna — "
+                        "cannot open in Duna highlands; use PRS Main/Drogue with <= 0.01 atm clamp).",
+                    )
+                ] += 1
+            elif min_p > 0.04:
+                blocker_counts[
+                    (
+                        base,
+                        stg,
+                        f"({role}) minAirPressureToOpen = {min_p:.3g} atm (> 0.04 atm on Duna; "
+                        "datum surface is 0.067 atm — lower opening pressure in VAB PAW).",
+                    )
+                ] += 1
+            elif min_p > 0.02:
                 warning_counts[
                     (
                         base,
                         stg,
-                        f"({ctype}) cutAlt ({cut_alt:.0f} m) >= deploymentAlt ({dep_alt:.0f} m) "
-                        "— chute would cut before full inflation.",
+                        f"({role}) minAirPressureToOpen = {min_p:.3g} atm on Duna — "
+                        f"lower toward {clamp_p:.3g} atm in VAB PAW for highland inflation margin.",
                     )
                 ] += 1
-
-            if has_heatshield and ctype == "drogue" and not min_is_p and min_dep >= 15_000.0:
+            if role_l == "main" and dep_alt < 800.0:
                 warning_counts[
                     (
                         base,
                         stg,
-                        f"(drogue) MinTrig = {min_dep:.0f} m (>= 15,000 m) on a heat-shielded craft "
-                        "— pre-arming above atmosphere would deploy drogue in reentry plasma; "
-                        "lower pre-deployment altitude below 15,000 m or arm below 15 km & 450 m/s.",
+                        f"({role}) deployAltitude = {dep_alt:.0f} m (< 800 m on Duna — low inflation margin in thin air).",
                     )
                 ] += 1
-
-            if body_name == "Duna":
-                if min_is_p and min_p > 0.04:
-                    blocker_counts[
-                        (
-                            base,
-                            stg,
-                            f"({ctype}) minIsPressure = True with minPressure = {min_p:.3g} atm "
-                            "(> 0.04 atm on Duna; datum surface is 0.067 atm — chute may fail to open in time!).",
-                        )
-                    ] += 1
-                elif min_is_p:
-                    warning_counts[
-                        (
-                            base,
-                            stg,
-                            f"({ctype}) minIsPressure = True ({min_p:.3g} atm) on Duna — prefer altitude trigger (minIsPressure = False).",
-                        )
-                    ] += 1
-                if ctype == "main" and dep_alt < 800.0:
-                    warning_counts[
-                        (
-                            base,
-                            stg,
-                            f"(main) deploymentAlt = {dep_alt:.0f} m (< 800 m on Duna — low inflation margin in thin air).",
-                        )
-                    ] += 1
-                if ctype == "main" and dep_d < 20.0:
-                    warning_counts[
-                        (
-                            base,
-                            stg,
-                            f"(main) deployedDiameter = {dep_d:.1f} m (< 20 m on Duna — high terminal velocity in thin air).",
-                        )
-                    ] += 1
-            elif body_name == "Kerbin":
-                if ctype != "drag" and dep_alt < 400.0:
-                    warning_counts[
-                        (
-                            base,
-                            stg,
-                            f"({ctype}) deploymentAlt = {dep_alt:.0f} m (< 400 m on Kerbin — low inflation margin).",
-                        )
-                    ] += 1
+        elif body_name == "Kerbin" and role_l != "drag":
+            if dep_alt < 400.0:
+                warning_counts[
+                    (
+                        base,
+                        stg,
+                        f"({role}) deployAltitude = {dep_alt:.0f} m (< 400 m on Kerbin — low inflation margin).",
+                    )
+                ] += 1
 
     for (base, stg, detail), cnt in blocker_counts.items():
         prefix = f"{cnt}x " if cnt > 1 else ""
-        blockers.append(f"RealChute {prefix}{base} (Stage {stg}): {detail}")
+        blockers.append(f"Parachute {prefix}{base} (Stage {stg}): {detail}")
     for (base, stg, detail), cnt in warning_counts.items():
         prefix = f"{cnt}x " if cnt > 1 else ""
-        warnings.append(f"RealChute {prefix}{base} (Stage {stg}): {detail}")
+        warnings.append(f"Parachute {prefix}{base} (Stage {stg}): {detail}")
 
     return lines
 
@@ -1113,7 +1128,7 @@ class CraftSnapshot:
     has_rcs: bool
     crossfeed_ports: list[str]
     les_summary: str | None
-    realchute_lines: list[str]
+    parachute_lines: list[str]
     cryo_eclipse_warning: str | None
 
     def has_part(self, name: str) -> bool:
@@ -1381,7 +1396,7 @@ def analyze_craft(
         else sum(_part_wet_mass_t(p) for p in parts if not p["is_clamp"]) + payload_t
     )
 
-    realchute_lines = _audit_realchutes(parts, body_name, blockers, warnings)
+    parachute_lines = _audit_parachutes(parts, body_name, blockers, warnings)
 
     fairing_parts = [p for p in parts if "fairing" in p["uid"].lower()]
     decoupler_parts = [p for p in parts if p["is_decoupler"] and "radial" not in p["uid"].lower()]
@@ -1444,7 +1459,7 @@ def analyze_craft(
         has_rcs=has_rcs,
         crossfeed_ports=crossfeed_ports,
         les_summary=les_summary,
-        realchute_lines=realchute_lines,
+        parachute_lines=parachute_lines,
         cryo_eclipse_warning=cryo_eclipse_warning,
     )
 
@@ -1495,7 +1510,7 @@ def inspect_craft(path: Path, payload_t: float = 0.0, body: str = "Kerbin") -> i
             "winglet",
             "fin",
         )
-        if any(k in low for k in interesting) or p["engine"] or p["is_decoupler"]:
+        if any(k in low for k in interesting) or p["engine"] or p["is_decoupler"] or p.get("parachute"):
             bits = []
             if p["thrust_str"]:
                 bits.append(f"thrust={p['thrust_str']}%")
@@ -1503,6 +1518,11 @@ def inspect_craft(path: Path, payload_t: float = 0.0, body: str = "Kerbin") -> i
                 bits.append(f"fairing_xs={p['fsm']}")
             if not p["fairing_staging_enabled"]:
                 bits.append("staging=off")
+            if p.get("parachute"):
+                ch = p["parachute"]
+                bits.append(f"role={ch['role_id']}")
+                if not ch.get("staging_enabled", True):
+                    bits.append("staging=off")
             stages.setdefault(p["istg"], []).append((y, uid, " ".join(bits)))
 
     print("\nStaging (bottom -> top):")
@@ -1540,9 +1560,9 @@ def inspect_craft(path: Path, payload_t: float = 0.0, body: str = "Kerbin") -> i
         for y, name in sorted(payload_parts, reverse=True):
             print(f"    y={y:6.2f}  {name}")
 
-    if snap.realchute_lines:
-        print("\nRealChute Audit:")
-        for line in snap.realchute_lines:
+    if snap.parachute_lines:
+        print("\nParachute Audit:")
+        for line in snap.parachute_lines:
             print(line)
 
     print(

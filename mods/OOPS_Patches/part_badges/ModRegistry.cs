@@ -66,7 +66,6 @@ namespace OOPS.PartBadges
                 { "RestockRigidLegs",           new ModInfo("rs_plus", "ReStock Rigid Legs",                "RS+",  "#E2E8F0") },
                 { "SCANsat",                    new ModInfo("scan",    "SCANsat",                           "SCAN", "#22C55E") },
                 { "KAS",                        new ModInfo("kas",     "Kerbal Attachment System",          "KAS",  "#EAB308") },
-                { "RealChute",                  new ModInfo("rc",      "RealChute",                         "RC",   "#EF4444") },
                 { "SDHI",                       new ModInfo("sdhi",    "SDHI Service Module System",        "SDHI", "#3B82F6") },
                 { "KerbalReusabilityExpansion", new ModInfo("kre",     "Kerbal Reusability Expansion",      "KRE",  "#F43F5E") },
                 { "WildBlueIndustries",         new ModInfo("snk",     "Snacks / Wild Blue",                "SNK",  "#10B981") },

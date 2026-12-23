@@ -209,7 +209,9 @@ def _parse_parts(raw: str) -> dict[str, dict]:
         is_clamp = False
         is_fairing = False
         is_heatshield = False
-        is_realchute = False
+        is_parachute = False
+        parachute_info: dict | None = None
+        prs_roles: dict[str, dict] = {}
         b9_fuel_vol = 0.0
         b9_fuel_type = ""
 
@@ -237,18 +239,46 @@ def _parse_parts(raw: str) -> dict[str, dict]:
                         "propellants": props,
                         "is_srb": "SolidFuel" in props,
                     }
-            elif mname == "ModuleB9PartSwitch" and b9_fuel_vol == 0.0:
-                m_bv = re.search(r"^\s*baseVolume\s*=\s*([0-9.eE+-]+)", mod, re.M)
-                if m_bv:
-                    subtypes = _extract_subblocks(mod, "SUBTYPE")
-                    first_tt = ""
-                    if subtypes:
-                        m_tt = re.search(r"^\s*tankType\s*=\s*(\S+)", subtypes[0], re.M)
-                        if m_tt:
-                            first_tt = m_tt.group(1).strip().upper()
-                    if first_tt in ("LFOX", "LF", "OX", "LH2O", "LH2", "LM", "LMOX", "MONOPROPELLANT"):
-                        b9_fuel_vol = float(m_bv.group(1))
-                        b9_fuel_type = first_tt
+            elif mname == "ModuleB9PartSwitch":
+                m_mid = re.search(r"^\s*moduleID\s*=\s*(\S+)", mod, re.M)
+                mod_id = m_mid.group(1).strip() if m_mid else ""
+                if mod_id == "parachuteRole":
+                    for sb in _extract_subblocks(mod, "SUBTYPE"):
+                        m_sn = re.search(r"^\s*name\s*=\s*(\S+)", sb, re.M)
+                        sname = m_sn.group(1).strip() if m_sn else ""
+                        data_blks = _extract_subblocks(sb, "DATA")
+                        dblk = data_blks[0] if data_blks else sb
+                        m_rid = re.search(r"^\s*roleId\s*=\s*(\S+)", dblk, re.M)
+                        rid = m_rid.group(1).strip() if m_rid else sname
+                        if not rid:
+                            continue
+                        m_go = re.search(r"^\s*groundOnly\s*=\s*(\S+)", dblk, re.M)
+                        m_cp = re.search(r"^\s*clampMinAirPressure\s*=\s*([0-9.eE+-]+)", dblk, re.M)
+                        m_dp = re.search(r"^\s*defaultMinAirPressure\s*=\s*([0-9.eE+-]+)", dblk, re.M)
+                        m_da = re.search(r"^\s*defaultDeployAltitude\s*=\s*([0-9.eE+-]+)", dblk, re.M)
+                        m_cs = re.search(r"^\s*autoCutSpeed\s*=\s*([0-9.eE+-]+)", dblk, re.M)
+                        m_mt = re.search(r"^\s*chuteMaxTemp\s*=\s*([0-9.eE+-]+)", dblk, re.M)
+                        prs_roles[rid.lower()] = {
+                            "role_id": rid,
+                            "ground_only": (m_go.group(1).strip().lower() == "true") if m_go else False,
+                            "clamp_min_pressure": float(m_cp.group(1)) if m_cp else 0.01,
+                            "default_min_pressure": float(m_dp.group(1)) if m_dp else 0.04,
+                            "default_deploy_alt": float(m_da.group(1)) if m_da else 1000.0,
+                            "auto_cut_speed": float(m_cs.group(1)) if m_cs else 0.5,
+                            "chute_max_temp": float(m_mt.group(1)) if m_mt else 650.0,
+                        }
+                if b9_fuel_vol == 0.0:
+                    m_bv = re.search(r"^\s*baseVolume\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                    if m_bv:
+                        subtypes = _extract_subblocks(mod, "SUBTYPE")
+                        first_tt = ""
+                        if subtypes:
+                            m_tt = re.search(r"^\s*tankType\s*=\s*(\S+)", subtypes[0], re.M)
+                            if m_tt:
+                                first_tt = m_tt.group(1).strip().upper()
+                        if first_tt in ("LFOX", "LF", "OX", "LH2O", "LH2", "LM", "LMOX", "MONOPROPELLANT"):
+                            b9_fuel_vol = float(m_bv.group(1))
+                            b9_fuel_type = first_tt
             elif mname == "ModuleGimbal":
                 m_g = re.search(r"^\s*gimbalRange\s*=\s*([0-9.eE+-]+)", mod, re.M)
                 if m_g:
@@ -275,8 +305,24 @@ def _parse_parts(raw: str) -> dict[str, dict]:
                 is_fairing = True
             elif mname == "ModuleAblator":
                 is_heatshield = True
-            elif mname == "RealChuteModule":
-                is_realchute = True
+            elif mname in ("ModuleParachute", "ModuleOOPSParachute"):
+                is_parachute = True
+                is_oops = mname == "ModuleOOPSParachute"
+                m_rid = re.search(r"^\s*roleId\s*=\s*(\S+)", mod, re.M)
+                m_go = re.search(r"^\s*groundOnly\s*=\s*(\S+)", mod, re.M)
+                m_cp = re.search(r"^\s*clampMinAirPressure\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                m_mp = re.search(r"^\s*minAirPressureToOpen\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                m_da = re.search(r"^\s*deployAltitude\s*=\s*([0-9.eE+-]+)", mod, re.M)
+                default_role = "Drogue" if "drogue" in (m_name.group(1).lower() + " " + title.lower()) else "Main"
+                parachute_info = {
+                    "module": mname,
+                    "is_oops": is_oops,
+                    "role_id": m_rid.group(1).strip() if m_rid else default_role,
+                    "ground_only": (m_go.group(1).strip().lower() == "true") if m_go else False,
+                    "clamp_min_pressure": float(m_cp.group(1)) if m_cp else (0.01 if is_oops else 0.04),
+                    "min_pressure": float(m_mp.group(1)) if m_mp else 0.04,
+                    "deploy_alt": float(m_da.group(1)) if m_da else 1000.0,
+                }
 
         if not resources and b9_fuel_vol > 0:
             if b9_fuel_type == "LFOX":
@@ -295,6 +341,9 @@ def _parse_parts(raw: str) -> dict[str, dict]:
                 resources["Oxidizer"] = round(b9_fuel_vol * 0.5, 2)
             wet_mass = mass + sum(amt * RESOURCE_DENSITY.get(rname, 0.0) for rname, amt in resources.items())
 
+        if parachute_info is not None and prs_roles:
+            parachute_info["roles"] = prs_roles
+
         if is_heatshield:
             is_decoupler = False
 
@@ -307,8 +356,6 @@ def _parse_parts(raw: str) -> dict[str, dict]:
             else:
                 if cck_tags:
                     display_category = cck_tags[0].removeprefix("cck-oops-").removeprefix("cck-")
-                elif is_realchute:
-                    display_category = "Utility"
 
         parts[key] = {
             "name": m_name.group(1),
@@ -316,7 +363,8 @@ def _parse_parts(raw: str) -> dict[str, dict]:
             "category": category,
             "display_category": display_category,
             "cck_tags": cck_tags,
-            "is_realchute": is_realchute,
+            "is_parachute": is_parachute,
+            "parachute": parachute_info,
             "tech_required": tech_required,
             "tech_hidden": tech_hidden,
             "bulkhead": bulkhead,
@@ -437,8 +485,6 @@ def is_visible_part(spec: dict) -> bool:
     if cat == "none":
         cck_tags = spec.get("cck_tags") or []
         if any(t.startswith("cck-") for t in cck_tags):
-            return True
-        if spec.get("is_realchute"):
             return True
         return False
     return True

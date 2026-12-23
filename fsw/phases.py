@@ -12,7 +12,6 @@ from .log import get_logger
 from .maneuver import clear_nodes
 from .mission import Mission
 from .outcomes import Ok
-from .reentry import _has_high_alt_realchute_trigger
 from .rendezvous import find_vessel_in_soi
 from .specs import (
     CANONICAL_STAGES,
@@ -1695,34 +1694,9 @@ def reenter(
 
     # Rule 4: lock retained capsule control point BEFORE decoupling the Service Module.
     _set_stage_control(craft, actor)
-    # Pre-arm low-altitude capsule chutes while orbital comms are live, but defer high-altitude
-    # RealChute drogues (>= 15 km trigger) above the atmosphere so they do not burn off in plasma.
-    raw_alt_m = None
-    try:
-        raw_alt_m = getattr(craft.vessel.flight(), "mean_altitude", None)
-    except Exception:
-        pass
-    if isinstance(raw_alt_m, (int, float)) and not isinstance(raw_alt_m, bool) and math.isfinite(float(raw_alt_m)):
-        above_atmo = (float(raw_alt_m) / 1000.0) >= bspec.atmo_depth_km
-    else:
-        above_atmo = warp_km >= bspec.atmo_depth_km
-    all_chutes = list(getattr(getattr(craft.vessel, "parts", None), "parachutes", ()) or ())
+    # Pre-arm declared capsule chutes while orbital comms are live (stock/OOPS chutes honor
+    # safe-deploy speed and pressure gates automatically through plasma blackout).
     for chute_part in reentry_spec.chute_parts:
-        if above_atmo:
-            matching = [c for c in all_chutes if getattr(getattr(c, "part", None), "name", None) == chute_part]
-            high_alt = [c for c in matching if _has_high_alt_realchute_trigger(c)]
-            if matching and len(high_alt) == len(matching):
-                log.info(
-                    "Deferring orbital pre-arm on '%s' above %.0f km (RealChute trigger >= 15 km); "
-                    "reenter_and_land will arm safely below %.0f km & 450 m/s.",
-                    chute_part,
-                    bspec.atmo_depth_km,
-                    reentry_spec.arm_chutes_alt_km,
-                )
-                continue
-            if high_alt:
-                craft.arm_parachutes(part_name=chute_part, skip_high_alt_triggers=True)
-                continue
         craft.arm_parachutes(part_name=chute_part)
     if drop is not None:
         dec_part = actor.interstage_decoupler or drop.interstage_decoupler

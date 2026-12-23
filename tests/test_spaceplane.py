@@ -601,7 +601,7 @@ class TestSpaceplaneHelpersAndFlights(unittest.TestCase):
             patch("fsw.spaceplane._set_smart_ass_aoa", side_effect=_rec_aoa),
             patch("fsw.spaceplane.time.sleep", side_effect=_advance),
         ):
-            res = spaceplane.land_spaceplane_at_ksc(ctx, drag_chute_parts=("RC.radial",))
+            res = spaceplane.land_spaceplane_at_ksc(ctx, drag_chute_parts=("oops-prs-radial-2",))
 
         # Verify 4-band AoA matches flat Trajectories spaceplane bands (25, 25, 15, 15)
         self.assertEqual(spaceplane._reentry_target_aoa(40.0), 25.0)
@@ -629,7 +629,7 @@ class TestSpaceplaneHelpersAndFlights(unittest.TestCase):
         mock_autoland.assert_called_once()
         self.assertEqual(mock_autoland.call_args.args[1], "KSC")
         self.assertEqual(mock_autoland.call_args.kwargs["prefer_end"], "09")
-        self.assertEqual(mock_autoland.call_args.kwargs["drag_chute_parts"], ("RC.radial",))
+        self.assertEqual(mock_autoland.call_args.kwargs["drag_chute_parts"], ("oops-prs-radial-2",))
 
     @patch("fsw.spaceplane.autoland_runway", return_value=Ok(detail="Stopped on KSC Runway 09"))
     @patch("fsw.spaceplane.align_approach_gate", return_value=Ok(detail="Gate ksc_09"))
@@ -942,47 +942,54 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         stock_main = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
         stock_main.part = SimpleNamespace(name="parachuteSingle", title="Mk16 Parachute", modules=[])
 
-        rc_drag = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
-        rc_drag.part = SimpleNamespace(
-            name="RC_radial",
-            title="RealChute Radial Chute",
+        prs_drag_role = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
+        prs_drag_role.part = SimpleNamespace(
+            name="oops-prs-radial-2",
+            title="PRS-R2 'Monsoon' Heavy Radial Parachute",
             modules=[
                 SimpleNamespace(
-                    name="RealChuteModule",
-                    field_list=[SimpleNamespace(name="caseName", gui_name="Case", value="Drag", bool_value=False)],
-                    config="deployOnGround = True",
-                    event_list=[],
-                    action_list=[],
+                    name="ModuleOOPSParachute",
+                    field_list=[SimpleNamespace(name="roleId", gui_name="Role", value="Drag", bool_value=False)],
+                    config="roleId = Drag\ngroundOnly = true",
                 )
             ],
         )
 
-        rc_main = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
-        rc_main.part = SimpleNamespace(
-            name="RC_cone",
-            title="RealChute Cone Chute",
+        prs_drag_ground = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
+        prs_drag_ground.part = SimpleNamespace(
+            name="oops-prs-radial-1",
+            title="PRS-R1 'Levante' Compact Radial Parachute",
             modules=[
                 SimpleNamespace(
-                    name="RealChuteModule",
-                    field_list=[SimpleNamespace(name="caseName", gui_name="Case", value="Main", bool_value=False)],
-                    config="deployOnGround = False\ncaseName = Main",
-                    event_list=[],
-                    action_list=[],
+                    name="ModuleOOPSParachute",
+                    field_list=[SimpleNamespace(name="groundOnly", gui_name="Ground Only", value="True", bool_value=True)],
+                    config="",
                 )
             ],
         )
 
-        rc_dual = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
-        rc_dual.part = SimpleNamespace(
-            name="RC_cone_double",
-            title="RealChute Cone Double Chute",
+        prs_main = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
+        prs_main.part = SimpleNamespace(
+            name="oops-prs-radial-2",
+            title="PRS-R2 'Monsoon' Heavy Radial Parachute",
             modules=[
                 SimpleNamespace(
-                    name="RealChuteModule",
-                    field_list=[SimpleNamespace(name="caseName", gui_name="Case", value="Dual", bool_value=False)],
-                    config="deployOnGround = False\ntypeID = 0\ntypeID = 1",
-                    event_list=[],
-                    action_list=[],
+                    name="ModuleOOPSParachute",
+                    field_list=[SimpleNamespace(name="roleId", gui_name="Role", value="Main", bool_value=False)],
+                    config="roleId = Main\ngroundOnly = false",
+                )
+            ],
+        )
+
+        prs_drogue = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
+        prs_drogue.part = SimpleNamespace(
+            name="oops-prs-radial-1",
+            title="PRS-R1 'Levante' Compact Radial Parachute",
+            modules=[
+                SimpleNamespace(
+                    name="ModuleOOPSParachute",
+                    field_list=[SimpleNamespace(name="roleId", gui_name="Role", value="Drogue", bool_value=False)],
+                    config="roleId = Drogue\ngroundOnly = false",
                 )
             ],
         )
@@ -991,47 +998,50 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         cut_drogue.part = SimpleNamespace(name="parachuteDrogue", title="Mk25 Parachute", modules=[])
 
         vessel = SimpleNamespace(
-            parts=SimpleNamespace(parachutes=[stock_drogue, stock_main, rc_drag, rc_main, rc_dual, cut_drogue])
+            parts=SimpleNamespace(
+                parachutes=[stock_drogue, stock_main, prs_drag_role, prs_drag_ground, prs_main, prs_drogue, cut_drogue]
+            )
         )
         deployed = aircraft._deploy_drag_chutes(vessel)
 
-        self.assertEqual(deployed, 2)
+        self.assertEqual(deployed, 3)
         stock_drogue.deploy.assert_called_once()
-        rc_drag.deploy.assert_called_once()
+        prs_drag_role.deploy.assert_called_once()
+        prs_drag_ground.deploy.assert_called_once()
         stock_main.deploy.assert_not_called()
-        rc_main.deploy.assert_not_called()
-        rc_dual.deploy.assert_not_called()
+        prs_main.deploy.assert_not_called()
+        prs_drogue.deploy.assert_not_called()
         cut_drogue.deploy.assert_not_called()
 
     def test_deploy_drag_chutes_explicit_part_names_bypasses_heuristic_and_logs_miss(self) -> None:
-        # RealChute radial chute with NO deployOnGround / caseName exposed via kRPC (matches FT-1/FT-1B telemetry)
-        rc_dot = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
-        rc_dot.part = SimpleNamespace(
-            name="RC.radial",
-            title="RealChute Radial Chute",
-            modules=[SimpleNamespace(name="RealChuteModule", field_list=[], config="", event_list=[], action_list=[])],
+        # ModuleOOPSParachute without non-GUI roleId/groundOnly fields exposed via kRPC
+        prs_a = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
+        prs_a.part = SimpleNamespace(
+            name="oops-prs-radial-2",
+            title="PRS-R2 'Monsoon' Heavy Radial Parachute",
+            modules=[SimpleNamespace(name="ModuleOOPSParachute", field_list=[], config="")],
         )
-        rc_underscore = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
-        rc_underscore.part = SimpleNamespace(
-            name="rc_radial",
-            title="RealChute Radial Chute",
-            modules=[SimpleNamespace(name="RealChuteModule", field_list=[], config="", event_list=[], action_list=[])],
+        prs_b = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
+        prs_b.part = SimpleNamespace(
+            name="OOPS-PRS-RADIAL-2",
+            title="PRS-R2 'Monsoon' Heavy Radial Parachute",
+            modules=[SimpleNamespace(name="ModuleOOPSParachute", field_list=[], config="")],
         )
         other_chute = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
-        other_chute.part = SimpleNamespace(name="RC.cone", title="RealChute Cone Chute", modules=[])
+        other_chute.part = SimpleNamespace(name="oops-prs-inline-125", title="PRS-I12 'Alize' Inline Parachute", modules=[])
 
-        vessel = SimpleNamespace(parts=SimpleNamespace(parachutes=[rc_dot, rc_underscore, other_chute]))
+        vessel = SimpleNamespace(parts=SimpleNamespace(parachutes=[prs_a, prs_b, other_chute]))
 
-        # Heuristic mode (part_names=None) misses RC.radial without deployOnGround and logs DEBUG
+        # Heuristic mode (part_names=None) skips unconfirmed PRS chutes safely and logs DEBUG
         with self.assertLogs(aircraft.log, level="DEBUG") as cm:
             self.assertEqual(aircraft._deploy_drag_chutes(vessel), 0)
         self.assertTrue(any("Drag chute check: 0/3 chute(s) deployed" in line for line in cm.output))
 
-        # Explicit part_names=("RC.radial",) matches both "RC.radial" and "rc_radial" and skips "RC.cone"
-        deployed = aircraft._deploy_drag_chutes(vessel, part_names=("RC.radial",))
+        # Explicit part_names=("oops-prs-radial-2",) matches case-insensitively and skips inline chutes
+        deployed = aircraft._deploy_drag_chutes(vessel, part_names=("oops-prs-radial-2",))
         self.assertEqual(deployed, 2)
-        rc_dot.deploy.assert_called_once()
-        rc_underscore.deploy.assert_called_once()
+        prs_a.deploy.assert_called_once()
+        prs_b.deploy.assert_called_once()
         other_chute.deploy.assert_not_called()
 
     def test_takeoff_runway_smart_ass_handoff_holds_pitch_down_and_ramps_vs(self) -> None:
@@ -1181,7 +1191,7 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         self.assertEqual(Helios2.CARGO_BAY_PARTS, ("mk4cargo-1", "mk4cargo-2"))
         self.assertEqual(Helios2.SERVICE_BAY_PART, "mk4servicebay-1")
         self.assertEqual(Helios2.SOLAR_PANEL_PART, "solarPanelSP10L")
-        self.assertEqual(Helios2.DRAG_CHUTE_PARTS, ("RC.radial",))
+        self.assertEqual(Helios2.DRAG_CHUTE_PARTS, ("oops-prs-radial-2",))
         self.assertEqual(Helios2.TAIL_STRIKE_DEG, 14.6)
 
         # Preflight sets 0% front nose brakes and 45% rear main brakes
@@ -1219,7 +1229,7 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["roll_limit"], 12.0)
         self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["approach_roll_limit"], 35.0)
         self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["progressive_brakes"], (45.0, 130.0))
-        self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["drag_chute_parts"], ("RC.radial",))
+        self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["drag_chute_parts"], ("oops-prs-radial-2",))
 
         ship.land_at_runway("KSC", prefer_end="27")
         kw = craft.autoland_runway.call_args.kwargs
@@ -1229,7 +1239,7 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         self.assertEqual(kw["pitch_down_limit"], 8.0)
         self.assertEqual(kw["roll_limit"], 12.0)
         self.assertEqual(kw["progressive_brakes"], (45.0, 130.0))
-        self.assertEqual(kw["drag_chute_parts"], ("RC.radial",))
+        self.assertEqual(kw["drag_chute_parts"], ("oops-prs-radial-2",))
         self.assertFalse(kw["reverse_thrust"])
         self.assertTrue(kw["user_warp"])
         self.assertEqual(kw["max_warp"], 2)
@@ -1784,23 +1794,23 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
             self.assertIsNone(_read_flight_guidance(now=1012.0, path=gpath))
 
     def test_progressive_rollout_brakes_and_already_deployed_drag_chutes(self) -> None:
-        # 1. _deploy_drag_chutes logs INFO (N/M) when matched chutes were already deployed by RealChute/MechJeb
-        rc1 = MagicMock(deployed=True, armed=False, state=SimpleNamespace(name="deployed"))
-        rc1.part = SimpleNamespace(name="RC.radial", title="RealChute Radial Chute", modules=[])
-        rc2 = MagicMock(deployed=True, armed=False, state=SimpleNamespace(name="deployed"))
-        rc2.part = SimpleNamespace(name="RC.radial", title="RealChute Radial Chute", modules=[])
+        # 1. _deploy_drag_chutes logs INFO (N/M) when matched chutes were already deployed on touchdown
+        prs1 = MagicMock(deployed=True, armed=False, state=SimpleNamespace(name="deployed"))
+        prs1.part = SimpleNamespace(name="oops-prs-radial-2", title="PRS-R2 Monsoon", modules=[])
+        prs2 = MagicMock(deployed=True, armed=False, state=SimpleNamespace(name="deployed"))
+        prs2.part = SimpleNamespace(name="oops-prs-radial-2", title="PRS-R2 Monsoon", modules=[])
         main_chute = MagicMock(deployed=False, armed=False, state=SimpleNamespace(name="stowed"))
-        main_chute.part = SimpleNamespace(name="RC.cone", title="RealChute Cone Chute", modules=[])
-        vessel_chutes = SimpleNamespace(parts=SimpleNamespace(parachutes=[rc1, rc2, main_chute]))
+        main_chute.part = SimpleNamespace(name="oops-prs-inline-125", title="PRS-I12 Alize", modules=[])
+        vessel_chutes = SimpleNamespace(parts=SimpleNamespace(parachutes=[prs1, prs2, main_chute]))
 
         with self.assertLogs(aircraft.log, level="INFO") as cm:
-            deployed = aircraft._deploy_drag_chutes(vessel_chutes, part_names=("RC.radial",))
+            deployed = aircraft._deploy_drag_chutes(vessel_chutes, part_names=("oops-prs-radial-2",))
         self.assertEqual(deployed, 0)
         self.assertTrue(
             any("Drag/drogue chute(s) already deployed on touchdown (2/2)." in line for line in cm.output),
             cm.output,
         )
-        rc1.deploy.assert_not_called()
+        prs1.deploy.assert_not_called()
         main_chute.deploy.assert_not_called()
 
         # 2. autoland_runway ramps rear brakes progressively by WoW and keeps nose gear at 0% with 4% hysteresis
@@ -1836,7 +1846,7 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         nose_wh = _TrackWheel(12.0, 20.0, nose_writes)
         rear_wh = _TrackWheel(-4.0, 45.0, rear_writes)
         ctx.vessel.parts.wheels = [nose_wh, rear_wh]
-        ctx.vessel.parts.parachutes = [rc1, rc2]
+        ctx.vessel.parts.parachutes = [prs1, prs2]
         ctx.vessel.parts.control_surfaces = []
         ctx.vessel.parts.all = [nose_wh.part, rear_wh.part]
 
@@ -1882,7 +1892,7 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
                 approach_speed_ms=108.0,
                 touchdown_speed_ms=92.0,
                 progressive_brakes=(45.0, 130.0),
-                drag_chute_parts=("RC.radial",),
+                drag_chute_parts=("oops-prs-radial-2",),
             )
 
         self.assertIsInstance(res, Ok)

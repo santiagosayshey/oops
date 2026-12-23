@@ -306,12 +306,15 @@ class TestSpecs(unittest.TestCase):
             "command-25-1",
             "HeatShield2",
             "Decoupler.2",
-            "RC.stack",
+            "oops-prs-inline-125",
+            "oops-prs-radial-2",
             "mk1-3pod",
             "EnginePlate1p5",
             "mk4drone-1",
         ):
             self.assertIn(expected, lits)
+        assert specs.ARES_3_DESCENT.lander is not None
+        self.assertEqual(specs.ARES_3_DESCENT.lander.chute_part, "oops-prs-radial-1")
         self.assertNotIn("LqdHydrogen", lits)
         self.assertNotIn("Oxidizer", lits)
 
@@ -1110,7 +1113,7 @@ class TestPhaseOperations(unittest.TestCase):
         with patch.object(craft_d, "land", return_value=Ok("landed")) as m_duna:
             phases.land(craft_d, "Duna", actor=specs.ARES_3_DESCENT, targeted=False)
         self.assertFalse(m_duna.call_args.kwargs["targeted"])
-        self.assertEqual(m_duna.call_args.kwargs["chute_part"], "RC.radial")
+        self.assertEqual(m_duna.call_args.kwargs["chute_part"], "oops-prs-radial-1")
         self.assertEqual(m_duna.call_args.kwargs["touchdown_speed"], 1.0)
 
         craft_i, _, _ = _make_craft(body_name="Ike")
@@ -1369,78 +1372,26 @@ class TestPhaseOperations(unittest.TestCase):
         assert specs.ARES_3_CAPSULE.reentry is not None
         self.assertEqual(specs.ARES_3_CAPSULE.reentry.pe_km, 32.0)
 
-    def test_reenter_defers_high_alt_realchute_drogue_above_70km_and_prearms_low_alt_main(self) -> None:
+    def test_reenter_prearms_declared_oops_chutes_before_sm_separation(self) -> None:
         pod = _make_part("mk1pod.v2")
         hs = _make_part("HeatShield1", parent=pod)
         dec = _make_part("Decoupler.1", parent=hs)
 
-        def _rc_chute(canopy_cfg: str) -> MagicMock:
-            ch = MagicMock(state=SimpleNamespace(name="stowed"), armed=False, deployed=False)
-            ch.part = SimpleNamespace(
-                name="RC.stack",
-                title="RealChute Stack Chute",
-                modules=[
-                    SimpleNamespace(
-                        name="RealChuteModule",
-                        field_list=[],
-                        action_list=[],
-                        event_list=[],
-                        config=canopy_cfg,
-                    )
-                ],
-            )
-            return ch
-
-        # 1. Above 70 km with Dual RealChute (Main 900 m + Drogue 30,000 m): skipped above 70 km, armed in reenter_and_land
-        ch_high = _rc_chute(
-            "PARACHUTE { minIsPressure = False\n minDeployment = 900 }\n"
-            "PARACHUTE { minIsPressure = False\n minDeployment = 30000 }"
-        )
-        craft_hi, _, ctx_hi = _make_craft(pe_m=32_000.0, parts=[pod, hs, dec])
-        ctx_hi.vessel.flight.return_value.mean_altitude = 95_000.0
-        ctx_hi.vessel.parts.parachutes = [ch_high]
+        craft, _, ctx = _make_craft(pe_m=32_000.0, parts=[pod, hs, dec])
+        ctx.vessel.flight.return_value.mean_altitude = 95_000.0
+        order: list[str] = []
         with (
-            patch.object(craft_hi, "warp_to_altitude"),
-            patch.object(craft_hi, "stow_payload"),
-            patch.object(craft_hi, "lock_sas_retrograde"),
-            patch.object(craft_hi, "decouple_part", return_value=True),
-            patch.object(craft_hi, "arm_parachutes") as m_arm_hi,
-            patch.object(craft_hi, "reenter_and_land", return_value=Ok("splashed")) as m_land_hi,
+            patch.object(craft, "warp_to_altitude"),
+            patch.object(craft, "stow_payload"),
+            patch.object(craft, "lock_sas_retrograde"),
+            patch.object(craft, "arm_parachutes", side_effect=lambda **kw: order.append(f"arm:{kw['part_name']}")) as m_arm,
+            patch.object(craft, "decouple_part", side_effect=lambda *a, **kw: order.append("decouple") or True),
+            patch.object(craft, "reenter_and_land", return_value=Ok("splashed")) as m_land,
         ):
-            phases.reenter(craft_hi, "Kerbin", actor=specs.M1_PAYLOAD_2_CAPSULE, drop=specs.M1_PAYLOAD_2_SM)
-        m_arm_hi.assert_not_called()
-        m_land_hi.assert_called_once_with(collect_science=False, arm_chutes_alt_km=15.0)
-
-        # 2. Above 70 km with normal low-altitude RealChute main canopy (900 m < 15 km): still pre-armed before blackout!
-        ch_low = _rc_chute("PARACHUTE { minIsPressure = False\n minDeployment = 900 }")
-        craft_lo, _, ctx_lo = _make_craft(pe_m=32_000.0, parts=[pod, hs, dec])
-        ctx_lo.vessel.flight.return_value.mean_altitude = 95_000.0
-        ctx_lo.vessel.parts.parachutes = [ch_low]
-        with (
-            patch.object(craft_lo, "warp_to_altitude"),
-            patch.object(craft_lo, "stow_payload"),
-            patch.object(craft_lo, "lock_sas_retrograde"),
-            patch.object(craft_lo, "decouple_part", return_value=True),
-            patch.object(craft_lo, "arm_parachutes") as m_arm_lo,
-            patch.object(craft_lo, "reenter_and_land", return_value=Ok("splashed")),
-        ):
-            phases.reenter(craft_lo, "Kerbin", actor=specs.M1_PAYLOAD_2_CAPSULE, drop=specs.M1_PAYLOAD_2_SM)
-        m_arm_lo.assert_called_once_with(part_name="RC.stack")
-
-        # 3. Below 70 km (12 km resume): high-alt RealChute is armed cleanly without deferral
-        craft_below, _, ctx_below = _make_craft(pe_m=32_000.0, parts=[pod, hs, dec])
-        ctx_below.vessel.flight.return_value.mean_altitude = 12_000.0
-        ctx_below.vessel.parts.parachutes = [ch_high]
-        with (
-            patch.object(craft_below, "warp_to_altitude"),
-            patch.object(craft_below, "stow_payload"),
-            patch.object(craft_below, "lock_sas_retrograde"),
-            patch.object(craft_below, "decouple_part", return_value=True),
-            patch.object(craft_below, "arm_parachutes") as m_arm_below,
-            patch.object(craft_below, "reenter_and_land", return_value=Ok("splashed")),
-        ):
-            phases.reenter(craft_below, "Kerbin", actor=specs.M1_PAYLOAD_2_CAPSULE, drop=specs.M1_PAYLOAD_2_SM)
-        m_arm_below.assert_called_once_with(part_name="RC.stack")
+            phases.reenter(craft, "Kerbin", actor=specs.M1_PAYLOAD_2_CAPSULE, drop=specs.M1_PAYLOAD_2_SM)
+        m_arm.assert_called_once_with(part_name="oops-prs-inline-125")
+        self.assertEqual(order, ["arm:oops-prs-inline-125", "decouple"])
+        m_land.assert_called_once_with(collect_science=False, arm_chutes_alt_km=15.0)
 
     def test_separate_and_handover_revalidating_loops(self) -> None:
         s2_marker = _make_part("nflv-drone-core-5-1")
@@ -1782,7 +1733,7 @@ class TestVerifyContract(unittest.TestCase):
         if include_les:
             parts.append(_make_part("LaunchEscapeSystem", stage=0))
         if include_chutes:
-            parts.append(_make_part("RC.stack", stage=1))
+            parts.append(_make_part("oops-prs-inline-125", stage=1))
 
         sm_dec = _make_part("Decoupler.2", stage=2, parent=hs or pod)
         parts.append(sm_dec)
@@ -1885,7 +1836,7 @@ class TestVerifyContract(unittest.TestCase):
             pod,
             hs,
             _make_part("LaunchEscapeSystem", stage=0),
-            _make_part("RC.stack", stage=1),
+            _make_part("oops-prs-inline-125", stage=1),
             _make_part("Decoupler.2", stage=2, parent=hs),
             _make_part("nflv-fueltank-5-1"),
             _make_part("nflv-fueltank-5-4"),
@@ -2077,7 +2028,7 @@ class TestVerifyContract(unittest.TestCase):
         self.assertTrue(any("ElectricCharge 2000/4000 (50%)" in i for i in issues), issues)
         self.assertTrue(any("missing declared LES part 'LaunchEscapeSystem'" in i for i in issues), issues)
         self.assertTrue(any("missing declared heat shield 'HeatShield2'" in i for i in issues), issues)
-        self.assertTrue(any("missing declared chute part 'RC.stack'" in i for i in issues), issues)
+        self.assertTrue(any("missing declared chute part 'oops-prs-inline-125'" in i for i in issues), issues)
         self.assertTrue(any("missing control part 'restock-drone-core-375-1'" in i for i in issues), issues)
         self.assertTrue(any("not upright (pitch 12.0 deg < 60.0 deg)" in i for i in issues), issues)
 
@@ -2120,7 +2071,7 @@ class TestVerifyContract(unittest.TestCase):
             _make_part("mk4cockpit-1"),
             _make_part("mk4drone-1"),
             _make_part("mk4nose-docking"),
-            _make_part("RC.radial"),
+            _make_part("oops-prs-radial-2"),
         ]
         ssto_eng = _make_engine("nfa-multimodal-25-2", stage=1)
         craft_ssto, _, _ = _make_craft(
@@ -2147,14 +2098,14 @@ class TestVerifyContract(unittest.TestCase):
             _make_part("mk4cockpit-1", crew=["Jeb"]),
             _make_part("mk4drone-1"),
             _make_part("mk4nose-docking"),
-            _make_part("RC.radial"),
+            _make_part("oops-prs-radial-2"),
             _make_part("HECS2.ProbeCore"),
             _make_part("science.module"),
             _make_part("mk1pod.v2", crew=["Bill"]),
             _make_part("probeStackSmall"),
             _make_part("HeatShield1"),
             _make_part("Decoupler.1"),
-            _make_part("RC.stack"),
+            _make_part("oops-prs-inline-125"),
             _make_part("fuelTank.long"),
             _make_part("cargoContainer"),
         ]

@@ -654,90 +654,205 @@ class TestInspectCraft(unittest.TestCase):
         self.assertIsNone(snap_ok.cryo_eclipse_warning)
         self.assertIsNone(snap_dumb.cryo_eclipse_warning)
 
-    def test_realchute_high_alt_drogue_warning_with_heat_shield(self) -> None:
+    def test_oops_parachute_audit_roles_and_duna_pressure_checks(self) -> None:
         cat = _synthetic_catalog()
 
-        def _rc_stack_block(*, drogue_min_dep: float, drogue_min_is_p: bool = False, include_drogue: bool = True) -> str:
-            drogue_blk = (
-                "\t\tPARACHUTE\n"
-                "\t\t{\n"
-                "\t\t\tmaterial = Kevlar\n"
-                f"\t\t\tminIsPressure = {drogue_min_is_p}\n"
-                f"\t\t\tminDeployment = {drogue_min_dep}\n"
-                "\t\t\tdeploymentAlt = 2500\n"
-                "\t\t\tcutAlt = 1000\n"
-                "\t\t\tpreDeployedDiameter = 4\n"
-                "\t\t\tdeployedDiameter = 8\n"
-                "\t\t}\n"
-                if include_drogue
-                else ""
-            )
+        def _chute_block(
+            part_uid: str,
+            *,
+            mod_name: str = "ModuleOOPSParachute",
+            role_id: str = "Main",
+            min_p: float = 0.04,
+            dep_alt: float = 1000.0,
+            b9_subtype: str | None = None,
+        ) -> str:
+            extra_mod = ""
+            if b9_subtype is not None:
+                extra_mod = (
+                    "\tMODULE\n\t{\n"
+                    "\t\tname = ModuleB9PartSwitch\n"
+                    "\t\tmoduleID = parachuteRole\n"
+                    f"\t\tcurrentSubtype = {b9_subtype}\n"
+                    "\t}\n"
+                )
+            role_line = f"\t\troleId = {role_id}\n" if mod_name == "ModuleOOPSParachute" else ""
             return (
                 "PART\n{\n"
-                "\tpart = RC.stack_200\n"
+                f"\tpart = {part_uid}\n"
                 "\tpos = 0,11,0\n"
                 "\tistg = 0\n"
                 "\tMODULE\n\t{\n"
-                "\t\tname = RealChuteModule\n"
-                "\t\tmustGoDown = True\n"
-                "\t\tPARACHUTE\n\t\t{\n"
-                "\t\t\tmaterial = Nylon\n"
-                "\t\t\tminIsPressure = False\n"
-                "\t\t\tminDeployment = 900\n"
-                "\t\t\tdeploymentAlt = 700\n"
-                "\t\t\tcutAlt = -1\n"
-                "\t\t\tpreDeployedDiameter = 3\n"
-                "\t\t\tdeployedDiameter = 60\n"
-                "\t\t}\n"
-                f"{drogue_blk}"
-                "\t}\n}\n"
+                f"\t\tname = {mod_name}\n"
+                f"{role_line}"
+                f"\t\tminAirPressureToOpen = {min_p}\n"
+                f"\t\tdeployAltitude = {dep_alt}\n"
+                "\t\tstagingEnabled = True\n"
+                "\t}\n"
+                f"{extra_mod}"
+                "}\n"
             )
 
-        def _analyze_case(*, with_hs: bool, drogue_min_dep: float, drogue_min_is_p: bool = False, include_drogue: bool = True):
-            links = ["RC.stack_200", "solarPanelSP10L_201", "mediumDishAntenna_202"]
-            if with_hs:
-                links.append("HeatShield2_203")
+        def _analyze_case(
+            part_uid: str,
+            *,
+            body: str = "Kerbin",
+            mod_name: str = "ModuleOOPSParachute",
+            role_id: str = "Main",
+            min_p: float = 0.04,
+            dep_alt: float = 1000.0,
+            b9_subtype: str | None = None,
+        ):
             blocks = [
-                _part_block("command-25-1_1", istg=0, y=10.0, links=links, modules=[("ModuleCommand", {})]),
-                _rc_stack_block(drogue_min_dep=drogue_min_dep, drogue_min_is_p=drogue_min_is_p, include_drogue=include_drogue),
+                _part_block(
+                    "command-25-1_1",
+                    istg=0,
+                    y=10.0,
+                    links=[part_uid, "solarPanelSP10L_201", "mediumDishAntenna_202"],
+                    modules=[("ModuleCommand", {})],
+                ),
+                _chute_block(
+                    part_uid,
+                    mod_name=mod_name,
+                    role_id=role_id,
+                    min_p=min_p,
+                    dep_alt=dep_alt,
+                    b9_subtype=b9_subtype,
+                ),
                 _part_block("solarPanelSP10L_201", istg=0, y=10.0, modules=[("ModuleDeployableSolarPanel", {})]),
                 _part_block("mediumDishAntenna_202", istg=0, y=10.0),
             ]
-            if with_hs:
-                blocks.append(_part_block("HeatShield2_203", istg=0, y=9.0, modules=[("ModuleAblator", {})]))
             with tempfile.TemporaryDirectory() as tmp:
                 p = Path(tmp) / "VAB" / "Cap.craft"
                 p.parent.mkdir(parents=True)
                 p.write_text(_craft_text("Cap", blocks), encoding="utf-8")
-                return inspect_craft.analyze_craft(p, catalog=cat)
+                return inspect_craft.analyze_craft(p, body=body, catalog=cat)
 
-        # 1. Heat shield + 30,000 m drogue -> WARNING (not blocker)
-        snap_30k = _analyze_case(with_hs=True, drogue_min_dep=30000.0)
-        self.assertEqual(snap_30k.blockers, [])
-        self.assertTrue(
-            any("MinTrig = 30000 m (>= 15,000 m)" in w and "heat-shielded" in w for w in snap_30k.warnings),
-            snap_30k.warnings,
+        # 1. PRS Main configured at 0.01 atm / 1000 m on Duna -> clean (0 blockers, 0 warnings)
+        snap_duna_ok = _analyze_case("oops-prs-radial-1_200", body="Duna", role_id="Main", min_p=0.01, dep_alt=1000.0)
+        self.assertEqual(snap_duna_ok.blockers, [])
+        self.assertEqual(snap_duna_ok.warnings, [])
+        self.assertTrue(any("PRS" in line and "Main" in line and "0.01" in line for line in snap_duna_ok.parachute_lines))
+
+        # 2. PRS Main left at Kerbin default 0.04 atm on Duna -> warning to lower toward 0.01 atm (not blocker)
+        snap_duna_warn = _analyze_case("oops-prs-radial-1_200", body="Duna", role_id="Main", min_p=0.04, dep_alt=1000.0)
+        self.assertEqual(snap_duna_warn.blockers, [])
+        self.assertTrue(any("minAirPressureToOpen = 0.04 atm on Duna" in w for w in snap_duna_warn.warnings), snap_duna_warn.warnings)
+
+        # 3. PRS Main set > 0.04 atm on Duna -> BLOCKER
+        snap_duna_hi = _analyze_case("oops-prs-radial-1_200", body="Duna", role_id="Main", min_p=0.06, dep_alt=1000.0)
+        self.assertTrue(any("minAirPressureToOpen = 0.06 atm" in b for b in snap_duna_hi.blockers), snap_duna_hi.blockers)
+
+        # 4. Stock ModuleParachute (clampMinAirPressure = 0.04) on Duna -> BLOCKER
+        snap_stock_duna = _analyze_case("parachuteRadial_200", body="Duna", mod_name="ModuleParachute", min_p=0.04, dep_alt=1000.0)
+        self.assertTrue(any("clampMinAirPressure = 0.04 atm" in b for b in snap_stock_duna.blockers), snap_stock_duna.blockers)
+
+        # 5. PRS Drag chute on Kerbin at 50 m -> groundOnly=True, exempt from < 400 m Kerbin warning
+        snap_drag = _analyze_case("oops-prs-radial-2_200", body="Kerbin", role_id="Drag", min_p=0.04, dep_alt=50.0, b9_subtype="Drag")
+        self.assertEqual(snap_drag.blockers, [])
+        self.assertEqual(snap_drag.warnings, [])
+        self.assertTrue(any("Drag" in line and "True" in line for line in snap_drag.parachute_lines))
+
+        # 6. PRS Main on Kerbin with deployAltitude = 300 m -> warning (< 400 m)
+        snap_low_alt = _analyze_case("oops-prs-inline-125_200", body="Kerbin", role_id="Main", min_p=0.04, dep_alt=300.0)
+        self.assertEqual(snap_low_alt.blockers, [])
+        self.assertTrue(any("deployAltitude = 300 m" in w for w in snap_low_alt.warnings), snap_low_alt.warnings)
+
+    def test_mu_parser_and_parts_recognize_module_oops_parachute(self) -> None:
+        from tools import mu_parser, parts as parts_mod
+
+        raw_cfg = (
+            "\nUrlConfig\n{\n"
+            "\tparentUrl = OOPS_Parts/Parts/parachutes/oops-prs-radial-2\n"
+            "\tPART\n\t{\n"
+            "\t\tname = oops-prs-radial-2\n"
+            "\t\ttitle = PRS-R2 'Monsoon' Heavy Radial Parachute\n"
+            "\t\tcategory = Utility\n"
+            "\t\tTechRequired = heavyLanding\n"
+            "\t\tmass = 0.42\n"
+            "\t\tcost = 1150\n"
+            "\t\tMODULE\n\t\t{\n"
+            "\t\t\tname = ModuleOOPSParachute\n"
+            "\t\t\tcanopyName = CanopyRoot\n"
+            "\t\t\troleId = Main\n"
+            "\t\t\tgroundOnly = false\n"
+            "\t\t\tclampMinAirPressure = 0.01\n"
+            "\t\t\tminAirPressureToOpen = 0.04\n"
+            "\t\t\tdeployAltitude = 1000\n"
+            "\t\t}\n"
+            "\t\tMODULE\n\t\t{\n"
+            "\t\t\tname = ModuleOOPSParachuteHousing\n"
+            "\t\t\tcanopyRootName = CanopyRoot\n"
+            "\t\t\triserStropName = RiserStrop\n"
+            "\t\t}\n"
+            "\t\tMODULE\n\t\t{\n"
+            "\t\t\tname = ModuleB9PartSwitch\n"
+            "\t\t\tmoduleID = parachuteRole\n"
+            "\t\t\tSUBTYPE\n\t\t\t{\n"
+            "\t\t\t\tname = Main\n"
+            "\t\t\t\ttransform = Canopy_Main\n"
+            "\t\t\t\tDATA\n\t\t\t\t{\n"
+            "\t\t\t\t\troleId = Main\n"
+            "\t\t\t\t\tgroundOnly = false\n"
+            "\t\t\t\t\tclampMinAirPressure = 0.01\n"
+            "\t\t\t\t}\n"
+            "\t\t\t}\n"
+            "\t\t\tSUBTYPE\n\t\t\t{\n"
+            "\t\t\t\tname = Drag\n"
+            "\t\t\t\ttransform = Canopy_Drag\n"
+            "\t\t\t\tDATA\n\t\t\t\t{\n"
+            "\t\t\t\t\troleId = Drag\n"
+            "\t\t\t\t\tgroundOnly = true\n"
+            "\t\t\t\t\tclampMinAirPressure = 0.04\n"
+            "\t\t\t\t\tdefaultDeployAltitude = 50\n"
+            "\t\t\t\t}\n"
+            "\t\t\t}\n"
+            "\t\t}\n"
+            "\t}\n}\n"
+            "\nUrlConfig\n{\n"
+            "\tparentUrl = Squad/Parts/Utility/parachuteMk2-R/parachuteMk2-R\n"
+            "\tPART\n\t{\n"
+            "\t\tname = parachuteRadial\n"
+            "\t\ttitle = Mk2-R Radial-Mount Parachute\n"
+            "\t\tcategory = Utility\n"
+            "\t\tTechRequired = survivability\n"
+            "\t\tmass = 0.1\n"
+            "\t\tcost = 400\n"
+            "\t\tMODULE\n\t\t{\n"
+            "\t\t\tname = ModuleParachute\n"
+            "\t\t\tcanopyName = B_ParachuteRoot\n"
+            "\t\t\tminAirPressureToOpen = 0.04\n"
+            "\t\t\tdeployAltitude = 1000\n"
+            "\t\t}\n"
+            "\t}\n}\n"
         )
 
-        # 2. Heat shield + 15,000 m boundary drogue -> WARNING
-        snap_15k = _analyze_case(with_hs=True, drogue_min_dep=15000.0)
-        self.assertTrue(any("MinTrig = 15000 m (>= 15,000 m)" in w for w in snap_15k.warnings), snap_15k.warnings)
+        # 1. tools/parts.py recognizes ModuleOOPSParachute, B9 parachuteRole DATA, and stock ModuleParachute
+        parsed_parts = parts_mod._parse_parts(raw_cfg)
+        prs_spec = parsed_parts["oops-prs-radial-2"]
+        self.assertTrue(prs_spec["is_parachute"])
+        self.assertNotIn("is_realchute", prs_spec)
+        self.assertTrue(prs_spec["parachute"]["is_oops"])
+        self.assertEqual(prs_spec["parachute"]["clamp_min_pressure"], 0.01)
+        self.assertTrue(prs_spec["parachute"]["roles"]["drag"]["ground_only"])
+        self.assertEqual(prs_spec["parachute"]["roles"]["drag"]["default_deploy_alt"], 50.0)
+        stock_spec = parsed_parts["parachuteradial"]
+        self.assertTrue(stock_spec["is_parachute"])
+        self.assertFalse(stock_spec["parachute"]["is_oops"])
 
-        # 3. Heat shield + 12,000 m drogue -> NO high-alt warning
-        snap_12k = _analyze_case(with_hs=True, drogue_min_dep=12000.0)
-        self.assertFalse(any(">= 15,000 m" in w for w in snap_12k.warnings), snap_12k.warnings)
+        # 2. tools/mu_parser.py records canopyName/riserStropName in depth_masks & sets is_parachute
+        mu_parts = mu_parser._parse_config_cache_parts(raw_cfg)
+        prs_hints = mu_parts["oops-prs-radial-2"]["module_hints"]
+        self.assertTrue(prs_hints["is_parachute"])
+        self.assertIn("CanopyRoot", prs_hints["depth_masks"])
+        self.assertIn("RiserStrop", prs_hints["depth_masks"])
+        stock_hints = mu_parts["parachuteradial"]["module_hints"]
+        self.assertTrue(stock_hints["is_parachute"])
+        self.assertIn("B_ParachuteRoot", stock_hints["depth_masks"])
 
-        # 4. Heat shield + pressure-triggered drogue -> NO high-alt warning
-        snap_p = _analyze_case(with_hs=True, drogue_min_dep=30000.0, drogue_min_is_p=True)
-        self.assertFalse(any(">= 15,000 m" in w for w in snap_p.warnings), snap_p.warnings)
-
-        # 5. No heat shield + 30,000 m drogue -> NO high-alt warning
-        snap_no_hs = _analyze_case(with_hs=False, drogue_min_dep=30000.0)
-        self.assertFalse(any(">= 15,000 m" in w for w in snap_no_hs.warnings), snap_no_hs.warnings)
-
-        # 6. Heat shield + main-only (900 m) -> NO high-alt warning
-        snap_main = _analyze_case(with_hs=True, drogue_min_dep=30000.0, include_drogue=False)
-        self.assertFalse(any(">= 15,000 m" in w for w in snap_main.warnings), snap_main.warnings)
+        # 3. _should_skip_node skips Icon_Hidden only when skip_icon_hidden=True (parachute parts)
+        icon_hidden_node = mu_parser.MuNode(name="RiserStrop", tag="Icon_Hidden", layer=0)
+        self.assertFalse(mu_parser._should_skip_node(icon_hidden_node, set(), [], skip_icon_hidden=False))
+        self.assertTrue(mu_parser._should_skip_node(icon_hidden_node, set(), [], skip_icon_hidden=True))
 
     def test_load_catalog_optional_returns_none_when_missing(self) -> None:
         orig_cat = inspect_craft._OPTIONAL_CATALOG

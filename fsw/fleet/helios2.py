@@ -224,7 +224,7 @@ class Helios2:
     SERVICE_BAY_PART: str = "mk4servicebay-1"
     SOLAR_PANEL_PART: str = "solarPanelSP10L"
     DISH_PART: str = "mediumDishAntenna"
-    DRAG_CHUTE_PARTS: tuple[str, ...] = ("RC.radial",)
+    DRAG_CHUTE_PARTS: tuple[str, ...] = ("oops-prs-radial-2",)
     TAIL_STRIKE_DEG: float = 14.6
     HEAVY_MASS_T: float = 160.0
 

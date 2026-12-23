@@ -1170,57 +1170,66 @@ def _is_drag_chute(chute) -> bool:
     part_name = str(getattr(part, "name", "") or "").lower()
     part_title = str(getattr(part, "title", "") or "").lower()
     modules = list(getattr(part, "modules", ()) or ())
-    # Prefer RealChuteModule (authoritative flight controller) over ProceduralChute when present.
-    rc_mods = [m for m in modules if getattr(m, "name", "") == "RealChuteModule"]
-    if not rc_mods:
-        rc_mods = [m for m in modules if getattr(m, "name", "") == "ProceduralChute"]
+    oops_mods = [m for m in modules if getattr(m, "name", "") == "ModuleOOPSParachute"]
 
-    if rc_mods:
-        saw_main_or_dual = False
-        saw_drag_or_drogue = False
-        for mod in rc_mods:
+    if oops_mods:
+        for mod in oops_mods:
             for fld in getattr(mod, "field_list", ()) or ():
                 fname = str(getattr(fld, "name", "") or "").lower()
                 fgui = str(getattr(fld, "gui_name", "") or "").lower()
                 fval = str(getattr(fld, "value", "") or "").strip().lower()
-                if "deployonground" in fname or "deploy on ground" in fgui:
+                if fname == "roleid" or fgui == "role":
+                    if fval == "drag":
+                        return True
+                if fname == "groundonly" or fgui == "ground only":
                     if fval == "true" or getattr(fld, "bool_value", False) is True:
                         return True
-                if any(k in fname or k in fgui for k in ("case", "type", "gui", "preset", "chute", "mode")):
-                    if "dual" in fval or "main" in fval:
-                        saw_main_or_dual = True
-                    if "drag" in fval or "drogue" in fval:
-                        saw_drag_or_drogue = True
-            cfg = str(getattr(mod, "config", "") or "").lower()
-            if cfg:
-                if "deployonground = true" in cfg:
+            cfg = getattr(mod, "config", None)
+            if cfg is not None:
+                get_val = getattr(cfg, "get_value", None)
+                if callable(get_val):
+                    try:
+                        if str(get_val("roleId") or "").strip().lower() == "drag":
+                            return True
+                        if str(get_val("groundOnly") or "").strip().lower() == "true":
+                            return True
+                    except Exception:
+                        pass
+                elif isinstance(cfg, str) and cfg.strip():
+                    for raw_line in cfg.splitlines():
+                        key, sep, val = raw_line.partition("=")
+                        if not sep:
+                            continue
+                        kl = key.strip().lower()
+                        vl = val.strip().lower()
+                        if (kl == "roleid" and vl == "drag") or (kl == "groundonly" and vl == "true"):
+                            return True
+        for mod in modules:
+            if getattr(mod, "name", "") != "ModuleB9PartSwitch":
+                continue
+            cfg = getattr(mod, "config", None)
+            if isinstance(cfg, str) and cfg.strip():
+                mod_id = ""
+                cur_sub = ""
+                for raw_line in cfg.splitlines():
+                    key, sep, val = raw_line.partition("=")
+                    if not sep:
+                        continue
+                    kl = key.strip().lower()
+                    vl = val.strip().lower()
+                    if kl == "moduleid":
+                        mod_id = vl
+                    elif kl == "currentsubtype":
+                        cur_sub = vl
+                if mod_id == "parachuterole" and cur_sub == "drag":
                     return True
-                if "typeid = 0" in cfg or "casename = main" in cfg or "casename = dual" in cfg:
-                    saw_main_or_dual = True
-                if (
-                    "casename = drag" in cfg
-                    or "casename = drogue" in cfg
-                    or "typeid = 1" in cfg
-                    or "typeid = 2" in cfg
-                    or "chutetexture = drag" in cfg
-                    or "chutetexture = drogue" in cfg
-                ):
-                    saw_drag_or_drogue = True
-            for ev in getattr(mod, "event_list", ()) or ():
-                egui = str(getattr(ev, "gui_name", "") or "").lower()
-                if "drag" in egui or "drogue" in egui:
-                    saw_drag_or_drogue = True
-        if saw_drag_or_drogue and not saw_main_or_dual:
-            return True
-        if ("drag" in part_name or "drogue" in part_name or "drag" in part_title or "drogue" in part_title) and not saw_main_or_dual:
-            return True
         return False
 
     return ("drogue" in part_name) or ("drag" in part_name) or ("drogue" in part_title) or ("drag" in part_title)
 
 
 def _norm_part_name(name: str) -> str:
-    """Normalize KSP part names case-insensitively across `.` and `_` variants (e.g. `RC.radial` == `RC_radial`)."""
+    """Normalize KSP part names case-insensitively across `.` and `_` variants (e.g. `mk1pod.v2` == `mk1pod_v2`)."""
     return name.strip().lower().replace(".", "_")
 
 
@@ -1254,35 +1263,12 @@ def _deploy_drag_chutes(vessel, *, part_names: tuple[str, ...] | None = None) ->
             if getattr(chute, "deployed", False):
                 already_deployed += 1
                 continue
-            is_rc = any(getattr(m, "name", "") == "RealChuteModule" for m in (getattr(chute.part, "modules", ()) or ()))
             triggered = False
             try:
                 chute.deploy()
                 triggered = True
             except Exception as exc:
                 log.warning("Drag chute deploy() failed on %s: %s", getattr(chute.part, "title", "?"), exc)
-            if is_rc and not (getattr(chute, "deployed", False) or getattr(chute, "armed", False)):
-                for mod in getattr(chute.part, "modules", ()) or ():
-                    if getattr(mod, "name", "") != "RealChuteModule":
-                        continue
-                    for ev in getattr(mod, "event_list", ()) or ():
-                        if getattr(ev, "name", "") == "GUIDeploy" and getattr(ev, "active", False):
-                            try:
-                                ev.trigger()
-                                triggered = True
-                                break
-                            except Exception:
-                                pass
-                    if triggered and (getattr(chute, "deployed", False) or getattr(chute, "armed", False)):
-                        break
-                    for act in getattr(mod, "action_list", ()) or ():
-                        if getattr(act, "name", "") == "ActionDeploy":
-                            try:
-                                act.activated = True
-                                triggered = True
-                                break
-                            except Exception:
-                                pass
             if triggered:
                 deployed += 1
         except Exception:

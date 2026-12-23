@@ -1093,13 +1093,11 @@ class Craft:
         self,
         *,
         part_name: str | None = None,
-        skip_high_alt_triggers: bool = False,
     ) -> int:
-        """Arm stock/RealChute parachutes on the active vessel (optionally filtered by `part_name` & high-alt skip)."""
+        """Arm stock or OOPS parachutes on the active vessel (optionally filtered by `part_name`)."""
         return _arm_parachutes(
             self.ctx,
             part_name=part_name,
-            skip_high_alt_triggers=skip_high_alt_triggers,
         )
 
     def lock_sas_retrograde(self, settle_s: float = 4.0, retract_antennas: bool = True) -> None:
@@ -1107,7 +1105,7 @@ class Craft:
         _lock_sas_retrograde(self.ctx, settle_s=settle_s, retract_antennas=retract_antennas)
 
     def reenter_and_land(self, collect_science: bool = True, arm_chutes_alt_km: float = 15.0) -> Outcome:
-        """Monitor atmospheric reentry, arm stock/RealChute parachutes (< 450 m/s), manage safe physics warp, and wait for touchdown."""
+        """Monitor atmospheric reentry, arm stock/OOPS parachutes (< 450 m/s), manage safe physics warp, and wait for touchdown."""
         _reenter_and_land(self.ctx, collect_science=collect_science, arm_chutes_alt_km=arm_chutes_alt_km)
         return Ok(detail=self.ctx.vessel.situation.name)
 

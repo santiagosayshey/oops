@@ -195,135 +195,48 @@ class TestReentry(unittest.TestCase):
         cut_chute.arm.assert_not_called()
         fresh_chute.arm.assert_called_once()
 
-    def test_arm_parachutes_skips_high_alt_realchute_and_keeps_low_alt_and_stock(self) -> None:
+    def test_arm_parachutes_arms_stock_and_oops_chutes_and_filters_by_part_name(self) -> None:
         ctx = _make_ctx()
 
-        def _cfg_node(canopies: list[dict[str, str]]) -> SimpleNamespace:
-            nodes = [
-                SimpleNamespace(
-                    name="PARACHUTE",
-                    values=c,
-                    get_value=lambda k, _c=c: _c.get(k),
-                )
-                for c in canopies
-            ]
-            return SimpleNamespace(find_nodes=lambda n: nodes if n == "PARACHUTE" else [])
-
-        # 1. Dual RealChute (Main 900 m + Drogue 30,000 m) -> high-alt trigger detected & skipped when flag=True
-        rc_dual = MagicMock(state=SimpleNamespace(name="stowed"), armed=False, deployed=False)
-        rc_dual.part = SimpleNamespace(
-            name="RC.stack",
-            title="RealChute Dual",
-            modules=[
-                SimpleNamespace(
-                    name="RealChuteModule",
-                    field_list=[],
-                    action_list=[],
-                    event_list=[],
-                    config=_cfg_node(
-                        [
-                            {"minIsPressure": "False", "minDeployment": "900"},
-                            {"minIsPressure": "False", "minDeployment": "30000"},
-                        ]
-                    ),
-                )
-            ],
+        prs_inline = MagicMock(state=SimpleNamespace(name="stowed"), armed=False, deployed=False)
+        prs_inline.part = SimpleNamespace(
+            name="oops-prs-inline-125",
+            title="PRS-I12 'Alize' Inline Parachute (1.25m)",
+            modules=[SimpleNamespace(name="ModuleOOPSParachute")],
         )
-        rc_dual.deploy.side_effect = lambda: setattr(rc_dual, "armed", True)
+        prs_inline.arm.side_effect = lambda: setattr(prs_inline, "armed", True)
 
-        # 2. Boundary RealChute string config at 15,000 m -> high-alt trigger detected
-        rc_15k = MagicMock(state=SimpleNamespace(name="stowed"), armed=False, deployed=False)
-        rc_15k.part = SimpleNamespace(
-            name="RC.radial",
-            title="RealChute 15km",
-            modules=[
-                SimpleNamespace(
-                    name="RealChuteModule",
-                    field_list=[],
-                    action_list=[],
-                    event_list=[],
-                    config="PARACHUTE { minIsPressure = False\n minDeployment = 15000 }",
-                )
-            ],
+        prs_radial = MagicMock(state=SimpleNamespace(name="stowed"), armed=False, deployed=False)
+        prs_radial.part = SimpleNamespace(
+            name="oops-prs-radial-1",
+            title="PRS-R1 'Levante' Compact Radial Parachute",
+            modules=[SimpleNamespace(name="ModuleOOPSParachute")],
         )
+        prs_radial.arm.side_effect = lambda: setattr(prs_radial, "armed", True)
 
-        # 3. Low-altitude RealChute main canopy (2,500 m < 15,000 m) -> safe to pre-arm
-        rc_low = MagicMock(state=SimpleNamespace(name="stowed"), armed=False, deployed=False)
-        rc_low.part = SimpleNamespace(
-            name="RC.cone",
-            title="RealChute Low Main",
-            modules=[
-                SimpleNamespace(
-                    name="RealChuteModule",
-                    field_list=[],
-                    action_list=[],
-                    event_list=[],
-                    config=_cfg_node([{"minIsPressure": "False", "minDeployment": "2500"}]),
-                )
-            ],
-        )
-        rc_low.deploy.side_effect = lambda: setattr(rc_low, "armed", True)
-
-        # 4. Pressure-triggered RealChute (minIsPressure=True even with stale minDeployment=30000) -> safe
-        rc_press = MagicMock(state=SimpleNamespace(name="stowed"), armed=False, deployed=False)
-        rc_press.part = SimpleNamespace(
-            name="RC.cone",
-            title="RealChute Pressure",
-            modules=[
-                SimpleNamespace(
-                    name="RealChuteModule",
-                    field_list=[],
-                    action_list=[],
-                    event_list=[],
-                    config=_cfg_node([{"minIsPressure": "True", "minDeployment": "30000"}]),
-                )
-            ],
-        )
-        rc_press.deploy.side_effect = lambda: setattr(rc_press, "armed", True)
-
-        # 5. ProceduralChute reports Drogue canopy without readable minDeployment -> conservatively skipped
-        rc_proc_drogue = MagicMock(state=SimpleNamespace(name="stowed"), armed=False, deployed=False)
-        rc_proc_drogue.part = SimpleNamespace(
-            name="RC.stack",
-            title="RealChute Proc Drogue",
-            modules=[
-                SimpleNamespace(name="RealChuteModule", field_list=[], action_list=[], event_list=[], config=None),
-                SimpleNamespace(
-                    name="ProceduralChute",
-                    field_list=[SimpleNamespace(name="currentCanopies", gui_name="Canopies", value="Main chute, Drogue chute")],
-                ),
-            ],
-        )
-
-        # 6. Stock parachute -> never flagged as high-alt RealChute
         stock_chute = MagicMock(state=SimpleNamespace(name="stowed"), armed=False, deployed=False)
         stock_chute.part = SimpleNamespace(name="parachuteSingle", title="Mk16", modules=[])
         stock_chute.arm.side_effect = lambda: setattr(stock_chute, "armed", True)
 
-        self.assertTrue(reentry._has_high_alt_realchute_trigger(rc_dual))
-        self.assertTrue(reentry._has_high_alt_realchute_trigger(rc_15k))
-        self.assertFalse(reentry._has_high_alt_realchute_trigger(rc_low))
-        self.assertFalse(reentry._has_high_alt_realchute_trigger(rc_press))
-        self.assertTrue(reentry._has_high_alt_realchute_trigger(rc_proc_drogue))
-        self.assertFalse(reentry._has_high_alt_realchute_trigger(stock_chute))
+        cut_chute = MagicMock(state=SimpleNamespace(name="cut"), armed=False, deployed=False)
+        cut_chute.part = SimpleNamespace(name="oops-prs-radial-1", title="Cut PRS", modules=[])
 
-        ctx.vessel.parts.parachutes = [rc_dual, rc_15k, rc_low, rc_press, rc_proc_drogue, stock_chute]
-        with patch("fsw.reentry.time.sleep", return_value=None):
-            armed_pre = reentry.arm_parachutes(ctx, skip_high_alt_triggers=True)
-        self.assertEqual(armed_pre, 3)
-        rc_dual.deploy.assert_not_called()
-        rc_15k.deploy.assert_not_called()
-        rc_proc_drogue.deploy.assert_not_called()
-        rc_low.deploy.assert_called_once()
-        rc_press.deploy.assert_called_once()
+        ctx.vessel.parts.parachutes = [prs_inline, prs_radial, stock_chute, cut_chute]
+        # Filtered arm only touches matching non-cut chutes
+        armed_filtered = reentry.arm_parachutes(ctx, part_name="oops-prs-radial-1")
+        self.assertEqual(armed_filtered, 1)
+        prs_radial.arm.assert_called_once()
+        prs_inline.arm.assert_not_called()
+        stock_chute.arm.assert_not_called()
+        cut_chute.arm.assert_not_called()
+
+        # Unfiltered arm arms remaining stowed chutes and counts already-armed without re-arming
+        armed_all = reentry.arm_parachutes(ctx)
+        self.assertEqual(armed_all, 3)
+        prs_radial.arm.assert_called_once()
+        prs_inline.arm.assert_called_once()
         stock_chute.arm.assert_called_once()
-
-        # Without skip_high_alt_triggers (e.g. reenter_and_land below 15 km & 450 m/s), rc_dual arms normally
-        ctx.vessel.parts.parachutes = [rc_dual]
-        with patch("fsw.reentry.time.sleep", return_value=None):
-            armed_low = reentry.arm_parachutes(ctx, skip_high_alt_triggers=False)
-        self.assertEqual(armed_low, 1)
-        rc_dual.deploy.assert_called_once()
+        cut_chute.arm.assert_not_called()
 
     @patch("fsw.reentry.time.sleep", return_value=None)
     @patch("fsw.reentry.execute_next_node")
@@ -638,12 +551,14 @@ class TestReentry(unittest.TestCase):
         _mock_sleep: MagicMock,
         _mock_jingle: MagicMock,
     ) -> None:
-        # RealChute body-aware deploy altitudes
-        rc_chute = MagicMock()
-        rc_chute.part.modules = [SimpleNamespace(name="RealChuteModule")]
-        self.assertEqual(reentry._deploy_altitude_m(rc_chute, body_name="Duna"), 1500.0)
-        self.assertEqual(reentry._deploy_altitude_m(rc_chute, body_name="Kerbin"), 2600.0)
-        self.assertEqual(reentry._deploy_altitude_m(rc_chute, body_name="Eve"), 3000.0)
+        # Stock / ModuleOOPSParachute deploy_altitude reads directly, with body-aware fallback on RPC error
+        prs_chute = SimpleNamespace(deploy_altitude=1200.0)
+        self.assertEqual(reentry._deploy_altitude_m(prs_chute, body_name="Duna"), 1200.0)
+        bad_chute = MagicMock()
+        type(bad_chute).deploy_altitude = property(lambda _self: (_ for _ in ()).throw(RuntimeError("rpc")))
+        self.assertEqual(reentry._deploy_altitude_m(bad_chute, body_name="Duna"), 1500.0)
+        self.assertEqual(reentry._deploy_altitude_m(bad_chute, body_name="Kerbin"), 2600.0)
+        self.assertEqual(reentry._deploy_altitude_m(bad_chute, body_name="Eve"), 3000.0)
 
         cases = [
             # (body_name, atmo_m, samples[(alt_m, spd_ms, sit)], expected_warp_calls)
@@ -2126,19 +2041,19 @@ class TestLandingChuteTrigger(unittest.TestCase):
         lg.status = "Braking burn"
         lg.land_at_target.side_effect = lambda: setattr(lg, "enabled", True)
 
-        rc_mod = SimpleNamespace(name="RealChuteModule", action_list=[], event_list=[])
+        prs_mod = SimpleNamespace(name="ModuleOOPSParachute", action_list=[], event_list=[])
 
-        rc1 = MagicMock()
-        rc1.state = SimpleNamespace(name="stowed")
-        rc1.armed = False
-        rc1.deployed = False
-        rc1.part = SimpleNamespace(name="RC.radial", title="RealChute Radial 1", modules=[rc_mod])
+        prs1 = MagicMock()
+        prs1.state = SimpleNamespace(name="stowed")
+        prs1.armed = False
+        prs1.deployed = False
+        prs1.part = SimpleNamespace(name="oops-prs-radial-1", title="PRS-R1 Levante 1", modules=[prs_mod])
 
-        rc2 = MagicMock()
-        rc2.state = SimpleNamespace(name="stowed")
-        rc2.armed = False
-        rc2.deployed = False
-        rc2.part = SimpleNamespace(name="RC.radial", title="RealChute Radial 2", modules=[rc_mod])
+        prs2 = MagicMock()
+        prs2.state = SimpleNamespace(name="stowed")
+        prs2.armed = False
+        prs2.deployed = False
+        prs2.part = SimpleNamespace(name="oops-prs-radial-1", title="PRS-R1 Levante 2", modules=[prs_mod])
 
         kerbin_chute = MagicMock()
         kerbin_chute.state = SimpleNamespace(name="stowed")
@@ -2146,31 +2061,31 @@ class TestLandingChuteTrigger(unittest.TestCase):
         kerbin_chute.deployed = False
         kerbin_chute.part = SimpleNamespace(name="parachuteSingle", title="Mk16 Parachute", modules=[])
 
-        # First arm attempt arms only rc1 (forcing retry after 2.0 s); second attempt arms rc2.
-        rc1_calls = {"n": 0}
-        rc2_calls = {"n": 0}
+        # First arm attempt arms only prs1 (forcing retry after 2.0 s); second attempt arms prs2.
+        prs1_calls = {"n": 0}
+        prs2_calls = {"n": 0}
 
-        def _deploy_rc1() -> None:
-            rc1_calls["n"] += 1
-            rc1.armed = True
+        def _arm_prs1() -> None:
+            prs1_calls["n"] += 1
+            prs1.armed = True
 
-        def _deploy_rc2() -> None:
-            rc2_calls["n"] += 1
-            if rc2_calls["n"] >= 2:
-                rc2.armed = True
+        def _arm_prs2() -> None:
+            prs2_calls["n"] += 1
+            if prs2_calls["n"] >= 2:
+                prs2.armed = True
 
-        rc1.deploy.side_effect = _deploy_rc1
-        rc2.deploy.side_effect = _deploy_rc2
-        v.parts.parachutes = [rc1, rc2, kerbin_chute]
+        prs1.arm.side_effect = _arm_prs1
+        prs2.arm.side_effect = _arm_prs2
+        v.parts.parachutes = [prs1, prs2, kerbin_chute]
 
         # Sequence of ticks: (mono_t, alt_m, radar_m, speed, vspd, sit)
         ticks = [
             (10.0, 15_000.0, 14_000.0, 380.0, -90.0, "flying"),   # too high (> 12 km) -> skip
             (10.5, 11_000.0, 10_000.0, 520.0, -90.0, "flying"),   # too fast (>= 450 m/s) -> skip
             (11.0, 10_500.0, 9_500.0, 300.0, +5.0, "flying"),     # climbing (vspd >= 0) -> skip
-            (11.5, 10_000.0, 9_000.0, 390.0, -80.0, "flying"),    # PASS -> attempt #1 (arms rc1, rc2 still stowed)
+            (11.5, 10_000.0, 9_000.0, 390.0, -80.0, "flying"),    # PASS -> attempt #1 (arms prs1, prs2 still stowed)
             (12.5, 9_000.0, 8_000.0, 350.0, -70.0, "flying"),     # < 2.0 s since attempt #1 -> throttled
-            (14.0, 7_500.0, 6_500.0, 280.0, -60.0, "flying"),     # >= 2.0 s -> attempt #2 (arms rc2; now all armed)
+            (14.0, 7_500.0, 6_500.0, 280.0, -60.0, "flying"),     # >= 2.0 s -> attempt #2 (arms prs2; now all armed)
             (17.0, 4_000.0, 3_000.0, 140.0, -40.0, "flying"),     # already armed -> must NOT call arm_parachutes again
             (20.0, 1_000.0, 0.0, 0.0, 0.0, "landed"),             # touchdown
         ]
@@ -2220,16 +2135,16 @@ class TestLandingChuteTrigger(unittest.TestCase):
                 lon=89.70,
                 touchdown_speed=1.0,
                 wait_comms=False,
-                chute_part="RC.radial",
+                chute_part="oops-prs-radial-1",
                 chute_max_alt_km=12.0,
                 chute_max_speed_ms=450.0,
             )
 
         self.assertIsInstance(res, Ok)
         self.assertFalse(lg.deploy_chutes)
-        self.assertEqual(arm_calls, ["RC.radial", "RC.radial"])
-        self.assertTrue(rc1.armed)
-        self.assertTrue(rc2.armed)
+        self.assertEqual(arm_calls, ["oops-prs-radial-1", "oops-prs-radial-1"])
+        self.assertTrue(prs1.armed)
+        self.assertTrue(prs2.armed)
         # Kerbin parachuteSingle must NEVER be armed or deployed during Duna landing.
         kerbin_chute.arm.assert_not_called()
         kerbin_chute.deploy.assert_not_called()

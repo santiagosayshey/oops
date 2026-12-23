@@ -43,7 +43,7 @@ COMPANION_OR_LIBRARY_IDS = {
 CATEGORIES: tuple[tuple[str, set[str]], ...] = (
     (
         "Automation, Flight & Telemetry",
-        {"kRPC", "MechJeb2", "KerbalEngineerRedux", "SCANsat", "RasterPropMonitor", "RealChute", "RealChuteForStock", "Trajectories"},
+        {"kRPC", "MechJeb2", "KerbalEngineerRedux", "SCANsat", "RasterPropMonitor", "Trajectories"},
     ),
     (
         "Visuals & Audio",

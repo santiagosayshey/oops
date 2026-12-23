@@ -2650,16 +2650,31 @@ def run_self_test(dist_dir: Path) -> int:
             assert resp.status == 200 and html_len > 10000
         print(f"[OK] /api/draft/daedalus_1/svg2d -> {html_len:,} bytes HTML")
 
+        # Verify OOPS PRS parachutes hide stowed canopies & riser strops cleanly
+        for prs_part in ("oops-prs-inline-0625", "oops-prs-inline-125", "oops-prs-radial-1", "oops-prs-radial-2"):
+            m = _get_json(f"/api/mesh/{urllib.parse.quote(prs_part)}")
+            if m.get("fallback"):
+                errors.append(f"PRS parachute mesh fallback: {prs_part}")
+            sm_names = [sm["name"] for sm in m.get("submeshes", [])]
+            if not sm_names:
+                errors.append(f"PRS parachute emitted 0 submeshes: {prs_part}")
+            leaked = [n for n in sm_names if "canopy_" in n.lower() or "riserlines_" in n.lower() or n == "RiserStrop"]
+            if leaked:
+                errors.append(f"PRS parachute leaked stowed canopy/strop submeshes on {prs_part}: {leaked}")
+        print("[OK] OOPS PRS parachutes stowed mesh & canopy/strop hide checks (4/4 parts)")
+
         # Verify crafts listing + live parsing on real VAB & SPH crafts
         crafts_res = _get_json("/api/crafts")
         crafts = crafts_res["crafts"]
         print(f"[OK] /api/crafts -> {len(crafts)} saved craft(s)")
 
         test_targets = [
-            ("VAB", "Ares 1"),
-            ("VAB", "Hestia Expedition 4"),
+            ("VAB", "Ares 3"),
+            ("VAB", "Artemis 2"),
+            ("VAB", "Athena 3"),
             ("VAB", "Cadmus Minmus"),
-            ("VAB", "Orion 1"),
+            ("VAB", "Phoebe 2"),
+            ("SPH", "Helios 2"),
             ("SPH", "Vigilance 1"),
         ]
         for ed, cname in test_targets:
@@ -2674,44 +2689,41 @@ def run_self_test(dist_dir: Path) -> int:
                     ok_u += 1
                 else:
                     errors.append(f"{ed}/{cname} mesh fallback: {pn}")
-            if cname == "Ares 1":
+            if cname == "Ares 3":
                 f2 = [p for p in cparts if p["part_name"] == "fairingSize2"]
                 if not f2 or not f2[0].get("procedural_meshes") or f2[0]["show_truss"]:
-                    errors.append("Ares 1 fairingSize2 missing procedural_meshes or truss not hidden")
+                    errors.append("Ares 3 fairingSize2 missing procedural_meshes or truss not hidden")
                 am = cdata.get("aero_model") or {}
                 ares_engs = [e["part_name"] for e in am.get("engines", [])]
                 if ares_engs != ["cryoengine-allosaur-1"]:
-                    errors.append(f"Ares 1 aero_model.engines expected ['cryoengine-allosaur-1'], got {ares_engs}")
+                    errors.append(f"Ares 3 aero_model.engines expected ['cryoengine-allosaur-1'], got {ares_engs}")
                 clamp_count = sum(1 for p in cparts if "launchclamp" in p["part_name"].lower())
                 if len(am.get("mass_points", [])) > len(cparts) - clamp_count:
-                    errors.append("Ares 1 launchClamp1 not excluded from aero_model.mass_points")
+                    errors.append("Ares 3 launchClamp1 not excluded from aero_model.mass_points")
                 if len(am.get("drag_bodies", [])) > len(cparts) - clamp_count:
-                    errors.append("Ares 1 launchClamp1 not excluded from aero_model.drag_bodies")
-            elif cname == "Hestia Expedition 4":
+                    errors.append("Ares 3 launchClamp1 not excluded from aero_model.drag_bodies")
+            elif cname == "Artemis 2":
                 poodles = [p for p in cparts if p["part_name"] == "liquidEngine2-2_v2"]
                 if not poodles or poodles[0].get("variant_name") != "SingleBell" or not poodles[0]["show_shroud"]:
-                    errors.append("Hestia Expedition 4 Poodle variant/shroud check failed")
+                    errors.append("Artemis 2 Poodle variant/shroud check failed")
+            elif cname == "Athena 3":
+                hs = [p for p in cparts if p["part_name"] == "HeatShield2"]
+                if not hs or hs[0]["role"] == "wing":
+                    errors.append(f"Athena 3 HeatShield2 misclassified as role={hs[0]['role'] if hs else None}")
+                if cdata["metrics"]["static_margin_m"] is not None:
+                    errors.append(f"Athena 3 metrics.static_margin_m expected None, got {cdata['metrics']['static_margin_m']}")
                 am = cdata.get("aero_model") or {}
-                hestia_engs = [e["part_name"] for e in am.get("engines", [])]
-                if hestia_engs != ["cryoengine-allosaur-1"]:
-                    errors.append(f"Hestia Expedition 4 aero_model.engines expected ['cryoengine-allosaur-1'], got {hestia_engs}")
+                a3_eval = evaluate_aero(am, "kerbin", 0.0, 120.0, 4.0)
+                if a3_eval["stability"]["rating"] != "N/A" or a3_eval["stability"]["static_margin_m"] is not None:
+                    errors.append(f"Athena 3 expected aero stability rating='N/A' and margin=None, got {a3_eval['stability']}")
             elif cname == "Cadmus Minmus":
                 f2 = [p for p in cparts if p["part_name"] == "fairingSize2"]
                 if not f2 or not f2[0].get("procedural_meshes") or not f2[0]["show_truss"]:
                     errors.append("Cadmus Minmus fairingSize2 procedural_meshes or active truss check failed")
-            elif cname == "Orion 1":
-                hs = [p for p in cparts if p["part_name"] == "HeatShield2"]
-                if not hs or hs[0]["role"] == "wing":
-                    errors.append(f"Orion 1 HeatShield2 misclassified as role={hs[0]['role'] if hs else None}")
-                if cdata["metrics"]["static_margin_m"] is not None:
-                    errors.append(f"Orion 1 metrics.static_margin_m expected None, got {cdata['metrics']['static_margin_m']}")
-                am = cdata.get("aero_model") or {}
-                o1_eval = evaluate_aero(am, "kerbin", 0.0, 120.0, 4.0)
-                if o1_eval["stability"]["rating"] != "N/A" or o1_eval["stability"]["static_margin_m"] is not None:
-                    errors.append(f"Orion 1 expected aero stability rating='N/A' and margin=None, got {o1_eval['stability']}")
-                o1_struts = [p for p in cparts if p["part_name"] == "strutConnector"]
-                if len(o1_struts) != 4 or not all(p.get("strut_target") for p in o1_struts):
-                    errors.append(f"Orion 1 expected 4 struts with strut_target, got {len(o1_struts)}")
+            elif cname == "Phoebe 2":
+                p2_struts = [p for p in cparts if p["part_name"] == "strutConnector"]
+                if len(p2_struts) != 4 or not all(p.get("strut_target") for p in p2_struts):
+                    errors.append(f"Phoebe 2 expected 4 struts with strut_target, got {len(p2_struts)}")
             elif cname == "Vigilance 1":
                 am = cdata.get("aero_model") or {}
                 vig_eval = evaluate_aero(am, "kerbin", 0.0, 30.0, 0.0)
