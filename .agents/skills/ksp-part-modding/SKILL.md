@@ -1,57 +1,111 @@
 ---
 name: ksp-part-modding
 description: >-
-  Phased pipeline for designing, modeling, shading, baking, and exporting bespoke
-  KSP .mu part mods in Blender 4.2 LTS + io_object_mu for the OOPS career save.
-  Load whenever creating custom KSP parts, parametric multi-size hardware families,
-  or Blender-to-KSP visual look-dev and texture bakes.
+  Phased multi-model pipeline for designing, modeling, shading, baking, and
+  exporting ReStock-calibrated bespoke KSP .mu part mods (Gemini Orchestrator +
+  Nano Banana concepts + live-monitored headless claude-opus-5-6 via
+  tools/claude_worker.py + independent Gemini Photo Analyst & Craft Studio QA).
+  Load whenever creating custom KSP parts, parametric multi-size hardware
+  families, or Blender-to-KSP visual look-dev and texture bakes.
 ---
 
-# OOPS Custom KSP Part Mod Pipeline
+# OOPS Custom KSP Part Mod Pipeline (ReStock-First Multi-Model)
 
-Standard 5-phase gated workflow for building native KSP `.mu` part packs (`GameData/OOPS_Parts/`) without touching Unity Editor. Never skip straight to `.mu` export — lock silhouette, 3D kinematics, and PBR look-dev before baking textures or writing part configs.
+Standard gated workflow for building native KSP `.mu` part packs (`GameData/OOPS_Parts/`) without touching Unity Editor. Never skip straight to `.mu` export or deploy unverified assets into live `GameData/` — lock ReStock references, silhouette, 3D kinematics, PBR parity, and `.mu` round-trip verification first.
 
 ---
 
-## 5-Phase Gated Workflow
+## Multi-Model Ownership & Separation of Duties
+
+| Role | Agent / Tool | Responsibility |
+|---|---|---|
+| **Orchestrator & Release Gate** | **Gemini Main** | Scope, Phase 0 spec & `B9PartSwitch` consolidation plan, ReStock reference extraction, launching/monitoring `tools/claude_worker.py`, independent QA gates, live `GameData/OOPS_Parts/` install (ONLY after QA passes), Craft Studio `/studio` sign-off, and git commits |
+| **Concept Artist** | `image-generator` (**Nano Banana**) | Phase 0 orthographic + 3/4 hero concept sheets in `mods/OOPS_Parts/<family>/renders/` |
+| **3D Geometry, Look-Dev & Export Builder** | **`claude-opus-5-6`** via `tools/claude_worker.py` (`CLAUDE.md` auto-loaded) | Phases 1–4 pure-Python `kinematics.py` + `test_kinematics.py`, Blender `4.2.9 LTS` procedural meshes, ReStock-calibrated Cycles PBR shaders & UV bakes, `io_object_mu` `.mu` + `.cfg` export staged in `mods/OOPS_Parts/<family>/export/`, and offline C# plugin compiles (`build.sh` without `--deploy`) |
+| **Independent Visual Auditor** | `research` (**Photo Analyst**, per `photo-analyst` skill) | Unbiased visual review of Phase 1 blockout/GIFs, Phase 2 side-by-side ReStock parity sheets, and Phase 3 **exported `.mu` round-trip renders** (never rely solely on the builder's self-review) |
+| **Deterministic Gatekeepers** | `test_kinematics.py`, `tools/mu_parser.py`, `tools/studio_server.py`, `tools/parts.py`, `tools/lint.py` | Math/clearance/axis proofs (`0` collisions, `0` coplanar overlaps), binary `.mu` structure & shader checks (`0` errors), Craft Studio 3D mesh checks, catalog rebuild, and `0/0` lint |
+
+---
+
+## Gated Pipeline (Non-Negotiable Sequence)
 
 | Phase | Owner / Tools | Deliverables | Exit Gate |
 |---|---|---|---|
-| **0. Concept & Spec** | `image-generator` (Nano Banana) + Main Orchestrator | Curated concept sheets in `mods/<Pack>/renders/` + `mods/<Pack>/spec.md` with **inline relative images** (`![...](renders/...)`) for VS Code preview | Operator approves silhouette, proportions, attachment seams, variants, naming heritage, and size progression |
-| **1. Parametric 3D Blockout & Kinematics** | `self` subagent -> `mods/OOPS_Parts/blender/` + headless Blender `4.2.9 LTS` + `ffmpeg` | Pure-Python `kinematics.py` + `test_kinematics.py` (`0` collisions / `0` rod pull-out across all frames) + `builder.py` + `.blend` + 4-state blockout grid + macro sub-part sheet + **animated ping-pong GIF** | Operator signs off on real 3D shapes, clearances, and full deploy/stow motion |
-| **2. PBR Look-Dev & Geometry Polish** | `self` subagent -> `materials_pbr.py` + Cycles PBR renders | Refined organic/machined meshes (`SubSurf` rubber, chamfered CNC metal) + procedural Cycles PBR shaders + finish variants (`Flight Metal` default + `Dark Thermal`) + high-res macro renders | Visually inspected (`read_file`) — zero clipping, zero Z-fighting, operator approves final materials & variants |
-| **3. UV Bake & Single-Part `.mu` Prototype** | `self` subagent -> Blender UV unwrap + Cycles bake + Taniwha `io_object_mu` | `2048×2048` `_DIFF` (Smoothness in Alpha for `Deferred`) + `_NRM` maps, single hero `.mu` + `.cfg` (`B9PartSwitch`, `ModuleAnimateGeneric`, rigid colliders) | `tools/mu_parser.py` parses `0` errors -> verified in Craft Studio (`/studio`) + live KSP VAB/pad/flight test |
-| **4. Parametric Family Rollout & Ecosystem Wiring** | `self` subagent -> parametric generator across all sizes | Full diameter family (`0.625 m`–`7.5 m`) in `GameData/OOPS_Parts/`, `CTT` tech nodes, `VABOrganizer` subcategories (`0` `Misc`), auto-badged via `OOPS_PartBadges.dll`, documented in `MODS.md` Section 1 | `tools/parts.py` catalogs all parts, `tools/lint.py` `0/0`, clean in-game VAB & flight check |
+| **0. Concept, Spec & Role Consolidation** | `image-generator` (Nano Banana) + Main Orchestrator | Concept sheets in `mods/OOPS_Parts/<family>/renders/` + `spec.md` with inline relative images (`![...](renders/...)`) + explicit **`B9PartSwitch` Role/Variant Consolidation Plan** (merge look-alike parts into orthogonal switchers) | Operator approves silhouette, proportions, attachment seams, consolidated VAB roster, naming heritage, and size progression |
+| **0.5. Mandatory ReStock Reference Pack** | Main Orchestrator (or `research` helper) -> `mods/OOPS_Parts/<family>/ref/` | Live sibling ReStock `.dds` decoded to PNGs (`*-rgb.png`, `*-smoothness.png`, `*-n-rgb.png` from DXT5nm) + `ref/ground_truth.md` measuring live ReStock `.mu` bounds, exact Blender->Unity attach axis signs, and `_SpecColor`/`_Shininess`/albedo/smoothness targets | Reference PNGs + `ref/ground_truth.md` exist on disk BEFORE launching Claude |
+| **1. Parametric 3D Blockout & Kinematics** | `tools/claude_worker.py run` (`claude-opus-5-6`) + headless Blender `4.2.9 LTS` + `ffmpeg` | Pure-Python `kinematics.py` + `test_kinematics.py` (`0` collisions, `0` coplanar overlaps, `>= 2 mm` clearances, verified Blender->Unity attach/deploy axis signs) + `builder.py` + 4-state blockout grid + macro sheet + **animated ping-pong GIF** | `test_kinematics.py` PASS + Independent Gemini `Photo Analyst` PASS + operator signs off on real 3D shapes & motion |
+| **2. ReStock-Calibrated PBR Look-Dev & Geometry Polish** | `tools/claude_worker.py run --resume` (`claude-opus-5-6`) | Smooth curved aerodynamic profiles/fillets, panel seams/rivets/stencils, finish-matched backplates/trim rings, Cycles PBR materials calibrated to `ref/*.png`, and **side-by-side Cycles parity sheet next to live imported ReStock `.mu` parts** | Independent Gemini `Photo Analyst` PASS on ReStock parity sheet (zero clipping, zero flat fills, zero Z-fighting) + operator approval |
+| **3. UV Bake, `.mu` Export & Pre-KSP Round-Trip QA** | `tools/claude_worker.py run --resume` (`claude-opus-5-6`) -> `mods/OOPS_Parts/<family>/export/` | Continuous-vertex meshes, non-overlapping 2D UVs, real Cycles AO + detail `2048×2048` `_DIFF.png` (Smoothness Alpha) + OpenGL `+Y` `_NRM.png` (`t_bump.type = True`), staged `.mu` + `.cfg` (`B9PartSwitch`, rigid colliders) + **exported `.mu` round-trip render side-by-side with live ReStock `.mu` parts** | **ALL 4 REQUIRED BEFORE TOUCHING KSP:** (1) `test_kinematics.py` PASS, (2) `tools/mu_parser.py --mu` `0` errors, (3) Independent `Photo Analyst` PASS on `.mu` round-trip parity sheet, (4) Craft Studio `/studio` visual/mesh check |
+| **4. Family Rollout, KSP Install & Ecosystem Wiring** | `claude_worker.py` stages family -> Main Orchestrator deploys to `GameData/OOPS_Parts/` | Full diameter/role family deployed from `export/` into `GameData/OOPS_Parts/`, `OOPS_Parts.dll` built/deployed if needed, `CTT` tech nodes, `VABOrganizer` (`0` `Misc`), `OOPS_PartBadges.dll`, `MODS.md` Section 1 | `tools/parts.py --rebuild` catalogs all parts, `/studio` + live KSP VAB/flight check clean, `tools/lint.py` `0/0` |
 
 ---
 
-## Architecture & Design Principles
+## Headless `claude-opus-5-6` Worker Protocol (`tools/claude_worker.py`)
 
-1. **Split pure math from `bpy`:** Keep all kinematics, dimensions, and clearance assertions in a pure-Python module (`kinematics.py`) with a standalone `test_kinematics.py` runnable inside `.venv/bin/python` (sandboxed) before ever invoking Blender.
-2. **Stack-node wrap-collar trick (zero bulky spacer drums):** Place `node_stack_top` and `node_stack_bottom` tightly at `Y ≈ 0` (`Z ≈ 0` in Blender) so the part adds negligible stack height, while forged mounting lugs extend `+Y` at the exact outer diameter (`R = D/2`) to hug whatever tank sits above.
-3. **Rigid animated colliders over `ModuleWheelSuspension`:** KSP's wheel suspension bounces and jitters on slopes and physics load. Use static primitive box/capsule/cylinder colliders parented to animated transforms with `ModuleAnimateGeneric` (`allowDeployLimit = true`) and `12–16 m/s` crash tolerance.
-4. **Combine orthogonal variants inside one part via `B9PartSwitch`:** Pair independent `ModuleB9PartSwitch` modules (`LegCount`: `3`/`4`/`6` matching KSP's native VAB symmetry with automatic `addedMass`/`addedCost`; `FrameStyle`: `Slim Flange` / `Compact Rimless`; `FootpadStyle`; `Finish`: `Flight Metal` / `Dark Thermal` texture swap) to keep VAB part count lean.
-5. **Authentic aerospace weathering (never junkyard orange rust):** Real spacecraft hardware uses `7075-T6` aluminum, `Ti-6Al-4V` titanium, and `316` stainless. Show wear via bright silver chamfer edge-burnishing on anodized titanium, `MoS2` dark metallic dry-film lube on hinge pins, subtle straw-gold/blue plume temper tint on lower nozzle-facing clevises, and dry fine regolith dust in AO crevices/rubber folds.
+Always invoke Claude via `tools/claude_worker.py` (never raw silent subagents) so turns, tool actions, and USD spend stream transparently to `logs/claude/<job>.log` and `logs/claude/latest.log`:
+
+```bash
+# 1. Start a new part-modding worker job (prints live tail hint immediately)
+.venv/bin/python tools/claude_worker.py run \
+    --job <family-slug> \
+    --prompt-file mods/OOPS_Parts/<family>/ref/turn1_prompt.md \
+    --model claude-opus-5-6 \
+    --effort high \
+    --max-budget-usd 10.0 \
+    --allowed-tools "Read,Edit,Write,Glob,Grep,Bash"
+
+# 2. Follow-up / fix pass (OMIT --model/--effort/--allowed-tools — auto-locked from state!)
+.venv/bin/python tools/claude_worker.py run \
+    --job <family-slug> \
+    --resume \
+    --prompt-file mods/OOPS_Parts/<family>/ref/turn2_prompt.md \
+    --max-budget-usd 8.0
+
+# 3. Inspect progress, live stream, or job ledger at any time
+tail -f logs/claude/<family-slug>.log        # or: tail -f logs/claude/latest.log
+.venv/bin/python tools/claude_worker.py status
+.venv/bin/python tools/claude_worker.py tail --job <family-slug> -n 40
+```
+
+- **Opus 5.6 Immutable Resume Invariant:** `tools/claude_worker.py` locks `model`, `effort`, and `allowed_tools` in `logs/claude/<job>.state.json` and rejects mismatches on `--resume` (changing tool lists or effort mid-session triggers 400 thinking-block errors).
+- **Prompting discipline:** Write outcome-oriented prompts pointing Claude at `ref/ground_truth.md`, `ref/*.png`, and `spec.md`; enforce the aesthetic banned-list (no flat single-tone fills, no sharp boxy slabs, no coplanar faces) and anti-over-testing rule (run each render/validation once per meaningful change).
+- **Strict staging boundary:** Claude ONLY stages export outputs under `mods/OOPS_Parts/<family>/export/` and compiles plugins offline (`build.sh` without `--deploy`). Claude NEVER edits live `GameData/`, `saves/`, `.craft`, or commits git.
+
+---
+
+## Non-Negotiable ReStock Quality & Geometry Standards
+
+1. **Live ReStock Calibration (never guess colors or roughness):**
+   - Shader: `KSP/Bumped Specular`, `_Color = (1, 1, 1, 1)`, `_SpecColor = (0.7529, 0.7529, 0.7529, 1.0)`, `_Shininess ≈ 0.30` (never plastic `0.55+`).
+   - ReStock ceramic off-white: `RGB [189–197, 190–198, 189–197]`, Smoothness Alpha `46–56/255` (never chalky `225+`).
+   - Gunmetal / flanges / recessed bay walls: `RGB [78–118, 82–122, 86–128]`, Smoothness Alpha `125–165/255` (brushed streaks, bright edge highlights `~185/255`).
+   - Dark Thermal: matte charcoal `RGB [46–56, 50–60, 56–66]`, Alpha `28–42/255`; Bare Metal: brushed `7075-T6` `RGB [164–182, 170–188, 176–194]`, Alpha `120–150/255`.
+   - Other Deferred Smoothness Alpha targets: chrome pistons & gold Kapton `185–235`; anodized titanium `55–85` (burnished chamfers `140–160`); matte EPDM rubber & dusty crevices `15–35`.
+   - Normal maps (`_NRM.png`): 8-bit RGB OpenGL `+Y` tangent-space (`neutral = (128, 128, 255)`, crisp `R/G ~25–230` relief on panel seams/rivets/bevels) with `t_bump.type = True` in `io_object_mu`.
+2. **Anti-Shimmer, Continuous UVs & Axis Proofs:**
+   - **Zero Z-fighting:** `>= 2.0 mm` clearance between distinct sub-parts; ZERO coplanar overlapping faces; ZERO floating thin overlay bands (`0.25 mm` stripes/rings).
+   - **Continuous vertices + real 2D UV bakes:** Never disconnect every face onto flat swatch cubes (breaks MikkTSpace tangents and causes Deferred specular shimmer). Preserve shared smooth vertices, unwrap non-overlapping 2D UVs, and bake real Cycles AO + surface seams/rivets/stencils onto actual part UVs.
+   - **Blender -> `io_object_mu` -> Unity coordinate law:** Blender `(X, Y, Z)` maps to Unity `(X, Z, Y)` (`+Z` Blender = `+Y` Unity up/nose). Radial parts with `node_attach = 0,0,0, 0,0,-1` use **Blender `-Y` -> Unity `-Z` = OUTWARD** and **Blender `+Y` -> Unity `+Z` = INWARD** into parent hull (conformal skirt tuck `+12..22 mm`). Assert attach axis, hinge swing signs, and deploy origins mathematically in `test_kinematics.py` against a live imported ReStock `.mu`.
+3. **Architecture & Design Principles:**
+   - **Split pure math from `bpy`:** Keep dimensions, kinematics, and clearance assertions in pure-Python `kinematics.py` + `test_kinematics.py` runnable inside `.venv/bin/python` (sandboxed) before invoking Blender.
+   - **Stack-node wrap-collar trick (zero bulky spacer drums):** Place `node_stack_top` and `node_stack_bottom` tightly at `Y ≈ 0` (`Z ≈ 0` in Blender) so inline collars add minimal stack height while forged mounting lugs hug the outer diameter (`R = D/2`).
+   - **Rigid animated colliders over `ModuleWheelSuspension`:** Prefer static primitive colliders parented to animated transforms with `ModuleAnimateGeneric` (`allowDeployLimit = true`) and `12–16 m/s` crash tolerance where suspension bounce is unwanted.
+   - **`B9PartSwitch` consolidation:** Combine orthogonal role, finish, frame, and count variants inside one part via `ModuleB9PartSwitch` with orthogonal material slots (zero `N×M` texture bloat; set `affectDragCubes = false` when custom drag cubes are managed).
+   - **Authentic aerospace weathering:** Real flight hardware uses `7075-T6` aluminum, `Ti-6Al-4V` titanium, and `316` stainless — silver chamfer edge-burnishing, `MoS2` dark dry-film lube on hinge pins, subtle straw-gold/blue temper tint near plumes, and dry regolith dust in crevices (never junkyard orange rust).
 
 ---
 
 ## Verified Toolchain & Technical Gotchas (WSL2 Ubuntu 22.04 + Blender 4.2 LTS)
 
-- **Blender binary:** `/home/schau/.local/bin/blender` -> `~/.local/opt/blender-4.2.9-linux-x64/blender` (`4.2.9 LTS` tarball; never use Ubuntu 22.04 `apt`'s outdated `3.0.1`). Because `~/.local/opt/` is outside the workspace, run Blender commands with `BypassSandbox: true` as a single clean command (never chained) after all Python generation and unit tests pass inside the sandbox.
-- **Headless rendering in WSL2:** Always use **Cycles CPU + `OPENIMAGEDENOISE` + `AgX`** (`scene.render.engine = 'CYCLES'`, `cycles.device = 'CPU'`, `cycles.use_denoising = True`). Avoid EEVEE Next in `--background` headless WSL2 (no EGL display). Keep studio `view_settings.exposure` around `-0.50` so machined aluminum dishes never clip white.
+- **Blender binary:** `/home/schau/.local/bin/blender` -> `~/.local/opt/blender-4.2.9-linux-x64/blender` (`4.2.9 LTS`; never `apt`'s `3.0.1`). Run Blender commands as a single clean command (never chained) after pure-Python tests pass sandboxed.
+- **Headless rendering in WSL2:** Always use **Cycles CPU + `OPENIMAGEDENOISE` + `AgX`** (`scene.render.engine = 'CYCLES'`, `cycles.device = 'CPU'`, `cycles.use_denoising = True`). Avoid EEVEE Next headless (no EGL display). Keep studio `view_settings.exposure` around `-0.50` so bright aluminum never clips white.
 - **Blender 4.2 API constraints:**
-  - Never use deprecated `mesh.use_auto_smooth`. Use smooth polygon shading + `EDGE_SPLIT` (`~32–36°`) on hard CNC metal, and **zero `EDGE_SPLIT`** + `SUBSURF` (level 2) on soft molded rubber (dust boots, seals).
+  - Never use deprecated `mesh.use_auto_smooth`. Use smooth polygon shading + `EDGE_SPLIT` (`~32–36°`) on hard CNC metal, and **zero `EDGE_SPLIT`** + `SUBSURF` (level 2) on soft molded rubber.
   - Use Principled BSDF v2 socket names (`"Specular IOR Level"`, `"Coat Weight"`, `"Anisotropic"`), and `ShaderNodeMix` (`data_type = 'RGBA'`).
-  - `bmesh.ops.bevel` invalidates face references: always run `bmesh.ops.recalc_face_normals` + `bm.normal_update()` before beveling and guard `if f.is_valid:` on every face material assignment.
-  - Tighten `ShaderNodeBevel` edge-wear masks (`bevel_radius ≈ 0.0032`, `bevel_mask from_min ≈ 0.065`, `pointy_mask from_min ≈ 0.545`) so silver edge wear stays strictly on sharp chamfers and never bleeds across smooth cylindrical barrels.
-- **Contact sheets & GIFs without Pillow:** `.venv` does not bundle Pillow; use system `/usr/bin/ffmpeg` (`Go-Bold.ttf` / `Go-Mono.ttf`, 2-pass `palettegen`/`paletteuse` for GIFs) and **always set `:expansion=none`** on every `drawtext` filter so `%` characters (like `0%`) are never swallowed as format tokens.
-- **Visual inspection gate:** Always inspect every rendered sheet with `read_file` before presenting to the operator (catches hot exposure, rim corner Z-fighting, and label overlap immediately).
-- **KSP `Deferred` + `KSP/Bumped Specular` bake targets (Diffuse Alpha = Smoothness `0..255`):**
-  - Mirror-chrome pistons & crinkled gold Kapton: `185–235`
-  - Brushed `7075` aluminum & stainless bellows: `100–145`
-  - Anodized dark titanium: `55–85` (burnished edges `140–160`)
-  - Matte molded EPDM rubber & dusty crevices: `15–35`
-- **VAB Organizer & ModuleManager hygiene:** Target `VABOrganizer` subcategories via explicit `@PART[...]:FINAL` blocks (never `@VABORGANIZER[#key[val]]`, which silently matches `0` parts in MM). Keep `OOPS_PartBadges.dll` source in `mods/OOPS_Patches/part_badges/` so new `GameData/OOPS_Parts/` assets automatically get `[Mod: OOPS Aerospace]` RMB footers.
+  - `bmesh.ops.bevel` invalidates face references: run `bmesh.ops.recalc_face_normals` + `bm.normal_update()` before beveling and guard `if f.is_valid:` on face material assignment.
+  - Tighten `ShaderNodeBevel` edge-wear masks (`bevel_radius ≈ 0.0032`, `bevel_mask from_min ≈ 0.065`, `pointy_mask from_min ≈ 0.545`) so silver edge wear stays strictly on sharp chamfers.
+- **Contact sheets & GIFs without Pillow:** `.venv` does not bundle Pillow; use `/usr/bin/ffmpeg` (`Go-Bold.ttf` / `Go-Mono.ttf`, 2-pass `palettegen`/`paletteuse` for GIFs) and **always set `:expansion=none`** on every `drawtext` filter so `%` characters are never swallowed.
+- **VAB Organizer & ModuleManager hygiene:** Target `VABOrganizer` subcategories via explicit `@PART[...]:FINAL` blocks (never `@VABORGANIZER[#key[val]]`, which silently matches `0` parts). Keep `OOPS_PartBadges.dll` source in `mods/OOPS_Patches/part_badges/` so new `GameData/OOPS_Parts/` parts get `[Mod: OOPS Aerospace]` RMB footers automatically.
 
 ---
 
@@ -60,23 +114,18 @@ Standard 5-phase gated workflow for building native KSP `.mu` part packs (`GameD
 ### 1. Canonical `GameData/OOPS_Parts/` Layout
 ```text
 GameData/OOPS_Parts/
-├── Parts/<family>/<part_id>.mu                # Exported via io_object_mu
+├── Parts/<family>/<part_id>.mu                # Exported via io_object_mu (staged in export/ first!)
 ├── Parts/<family>/<part_id>.cfg               # MODEL { model = ... }, rigid colliders, B9PartSwitch, PartModule
 ├── Parts/<family>/<family>_<finish>_DIFF.png  # Colocated RGB albedo + Smoothness in Alpha (Deferred-tuned)
-├── Parts/<family>/<family>_NRM.png            # Colocated baked tangent-space normal map
+├── Parts/<family>/<family>_NRM.png            # Colocated baked OpenGL +Y tangent-space normal map
 ├── Plugins/OOPS_Parts.dll                     # Optional net472 PartModule (source in mods/OOPS_Parts/plugin/)
 └── Patches/OOPS_Parts_VABOrganizer.cfg        # VABOrganizer subcategory + optional CCK suite tag (0% dup)
 ```
-- **Texture colocation rule (`Load(Model)` ground truth):** KSP's `Load(Model)` resolves bare texture names stored inside `.mu` materials strictly within the **same directory as the `.mu` file** (`Parts/<family>/`), never in a sibling `Textures/` folder (placing textures in `Textures/` causes `_MainTex == null` / `_BumpMap == null` in the VAB). Always output default `_DIFF.png`, alternate finish `_DIFF.png`, and `_NRM.png` directly alongside `<part_id>.mu` inside `Parts/<family>/`, use a plain `MODEL { model = OOPS_Parts/Parts/<family>/<part_id> }` block (no `texture =` remap), and configure `ModuleB9PartSwitch` `TEXTURE` nodes with `currentTexture = <default_diff_stem>` + `baseTransform = <ModelNode>` + `shaderProperty = _MainTex` pointing at `OOPS_Parts/Parts/<family>/<variant_diff_stem>`.
-- **Custom category wiring:** Set `category = Ground` (or `none` + single `cck-oops-*` tag for exclusive CCK suites like `Rovers` / `Planetary Bases` / `Space Stations` / `Life Support`) and assign `VABORGANIZER { organizerSubcategory = ... }` directly inside the part `.cfg` (or `Patches/OOPS_Parts_VABOrganizer.cfg`) so new parts land cleanly with `0` `Misc` and `0%` duplication.
-- **Mod RMB footer:** Add `"OOPS_Parts" -> "OOPS Aerospace"` in `mods/OOPS_Patches/part_badges/ModRegistry.cs` (or rely on the automatic PascalCase fallback) so every part gets its `[Mod: OOPS Aerospace]` RMB footer automatically.
-- **Career catalog & Craft Studio:** Run `.venv/bin/python tools/mu_parser.py` on every exported `.mu` (`0` errors) and `.venv/bin/python tools/parts.py --rebuild "<query>"` after restarting KSP so Craft Studio (`/studio`) and `tools/inspect_craft.py` recognize the new parts immediately.
+- **Texture colocation rule (`Load(Model)` ground truth):** KSP's `Load(Model)` resolves bare texture names inside `.mu` materials strictly within the **same directory as the `.mu` file** (`Parts/<family>/`), never in a sibling `Textures/` folder. Always colocate default `_DIFF.png`, alternate finish/role `_DIFF.png`, and `_NRM.png` directly beside `<part_id>.mu`, use a plain `MODEL { model = OOPS_Parts/Parts/<family>/<part_id> }` block (no `texture =` remap), and configure `ModuleB9PartSwitch` `TEXTURE` nodes with `currentTexture = <default_diff_stem>` + `baseTransform = <ModelNode>` + `shaderProperty = _MainTex` pointing at `OOPS_Parts/Parts/<family>/<variant_diff_stem>`.
+- **Custom category wiring:** Set `category = Ground` / `Utility` / `Aero` / `Payload` (or `none` + single `cck-oops-*` tag for exclusive CCK suites) and assign `VABORGANIZER { organizerSubcategory = ... }` so parts land cleanly with `0` `Misc` and `0%` duplication.
+- **Career catalog & Craft Studio:** Verify every exported `.mu` via `.venv/bin/python tools/mu_parser.py --mu <path.mu>` (`0` errors), inspect in Craft Studio (`/studio` / `tools/studio_server.py`), and run `.venv/bin/python tools/parts.py --rebuild "<query>"` after KSP deploy + restart.
 
 ### 2. Exposing Custom Parameters to kRPC (`0.8.0`) — Zero Custom RPC Server Needed
 kRPC `0.8.0` reflects every KSP PAW field, button, and action group on any `PartModule` (stock or custom C#) natively via `part.modules`:
-- **Tier 1 — Stock `ModuleAnimateGeneric` (`allowDeployLimit = true`):**
-  - Already controllable from Python with zero C# code via `mod.set_field_float("Deploy Limit", value)` (e.g. `40.0` = Steep `30°`, `70.0` = Nominal `45°`, `100.0` = Wide `60°`) + `mod.trigger_event("Deploy")` / `vessel.control.gear = True`.
-- **Tier 2 — Custom `net472` `PartModule` (`OOPS_Parts.dll`, compiled offline via `mods/OOPS_Patches/part_badges/build.sh` pattern):**
-  - For richer domain parameters (e.g. `TargetSplayDeg`, `LegExtension`, `AutoLevelSlope`, or live readbacks like `CurrentSplayDeg` / `TouchdownContact`), decorate fields/methods with `[KSPField(guiActive = true, guiActiveEditor = true, isPersistant = true)]` + `[UI_FloatRange(...)]`, `[KSPEvent(guiActive = true)]`, and `[KSPAction]`.
-  - kRPC automatically discovers and drives every `[KSPField]` / `[KSPEvent]` / `[KSPAction]` via `mod.get_field(...)`, `mod.set_field_float(...)`, `mod.trigger_event(...)`, and `mod.set_action(...)` — no custom kRPC protobuf service DLL required.
-  - Keep mission-side wrappers as thin discrete triggers (e.g. setting target stance before landing, respecting `AGENTS.md` Rule 2 — zero bespoke flight/throttle loops).
+- **Tier 1 — Stock `ModuleAnimateGeneric` (`allowDeployLimit = true`):** Controllable from Python with zero C# via `mod.set_field_float("Deploy Limit", value)` + `mod.trigger_event("Deploy")` / `vessel.control.gear = True`.
+- **Tier 2 — Custom `net472` `PartModule` (`OOPS_Parts.dll`, compiled via `mods/OOPS_Parts/plugin/build.sh`):** Decorate fields/methods with `[KSPField(guiActive = true, guiActiveEditor = true, isPersistant = true)]` + `[UI_FloatRange(...)]`, `[KSPEvent(guiActive = true)]`, and `[KSPAction]`. kRPC drives them natively via `mod.get_field(...)`, `mod.set_field_float(...)`, `mod.trigger_event(...)`, and `mod.set_action(...)`. Keep mission wrappers as thin discrete triggers (respecting `AGENTS.md` Rule 2).

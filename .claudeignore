@@ -1,0 +1,15 @@
+# Keep Claude Code indexing and search focused on source code and part pipelines.
+logs/
+.venv/
+mc/web/node_modules/
+mc/web/dist/
+mc/web/build/
+mc/web/.svelte-kit/
+**/__pycache__/
+**/*.py[cod]
+**/*.blend1
+**/out/frames/
+**/out/*_frames/
+mods/OOPS_Parts/plugin/obj/
+scratch/
+screenshots/
