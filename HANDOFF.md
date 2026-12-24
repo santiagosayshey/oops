@@ -1,15 +1,14 @@
 # OOPS Session Handoff
 
 ## Recent Sessions
-- **Planning, F-22 & MC V6:** Synced `olympus_assembly.md` (12 dual-stacked flights), drafted `f22_raptor.json`, built `mc_v6_wireframes/`, filed `ksp2_redux_eval.md`.
+- **MC V6 & Olympus:** Shipped MC V6 (Broadcast, 3D Ground↔Orbital, 20 Hz, `photo_ops`), added `ALR-50` to `Titan 2`, synced `olympus_assembly.md`, drafted `f22_raptor.json`.
 - **Workspace housekeeping:** Made `missions/<slug>/` self-contained, moved mod WIP to `scratch/<project>/phase*/`, cleaned `mods/` to KSP files, and dropped legacy folders.
 - **Prometheus 1 FT-1B (shelved):** Failed 6/7 pad-hop runs (only Run 3 stood upright, `61.5 m` off; Run 7 slid `87.4 m`); archived `missions/prometheus_1_ft1b/report.md`.
 - **ALR mounts & Olympus split:** Upgraded `ALR-25/37/50` mounts and `ALR-50` legs, surveyed KSC pads, split `Olympus` into 15 subassemblies, and added `Helios 2` bay port.
 
 ## Up Next
 - Return `Hestia 1` crew (Leested, Munbro, Jouki, Lagergee) and transmit remaining lab science toward `Specialized Fuel Storage`.
-- Assemble `Olympus` station in LKO per `docs/reference/olympus_assembly.md` (12 dual-stacked flights; fix `VAB/Titan 2` S1/chute staging before Flight 1).
-- Implement MC V6 frontend (`mc/web/` + `GET /api/photos`) per locked decisions in `scratch/mc_v6_wireframes/README.md` after wireframe review.
+- Assemble `Olympus` station in LKO per `docs/reference/olympus_assembly.md` (12 dual-stacked flights; `Olympus M2_3` Flight 1 stack saved on `ALR-50` `Titan 2`).
 - Fly `Ares 5` Duna rover + coaxial drone mission to complete the `Land a rover on Duna` contract.
 - Redesign `Odysseus 1` as a `3.75 m` crewed Duna transfer architecture (`Athena 4` + orbital lab).
 

@@ -9,7 +9,7 @@ Authoritative **12-flight** orbital construction plan for the expanded 4-arm **`
 - **`Olympus` Subassemblies (`saves/OOPS/Subassemblies/Olympus M01–M05, M08–M17`):** `15` subassemblies split clean for `17` modules (`M04` and `M05` are symmetric Port/Stbd pairs flown twice as `M04/M06` and `M05/M07`). All `17` modules carry probe cores, reaction wheels, batteries, and `4×` `MP` `rcsblock-aero-5way-1` rings for self-docking after `100 m` standoff release.
   - **4 Propellant Arms on `M13`:** `M14` (`+Y`, `LFO`, `131.67 t`), `M15` (`-X`, pure `LH2`, `23.94 t`), `M16` (`+X`, `LCH4/Ox`, `106.22 t`), `M17` (`-Y`, `LH2/Ox`, `59.80 t`).
 - **`SPH/Helios 2.craft` (`83` parts, `$290.8k`):** Already upgraded with `2× Clamp-O-Tron Sr.` internal bay ports (`CRG-120` fore + `CRG-240` aft, both `crossfeed = False`, `14.38 m` face-to-face, `6.47 m` W × `3.80 m` H, `40 t` cap). Fits `M04/M06`, `M05/M07`, and `M09/M10` (`6` flights).
-- **`VAB/Titan 2` Staging Fix Required Before Flight 1:** Currently has `19×` S1 `Vesuvius` engines + `2×` launch clamps sitting in the S2 stage (`Stage 0`) and `8× PRS-R2` recovery chutes in the SRB-sep stage. Drag back to proper S1 / SRB-sep / S2 / Chute stages in VAB and re-verify with `tools/inspect_craft.py` before rollout.
+- **`VAB/Titan 2` & `Subassemblies/Titan 2` (`85` parts, verified clean):** Staging split cleanly across S1+SRB -> SRB sep -> S2 -> `PRS-R2` chutes (`4×` Drogue `0.02 atm / 2,500 m` + `4×` Main `0.04 atm / 1,000 m`), `2× Z-4K` batteries (`0` blockers, `0` warnings; `4,755 m/s` Vac @ `85.9 t` Flight 1 stack, `3,774 m/s` Vac @ `150 t` max).
 
 ---
 
