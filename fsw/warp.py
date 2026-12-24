@@ -164,3 +164,121 @@ def warp_to_altitude(ctx: FlightContext, alt_km: float, falling: bool = True, le
         time.sleep(0.5)
     stop(ctx)
     record_sample(ctx, "coast", force=True)
+
+
+def warp_to_daylight(
+    ctx: FlightContext,
+    *,
+    min_daylight_s: float = 600.0,
+    lead_s: float = 0.0,
+) -> bool:
+    """Rails-warp to orbital sunrise if currently in shadow or with less than `min_daylight_s` of daylight left."""
+    if getattr(ctx, "dry_run", False):
+        return False
+
+    v = ctx.vessel
+    sit = getattr(getattr(v, "situation", None), "name", None)
+    if sit is not None and sit != "orbiting":
+        log.debug("Skipping daylight warp: vessel situation is '%s' (not orbiting).", sit)
+        return False
+
+    orbit = v.orbit
+    body = orbit.body
+    if body.name == "Sun" or getattr(body, "is_star", False):
+        return False
+    if orbit.eccentricity >= 1.0 or orbit.period <= 0.0:
+        log.debug("Skipping daylight warp: non-closed orbit (e=%.3f).", orbit.eccentricity)
+        return False
+    if _in_atmosphere(ctx):
+        log.debug("Skipping daylight warp: vessel is inside %s atmosphere.", body.name)
+        return False
+
+    try:
+        sun = ctx.sc.bodies["Sun"]
+    except Exception:
+        log.debug("Skipping daylight warp: Sun body unavailable.")
+        return False
+
+    frame = body.non_rotating_reference_frame
+    body_pos = body.position(frame)
+    sun_pos = sun.position(frame)
+    bx, by, bz = float(body_pos[0]), float(body_pos[1]), float(body_pos[2])
+    sx = float(sun_pos[0]) - bx
+    sy = float(sun_pos[1]) - by
+    sz = float(sun_pos[2]) - bz
+    s_norm = math.sqrt(sx * sx + sy * sy + sz * sz)
+    if s_norm <= 0.0:
+        return False
+    ux, uy, uz = sx / s_norm, sy / s_norm, sz / s_norm
+    shadow_r_sq = (float(body.equatorial_radius) * 1.02) ** 2
+
+    def _in_shadow(ut: float) -> bool:
+        p = orbit.position_at(ut, frame)
+        rx = float(p[0]) - bx
+        ry = float(p[1]) - by
+        rz = float(p[2]) - bz
+        proj = rx * ux + ry * uy + rz * uz
+        if proj >= 0.0:
+            return False
+        perp_sq = (rx * rx + ry * ry + rz * rz) - proj * proj
+        return perp_sq < shadow_r_sq
+
+    def _refine_transition(lo: float, hi: float, lo_shadow: bool) -> float:
+        for _ in range(20):
+            if hi - lo <= 2.0:
+                break
+            mid = 0.5 * (lo + hi)
+            if _in_shadow(mid) == lo_shadow:
+                lo = mid
+            else:
+                hi = mid
+        return 0.5 * (lo + hi)
+
+    ut_now = float(ctx.sc.ut)
+    period = float(orbit.period)
+    n_steps = 180
+    dt = period / n_steps
+    samples = [_in_shadow(ut_now + i * dt) for i in range(n_steps + 1)]
+
+    sunrise_bracket: tuple[float, float] | None = None
+    if not samples[0]:
+        sunset_idx = next((i for i in range(1, n_steps + 1) if samples[i]), None)
+        if sunset_idx is None:
+            log.debug("Orbit stays in continuous daylight around %s; no warp needed.", body.name)
+            return False
+        sunset_ut = _refine_transition(
+            ut_now + (sunset_idx - 1) * dt,
+            ut_now + sunset_idx * dt,
+            lo_shadow=False,
+        )
+        rem_daylight_s = sunset_ut - ut_now
+        if rem_daylight_s >= min_daylight_s:
+            log.info("Already in orbital daylight (%.1f min remaining); no warp needed.", rem_daylight_s / 60.0)
+            return False
+        log.info(
+            "Orbital sunset in %.1f min (< %.1f min needed); warping across night to sunrise.",
+            rem_daylight_s / 60.0,
+            min_daylight_s / 60.0,
+        )
+        for k in range(sunset_idx + 1, sunset_idx + n_steps + 1):
+            in_sh = samples[k] if k <= n_steps else _in_shadow(ut_now + k * dt)
+            if not in_sh:
+                sunrise_bracket = (ut_now + (k - 1) * dt, ut_now + k * dt)
+                break
+    else:
+        for k in range(1, n_steps + 1):
+            if not samples[k]:
+                sunrise_bracket = (ut_now + (k - 1) * dt, ut_now + k * dt)
+                break
+
+    if sunrise_bracket is None:
+        return False
+
+    sunrise_ut = _refine_transition(sunrise_bracket[0], sunrise_bracket[1], lo_shadow=True)
+    target_ut = sunrise_ut + 15.0
+    if not getattr(ctx, "autowarp", True):
+        log.info("Autowarp disabled; skipping warp to orbital sunrise (%.1f min away).", (target_ut - ut_now) / 60.0)
+        return False
+
+    warp_to(ctx, target_ut, lead_s=lead_s, label="orbital sunrise")
+    return True

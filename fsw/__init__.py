@@ -151,6 +151,7 @@ from .warp import (
     stop as stop_warp,
     warp_to,
     warp_to_altitude,
+    warp_to_daylight,
     warp_to_soi,
 )
 
@@ -338,5 +339,6 @@ __all__ = [
     "wait_until_settled",
     "warp_to",
     "warp_to_altitude",
+    "warp_to_daylight",
     "warp_to_soi",
 ]

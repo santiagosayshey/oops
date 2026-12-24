@@ -2503,5 +2503,124 @@ class TestLandingChuteTrigger(unittest.TestCase):
         mock_exec.assert_called_once()
 
 
+class TestWarpDaylight(unittest.TestCase):
+    @staticmethod
+    def _make_orbital_ctx(
+        *,
+        ut_now: float = 10_000.0,
+        period: float = 2160.0,
+        orbit_radius: float = 750_000.0,
+        body_radius: float = 600_000.0,
+        start_angle_deg: float = 0.0,
+        polar_sunlit: bool = False,
+        situation: str = "orbiting",
+        autowarp: bool = True,
+        dry_run: bool = False,
+    ) -> MagicMock:
+        ctx = _make_ctx()
+        ctx.autowarp = autowarp
+        ctx.dry_run = dry_run
+        ctx.sc.ut = ut_now
+        ctx.vessel.situation = SimpleNamespace(name=situation)
+
+        frame = object()
+        body = MagicMock()
+        body.name = "Kerbin"
+        body.is_star = False
+        body.equatorial_radius = body_radius
+        body.has_atmosphere = True
+        body.atmosphere_depth = 70_000.0
+        body.non_rotating_reference_frame = frame
+        body.position.return_value = (0.0, 0.0, 0.0)
+
+        sun = MagicMock()
+        sun.position.return_value = (1.0e10, 0.0, 0.0)
+        ctx.sc.bodies = {"Sun": sun, "Kerbin": body}
+
+        theta0 = math.radians(start_angle_deg)
+        omega = 2.0 * math.pi / period
+
+        def _pos_at(ut: float, _frame: object) -> tuple[float, float, float]:
+            ang = theta0 + omega * (ut - ut_now)
+            if polar_sunlit:
+                return (0.0, orbit_radius * math.cos(ang), orbit_radius * math.sin(ang))
+            return (orbit_radius * math.cos(ang), 0.0, orbit_radius * math.sin(ang))
+
+        orbit = MagicMock()
+        orbit.body = body
+        orbit.eccentricity = 0.0
+        orbit.period = period
+        orbit.position_at.side_effect = _pos_at
+        ctx.vessel.orbit = orbit
+        ctx.vessel.flight.return_value.mean_altitude = orbit_radius - body_radius
+        return ctx
+
+    def test_daylight_with_sufficient_time_remaining_does_not_warp(self) -> None:
+        from fsw import warp
+
+        # At 0 deg (noon): sunset is at ~125.3 deg (~752 s away >= 600 s).
+        ctx = self._make_orbital_ctx(start_angle_deg=0.0)
+        with patch("fsw.warp.warp_to") as mock_warp_to:
+            warped = warp.warp_to_daylight(ctx, min_daylight_s=600.0)
+        self.assertFalse(warped)
+        mock_warp_to.assert_not_called()
+
+    def test_near_sunset_warps_across_night_to_sunrise(self) -> None:
+        from fsw import warp
+
+        # At 90 deg: sunset is ~212 s away (< 600 s); sunrise is at ~234.7 deg (~868 s away).
+        ctx = self._make_orbital_ctx(start_angle_deg=90.0)
+        with patch("fsw.warp.warp_to") as mock_warp_to:
+            warped = warp.warp_to_daylight(ctx, min_daylight_s=600.0)
+        self.assertTrue(warped)
+        mock_warp_to.assert_called_once()
+        target_ut = mock_warp_to.call_args.args[1]
+        expected_sunrise = 10_000.0 + (234.7 - 90.0) / 360.0 * 2160.0 + 15.0
+        self.assertAlmostEqual(target_ut, expected_sunrise, delta=5.0)
+        self.assertEqual(mock_warp_to.call_args.kwargs["label"], "orbital sunrise")
+
+    def test_in_shadow_warps_to_sunrise(self) -> None:
+        from fsw import warp
+
+        # At 180 deg (midnight): sunrise is at ~234.7 deg (~328 s away).
+        ctx = self._make_orbital_ctx(start_angle_deg=180.0)
+        with patch("fsw.warp.warp_to") as mock_warp_to:
+            warped = warp.warp_to_daylight(ctx, min_daylight_s=600.0)
+        self.assertTrue(warped)
+        mock_warp_to.assert_called_once()
+        target_ut = mock_warp_to.call_args.args[1]
+        expected_sunrise = 10_000.0 + (234.7 - 180.0) / 360.0 * 2160.0 + 15.0
+        self.assertAlmostEqual(target_ut, expected_sunrise, delta=5.0)
+
+    def test_always_sunlit_polar_orbit_does_not_warp(self) -> None:
+        from fsw import warp
+
+        ctx = self._make_orbital_ctx(start_angle_deg=0.0, polar_sunlit=True)
+        with patch("fsw.warp.warp_to") as mock_warp_to:
+            warped = warp.warp_to_daylight(ctx, min_daylight_s=600.0)
+        self.assertFalse(warped)
+        mock_warp_to.assert_not_called()
+
+    def test_guards_dry_run_no_autowarp_and_non_orbital(self) -> None:
+        from fsw import warp
+
+        for kwargs in (
+            {"start_angle_deg": 180.0, "dry_run": True},
+            {"start_angle_deg": 180.0, "autowarp": False},
+            {"start_angle_deg": 180.0, "situation": "landed"},
+        ):
+            ctx = self._make_orbital_ctx(**kwargs)
+            with patch("fsw.warp.warp_to") as mock_warp_to:
+                self.assertFalse(warp.warp_to_daylight(ctx, min_daylight_s=600.0))
+            mock_warp_to.assert_not_called()
+
+        # Craft wrapper also respects mission.dry_run
+        mission = SimpleNamespace(ctx=self._make_orbital_ctx(start_angle_deg=180.0), dry_run=True)
+        craft = Craft(mission)
+        with patch("fsw.warp.warp_to") as mock_warp_to:
+            self.assertFalse(craft.warp_to_daylight(min_daylight_s=600.0))
+        mock_warp_to.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

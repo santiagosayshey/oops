@@ -374,6 +374,12 @@ class Craft:
         """Analytically rails-warp to `alt_km` on the current orbit (falling or rising)."""
         warp.warp_to_altitude(self.ctx, alt_km, falling=falling, lead_s=lead_s)
 
+    def warp_to_daylight(self, *, min_daylight_s: float = 600.0, lead_s: float = 0.0) -> bool:
+        """Rails-warp to orbital sunrise if currently in shadow or with less than `min_daylight_s` of daylight left."""
+        if self.mission.dry_run:
+            return False
+        return warp.warp_to_daylight(self.ctx, min_daylight_s=min_daylight_s, lead_s=lead_s)
+
     def stop_warp(self) -> None:
         """Zero both rails and physics time warp cleanly."""
         warp.stop(self.ctx)

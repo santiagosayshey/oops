@@ -53,6 +53,7 @@ with Mission("Olympus Helios", contract=CONTRACT) as mission:
 
     if mission.step("cargo_release"):
         craft.require_vessel(part_name=HELIOS_2.fallback_probe_part, max_crew=CONTRACT.max_crew)
+        craft.warp_to_daylight(min_daylight_s=600.0)
         # Open cargo bays without touching non-retractable M05/M07 solar blankets or payload dishes.
         helios.deploy_payload(open_bay=True, deploy_dish=False, deploy_solar=True)
         phases.handover(
