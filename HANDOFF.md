@@ -7,7 +7,6 @@
 
 ## Up Next
 - Return `Hestia 1` crew and transmit remaining lab science.
-- Flight-test `Helios 2` `CRG-240` docking cradle (verify crossfeed off) and Shuttle reentry.
 - Pick `Olympus` heavy-lift launcher plan after shelving VTVL, and sync `docs/blueprints/olympus/assembly_plan.md`.
 - Execute `Olympus` orbital station assembly flights (`M01`–`M17`).
 - Fly `Ares 5` Duna rover + coaxial drone mission.
