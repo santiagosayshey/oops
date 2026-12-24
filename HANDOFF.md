@@ -17,7 +17,6 @@
 - Build Phase 4 parametric aero flap siblings `AF-37 'Kestrel'` (`3.75 m`) and `AF-75 'Condor'` (`7.5 m`) matching `AF-50` (`mods/OOPS_Parts/flaps/`).
 - Build articulating rocker-bogie rover suspension part (`ModuleWheelBogey` + twin-hinge arms) that keeps rover hulls level over rough terrain.
 - Redesign `Odysseus 1` as a `3.75 m` crewed Duna transfer architecture (`Athena 4` + orbital lab).
-- Evaluate `Helios 2` Block 2 spaceplane upgrades (including optional VTOL landing concept).
 - Evaluate KSP 2 Redux mod/overhaul feasibility.
 
 ## Shelved
