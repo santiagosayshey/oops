@@ -155,7 +155,9 @@ def create_app(
         label = req.label if req is not None else None
         hide_ui = req.hide_ui if req is not None else True
         scale = req.scale if req is not None else 1
-        active_run_id = runner.active_photo_run_id()
+        photo_target = runner.active_photo_target()
+        active_mission_dir = photo_target[0] if photo_target is not None else None
+        active_run_id = photo_target[1] if photo_target is not None else None
         try:
             return await asyncio.to_thread(
                 telemetry.take_photo_krpc,
@@ -163,6 +165,7 @@ def create_app(
                 hide_ui=hide_ui,
                 scale=scale,
                 active_run_id=active_run_id,
+                active_mission_dir=active_mission_dir,
             )
         except PhotoUnavailableError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc

@@ -12,10 +12,15 @@ import struct
 import subprocess
 import sys
 import time
+import uuid
 import wave
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 LOGS_DIR = ROOT_DIR / "logs"
+MISSIONS_DIR = ROOT_DIR / "missions"
+ARCHIVE_MISSION_DIR = MISSIONS_DIR / "archive"
+MISSION_DIR_ENV = "OOPS_MISSION_DIR"
+_RESERVED_MISSION_SUBDIRS: frozenset[str] = frozenset({"archive", "logs", "screenshots", "reports"})
 SOUNDS_DIR = ROOT_DIR / "assets" / "sounds"
 ROOT_LOGGER_NAME = "oops"
 
@@ -134,10 +139,98 @@ def get_logger(name: str = "fsw") -> OopsLogger:
     return logger  # type: ignore[return-value]
 
 
-def setup_logging(mission_name: str, verbose: bool = False) -> tuple[OopsLogger, Path]:
-    """Configure colored console (INFO) + plain file (DEBUG -> logs/latest.log) logging.
+def detect_mission_dir(
+    script_path: str | Path | None = None,
+    *,
+    root: Path | None = None,
+    missions_dir: Path | None = None,
+    use_env: bool = True,
+) -> Path | None:
+    """Detect the mission directory for `script_path`, `OOPS_MISSION_DIR`, or `sys.argv[0]` (None outside `missions/`)."""
+    if missions_dir is not None:
+        mdir = Path(missions_dir).resolve()
+        base_root = Path(root).resolve() if root is not None else mdir.parent
+    elif root is not None:
+        base_root = Path(root).resolve()
+        mdir = (base_root / "missions").resolve()
+    else:
+        base_root = ROOT_DIR.resolve()
+        mdir = (base_root / "missions").resolve()
 
-    Honors ``OOPS_LOG_PATH`` for isolated per-run logs in concurrent Mission Control V5
+    if script_path is None:
+        if use_env:
+            env_dir = os.environ.get(MISSION_DIR_ENV, "").strip()
+            if env_dir:
+                p = Path(env_dir).expanduser()
+                return p.resolve() if p.is_absolute() else (base_root / p).resolve()
+        raw_script = sys.argv[0] if sys.argv else ""
+    else:
+        raw_script = str(script_path)
+
+    raw_script = raw_script.strip()
+    if not raw_script or raw_script in ("-c", "-m", "-"):
+        return None
+
+    p = Path(raw_script).expanduser()
+    try:
+        if p.is_absolute():
+            resolved = p.resolve()
+        elif root is not None or missions_dir is not None:
+            resolved = (base_root / p).resolve()
+        else:
+            cwd_cand = (Path.cwd() / p).resolve()
+            resolved = cwd_cand if cwd_cand.is_relative_to(mdir) else (base_root / p).resolve()
+    except OSError:
+        return None
+
+    if not resolved.is_relative_to(mdir):
+        return None
+
+    rel_parts = resolved.relative_to(mdir).parts
+    if not rel_parts:
+        return mdir / "archive"
+    if len(rel_parts) == 1:
+        if (
+            resolved.is_dir()
+            and rel_parts[0] not in _RESERVED_MISSION_SUBDIRS
+            and not rel_parts[0].startswith(("_", "."))
+        ):
+            return mdir / rel_parts[0]
+        return mdir / "archive"
+
+    slug = rel_parts[0]
+    if slug in _RESERVED_MISSION_SUBDIRS or slug.startswith(("_", ".")):
+        return mdir / "archive"
+    return mdir / slug
+
+
+def resolve_mission_dir(
+    script_path: str | Path | None = None,
+    *,
+    root: Path | None = None,
+    missions_dir: Path | None = None,
+    use_env: bool = True,
+) -> Path:
+    """Resolve the mission directory (`missions/<slug>/`, falling back to `missions/archive/`)."""
+    detected = detect_mission_dir(
+        script_path,
+        root=root,
+        missions_dir=missions_dir,
+        use_env=use_env,
+    )
+    if detected is not None:
+        return detected
+    if missions_dir is not None:
+        return Path(missions_dir).resolve() / "archive"
+    if root is not None:
+        return Path(root).resolve() / "missions" / "archive"
+    return (ROOT_DIR / "missions" / "archive").resolve()
+
+
+def setup_logging(mission_name: str, verbose: bool = False) -> tuple[OopsLogger, Path]:
+    """Configure colored console (INFO) + plain file (DEBUG -> <mission_dir>/logs/) logging.
+
+    Honors ``OOPS_LOG_PATH`` for isolated per-run logs in concurrent Mission Control
     runs while keeping ``logs/latest.log`` pointing at the most recent run unless
     ``OOPS_UPDATE_LATEST=0`` is set.
     """
@@ -149,20 +242,25 @@ def setup_logging(mission_name: str, verbose: bool = False) -> tuple[OopsLogger,
             log_path = ROOT_DIR / log_path
         log_path.parent.mkdir(parents=True, exist_ok=True)
     else:
+        log_dir = resolve_mission_dir() / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
         safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in mission_name).strip("_") or "mission"
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        log_path = LOGS_DIR / f"{stamp}_{safe}.log"
+        run_id = uuid.uuid4().hex[:8]
+        log_path = log_dir / f"{stamp}_{safe}_{run_id}.log"
     latest_path = LOGS_DIR / "latest.log"
 
     if os.environ.get("OOPS_UPDATE_LATEST", "1") != "0":
         try:
             if latest_path.exists() or latest_path.is_symlink():
                 latest_path.unlink()
-            try:
-                rel_target = log_path.resolve().relative_to(LOGS_DIR.resolve())
-                latest_path.symlink_to(str(rel_target))
-            except ValueError:
-                latest_path.symlink_to(str(log_path.resolve()))
+            resolved_log = log_path.resolve()
+            resolved_logs_dir = LOGS_DIR.resolve()
+            resolved_root = ROOT_DIR.resolve()
+            if resolved_log.is_relative_to(resolved_root) and resolved_logs_dir.is_relative_to(resolved_root):
+                latest_path.symlink_to(os.path.relpath(resolved_log, resolved_logs_dir))
+            else:
+                latest_path.symlink_to(str(resolved_log))
         except OSError:
             pass
 

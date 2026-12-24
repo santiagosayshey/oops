@@ -21,8 +21,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from fsw.connection import FlightContext, connect
+from fsw.log import resolve_mission_dir
 from fsw.photo import (
-    ARCHIVE_SCREENSHOTS_DIR,
+    SCRATCH_PHOTOS_DIR,
     _slug as _photo_slug,
     convert_mission_screenshots_async,
     resolve_photo_run_id,
@@ -520,13 +521,25 @@ def capture_photo_krpc(
     hide_ui: bool = True,
     scale: int = 1,
     active_run_id: str | None = None,
+    active_mission_dir: Path | None = None,
 ) -> PhotoResponse:
     """Capture a live HUD-free KSP screenshot via a short-lived kRPC connection and convert to WebP async."""
     global _PHOTO_SEQ
     clean_label = (label or "").strip() or "manual"
     eff_scale = max(1, min(4, int(scale)))
     norm_run_id = resolve_photo_run_id(active_run_id, use_env=False) if active_run_id else None
-    photo_dir_rel = norm_run_id if norm_run_id else f"manual/{datetime.now().strftime('%Y%m%d')}"
+    if norm_run_id:
+        eff_mission_dir: Path | None = (
+            Path(active_mission_dir).resolve()
+            if active_mission_dir is not None
+            else resolve_mission_dir(use_env=False)
+        )
+        dest_base = eff_mission_dir / "screenshots"
+        photo_dir_rel = norm_run_id
+    else:
+        eff_mission_dir = None
+        dest_base = SCRATCH_PHOTOS_DIR
+        photo_dir_rel = datetime.now().strftime("%Y%m%d")
 
     with _PHOTO_LOCK:
         conn = None
@@ -574,15 +587,26 @@ def capture_photo_krpc(
     if raw_png is None:
         raise RuntimeError(f"KSP screenshot capture failed for label '{clean_label}'.")
 
-    convert_mission_screenshots_async([raw_png], photo_dir_rel, use_env_run_id=False)
+    convert_mission_screenshots_async(
+        [raw_png],
+        photo_dir_rel,
+        use_env_run_id=False,
+        base_dir=dest_base,
+    )
 
     ext = ".webp" if shutil.which("ffmpeg") else ".png"
     archived_name = f"{raw_png.stem}{ext}"
-    archived_abs = ARCHIVE_SCREENSHOTS_DIR / photo_dir_rel / archived_name
+    archived_abs = dest_base / photo_dir_rel / archived_name
     try:
         rel_path = archived_abs.relative_to(ROOT).as_posix()
     except ValueError:
-        rel_path = f"screenshots/{photo_dir_rel}/{archived_name}"
+        if eff_mission_dir is not None:
+            if eff_mission_dir.parent.name == "missions":
+                rel_path = f"missions/{eff_mission_dir.name}/screenshots/{photo_dir_rel}/{archived_name}"
+            else:
+                rel_path = f"{eff_mission_dir.name}/screenshots/{photo_dir_rel}/{archived_name}"
+        else:
+            rel_path = f"scratch/photos/{photo_dir_rel}/{archived_name}"
 
     return PhotoResponse(
         ok=True,
@@ -889,12 +913,14 @@ class TelemetryBroker:
         hide_ui: bool = True,
         scale: int = 1,
         active_run_id: str | None = None,
+        active_mission_dir: Path | None = None,
     ) -> PhotoResponse:
         return capture_photo_krpc(
             label=label,
             hide_ui=hide_ui,
             scale=scale,
             active_run_id=active_run_id,
+            active_mission_dir=active_mission_dir,
         )
 
     def subscribe(self) -> asyncio.Queue[dict[str, Any]]:

@@ -6,7 +6,7 @@ export PATH := $(if $(NODE_BIN),$(NODE_BIN):,)$(PATH)
 PORT ?= 8765
 HOST ?= 127.0.0.1
 
-.PHONY: help mc mc-dev mc-build mc-check lint brief test test-v tui
+.PHONY: help mc mc-dev mc-build mc-check lint brief test test-v
 
 help:
 	@echo "OOPS Mission Control V5 — Common Commands"
@@ -17,7 +17,6 @@ help:
 	@echo "  make lint       Run OOPS FSW/mission AST linter (tools/lint.py)"
 	@echo "  make test       Run offline Python unit test suite (tests/)"
 	@echo "  make brief      Emit deterministic FSW + career session brief"
-	@echo "  make tui        Launch legacy Textual TUI (mc.py)"
 
 mc:
 	PYTHONPATH=mc $(PYTHON) -m server --host $(HOST) --port $(PORT)
@@ -48,6 +47,3 @@ mc-check: lint test
 	npm --prefix mc/web run check
 	PYTHONPATH=mc $(PYTHON) mc/server/smoke_test.py
 	$(PYTHON) tools/studio_server.py --self-test
-
-tui:
-	$(PYTHON) tools/archive/mc_tui.py

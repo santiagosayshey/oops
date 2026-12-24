@@ -20,8 +20,8 @@ Standard gated workflow for building native KSP `.mu` part packs (`GameData/OOPS
 | Role | Agent / Tool | Responsibility |
 |---|---|---|
 | **Orchestrator & Release Gate** | **Gemini Main** | Scope, Phase 0 spec & `B9PartSwitch` consolidation plan, ReStock reference extraction, launching/monitoring `tools/claude_worker.py`, independent QA gates, live `GameData/OOPS_Parts/` install (ONLY after QA passes), Craft Studio `/studio` sign-off, and git commits |
-| **Concept Artist** | `image-generator` (**Nano Banana**) | Phase 0 orthographic + 3/4 hero concept sheets in `mods/OOPS_Parts/<family>/renders/` |
-| **3D Geometry, Look-Dev & Export Builder** | **`claude-opus-5-6`** via `tools/claude_worker.py` (`CLAUDE.md` auto-loaded) | Phases 1–4 pure-Python `kinematics.py` + `test_kinematics.py`, Blender `4.2.9 LTS` procedural meshes, ReStock-calibrated Cycles PBR shaders & UV bakes, `io_object_mu` `.mu` + `.cfg` export staged in `mods/OOPS_Parts/<family>/export/`, and offline C# plugin compiles (`build.sh` without `--deploy`) |
+| **Concept Artist** | `image-generator` (**Nano Banana**) | Phase 0 orthographic + 3/4 hero concept sheets — **immediately `mv` (never `cp`) out of `.gemini/brain/` into `scratch/<project>/phase0/*.webp`** |
+| **3D Geometry, Look-Dev & Export Builder** | **`claude-opus-5-6`** via `tools/claude_worker.py` (`CLAUDE.md` auto-loaded) | Phases 1–4 pure-Python `kinematics.py` + `test_kinematics.py` and Blender `4.2.9 LTS` builders in `scratch/<project>/src/`, ReStock-calibrated Cycles PBR approval renders written directly to `scratch/<project>/phase{1,2,3,4}/*.webp` (plus ping-pong `.gif`), `.blend`/bakes/staged `export/` in `scratch/<project>/build/`, and offline C# plugin compiles (`build.sh` without `--deploy`) |
 | **Independent Visual Auditor** | `research` (**Photo Analyst**, per `photo-analyst` skill) | Unbiased visual review of Phase 1 blockout/GIFs, Phase 2 side-by-side ReStock parity sheets, and Phase 3 **exported `.mu` round-trip renders** (never rely solely on the builder's self-review) |
 | **Deterministic Gatekeepers** | `test_kinematics.py`, `tools/mu_parser.py`, `tools/studio_server.py`, `tools/parts.py`, `tools/lint.py` | Math/clearance/axis proofs (`0` collisions, `0` coplanar overlaps), binary `.mu` structure & shader checks (`0` errors), Craft Studio 3D mesh checks, catalog rebuild, and `0/0` lint |
 
@@ -31,12 +31,12 @@ Standard gated workflow for building native KSP `.mu` part packs (`GameData/OOPS
 
 | Phase | Owner / Tools | Deliverables | Exit Gate |
 |---|---|---|---|
-| **0. Concept, Spec & Role Consolidation** | `image-generator` (Nano Banana) + Main Orchestrator | Concept sheets in `mods/OOPS_Parts/<family>/renders/` + `spec.md` with inline relative images (`![...](renders/...)`) + explicit **`B9PartSwitch` Role/Variant Consolidation Plan** (merge look-alike parts into orthogonal switchers) | Operator approves silhouette, proportions, attachment seams, consolidated VAB roster, naming heritage, and size progression |
-| **0.5. Mandatory ReStock Reference Pack** | Main Orchestrator (or `research` helper) -> `mods/OOPS_Parts/<family>/ref/` | Live sibling ReStock `.dds` decoded to PNGs (`*-rgb.png`, `*-smoothness.png`, `*-n-rgb.png` from DXT5nm) + `ref/ground_truth.md` measuring live ReStock `.mu` bounds, exact Blender->Unity attach axis signs, and `_SpecColor`/`_Shininess`/albedo/smoothness targets | Reference PNGs + `ref/ground_truth.md` exist on disk BEFORE launching Claude |
-| **1. Parametric 3D Blockout & Kinematics** | `tools/claude_worker.py run` (`claude-opus-5-6`) + headless Blender `4.2.9 LTS` + `ffmpeg` | Pure-Python `kinematics.py` + `test_kinematics.py` (`0` collisions, `0` coplanar overlaps, `>= 2 mm` clearances, verified Blender->Unity attach/deploy axis signs) + `builder.py` + 4-state blockout grid + macro sheet + **animated ping-pong GIF** | `test_kinematics.py` PASS + Independent Gemini `Photo Analyst` PASS + operator signs off on real 3D shapes & motion |
-| **2. ReStock-Calibrated PBR Look-Dev & Geometry Polish** | `tools/claude_worker.py run --resume` (`claude-opus-5-6`) | Smooth curved aerodynamic profiles/fillets, panel seams/rivets/stencils, finish-matched backplates/trim rings, Cycles PBR materials calibrated to `ref/*.png`, and **side-by-side Cycles parity sheet next to live imported ReStock `.mu` parts** | Independent Gemini `Photo Analyst` PASS on ReStock parity sheet (zero clipping, zero flat fills, zero Z-fighting) + operator approval |
-| **3. UV Bake, `.mu` Export & Pre-KSP Round-Trip QA** | `tools/claude_worker.py run --resume` (`claude-opus-5-6`) -> `mods/OOPS_Parts/<family>/export/` | Continuous-vertex meshes, non-overlapping 2D UVs, real Cycles AO + detail `2048×2048` `_DIFF.png` (Smoothness Alpha) + OpenGL `+Y` `_NRM.png` (`t_bump.type = True`), staged `.mu` + `.cfg` (`B9PartSwitch`, rigid colliders) + **exported `.mu` round-trip render side-by-side with live ReStock `.mu` parts** | **ALL 4 REQUIRED BEFORE TOUCHING KSP:** (1) `test_kinematics.py` PASS, (2) `tools/mu_parser.py --mu` `0` errors, (3) Independent `Photo Analyst` PASS on `.mu` round-trip parity sheet, (4) Craft Studio `/studio` visual/mesh check |
-| **4. Family Rollout, KSP Install & Ecosystem Wiring** | `claude_worker.py` stages family -> Main Orchestrator deploys to `GameData/OOPS_Parts/` | Full diameter/role family deployed from `export/` into `GameData/OOPS_Parts/`, `OOPS_Parts.dll` built/deployed if needed, `CTT` tech nodes, `VABOrganizer` (`0` `Misc`), `OOPS_PartBadges.dll`, `MODS.md` Section 1 | `tools/parts.py --rebuild` catalogs all parts, `/studio` + live KSP VAB/flight check clean, `tools/lint.py` `0/0` |
+| **0. Concept, Spec & Role Consolidation** | `image-generator` (Nano Banana) + Main Orchestrator | Concept sheets moved straight into `scratch/<project>/phase0/*.webp` + `spec.md` + explicit **`B9PartSwitch` Role/Variant Consolidation Plan** (merge look-alike parts into orthogonal switchers) | Operator approves silhouette, proportions, attachment seams, consolidated VAB roster, naming heritage, and size progression |
+| **0.5. Mandatory ReStock Reference Pack** | Main Orchestrator (or `research` helper) -> `scratch/<project>/phase0/ref/` | Live sibling ReStock `.dds` decoded to PNGs (`*-rgb.png`, `*-smoothness.png`, `*-n-rgb.png` from DXT5nm) + `ground_truth.md` measuring live ReStock `.mu` bounds, exact Blender->Unity attach axis signs, and `_SpecColor`/`_Shininess`/albedo/smoothness targets | Reference PNGs + `ground_truth.md` exist on disk BEFORE launching Claude |
+| **1. Parametric 3D Blockout & Kinematics** | `tools/claude_worker.py run` (`claude-opus-5-6`) + headless Blender `4.2.9 LTS` + `ffmpeg` | Pure-Python `kinematics.py` + `test_kinematics.py` (`0` collisions, `0` coplanar overlaps, `>= 2 mm` clearances, verified Blender->Unity attach/deploy axis signs) + `builder.py` in `scratch/<project>/src/` + 4-state blockout grid, macro sheet (`*.webp`), and **animated ping-pong GIF** in `scratch/<project>/phase1/` | `test_kinematics.py` PASS + Independent Gemini `Photo Analyst` PASS + operator signs off on real 3D shapes & motion |
+| **2. ReStock-Calibrated PBR Look-Dev & Geometry Polish** | `tools/claude_worker.py run --resume` (`claude-opus-5-6`) | Smooth curved aerodynamic profiles/fillets, panel seams/rivets/stencils, finish-matched backplates/trim rings, Cycles PBR materials calibrated to `phase0/ref/*.png`, and **side-by-side Cycles parity sheet next to live imported ReStock `.mu` parts** in `scratch/<project>/phase2/*.webp` | Independent Gemini `Photo Analyst` PASS on ReStock parity sheet (zero clipping, zero flat fills, zero Z-fighting) + operator approval |
+| **3. UV Bake, `.mu` Export & Pre-KSP Round-Trip QA** | `tools/claude_worker.py run --resume` (`claude-opus-5-6`) -> `scratch/<project>/build/export/` | Continuous-vertex meshes, non-overlapping 2D UVs, real Cycles AO + detail `2048×2048` `_DIFF.png` (Smoothness Alpha) + OpenGL `+Y` `_NRM.png` (`t_bump.type = True`), staged `.mu` + `.cfg` (`B9PartSwitch`, rigid colliders) + **exported `.mu` round-trip render side-by-side with live ReStock `.mu` parts** in `scratch/<project>/phase3/*.webp` | **ALL 4 REQUIRED BEFORE TOUCHING KSP:** (1) `test_kinematics.py` PASS, (2) `tools/mu_parser.py --mu` `0` errors, (3) Independent `Photo Analyst` PASS on `.mu` round-trip parity sheet, (4) Craft Studio `/studio` visual/mesh check |
+| **4. Family Rollout, KSP Install & Cleanup** | `claude_worker.py` stages family in `scratch/<project>/build/export/` -> Main Orchestrator ships to `mods/` & live `GameData/` | Copy **ONLY** the approved KSP mod files (`.mu`, `.cfg`, `_DIFF.png`, `_NRM.png`, patches, built DLL) into `mods/OOPS_Parts/GameData/OOPS_Parts/` and live `GameData/OOPS_Parts/` (QA screenshots in `scratch/<project>/phase4/*.webp`); wire `CTT`, `VABOrganizer` (`0` `Misc`), `OOPS_PartBadges.dll`, `MODS.md`; then **delete `scratch/<project>/`** — zero renders, scratch, or phase scripts in `mods/` | `tools/parts.py --rebuild` catalogs all parts, `/studio` + live KSP VAB/flight check clean, `scratch/<project>/` removed, `tools/lint.py` `0/0` |
 
 ---
 
@@ -48,7 +48,7 @@ Always invoke Claude via `tools/claude_worker.py` (never raw silent subagents) s
 # 1. Start a new part-modding worker job (prints live tail hint immediately)
 .venv/bin/python tools/claude_worker.py run \
     --job <family-slug> \
-    --prompt-file mods/OOPS_Parts/<family>/ref/turn1_prompt.md \
+    --prompt-file scratch/<project>/phase0/turn1_prompt.md \
     --model claude-opus-5-6 \
     --effort high \
     --max-budget-usd 10.0 \
@@ -58,7 +58,7 @@ Always invoke Claude via `tools/claude_worker.py` (never raw silent subagents) s
 .venv/bin/python tools/claude_worker.py run \
     --job <family-slug> \
     --resume \
-    --prompt-file mods/OOPS_Parts/<family>/ref/turn2_prompt.md \
+    --prompt-file scratch/<project>/phase0/turn2_prompt.md \
     --max-budget-usd 8.0
 
 # 3. Inspect progress, live stream, or job ledger at any time
@@ -68,8 +68,8 @@ tail -f logs/claude/<family-slug>.log        # or: tail -f logs/claude/latest.lo
 ```
 
 - **Opus 5.6 Immutable Resume Invariant:** `tools/claude_worker.py` locks `model`, `effort`, and `allowed_tools` in `logs/claude/<job>.state.json` and rejects mismatches on `--resume` (changing tool lists or effort mid-session triggers 400 thinking-block errors).
-- **Prompting discipline:** Write outcome-oriented prompts pointing Claude at `ref/ground_truth.md`, `ref/*.png`, and `spec.md`; enforce the aesthetic banned-list (no flat single-tone fills, no sharp boxy slabs, no coplanar faces) and anti-over-testing rule (run each render/validation once per meaningful change).
-- **Strict staging boundary:** Claude ONLY stages export outputs under `mods/OOPS_Parts/<family>/export/` and compiles plugins offline (`build.sh` without `--deploy`). Claude NEVER edits live `GameData/`, `saves/`, `.craft`, or commits git.
+- **Prompting discipline:** Write outcome-oriented prompts pointing Claude at `scratch/<project>/phase0/ref/ground_truth.md`, `phase0/ref/*.png`, and `phase0/spec.md`; enforce the aesthetic banned-list (no flat single-tone fills, no sharp boxy slabs, no coplanar faces) and anti-over-testing rule (run each render/validation once per meaningful change).
+- **Strict staging boundary:** Claude writes approval renders to `scratch/<project>/phase{1,2,3,4}/*.webp`, code to `scratch/<project>/src/`, and heavy `.blend`/bakes/exports strictly under `scratch/<project>/build/` (plus offline plugin builds in `mods/OOPS_Parts/plugin/bin/` without `--deploy`). Claude NEVER edits `mods/OOPS_Parts/GameData/`, live `GameData/`, `saves/`, `.craft`, or commits git.
 
 ---
 

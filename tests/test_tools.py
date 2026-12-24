@@ -1354,9 +1354,14 @@ class TestTransferWindowPreview(unittest.TestCase):
 class TestMissionsLayout(unittest.TestCase):
     def _make_layout(self, root: Path) -> dict[str, Path]:
         mdir = root / "missions"
-        (mdir / "archive").mkdir(parents=True)
-        (mdir / "ares_3").mkdir(parents=True)
+        (mdir / "archive" / "reports").mkdir(parents=True)
+        (mdir / "archive" / "logs").mkdir(parents=True)
         (mdir / "ares_3" / "nested").mkdir(parents=True)
+        (mdir / "ares_3" / "logs").mkdir(parents=True)
+        (mdir / "ares_3" / "screenshots").mkdir(parents=True)
+        (mdir / "logs").mkdir(parents=True)
+        (mdir / "screenshots").mkdir(parents=True)
+        (mdir / "reports").mkdir(parents=True)
         (root / "docs" / "reports").mkdir(parents=True)
 
         paths = {
@@ -1366,13 +1371,19 @@ class TestMissionsLayout(unittest.TestCase):
             "folder_lander": mdir / "ares_3" / "lander.py",
             "folder_init": mdir / "ares_3" / "__init__.py",
             "folder_deep": mdir / "ares_3" / "nested" / "too_deep.py",
+            "folder_log_py": mdir / "ares_3" / "logs" / "stray.py",
+            "top_logs_py": mdir / "logs" / "stray.py",
+            "top_shots_py": mdir / "screenshots" / "stray.py",
+            "top_reports_py": mdir / "reports" / "stray.py",
             "archive_one": mdir / "archive" / "legacy_one.py",
             "archive_two": mdir / "archive" / "legacy_two.py",
-            "legacy_report": root / "docs" / "reports" / "legacy_one.md",
+            "archive_log_py": mdir / "archive" / "logs" / "stray.py",
+            "archive_report": mdir / "archive" / "reports" / "legacy_one.md",
+            "legacy_docs_report": root / "docs" / "reports" / "legacy_two.md",
         }
         for key, p in paths.items():
-            if key == "legacy_report":
-                p.write_text("# Legacy One Report\n", encoding="utf-8")
+            if key in ("archive_report", "legacy_docs_report"):
+                p.write_text("# Legacy Report\n", encoding="utf-8")
             else:
                 p.write_text('"""Fixture mission."""\n', encoding="utf-8")
         return paths
@@ -1389,7 +1400,7 @@ class TestMissionsLayout(unittest.TestCase):
                     ("alpha.py", False, None, None),
                     ("ares_3/lander.py", False, "ares_3", None),
                     ("ares_3/orbiter.py", False, "ares_3", None),
-                    ("archive/legacy_one.py", True, "archive", "docs/reports/legacy_one.md"),
+                    ("archive/legacy_one.py", True, "archive", "missions/archive/reports/legacy_one.md"),
                     ("archive/legacy_two.py", True, "archive", None),
                 ],
             )
@@ -1399,6 +1410,10 @@ class TestMissionsLayout(unittest.TestCase):
             self.assertFalse(missions.is_active_mission_path(paths["archive_one"], root=root))
             self.assertFalse(missions.is_active_mission_path(paths["flat_private"], root=root))
             self.assertFalse(missions.is_active_mission_path(paths["folder_deep"], root=root))
+            self.assertFalse(missions.is_active_mission_path(paths["folder_log_py"], root=root))
+            self.assertFalse(missions.is_active_mission_path(paths["top_logs_py"], root=root))
+            self.assertFalse(missions.is_active_mission_path(paths["top_shots_py"], root=root))
+            self.assertFalse(missions.is_active_mission_path(paths["top_reports_py"], root=root))
 
             # Writing missions/ares_3/report.md automatically archives the folder.
             report_file = root / "missions" / "ares_3" / "report.md"
@@ -1409,7 +1424,7 @@ class TestMissionsLayout(unittest.TestCase):
                 [(e.rel_script, e.archived, e.group, e.report_path) for e in entries_after],
                 [
                     ("alpha.py", False, None, None),
-                    ("archive/legacy_one.py", True, "archive", "docs/reports/legacy_one.md"),
+                    ("archive/legacy_one.py", True, "archive", "missions/archive/reports/legacy_one.md"),
                     ("archive/legacy_two.py", True, "archive", None),
                     ("ares_3/lander.py", True, "ares_3", "missions/ares_3/report.md"),
                     ("ares_3/orbiter.py", True, "ares_3", "missions/ares_3/report.md"),
@@ -1421,7 +1436,7 @@ class TestMissionsLayout(unittest.TestCase):
             reports = missions.list_mission_reports(root=root)
             self.assertEqual(
                 [r.relative_to(root.resolve()).as_posix() for r in reports],
-                ["docs/reports/legacy_one.md", "missions/ares_3/report.md"],
+                ["missions/archive/reports/legacy_one.md", "missions/ares_3/report.md"],
             )
 
     def test_resolve_mission_script_safety_and_symlinks(self) -> None:
@@ -1483,6 +1498,10 @@ class TestMissionsLayout(unittest.TestCase):
                 "alpha",
                 "_helper.py",
                 "ares_3/__init__.py",
+                "logs/stray.py",
+                "screenshots/stray.py",
+                "reports/stray.py",
+                "ares_3/logs/stray.py",
                 "ares_3\\orbiter.py",
                 "alpha.py\x00",
                 "escape.py",
@@ -1502,28 +1521,34 @@ class TestMissionsLayout(unittest.TestCase):
 
             secret = root / "secret.md"
             secret.write_text("top secret\n", encoding="utf-8")
-            (root / "docs" / "reports" / "escape.md").symlink_to(secret)
+            (root / "missions" / "archive" / "reports" / "escape.md").symlink_to(secret)
 
             self.assertEqual(
                 missions.resolve_mission_report("missions/ares_3/report.md", root=root),
                 folder_rep.resolve(),
             )
             self.assertEqual(
-                missions.resolve_mission_report("docs/reports/legacy_one.md", root=root),
-                (root / "docs" / "reports" / "legacy_one.md").resolve(),
+                missions.resolve_mission_report("missions/archive/reports/legacy_one.md", root=root),
+                (root / "missions" / "archive" / "reports" / "legacy_one.md").resolve(),
             )
             with self.assertRaises(FileNotFoundError):
-                missions.resolve_mission_report("docs/reports/missing.md", root=root)
+                missions.resolve_mission_report("missions/archive/reports/missing.md", root=root)
             with self.assertRaises(FileNotFoundError):
                 missions.resolve_mission_report("missions/no_such_slug/report.md", root=root)
 
             for bad in (
                 "",
                 "../secret.md",
+                "docs/reports/legacy_two.md",
                 "docs/reports/../../secret.md",
-                "docs/reports/escape.md",
+                "missions/archive/reports/../../secret.md",
+                "missions/archive/reports/escape.md",
+                "missions/archive/reports/_hidden.md",
                 "missions/ares_3/other.md",
                 "missions/archive/report.md",
+                "missions/logs/report.md",
+                "missions/screenshots/report.md",
+                "missions/reports/report.md",
                 "missions/ares_3/orbiter.py",
                 "docs/reference/fleet.md",
                 "/etc/passwd",
@@ -1908,7 +1933,6 @@ class TestRunnerHandoverNextScript(unittest.TestCase):
             mdir = root / "missions"
             folder = mdir / "orion_3_ft1"
             folder.mkdir(parents=True)
-            log_dir = root / "logs" / "runs"
 
             # Parent 1: writes both OOPS_LOG_PATH and stdout (matches real FSW wire contract)
             parent_both = folder / "orion_3_ft1.py"
@@ -1939,13 +1963,16 @@ class TestRunnerHandoverNextScript(unittest.TestCase):
             with (
                 patch.object(runner, "ROOT", root),
                 patch.object(runner, "MISSIONS_DIR", mdir),
-                patch.object(runner, "RUN_LOGS_DIR", log_dir),
                 patch.object(runner, "PYTHON", sys.executable),
             ):
                 try:
                     for ref in ("orion_3_ft1/orion_3_ft1.py", "orion_3_ft1/stdout_only.py"):
                         with self.subTest(ref=ref):
                             started = rm.start_run(models.StartRunRequest(script=ref))
+                            self.assertTrue(
+                                started.log_path.startswith("missions/orion_3_ft1/logs/"),
+                                started.log_path,
+                            )
                             deadline = time.monotonic() + 5.0
                             cur = started
                             while time.monotonic() < deadline:
@@ -1963,6 +1990,10 @@ class TestRunnerHandoverNextScript(unittest.TestCase):
                                 models.StartRunRequest(script=cur.handover_next_script)
                             )
                             self.assertEqual(child_run.script_path, cur.handover_next_script)
+                            self.assertTrue(
+                                child_run.log_path.startswith("missions/orion_3_ft1/logs/"),
+                                child_run.log_path,
+                            )
                             child_deadline = time.monotonic() + 5.0
                             while time.monotonic() < child_deadline:
                                 c_cur = rm.get_run(child_run.run_id)
@@ -1989,6 +2020,189 @@ class TestRunnerHandoverNextScript(unittest.TestCase):
                             self.assertIsNone(p_final.handover_next_script)
                 finally:
                     rm.shutdown()
+
+
+class TestMissionLocalRouting(unittest.TestCase):
+    """Verify mission-local logs, flight JSONL discovery, and screenshot path resolution."""
+
+    def test_resolve_mission_dir_env_and_cli(self) -> None:
+        import os
+        import sys
+        from fsw import log as fsw_log
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            mdir = root / "missions"
+            (mdir / "ares_5").mkdir(parents=True)
+            (mdir / "archive").mkdir(parents=True)
+
+            # Explicit script path resolution
+            self.assertEqual(
+                fsw_log.resolve_mission_dir(mdir / "ares_5" / "ares_5.py", root=root),
+                mdir / "ares_5",
+            )
+            self.assertEqual(
+                fsw_log.resolve_mission_dir(mdir / "flat_mission.py", root=root),
+                mdir / "archive",
+            )
+            self.assertEqual(
+                fsw_log.resolve_mission_dir(mdir / "archive" / "old.py", root=root),
+                mdir / "archive",
+            )
+            self.assertIsNone(
+                fsw_log.detect_mission_dir(root / "tools" / "deorbit.py", root=root),
+            )
+            self.assertEqual(
+                fsw_log.resolve_mission_dir(root / "tools" / "deorbit.py", root=root),
+                mdir / "archive",
+            )
+
+            # OOPS_MISSION_DIR override vs sys.argv[0] CLI fallback
+            with patch.dict(os.environ, {fsw_log.MISSION_DIR_ENV: "missions/ares_5"}, clear=False):
+                self.assertEqual(fsw_log.resolve_mission_dir(root=root), mdir / "ares_5")
+
+            env_clean = {k: v for k, v in os.environ.items() if k != fsw_log.MISSION_DIR_ENV}
+            with (
+                patch.dict(os.environ, env_clean, clear=True),
+                patch.object(sys, "argv", [str(mdir / "ares_5" / "rover.py")]),
+            ):
+                self.assertEqual(fsw_log.resolve_mission_dir(root=root), mdir / "ares_5")
+
+    def test_setup_logging_routes_mission_logs_and_updates_latest_symlink(self) -> None:
+        import os
+        from fsw import log as fsw_log
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            logs_dir = root / "logs"
+            mdir = root / "missions" / "ares_5"
+            mdir.mkdir(parents=True)
+
+            env_clean = {
+                k: v
+                for k, v in os.environ.items()
+                if k not in ("OOPS_LOG_PATH", "OOPS_UPDATE_LATEST", fsw_log.MISSION_DIR_ENV)
+            }
+            env_clean[fsw_log.MISSION_DIR_ENV] = str(mdir)
+
+            with (
+                patch.object(fsw_log, "ROOT_DIR", root),
+                patch.object(fsw_log, "LOGS_DIR", logs_dir),
+                patch.dict(os.environ, env_clean, clear=True),
+            ):
+                try:
+                    _logger, log_path = fsw_log.setup_logging("Ares 5")
+                    self.assertEqual(log_path.parent, mdir / "logs")
+                    self.assertTrue(log_path.is_file())
+                    latest = logs_dir / "latest.log"
+                    self.assertTrue(latest.is_symlink())
+                    self.assertEqual(latest.resolve(), log_path.resolve())
+                finally:
+                    fsw_log.teardown_logging()
+
+                # OOPS_LOG_PATH override still updates logs/latest.log
+                custom = root / "missions" / "archive" / "logs" / "custom_run.log"
+                with patch.dict(os.environ, {**env_clean, "OOPS_LOG_PATH": str(custom)}, clear=True):
+                    try:
+                        _logger2, log_path2 = fsw_log.setup_logging("Custom")
+                        self.assertEqual(log_path2, custom)
+                        self.assertTrue(custom.is_file())
+                        self.assertEqual((logs_dir / "latest.log").resolve(), custom.resolve())
+                    finally:
+                        fsw_log.teardown_logging()
+
+    def test_recorder_and_photo_dir_precedence(self) -> None:
+        import os
+        import sys
+        from fsw import log as fsw_log, photo as fsw_photo, recorder as fsw_recorder
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            mdir = root / "missions" / "ares_5"
+            mdir.mkdir(parents=True)
+            base_env = {
+                k: v
+                for k, v in os.environ.items()
+                if k not in (fsw_log.MISSION_DIR_ENV, fsw_recorder.FLIGHT_DIR_ENV, fsw_photo.SCREENSHOT_DIR_ENV)
+            }
+
+            with (
+                patch.object(fsw_log, "ROOT_DIR", root),
+                patch.object(fsw_recorder, "ROOT_DIR", root),
+                patch.object(fsw_photo, "ROOT_DIR", root),
+                patch.object(fsw_photo, "SCRATCH_PHOTOS_DIR", root / "scratch" / "photos"),
+                patch.object(sys, "argv", ["unittest"]),
+            ):
+                # 1. No env, non-mission argv -> recorder falls back to missions/archive/logs, photo to scratch/photos
+                with patch.dict(os.environ, base_env, clear=True):
+                    self.assertEqual(fsw_recorder.resolve_flight_dir(), root / "missions" / "archive" / "logs")
+                    self.assertEqual(fsw_photo.resolve_screenshot_dir(), root / "scratch" / "photos")
+
+                # 2. OOPS_MISSION_DIR -> <mission_dir>/logs and <mission_dir>/screenshots
+                with patch.dict(os.environ, {**base_env, fsw_log.MISSION_DIR_ENV: str(mdir)}, clear=True):
+                    self.assertEqual(fsw_recorder.resolve_flight_dir(), mdir / "logs")
+                    self.assertEqual(fsw_photo.resolve_screenshot_dir(), mdir / "screenshots")
+
+                # 3. OOPS_FLIGHT_DIR and OOPS_SCREENSHOT_DIR take highest precedence
+                custom_fl = root / "custom_flights"
+                custom_sh = root / "custom_shots"
+                with patch.dict(
+                    os.environ,
+                    {
+                        **base_env,
+                        fsw_log.MISSION_DIR_ENV: str(mdir),
+                        fsw_recorder.FLIGHT_DIR_ENV: str(custom_fl),
+                        fsw_photo.SCREENSHOT_DIR_ENV: str(custom_sh),
+                    },
+                    clear=True,
+                ):
+                    self.assertEqual(fsw_recorder.resolve_flight_dir(), custom_fl)
+                    self.assertEqual(fsw_photo.resolve_screenshot_dir(), custom_sh)
+
+    def test_flight_store_discovers_mission_local_and_legacy_fallback(self) -> None:
+        from mc.server.flights import FlightStore
+        from tools import studio_server
+
+        def _write_min_jsonl(path: Path, mission: str) -> None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            lines = [
+                json.dumps({"type": "meta", "schema": 2, "mission": mission, "vessel": mission, "kind": "mission", "body": "Kerbin", "ut_start": 100.0}),
+                json.dumps({"type": "sample", "t": 0.0, "ut": 100.0, "phase": "ascent", "body": "Kerbin", "sit": "flying", "lat": 0.0, "lon": -74.5, "alt": 100.0, "spd": 50.0}),
+            ]
+            path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            mdir = root / "missions"
+            legacy = root / "logs" / "flights"
+
+            f_local = mdir / "ares_5" / "logs" / "ares_5_run1.jsonl"
+            f_arch = mdir / "archive" / "logs" / "shared_run.jsonl"
+            f_legacy_dup = legacy / "shared_run.jsonl"
+            f_legacy_only = legacy / "daedalus_2_20261214_091841.jsonl"
+            _write_min_jsonl(f_local, "Ares 5")
+            _write_min_jsonl(f_arch, "Archive Preferred")
+            _write_min_jsonl(f_legacy_dup, "Legacy Duplicate")
+            _write_min_jsonl(f_legacy_only, "Daedalus 2")
+
+            files = studio_server.discover_flight_files(missions_dir=mdir, legacy_flights_dir=legacy)
+            by_stem = {fp.stem: fp for fp in files}
+            self.assertEqual(set(by_stem), {"ares_5_run1", "shared_run", "daedalus_2_20261214_091841"})
+            self.assertEqual(by_stem["shared_run"], f_arch)
+
+            store = FlightStore(flights_dir=legacy, missions_dir=mdir)
+            listed = {f["id"]: f for f in store.list_flights()}
+            self.assertEqual(set(listed), {"ares_5_run1", "shared_run", "daedalus_2_20261214_091841"})
+            self.assertEqual(listed["shared_run"]["mission"], "Archive Preferred")
+            self.assertIsNotNone(store.get_flight("ares_5_run1"))
+            self.assertIsNotNone(store.get_flight("daedalus_2_20261214_091841"))
+
+            # Graceful behavior when legacy logs/flights/ is absent
+            store_no_legacy = FlightStore(missions_dir=mdir)
+            self.assertEqual(
+                {f["id"] for f in store_no_legacy.list_flights()},
+                {"ares_5_run1", "shared_run"},
+            )
 
 
 class MuParserB9SwitchTests(unittest.TestCase):
@@ -2298,9 +2512,19 @@ class MuParserB9SwitchTests(unittest.TestCase):
                 for name in req_hide:
                     self.assertNotIn(name, shown, f"{pname}: expected hidden '{name}', got {shown}")
 
-        # Verify bas_assembled.json instances all render non-zero visible triangles & Snacks cargo decals clean
+        # Verify Snacks cargo decals & active draft instance visibility render cleanly
+        snack_spec = index.resolve("sspx-cargo-container-25-1")
+        self.assertIsNotNone(snack_spec)
+        snack_mesh = mu_parser.build_part_mesh("sspx-cargo-container-25-1", index)
+        self.assertFalse(snack_mesh["fallback"])
+        _, s_hid, s_vis = mu_parser.compute_instance_visibility(snack_spec, selected_variant="Snacks")
+        s_shown = _visible_submeshes(snack_mesh, s_hid, s_vis)
+        self.assertIn("SnacksDecal", s_shown)
+        self.assertNotIn("OreDecal", s_shown)
+        self.assertNotIn("DirtDecal", s_shown)
+
         state = studio_server.StudioState()
-        draft = state.get_draft("bas_assembled")
+        draft = state.get_draft("helios_2")
         self.assertIsNotNone(draft)
         assert draft is not None
         seen_checks: set[tuple[str, str | None]] = set()
@@ -2312,13 +2536,9 @@ class MuParserB9SwitchTests(unittest.TestCase):
             mesh = state.get_mesh(inst["part_name"])
             self.assertIsNotNone(mesh)
             assert mesh is not None
-            self.assertFalse(mesh["fallback"], f"Fallback mesh in bas_assembled: {inst['part_name']}")
+            self.assertFalse(mesh["fallback"], f"Fallback mesh in helios_2: {inst['part_name']}")
             shown = _visible_submeshes(mesh, inst.get("hidden_submeshes", []), inst.get("visible_submeshes", []))
-            self.assertGreater(sum(shown.values()), 0, f"Zero visible tris in bas_assembled: {inst['part_name']}")
-            if inst["part_name"] == "sspx-cargo-container-25-1" and inst.get("variant_name") == "Snacks":
-                self.assertIn("SnacksDecal", shown)
-                self.assertNotIn("OreDecal", shown)
-                self.assertNotIn("DirtDecal", shown)
+            self.assertGreater(sum(shown.values()), 0, f"Zero visible tris in helios_2: {inst['part_name']}")
 
 
 class MuParserDeployAnimationsTests(unittest.TestCase):
@@ -2566,16 +2786,6 @@ UrlConfig
                 else:
                     # Centrifuges & inflatable habitats expand radially in XZ when deployed (u=0 -> u=1)
                     self.assertGreater(max(deploy[0], deploy[2]), max(stow[0], stow[2]) * 1.15, f"{pname}: {stow} -> {deploy}")
-
-        # Verify bas_assembled draft carries both thermal (8 radiators) and centrifuge (1 Mercury) defaults
-        state = studio_server.StudioState()
-        draft = state.get_draft("bas_assembled")
-        self.assertIsNotNone(draft)
-        assert draft is not None
-        thermal_n = sum(1 for p in draft["parts"] if "thermal" in (p.get("anim_defaults") or {}))
-        cent_n = sum(1 for p in draft["parts"] if "centrifuge" in (p.get("anim_defaults") or {}))
-        self.assertEqual(thermal_n, 8)
-        self.assertEqual(cent_n, 1)
 
 
 if __name__ == "__main__":

@@ -574,9 +574,11 @@ def main() -> int:
         assert bad_rep_trav.status_code == 400
         bad_rep_py = client.get("/api/missions/report", params={"path": sample_arch["path"]})
         assert bad_rep_py.status_code == 400
-        bad_rep_hidden = client.get("/api/missions/report", params={"path": "docs/reports/_hidden.md"})
+        bad_rep_hidden = client.get("/api/missions/report", params={"path": "missions/archive/reports/_hidden.md"})
         assert bad_rep_hidden.status_code == 400
-        missing_rep = client.get("/api/missions/report", params={"path": "docs/reports/nonexistent_report_xyz.md"})
+        bad_rep_docs = client.get("/api/missions/report", params={"path": "docs/reports/legacy.md"})
+        assert bad_rep_docs.status_code == 400
+        missing_rep = client.get("/api/missions/report", params={"path": "missions/archive/reports/nonexistent_report_xyz.md"})
         assert missing_rep.status_code == 404
         existing_reports = missions_mod.list_mission_reports()
         if existing_reports:

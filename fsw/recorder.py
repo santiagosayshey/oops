@@ -12,11 +12,12 @@ import time
 from typing import Callable, TextIO
 
 from .connection import FlightContext, stage_dv_ms
-from .log import LOGS_DIR, get_logger
+from .log import ARCHIVE_MISSION_DIR, LOGS_DIR, ROOT_DIR, get_logger, resolve_mission_dir
 
 log = get_logger("recorder")
 
-FLIGHTS_DIR = LOGS_DIR / "flights"
+FLIGHT_DIR_ENV = "OOPS_FLIGHT_DIR"
+FLIGHTS_DIR = ARCHIVE_MISSION_DIR / "logs"
 GUIDANCE_STATUS_PATH = LOGS_DIR / "flight_guidance.json"
 SCHEMA_VERSION = 2
 
@@ -238,6 +239,17 @@ def _read_target_snapshot(ctx: FlightContext, v, body, body_name: str) -> dict |
         return None
 
 
+def resolve_flight_dir(*, root: Path | None = None, use_env: bool = True) -> Path:
+    """Resolve JSONL telemetry directory (`OOPS_FLIGHT_DIR` -> `<mission_dir>/logs/` -> `missions/archive/logs/`)."""
+    base_root = (root or ROOT_DIR).resolve()
+    if use_env:
+        env_dir = os.environ.get(FLIGHT_DIR_ENV, "").strip()
+        if env_dir:
+            p = Path(env_dir).expanduser()
+            return p.resolve() if p.is_absolute() else (base_root / p).resolve()
+    return resolve_mission_dir(root=root, use_env=use_env) / "logs"
+
+
 class FlightRecorder:
     """Adaptive Schema v2 JSONL flight-data recorder (1.0 Hz active/atmo, 10.0 s sparse Keplerian coast)."""
 
@@ -254,7 +266,7 @@ class FlightRecorder:
     ) -> None:
         self.mission_name = mission_name
         self.mission_group = mission_group or infer_mission_group(mission_name)
-        self.out_dir = out_dir or FLIGHTS_DIR
+        self.out_dir = Path(out_dir) if out_dir is not None else resolve_flight_dir()
         self.enabled = enabled
         self.min_dt_ut = float(min_dt_ut)
         self.min_dt_wall = float(min_dt_wall)

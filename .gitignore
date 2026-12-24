@@ -1,13 +1,27 @@
 .venv/
 __pycache__/
 *.py[cod]
-logs/
 *.egg-info/
 .pytest_cache/
 .DS_Store
-screenshots/
-assets/sounds/jingle_showcase.html
+
+# Runtime caches, mission logs/screenshots, and ephemeral workbench
+logs/
+missions/*/logs/
+missions/*/screenshots/
+scratch/
+docs/blueprints/*.html
+
+# Mission Control frontend build artifacts
 node_modules/
 mc/web/.svelte-kit/
 mc/web/build/
-scratch/
+
+# Mod plugin build outputs & KSP editor thumbs
+mods/**/bin/
+mods/**/obj/
+mods/**/@thumbs/
+*.blend
+*.blend[0-9]*
+*.npy
+*.npz

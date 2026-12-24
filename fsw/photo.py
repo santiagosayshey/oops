@@ -10,18 +10,19 @@ import threading
 import time
 
 from .connection import FlightContext
-from .log import ROOT_DIR, get_logger
+from .log import ROOT_DIR, detect_mission_dir, get_logger
 
 log = get_logger("photo")
 
 PHOTO_RUN_ID_ENV = "OOPS_PHOTO_RUN_ID"
+SCREENSHOT_DIR_ENV = "OOPS_SCREENSHOT_DIR"
 KSP_SCREENSHOTS_WSL = Path(
     "/mnt/c/Program Files (x86)/Steam/steamapps/common/Kerbal Space Program/Screenshots"
 )
 KSP_SCREENSHOTS_WIN = (
     "C:/Program Files (x86)/Steam/steamapps/common/Kerbal Space Program/Screenshots"
 )
-ARCHIVE_SCREENSHOTS_DIR = ROOT_DIR / "screenshots"
+SCRATCH_PHOTOS_DIR = ROOT_DIR / "scratch" / "photos"
 _PNG_IEND = b"\x00\x00\x00\x00IEND\xaeB`\x82"
 
 
@@ -114,6 +115,35 @@ def resolve_photo_run_id(run_id: str, *, use_env: bool = True) -> str:
     return _sanitize_run_id(run_id) or "mission"
 
 
+def resolve_screenshot_dir(
+    *,
+    base_dir: Path | None = None,
+    mission_dir: Path | None = None,
+    root: Path | None = None,
+    use_env: bool = True,
+) -> Path:
+    """Resolve base screenshot directory (`OOPS_SCREENSHOT_DIR` -> `<mission_dir>/screenshots/` -> `scratch/photos/`)."""
+    base_root = (root or ROOT_DIR).resolve()
+    if base_dir is not None:
+        p = Path(base_dir).expanduser()
+        return p.resolve() if p.is_absolute() else (base_root / p).resolve()
+    if mission_dir is not None:
+        mp = Path(mission_dir).expanduser()
+        mp = mp.resolve() if mp.is_absolute() else (base_root / mp).resolve()
+        return mp / "screenshots"
+    if use_env:
+        env_dir = os.environ.get(SCREENSHOT_DIR_ENV, "").strip()
+        if env_dir:
+            p = Path(env_dir).expanduser()
+            return p.resolve() if p.is_absolute() else (base_root / p).resolve()
+    detected = detect_mission_dir(root=root, use_env=use_env)
+    if detected is not None:
+        return detected / "screenshots"
+    if root is not None:
+        return base_root / "scratch" / "photos"
+    return SCRATCH_PHOTOS_DIR
+
+
 def take_screenshot(
     ctx: FlightContext,
     run_id: str,
@@ -166,6 +196,8 @@ def convert_mission_screenshots(
     run_id: str,
     *,
     use_env_run_id: bool = True,
+    base_dir: Path | None = None,
+    mission_dir: Path | None = None,
 ) -> Path | None:
     """Convert raw mission PNGs to lossless WebP after mission exit and clean up temp PNGs."""
     existing = _wait_for_pngs_ready(raw_pngs)
@@ -173,7 +205,12 @@ def convert_mission_screenshots(
         return None
 
     eff_run_id = resolve_photo_run_id(run_id, use_env=use_env_run_id)
-    dest_dir = ARCHIVE_SCREENSHOTS_DIR / eff_run_id
+    dest_base = resolve_screenshot_dir(
+        base_dir=base_dir,
+        mission_dir=mission_dir,
+        use_env=use_env_run_id,
+    )
+    dest_dir = dest_base / eff_run_id
     dest_dir.mkdir(parents=True, exist_ok=True)
     ffmpeg = shutil.which("ffmpeg")
     converted = 0
@@ -222,13 +259,21 @@ def convert_mission_screenshots_async(
     run_id: str,
     *,
     use_env_run_id: bool = False,
+    base_dir: Path | None = None,
+    mission_dir: Path | None = None,
 ) -> threading.Thread:
     """Convert captured PNGs to lossless WebP on a background daemon thread."""
     pngs = list(raw_pngs)
 
     def _worker() -> None:
         try:
-            convert_mission_screenshots(pngs, run_id, use_env_run_id=use_env_run_id)
+            convert_mission_screenshots(
+                pngs,
+                run_id,
+                use_env_run_id=use_env_run_id,
+                base_dir=base_dir,
+                mission_dir=mission_dir,
+            )
         except Exception as exc:
             log.warning("Background screenshot conversion failed for %s: %s", run_id, exc)
 

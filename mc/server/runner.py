@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from fsw.log import MISSION_DIR_ENV, resolve_mission_dir
 from tools.missions import discover_missions, resolve_mission_script
 
 from .models import LogEntry, LogLevel, MissionScriptInfo, RunInfo, StartRunRequest
@@ -29,7 +30,6 @@ from .telemetry import TelemetryBroker
 
 PYTHON = str(ROOT / ".venv" / "bin" / "python")
 MISSIONS_DIR = ROOT / "missions"
-RUN_LOGS_DIR = ROOT / "logs" / "runs"
 
 MAX_LOGS_PER_RUN = 4000
 CONTINUE_DEBOUNCE_S = 1.0
@@ -162,6 +162,7 @@ class _ManagedRun:
     base_no_warp: bool
     base_verbose: bool
     base_dry_run: bool
+    mission_dir: Path | None = None
     photo_run_id: str = ""
     proc: subprocess.Popen[str] | None = None
     generation: int = 0
@@ -372,10 +373,13 @@ class RunManager:
                 if not mr.info.closed and mr.info.status in ("RUNNING", "HANDOVER")
             )
 
-    def active_photo_run_id(self) -> str | None:
-        """Return the screenshot folder ID for the active mission run (RUNNING > HANDOVER > MANUAL)."""
+    def _mission_dir_for_script(self, script_abs: Path) -> Path:
+        return resolve_mission_dir(script_abs, root=ROOT, missions_dir=MISSIONS_DIR, use_env=False)
+
+    def active_photo_target(self) -> tuple[Path, str] | None:
+        """Return (mission_dir, photo_run_id) for the active mission run (RUNNING > HANDOVER > MANUAL)."""
         priority = {"RUNNING": 3, "HANDOVER": 2, "MANUAL": 1}
-        best: tuple[int, float, str] | None = None
+        best: tuple[int, float, Path, str] | None = None
         with self._lock:
             for rid in self._run_order:
                 mr = self._runs.get(rid)
@@ -385,10 +389,16 @@ class RunManager:
                 if rank <= 0:
                     continue
                 photo_id = mr.photo_run_id or mr.info.run_id
-                cand = (rank, mr.info.started_at, photo_id)
-                if best is None or cand > best:
+                mission_dir = mr.mission_dir or self._mission_dir_for_script(mr.script_abs_path)
+                cand = (rank, mr.info.started_at, mission_dir, photo_id)
+                if best is None or (cand[0], cand[1]) > (best[0], best[1]):
                     best = cand
-        return best[2] if best is not None else None
+        return (best[2], best[3]) if best is not None else None
+
+    def active_photo_run_id(self) -> str | None:
+        """Return the screenshot folder ID for the active mission run (RUNNING > HANDOVER > MANUAL)."""
+        target = self.active_photo_target()
+        return target[1] if target is not None else None
 
     def get_logs(
         self,
@@ -520,7 +530,7 @@ class RunManager:
 
     def _spawn_process_locked(self, mr: _ManagedRun, log_path: Path, flags: list[str]) -> None:
         """Spawn a mission subprocess for `mr` and start its stdout + log-file watcher threads."""
-        RUN_LOGS_DIR.mkdir(parents=True, exist_ok=True)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
         mr.generation += 1
         gen = mr.generation
         mr.manual_stop_requested = False
@@ -529,6 +539,9 @@ class RunManager:
         mr.last_handover_key = None
         mr.last_handover_at = 0.0
         mr.handover_sources_seen = set()
+
+        mission_dir = mr.mission_dir or self._mission_dir_for_script(mr.script_abs_path)
+        mr.mission_dir = mission_dir
 
         rel_script = str(mr.script_abs_path.relative_to(ROOT))
         cmd = [PYTHON, "-u", rel_script, *flags]
@@ -541,6 +554,7 @@ class RunManager:
                 env["PYTHONPATH"] = f"{root_str}{os.pathsep}{existing_py}"
         else:
             env["PYTHONPATH"] = root_str
+        env[MISSION_DIR_ENV] = str(mission_dir)
         env["OOPS_LOG_PATH"] = str(log_path)
         if mr.photo_run_id:
             env["OOPS_PHOTO_RUN_ID"] = mr.photo_run_id
@@ -565,7 +579,10 @@ class RunManager:
         mr.info.handover_next_script = None
         mr.pending_handover_next_script = None
         mr.info.flags = list(flags)
-        mr.info.log_path = str(log_path.relative_to(ROOT))
+        try:
+            mr.info.log_path = log_path.relative_to(ROOT).as_posix()
+        except ValueError:
+            mr.info.log_path = str(log_path)
 
         stop_tail = threading.Event()
         drain_lock = threading.Lock()
@@ -658,8 +675,13 @@ class RunManager:
             rel_under_missions = script_abs.resolve().relative_to(MISSIONS_DIR.resolve()).as_posix()
             display_name = self._mission_display_name(rel_under_missions)
             safe_stem = self._safe_log_stem(script_abs)
+            mission_dir = self._mission_dir_for_script(script_abs)
             photo_run_id = f"{stamp}_{safe_stem}_{run_id}"
-            log_path = RUN_LOGS_DIR / f"{photo_run_id}.log"
+            log_path = mission_dir / "logs" / f"{photo_run_id}.log"
+            try:
+                log_rel = log_path.relative_to(ROOT).as_posix()
+            except ValueError:
+                log_rel = str(log_path)
             flags = self._build_flags(
                 from_step=req.from_step,
                 no_warp=req.no_warp,
@@ -676,7 +698,7 @@ class RunManager:
                 started_at=time.time(),
                 ended_at=None,
                 return_code=None,
-                log_path=str(log_path.relative_to(ROOT)),
+                log_path=log_rel,
                 steps=steps,
                 steps_seen=[],
                 current_step=req.from_step,
@@ -692,6 +714,7 @@ class RunManager:
                 base_no_warp=req.no_warp,
                 base_verbose=req.verbose,
                 base_dry_run=req.dry_run,
+                mission_dir=mission_dir,
                 photo_run_id=photo_run_id,
                 last_step=req.from_step,
             )
@@ -956,7 +979,8 @@ class RunManager:
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             next_gen = mr.generation + 1
             safe_stem = self._safe_log_stem(mr.script_abs_path)
-            log_path = RUN_LOGS_DIR / f"{stamp}_{safe_stem}_{run_id}_r{next_gen}.log"
+            mission_dir = mr.mission_dir or self._mission_dir_for_script(mr.script_abs_path)
+            log_path = mission_dir / "logs" / f"{stamp}_{safe_stem}_{run_id}_r{next_gen}.log"
             flags = self._build_flags(
                 from_step=resume_step,
                 no_warp=mr.base_no_warp,

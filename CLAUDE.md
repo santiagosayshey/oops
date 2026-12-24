@@ -22,7 +22,7 @@ Headless specialist instructions for `/home/schau/code/ksp` (hardcore KSP 1.12.5
 Every custom `OOPS_Parts` family must visually pass as native **ReStock** flight hardware under KSP `Deferred`:
 
 1. **Live ReStock reference calibration first:**
-   - Extract and inspect live sibling ReStock `.dds` textures (v-flipped RGB albedo, extracted Smoothness alpha, DXT5nm-decoded OpenGL RGB normal map) into `mods/OOPS_Parts/<family>/ref/` via `Read` (native vision), and inspect live sibling ReStock `.mu` bounds, attach axes, and shader properties via `tools/mu_parser.py --mu` + `io_object_mu.import_mu`.
+   - Extract and inspect live sibling ReStock `.dds` textures (v-flipped RGB albedo, extracted Smoothness alpha, DXT5nm-decoded OpenGL RGB normal map) into `scratch/<project>/phase0/ref/` via `Read` (native vision), and inspect live sibling ReStock `.mu` bounds, attach axes, and shader properties via `tools/mu_parser.py --mu` + `io_object_mu.import_mu`.
    - **`KSP/Bumped Specular` targets:** `_Color = (1, 1, 1, 1)`, `_SpecColor = (0.7529, 0.7529, 0.7529, 1.0)`, `_Shininess ≈ 0.30` (never plastic `0.55+`).
    - **Measured ReStock palette & Deferred Smoothness Alpha (`0–255`):**
      - Warm ceramic off-white: `RGB [189–197, 190–198, 189–197]`, Alpha `46–56` (never chalky `225+`).
@@ -54,4 +54,4 @@ Every custom `OOPS_Parts` family must visually pass as native **ReStock** flight
 - **NEVER** create, modify, copy into, or delete files under `/mnt/c/Program Files (x86)/Steam/steamapps/common/Kerbal Space Program/GameData/`, `saves/`, or `.craft` files.
 - **NEVER** run `mods/OOPS_Parts/plugin/build.sh --deploy`.
 - **NEVER** run `git commit`, `git push`, `git reset`, `git checkout --`, or other mutating git commands.
-- Stage all exported `.mu`, `.cfg`, colocated `_DIFF.png`/`_NRM.png`, and patches strictly inside `mods/OOPS_Parts/<family>/export/` (and keep C# builds strictly inside `mods/OOPS_Parts/plugin/bin/`). The Main Orchestrator handles KSP deployment, Craft Studio `/studio` sign-off, and git commits after independent QA passes.
+- Write approval renders directly to `scratch/<project>/phase{1,2,3,4}/*.webp` (and ping-pong `.gif`), keep active Python builders in `scratch/<project>/src/`, and stage `.blend`/bake caches and exported `.mu`/`.cfg`/`_DIFF.png`/`_NRM.png` strictly inside `scratch/<project>/build/` (C# builds stay in `mods/OOPS_Parts/plugin/bin/`). NEVER write renders, scratch, or unapproved exports into `mods/OOPS_Parts/GameData/`. The Main Orchestrator copies only the approved KSP mod files to `mods/OOPS_Parts/GameData/OOPS_Parts/` and live `GameData/OOPS_Parts/` after independent QA passes.

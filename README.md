@@ -59,17 +59,21 @@ Browse all 30 curated mission, orbital, surface, spaceplane, and custom-hardware
 
 - **Live Cockpit (`/`)** — Real-time kRPC orbital/surface telemetry, multi-tab mission runner with semantic log badges (`SAFE` / `PROMPT` / `ABORT`), live maneuver & warp status, career economy/contract tracker, and an embedded CapCom terminal.
 - **Craft Studio (`/studio`)** — Offline 3D `.mu` vehicle viewer and five-body wind-tunnel auditor inspecting center of mass/lift shift, static margin, landing-gear stance, tail-strike clearance, staging, and blueprint JSON drafts (`docs/blueprints/`).
-- **Flight Replay (`/flights`)** — Multi-phase 3D orbital and surface trajectory playback over real SCANsat planet terrain with UT-synced multi-craft overlays and time-series telemetry plots from `logs/flights/*.jsonl`.
+- **Flight Replay (`/flights`)** — Multi-phase 3D orbital and surface trajectory playback over real SCANsat planet terrain with UT-synced multi-craft overlays and time-series telemetry plots from `missions/<slug>/logs/*.jsonl`.
 
-## Flight Software Philosophy
+## Workspace Layout
 
 > **MechJeb flies, kRPC reads/triggers, Missions decide.**
 
 - **`fsw/`** — Thin, unit-tested Python wrappers around MechJeb (ascent, maneuvers, rendezvous, landing, aircraft/spaceplane guidance), kRPC telemetry, Trajectories deorbit targeting, SCANsat, science collection, and lossless WebP photo ops.
-- **`missions/`** — Short, linear mission scripts (`~100–250` LOC) calling `craft.require(craft.<op>())`. Completed flights are archived in `missions/archive/`.
+- **`missions/`** — Self-contained mission folders (`missions/<slug>/{<script>.py, report.md, logs/, screenshots/}`; presence of `report.md` marks a mission archived). Pre-folder Gen-1 career history lives under `missions/archive/`.
 - **`mc/`** — **Mission Control V5** (`http://127.0.0.1:8765`): live telemetry cockpit, mission runner with semantic event logs (`SAFE` / `PROMPT` / `ABORT`), flight replay (`/flights`), and **Craft Studio** (`/studio`) for offline 3D blueprint & aerodynamics audits.
-- **`tools/`** — Offline `.craft` Δv/TWR/staging auditor (`inspect_craft.py`), unlocked part catalog (`parts.py`), AST linter (`lint.py`), kRPC API lookup (`krpc_api.py`), and save/live status (`status.py`).
-- **`mods/`** — Custom KSP part & patch mods (`OOPS_Parts/`, `OOPS_Patches/`).
+- **`mods/`** — Clean tracked KSP mod packages + C# plugin sources only (`OOPS_Parts/GameData/OOPS_Parts/`, `OOPS_Parts/plugin/`, `OOPS_Patches/GameData/`, `part_badges/`, `snacks_fix/`). Zero scratch, renders, or build caches.
+- **`scratch/`** — Single gitignored working area: in-progress mod phases (`scratch/<project>/phase{0..4}/*.webp`, `src/`, `build/`), ad-hoc non-mission `/api/photo` snaps (`scratch/photos/`), wireframes, and temp notes — deleted once shipped or closed.
+- **`docs/`** — Craft Studio JSON blueprints (`blueprints/`), curated highlight WebPs (`highlights/`), body atlases & landing surveys (`maps/`), and fleet/assembly references (`reference/`).
+- **`logs/`** — Gitignored runtime pointers and tool caches only (`latest.log` symlink -> active mission log, `claude/` worker logs, and JSON catalogs/caches).
+- **`tools/`** & **`tests/`** — Offline `.craft` Δv/TWR/staging auditor (`inspect_craft.py`), unlocked part catalog (`parts.py`), AST linter (`lint.py`), kRPC API lookup (`krpc_api.py`), save/live status (`status.py`), and unit test suite.
+- **`assets/`** — Agency flag and audio cues (`sounds/*.wav`).
 
 ## Active Fleet
 
@@ -81,7 +85,7 @@ Full specs, subassembly constraints, and calibrated flight constants live in [do
 | **Atlas 1** | `2.5 m` LV | `6.0 t` LKO | High-energy lunar/interplanetary upper (`~2,300 m/s` spare) |
 | **Atlas 2** | `2.5 m` LV | `27.0 t` LKO | Crew-rated (`Allosaur` + `Iguanodon`) |
 | **Kronos 1** | `3.75 m` LV | `57.0 t` LKO | Heavy lifter (`Manatee` + `Vulture`) |
-| **Titan 1** | `5.0 m` LV | `150.0 t` LKO | Super-heavy with recoverable `7× Vesuvius` S2 |
+| **Titan 2** | `5.0 m` LV | `150.0 t` LKO | Super-heavy launcher (`5 m` fairing + `7× Vesuvius` S2) |
 | **Athena 3** | Crewed CSM | 3-crew LKO/Lunar | `Pavonis` hydrolox CSM (`~2,450 m/s`), dual `ScienceBox`, `RC.stack` |
 | **Phoebe 3** | Lunar Lander | 2-stage LOR | `3,917 m/s` expendable Mun/Minmus lander |
 | **Helios 1** | Mk2 SSTO | 6-seat Crew | Runway-to-`Hestia 1` crew rotation orbiter |

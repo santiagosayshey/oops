@@ -696,7 +696,7 @@
               <div class="text-xs font-medium text-foreground">No Recorded Flights</div>
               <p class="text-[11px] text-muted-foreground leading-relaxed">
                 Flights record automatically into
-                <code class="tabular-mono text-[10.5px] text-foreground">logs/flights/</code>.
+                <code class="tabular-mono text-[10.5px] text-foreground">missions/&lt;slug&gt;/logs/</code>.
               </p>
             </div>
           {:else if filteredFlights.length === 0}

@@ -7,6 +7,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MISSIONS_DIR = ROOT / "missions"
+_NON_SCRIPT_SUBDIRS: frozenset[str] = frozenset({"logs", "screenshots", "reports"})
+_IGNORED_MISSION_SUBDIRS: frozenset[str] = _NON_SCRIPT_SUBDIRS | frozenset({"archive"})
 
 
 @dataclass(frozen=True)
@@ -80,7 +82,7 @@ def discover_missions(
         if not child.is_dir():
             continue
         slug = child.name
-        if slug == "archive" or slug.startswith(("_", ".")):
+        if slug in _IGNORED_MISSION_SUBDIRS or slug.startswith(("_", ".")):
             continue
         if not _is_within(child, mdir):
             continue
@@ -110,18 +112,23 @@ def discover_missions(
     # 3. Legacy archived scripts: missions/archive/<name>.py
     archive_dir = mdir / "archive"
     if archive_dir.is_dir() and _is_within(archive_dir, mdir):
-        reports_dir = (base_root / "docs" / "reports").resolve()
+        archive_reports_dir = (archive_dir / "reports").resolve()
         for py in sorted(archive_dir.glob("*.py")):
             if py.name.startswith(("_", ".")) or not py.is_file():
                 continue
             if not _is_within(py, mdir) or py.resolve().suffix != ".py":
                 continue
-            legacy_report = base_root / "docs" / "reports" / f"{py.stem}.md"
-            report_rel = (
-                f"docs/reports/{py.stem}.md"
-                if (legacy_report.is_file() and _is_within(legacy_report, reports_dir))
-                else None
-            )
+            archive_report = archive_dir / "reports" / f"{py.stem}.md"
+            report_rel = None
+            if (
+                archive_report.is_file()
+                and _is_within(archive_report, archive_reports_dir)
+                and _is_within(archive_report, mdir)
+            ):
+                try:
+                    report_rel = archive_report.resolve().relative_to(base_root).as_posix()
+                except ValueError:
+                    report_rel = f"missions/archive/reports/{py.stem}.md"
             entries.append(
                 MissionEntry(
                     rel_script=f"archive/{py.name}",
@@ -181,7 +188,7 @@ def is_active_mission_path(path: Path, *, root: Path | None = None) -> bool:
         return True
 
     slug = parts[1]
-    if slug == "archive" or slug.startswith(("_", ".")):
+    if slug in _IGNORED_MISSION_SUBDIRS or slug.startswith(("_", ".")):
         return False
 
     if (missions_root / slug / "report.md").is_file():
@@ -224,8 +231,8 @@ def resolve_mission_script(
         raise ValueError(f"Mission script must be a .py file: '{rel_script}'")
     if filename.startswith(("_", ".")):
         raise ValueError(f"Hidden mission script cannot be resolved: '{rel_script}'")
-    if len(parts) == 2 and parts[0].startswith(("_", ".")):
-        raise ValueError(f"Hidden mission folder cannot be resolved: '{rel_script}'")
+    if len(parts) == 2 and (parts[0].startswith(("_", ".")) or parts[0] in _NON_SCRIPT_SUBDIRS):
+        raise ValueError(f"Non-mission folder cannot be resolved: '{rel_script}'")
 
     candidate = mdir.joinpath(*parts)
     try:
@@ -246,10 +253,10 @@ def resolve_mission_script(
 
 
 def list_mission_reports(*, root: Path | None = None) -> list[Path]:
-    """Return all mission debrief reports across `missions/*/report.md` and `docs/reports/*.md`."""
+    """Return all mission debrief reports across `missions/*/report.md` and `missions/archive/reports/*.md`."""
     base_root = (root or ROOT).resolve()
     mdir = (base_root / "missions").resolve()
-    rdir = (base_root / "docs" / "reports").resolve()
+    rdir = (mdir / "archive" / "reports").resolve()
     found: list[Path] = []
 
     if mdir.is_dir():
@@ -257,13 +264,13 @@ def list_mission_reports(*, root: Path | None = None) -> list[Path]:
             if not child.is_dir():
                 continue
             slug = child.name
-            if slug == "archive" or slug.startswith(("_", ".")):
+            if slug in _IGNORED_MISSION_SUBDIRS or slug.startswith(("_", ".")):
                 continue
             report_file = child / "report.md"
             if report_file.is_file() and _is_within(report_file, mdir):
                 found.append(report_file)
 
-    if rdir.is_dir():
+    if rdir.is_dir() and _is_within(rdir, mdir):
         for md in sorted(rdir.glob("*.md")):
             if md.name.startswith(("_", ".")) or not md.is_file():
                 continue
@@ -275,8 +282,9 @@ def list_mission_reports(*, root: Path | None = None) -> list[Path]:
 
 
 def resolve_mission_report(report_path: str, *, root: Path | None = None) -> Path:
-    """Safely resolve a mission report path strictly inside `missions/*/report.md` or `docs/reports/*.md`."""
+    """Safely resolve a mission report path strictly inside `missions/*/report.md` or `missions/archive/reports/*.md`."""
     base_root = (root or ROOT).resolve()
+    mdir = (base_root / "missions").resolve()
     raw = report_path.strip()
     if not raw or "\x00" in raw or "\\" in raw or ":" in raw:
         raise ValueError(f"Invalid mission report path: '{report_path}'")
@@ -284,28 +292,28 @@ def resolve_mission_report(report_path: str, *, root: Path | None = None) -> Pat
         raise ValueError(f"Mission report path must be workspace-relative: '{report_path}'")
 
     parts = raw.split("/")
-    if len(parts) != 3 or any(seg in ("", ".", "..") for seg in parts):
+    if any(seg in ("", ".", "..") for seg in parts):
         raise ValueError(
-            f"Mission report path must be 'missions/<slug>/report.md' or 'docs/reports/<name>.md': '{report_path}'"
+            f"Mission report path must be 'missions/<slug>/report.md' or 'missions/archive/reports/<name>.md': '{report_path}'"
         )
 
-    if parts[0] == "missions":
+    if len(parts) == 3 and parts[0] == "missions":
         slug, filename = parts[1], parts[2]
-        if slug == "archive" or slug.startswith(("_", ".")) or filename != "report.md":
+        if slug in _IGNORED_MISSION_SUBDIRS or slug.startswith(("_", ".")) or filename != "report.md":
             raise ValueError(f"Invalid mission folder report path: '{report_path}'")
-        container = (base_root / "missions").resolve()
+        container = mdir
         candidate = base_root / "missions" / slug / "report.md"
         expected_name: str | None = "report.md"
-    elif parts[0] == "docs" and parts[1] == "reports":
-        filename = parts[2]
+    elif len(parts) == 4 and parts[0] == "missions" and parts[1] == "archive" and parts[2] == "reports":
+        filename = parts[3]
         if not filename.endswith(".md") or filename == ".md" or filename.startswith(("_", ".")):
-            raise ValueError(f"Invalid legacy report path: '{report_path}'")
-        container = (base_root / "docs" / "reports").resolve()
-        candidate = base_root / "docs" / "reports" / filename
+            raise ValueError(f"Invalid archive report path: '{report_path}'")
+        container = (mdir / "archive" / "reports").resolve()
+        candidate = base_root / "missions" / "archive" / "reports" / filename
         expected_name = None
     else:
         raise ValueError(
-            f"Mission report path must be inside missions/*/report.md or docs/reports/*.md: '{report_path}'"
+            f"Mission report path must be inside missions/*/report.md or missions/archive/reports/*.md: '{report_path}'"
         )
 
     try:
@@ -313,7 +321,7 @@ def resolve_mission_report(report_path: str, *, root: Path | None = None) -> Pat
     except OSError as exc:
         raise ValueError(f"Failed to resolve report path '{report_path}': {exc}") from exc
 
-    if not resolved.is_relative_to(container):
+    if not resolved.is_relative_to(mdir) or not resolved.is_relative_to(container):
         raise ValueError(f"Report path escapes allowed directory: '{report_path}'")
     if expected_name is not None and resolved.name != expected_name:
         raise ValueError(f"Resolved report must be named '{expected_name}': '{report_path}'")

@@ -656,9 +656,12 @@ class LivePhotoApiAndRoutingTests(unittest.TestCase):
 
     def test_capture_photo_flight_routes_manual_vs_active_run_and_async_converts(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            tdir = Path(tmp)
+            tdir = Path(tmp).resolve()
             ksp_dir = tdir / "ksp_shots"
-            archive_dir = tdir / "screenshots"
+            scratch_photos_dir = tdir / "scratch" / "photos"
+            missions_dir = tdir / "missions"
+            (missions_dir / "ares_3").mkdir(parents=True)
+            (missions_dir / "archive").mkdir(parents=True)
 
             def _fake_screenshot(win_path: str, scale: int) -> None:
                 # Create a dummy complete-looking PNG file at the corresponding WSL path
@@ -687,8 +690,11 @@ class LivePhotoApiAndRoutingTests(unittest.TestCase):
 
             with (
                 patch.object(photo_mod, "KSP_SCREENSHOTS_WSL", ksp_dir),
-                patch.object(photo_mod, "ARCHIVE_SCREENSHOTS_DIR", archive_dir),
-                patch.object(telemetry, "ARCHIVE_SCREENSHOTS_DIR", archive_dir),
+                patch.object(photo_mod, "SCRATCH_PHOTOS_DIR", scratch_photos_dir),
+                patch.object(telemetry, "SCRATCH_PHOTOS_DIR", scratch_photos_dir),
+                patch.object(telemetry, "ROOT", tdir),
+                patch.object(runner, "ROOT", tdir),
+                patch.object(runner, "MISSIONS_DIR", missions_dir),
                 patch.object(photo_mod.time, "sleep", return_value=None),
                 patch.object(photo_mod.shutil, "which", return_value=None),
                 patch.object(telemetry.shutil, "which", return_value=None),
@@ -696,83 +702,113 @@ class LivePhotoApiAndRoutingTests(unittest.TestCase):
                 patch.object(telemetry, "connect", side_effect=lambda **_kw: _mk_conn()),
             ):
                 with TestClient(app) as client:
-                    # 1. No active run -> screenshots/manual/<YYYYMMDD>/
+                    # 1. No active run -> scratch/photos/<YYYYMMDD>/ (never top-level screenshots/)
                     r1 = client.post("/api/photo", json={"label": "Max Q", "hide_ui": True, "scale": 2})
                     self.assertEqual(r1.status_code, 200, r1.text)
                     d1 = r1.json()
                     today = datetime.now().strftime("%Y%m%d")
                     self.assertTrue(d1["ok"])
                     self.assertIsNone(d1["run_id"])
-                    self.assertIn(f"screenshots/manual/{today}/", d1["path"])
+                    self.assertTrue(d1["path"].startswith(f"scratch/photos/{today}/"), d1["path"])
                     self.assertIn("max_q", d1["filename"])
                     self.assertTrue(d1["converting"])
 
-                    # 2. Active runs (HANDOVER parent + RUNNING child) -> picks RUNNING child photo_run_id
+                    # 2. Active runs (HANDOVER parent + RUNNING folder child) -> picks RUNNING child mission dir
                     rm = app.state.runner
                     with rm._lock:
                         p_info = models.RunInfo(
                             run_id="parent1", script="parent", script_path="missions/p.py",
-                            status="HANDOVER", started_at=100.0, log_path="logs/runs/p.log",
+                            status="HANDOVER", started_at=100.0, log_path="missions/archive/logs/p.log",
                         )
                         c_info = models.RunInfo(
-                            run_id="child2", script="child", script_path="missions/c.py",
-                            status="RUNNING", started_at=200.0, log_path="logs/runs/c.log",
+                            run_id="child2", script="ares_3/child", script_path="missions/ares_3/child.py",
+                            status="RUNNING", started_at=200.0, log_path="missions/ares_3/logs/c.log",
                         )
                         rm._runs["parent1"] = runner._ManagedRun(
-                            info=p_info, script_abs_path=ROOT / "missions/p.py",
+                            info=p_info, script_abs_path=missions_dir / "p.py",
                             base_no_warp=False, base_verbose=False, base_dry_run=False,
+                            mission_dir=missions_dir / "archive",
                             photo_run_id="20261223_100000_parent_parent1",
                         )
                         rm._runs["child2"] = runner._ManagedRun(
-                            info=c_info, script_abs_path=ROOT / "missions/c.py",
+                            info=c_info, script_abs_path=missions_dir / "ares_3" / "child.py",
                             base_no_warp=False, base_verbose=False, base_dry_run=False,
-                            photo_run_id="20261223_100500_child_child2",
+                            mission_dir=missions_dir / "ares_3",
+                            photo_run_id="20261223_100500_ares_3__child_child2",
                         )
                         rm._run_order.extend(["parent1", "child2"])
 
                     r2 = client.post("/api/photo")
                     self.assertEqual(r2.status_code, 200, r2.text)
                     d2 = r2.json()
-                    self.assertEqual(d2["run_id"], "20261223_100500_child_child2")
-                    self.assertIn("screenshots/20261223_100500_child_child2/", d2["path"])
+                    self.assertEqual(d2["run_id"], "20261223_100500_ares_3__child_child2")
+                    self.assertTrue(
+                        d2["path"].startswith("missions/ares_3/screenshots/20261223_100500_ares_3__child_child2/"),
+                        d2["path"],
+                    )
 
             for t in threads:
                 t.join(timeout=3.0)
 
-            self.assertTrue((archive_dir / "manual" / today / d1["filename"]).is_file())
-            self.assertTrue((archive_dir / "20261223_100500_child_child2" / d2["filename"]).is_file())
+            self.assertFalse((tdir / "screenshots").exists())
+            self.assertTrue((scratch_photos_dir / today / d1["filename"]).is_file())
+            self.assertTrue(
+                (missions_dir / "ares_3" / "screenshots" / "20261223_100500_ares_3__child_child2" / d2["filename"]).is_file()
+            )
 
-    def test_runner_passes_oops_photo_run_id_to_subprocess(self) -> None:
+    def test_runner_passes_oops_photo_run_id_and_mission_dir_to_subprocess(self) -> None:
+        import json
+
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             mdir = root / "missions"
-            mdir.mkdir(parents=True)
-            log_dir = root / "logs" / "runs"
-            out_file = root / "captured_env.txt"
-            script = mdir / "photo_env_probe.py"
-            script.write_text(
-                f"import os\nopen({str(out_file)!r}, 'w').write(os.environ.get('OOPS_PHOTO_RUN_ID', ''))\n",
-                encoding="utf-8",
+            slug_dir = mdir / "ares_5"
+            slug_dir.mkdir(parents=True)
+            out_flat = root / "captured_flat.json"
+            out_slug = root / "captured_slug.json"
+            probe_body = (
+                "import json, os\n"
+                "open({out!r}, 'w').write(json.dumps({{"
+                "'photo_id': os.environ.get('OOPS_PHOTO_RUN_ID', ''), "
+                "'mission_dir': os.environ.get('OOPS_MISSION_DIR', ''), "
+                "'log_path': os.environ.get('OOPS_LOG_PATH', '')"
+                "}}))\n"
             )
+            (mdir / "photo_env_probe.py").write_text(probe_body.format(out=str(out_flat)), encoding="utf-8")
+            (slug_dir / "rover_probe.py").write_text(probe_body.format(out=str(out_slug)), encoding="utf-8")
 
             rm = runner.RunManager(telemetry=MagicMock())
             with (
                 patch.object(runner, "ROOT", root),
                 patch.object(runner, "MISSIONS_DIR", mdir),
-                patch.object(runner, "RUN_LOGS_DIR", log_dir),
                 patch.object(runner, "PYTHON", sys.executable),
             ):
                 try:
-                    info = rm.start_run(models.StartRunRequest(script="photo_env_probe.py"))
+                    info_flat = rm.start_run(models.StartRunRequest(script="photo_env_probe.py"))
                     deadline = time.monotonic() + 5.0
                     while time.monotonic() < deadline:
-                        cur = rm.get_run(info.run_id)
+                        cur = rm.get_run(info_flat.run_id)
                         if cur is not None and cur.status == "DONE":
                             break
                         time.sleep(0.02)
-                    self.assertTrue(out_file.is_file())
-                    photo_id = out_file.read_text(encoding="utf-8").strip()
-                    self.assertTrue(photo_id.endswith(f"_photo_env_probe_{info.run_id}"), photo_id)
+                    self.assertTrue(out_flat.is_file())
+                    flat_env = json.loads(out_flat.read_text(encoding="utf-8"))
+                    self.assertTrue(flat_env["photo_id"].endswith(f"_photo_env_probe_{info_flat.run_id}"), flat_env)
+                    self.assertEqual(Path(flat_env["mission_dir"]).resolve(), (mdir / "archive").resolve())
+                    self.assertEqual(Path(flat_env["log_path"]).parent.resolve(), (mdir / "archive" / "logs").resolve())
+
+                    info_slug = rm.start_run(models.StartRunRequest(script="ares_5/rover_probe.py"))
+                    deadline = time.monotonic() + 5.0
+                    while time.monotonic() < deadline:
+                        cur = rm.get_run(info_slug.run_id)
+                        if cur is not None and cur.status == "DONE":
+                            break
+                        time.sleep(0.02)
+                    self.assertTrue(out_slug.is_file())
+                    slug_env = json.loads(out_slug.read_text(encoding="utf-8"))
+                    self.assertTrue(slug_env["photo_id"].endswith(f"_ares_5__rover_probe_{info_slug.run_id}"), slug_env)
+                    self.assertEqual(Path(slug_env["mission_dir"]).resolve(), slug_dir.resolve())
+                    self.assertEqual(Path(slug_env["log_path"]).parent.resolve(), (slug_dir / "logs").resolve())
                 finally:
                     rm.shutdown()
 

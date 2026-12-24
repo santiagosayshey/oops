@@ -20,6 +20,7 @@ Raw image payloads remain in conversation history and are re-sent and re-encoded
 1. **Always delegate:** Invoke `invoke_subagent(TypeName="research", Role="Photo Analyst", Prompt=...)` for single or multi-image inspection (KSP screenshots, VAB/SPH captures, Blender look-dev renders, UI dialogs).
 2. **Batch related images:** Pass all image paths for a single event or comparison in one `Photo Analyst` call so the subagent reads them in parallel and returns one consolidated report.
 3. **Never ask for speculation:** Ask concrete, observable visual questions; distinguish what is clearly visible from what is obscured or unreadable.
+4. **One visual review home:** Mod concept/phase approval images live solely in `scratch/<project>/phase{0..4}/*.webp` (never copy into `mods/` or leave in `.gemini/`).
 
 ## `Photo Analyst` (`research`) Brief Template
 

@@ -67,6 +67,7 @@ from tools.parts import (
 
 BLUEPRINTS_DIR = ROOT / "docs/blueprints"
 SHIPS_DIR = SAVE_DIR / "Ships"
+MISSIONS_DIR = ROOT / "missions"
 FLIGHTS_DIR = ROOT / "logs/flights"
 DEFAULT_DIST_DIR = ROOT / "studio/dist"
 
@@ -1415,6 +1416,68 @@ def parse_saved_craft(
 
 _FLIGHT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
+
+def discover_flight_files(
+    *,
+    missions_dir: Path | None = None,
+    legacy_flights_dir: Path | None = None,
+    include_legacy: bool = True,
+) -> list[Path]:
+    """Discover JSONL telemetry files across `missions/**/logs/*.jsonl` with optional legacy `logs/flights/*.jsonl` fallback."""
+    mdir = MISSIONS_DIR if missions_dir is None else Path(missions_dir)
+    ldir = FLIGHTS_DIR if legacy_flights_dir is None else Path(legacy_flights_dir)
+    found: dict[str, Path] = {}
+
+    if mdir.is_dir():
+        mdir_resolved = mdir.resolve()
+        for fp in sorted(mdir.rglob("*.jsonl")):
+            if not fp.is_file() or fp.parent.name != "logs":
+                continue
+            try:
+                if not fp.resolve().is_relative_to(mdir_resolved):
+                    continue
+            except OSError:
+                continue
+            found.setdefault(fp.stem, fp)
+
+    if include_legacy and ldir.is_dir():
+        ldir_resolved = ldir.resolve()
+        for fp in sorted(ldir.glob("*.jsonl")):
+            if not fp.is_file():
+                continue
+            try:
+                if not fp.resolve().is_relative_to(ldir_resolved):
+                    continue
+            except OSError:
+                continue
+            found.setdefault(fp.stem, fp)
+
+    return list(found.values())
+
+
+def find_flight_file(
+    flight_id: str,
+    *,
+    missions_dir: Path | None = None,
+    legacy_flights_dir: Path | None = None,
+    include_legacy: bool = True,
+) -> Path | None:
+    """Safely resolve a single flight JSONL path by stem across mission-local logs and optional legacy fallback."""
+    if "\x00" in flight_id:
+        return None
+    trimmed = flight_id.rstrip("/")
+    clean = trimmed[:-6] if trimmed.lower().endswith(".jsonl") else trimmed
+    if not clean or ".." in clean or "/" in clean or "\\" in clean or not _FLIGHT_ID_RE.match(clean):
+        return None
+    for fp in discover_flight_files(
+        missions_dir=missions_dir,
+        legacy_flights_dir=legacy_flights_dir,
+        include_legacy=include_legacy,
+    ):
+        if fp.stem == clean:
+            return fp
+    return None
+
 _KERBIN_LANDMARKS: tuple[dict[str, Any], ...] = (
     {
         "id": "ksc_runway",
@@ -2083,9 +2146,7 @@ class StudioState:
         return parse_saved_craft(target, ed, self.index, self.catalog)
 
     def list_flights(self) -> list[dict[str, Any]]:
-        if not FLIGHTS_DIR.is_dir():
-            return []
-        files = list(FLIGHTS_DIR.glob("*.jsonl"))
+        files = discover_flight_files()
         seen = set(files)
         with self._flight_lock:
             for stale in list(self._flight_summary_cache):
@@ -2118,22 +2179,8 @@ class StudioState:
         return out
 
     def get_flight(self, flight_id: str) -> dict[str, Any] | None:
-        if "\x00" in flight_id:
-            return None
-        trimmed = flight_id.rstrip("/")
-        clean = trimmed[:-6] if trimmed.lower().endswith(".jsonl") else trimmed
-        if not clean or ".." in clean or "/" in clean or "\\" in clean or not _FLIGHT_ID_RE.match(clean):
-            return None
-        if not FLIGHTS_DIR.is_dir():
-            return None
-        folder_resolved = FLIGHTS_DIR.resolve()
-        target = FLIGHTS_DIR / f"{clean}.jsonl"
-        if not target.is_file():
-            return None
-        try:
-            if not target.resolve().is_relative_to(folder_resolved):
-                return None
-        except OSError:
+        target = find_flight_file(flight_id)
+        if target is None:
             return None
         return parse_flight_jsonl(target, include_series=True)
 
@@ -2750,11 +2797,13 @@ def run_self_test(dist_dir: Path) -> int:
             if he.code not in (400, 404):
                 errors.append(f"Path traversal expected 400/404, got {he.code}")
 
-        created_flights_dir = not FLIGHTS_DIR.exists()
+        archive_logs_dir = MISSIONS_DIR / "archive" / "logs"
+        created_archive_dir = not (MISSIONS_DIR / "archive").exists()
+        created_flights_dir = not archive_logs_dir.exists()
         tmp_flight_id = "selftest_tmp_flight_v4"
-        tmp_flight_path = FLIGHTS_DIR / f"{tmp_flight_id}.jsonl"
+        tmp_flight_path = archive_logs_dir / f"{tmp_flight_id}.jsonl"
         try:
-            FLIGHTS_DIR.mkdir(parents=True, exist_ok=True)
+            archive_logs_dir.mkdir(parents=True, exist_ok=True)
             synth_lines = [
                 {
                     "type": "meta",
@@ -2919,9 +2968,17 @@ def run_self_test(dist_dir: Path) -> int:
                 f"end_xyz=({smps[-1]['x']:.0f},{smps[-1]['y']:.0f},{smps[-1]['z']:.0f}))"
             )
 
-            # Verify real Daedalus 2 flight if present in logs/flights/
+            # Verify real Daedalus 2 flight if present in missions/**/logs/ or logs/flights/
             d2_real_id = "daedalus_2_20261214_091841"
-            if (FLIGHTS_DIR / f"{d2_real_id}.jsonl").is_file():
+            d2_path = find_flight_file(d2_real_id)
+            if d2_path is None:
+                d2_matches = sorted(
+                    fp for fp in discover_flight_files() if fp.stem.startswith("daedalus_2_")
+                )
+                if d2_matches:
+                    d2_path = d2_matches[0]
+                    d2_real_id = d2_path.stem
+            if d2_path is not None:
                 d2_fl = _get_json(f"/api/flight/{d2_real_id}")
                 d2_evs = d2_fl.get("events", [])
                 d2_beh = [e for e in d2_evs if e.get("category") == "behavior"]
@@ -2947,7 +3004,12 @@ def run_self_test(dist_dir: Path) -> int:
                 pass
             if created_flights_dir:
                 try:
-                    FLIGHTS_DIR.rmdir()
+                    archive_logs_dir.rmdir()
+                except OSError:
+                    pass
+            if created_archive_dir:
+                try:
+                    (MISSIONS_DIR / "archive").rmdir()
                 except OSError:
                     pass
     finally:

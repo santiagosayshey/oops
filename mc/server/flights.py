@@ -14,9 +14,11 @@ from fastapi.responses import JSONResponse
 
 from tools.studio_server import (
     FLIGHTS_DIR,
+    MISSIONS_DIR,
     _KERBIN_LANDMARKS,
     _latlon_alt_to_local_rh,
     _sphere_dist_bearing,
+    discover_flight_files,
 )
 
 from .terrain import canonical_body_name, get_bodies_catalog, get_body_info, get_terrain_payload
@@ -696,10 +698,46 @@ def parse_flight_v2(flight_path: Path, *, include_series: bool = True) -> dict[s
 class FlightStore:
     """Thread-safe mtime-cached flight summary & document provider."""
 
-    def __init__(self, flights_dir: Path | None = None) -> None:
-        self._dir = flights_dir or FLIGHTS_DIR
+    def __init__(
+        self,
+        flights_dir: Path | None = None,
+        *,
+        missions_dir: Path | None = None,
+    ) -> None:
+        self._explicit_flights_dir = flights_dir
+        self._explicit_missions_dir = missions_dir
         self._lock = threading.Lock()
         self._summary_cache: dict[Path, tuple[float, int, dict[str, Any]]] = {}
+
+    def _iter_flight_files(self) -> list[Path]:
+        if self._explicit_flights_dir is not None and self._explicit_missions_dir is None:
+            if not self._explicit_flights_dir.is_dir():
+                return []
+            folder_resolved = self._explicit_flights_dir.resolve()
+            out: list[Path] = []
+            for fp in sorted(self._explicit_flights_dir.glob("*.jsonl")):
+                if not fp.is_file():
+                    continue
+                try:
+                    if not fp.resolve().is_relative_to(folder_resolved):
+                        continue
+                except OSError:
+                    continue
+                out.append(fp)
+            return out
+
+        if self._explicit_missions_dir is not None:
+            return discover_flight_files(
+                missions_dir=self._explicit_missions_dir,
+                legacy_flights_dir=self._explicit_flights_dir,
+                include_legacy=self._explicit_flights_dir is not None,
+            )
+
+        return discover_flight_files(
+            missions_dir=MISSIONS_DIR,
+            legacy_flights_dir=FLIGHTS_DIR,
+            include_legacy=True,
+        )
 
     def _resolve_flight_path(self, flight_id: str) -> Path | None:
         if "\x00" in flight_id:
@@ -708,23 +746,13 @@ class FlightStore:
         clean = trimmed[:-6] if trimmed.lower().endswith(".jsonl") else trimmed
         if not clean or ".." in clean or "/" in clean or "\\" in clean or not _FLIGHT_ID_RE.match(clean):
             return None
-        if not self._dir.is_dir():
-            return None
-        folder_resolved = self._dir.resolve()
-        target = self._dir / f"{clean}.jsonl"
-        if not target.is_file():
-            return None
-        try:
-            if not target.resolve().is_relative_to(folder_resolved):
-                return None
-        except OSError:
-            return None
-        return target
+        for fp in self._iter_flight_files():
+            if fp.stem == clean:
+                return fp
+        return None
 
     def list_flights(self) -> list[dict[str, Any]]:
-        if not self._dir.is_dir():
-            return []
-        files = list(self._dir.glob("*.jsonl"))
+        files = self._iter_flight_files()
         seen = set(files)
         with self._lock:
             for stale in list(self._summary_cache):
