@@ -1,0 +1,13 @@
+# Generated Blender renders, GIFs, bake caches & binary .mu/.png exports
+# (keep all pure-Python CAD/kinematics/bake scripts, prompts, and .cfg files tracked)
+*/out/
+export/**/*.mu
+export/**/*.png
+*.blend
+*.blend[0-9]*
+*.npy
+*.npz
+alr*/ref/*.png
+__pycache__/
+*.py[cod]
+_qa_*
