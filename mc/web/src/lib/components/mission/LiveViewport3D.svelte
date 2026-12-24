@@ -2,7 +2,7 @@
   import { untrack } from "svelte";
   import * as THREE from "three";
   import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-  import { Maximize2, RotateCcw } from "lucide-svelte";
+  import { RotateCcw } from "lucide-svelte";
   import { mcStore, type TelemetryFramePacket } from "$lib/stores/mc.svelte";
   import { fetchTerrain, fetchTerrainCatalog } from "$lib/studio/api";
   import {
@@ -2111,10 +2111,6 @@
     if (runStatus === "ABORTED" || runStatus === "ERROR") return "bg-[var(--status-danger)]";
     return vessel ? "bg-foreground/70" : "bg-muted-foreground/40";
   });
-
-  const effectiveModeLabel = $derived(
-    effectiveMode === "ground" ? "Ground" : effectiveMode === "orbital" ? "Orbital" : "Transfer",
-  );
 </script>
 
 <div
@@ -2142,27 +2138,24 @@
 
   <!-- Standard Cockpit Chrome (hidden when BroadcastOverlay owns full-screen framing) -->
   {#if !broadcastMode}
-    <!-- Top-left: compact title & active view badge -->
+    <!-- Top-left: compact title & vessel readout -->
     <div
-      class="pointer-events-none absolute top-3 left-3 z-[4] flex flex-col gap-0.5 rounded-md border border-border/80 bg-card/85 px-2.5 py-1.5 backdrop-blur-sm"
+      class="pointer-events-none absolute top-3 left-3 z-[4] flex flex-col gap-0.5 rounded-md border border-border/80 bg-card/85 px-3 py-2 backdrop-blur-sm"
     >
       <div class="flex items-center gap-1.5 text-[11px] font-medium tracking-wider uppercase text-foreground">
         <span class="h-1.5 w-1.5 rounded-full {statusDotClass}"></span>
         <span>LIVE 3D · {vessel ? vessel.body : "STANDBY"}</span>
-        <span class="rounded-xs border border-sky-500/35 bg-sky-500/15 px-1.5 py-0 text-[9.5px] font-semibold tracking-wider text-sky-300 tabular-mono">
-          {viewMode === "auto" ? `AUTO → ${effectiveModeLabel.toUpperCase()}` : effectiveModeLabel.toUpperCase()}
-        </span>
       </div>
       <div class="tabular-mono truncate max-w-[260px] text-[10.5px] text-muted-foreground">
         {vessel ? vessel.name : "No active vessel"}
         {#if vessel && mcStore.liveCadenceHz > 0}
           <span class="text-zinc-600 mx-1">·</span>
-          <span>{mcStore.liveCadenceHz} Hz → {mcStore.liveFps || 60} fps</span>
+          <span>{mcStore.liveCadenceHz} Hz · {mcStore.liveFps || 60} fps</span>
         {/if}
       </div>
     </div>
 
-    <!-- Top-right: Auto | Ground | Orbital | Transfer + Camera Mode + Reset + Broadcast -->
+    <!-- Top-right: Auto | Ground | Orbital | Transfer + Camera Mode + Reset -->
     <div class="pointer-events-none absolute top-3 right-3 z-[4] flex flex-wrap items-center justify-end gap-1.5 max-w-[72%]">
       <div
         class="pointer-events-auto inline-flex items-center rounded-md border border-border bg-card/85 p-0.5 backdrop-blur-sm"
@@ -2244,16 +2237,6 @@
       >
         <RotateCcw class="h-3 w-3" />
         <span>Reset</span>
-      </button>
-
-      <button
-        type="button"
-        onclick={() => mcStore.setBroadcastMode(true)}
-        title="Enter full-screen Broadcast Mode (B)"
-        class="pointer-events-auto inline-flex cursor-pointer items-center gap-1 rounded-md border border-sky-500/35 bg-sky-500/10 px-2.5 py-1.5 text-[11px] font-medium text-sky-200 backdrop-blur-sm transition-colors hover:bg-sky-500/20 hover:border-sky-400/60"
-      >
-        <Maximize2 class="h-3 w-3" />
-        <span>Broadcast</span>
       </button>
     </div>
 
