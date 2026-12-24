@@ -470,7 +470,7 @@ class MissionControlStore {
         this.activeRunId = run.run_id;
       }
 
-      const detail = extractDetail(payload, `Started ${req.script}`);
+      const detail = extractDetail(payload, `Started ${run?.mission_name || req.script}`);
       this.pushToast(detail, "go");
       return { ok: true, status: res.status, detail, run };
     } catch (err) {

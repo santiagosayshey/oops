@@ -2,8 +2,60 @@
 
 from __future__ import annotations
 
+import re
 from typing import Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+_MISSION_ACRONYMS: frozenset[str] = frozenset({
+    "LKO", "KSC", "SSTO", "EVA", "LES", "FITH", "ALR", "PRS", "VAB", "SPH",
+    "OOPS", "FT", "FT1", "FT2", "FT3", "FT1B", "FT2B", "S1", "S2", "S3",
+})
+_ACRONYM_TOKEN_RE = re.compile(r"^(?:FT|M|F|S)\d+[A-Z]?$", re.IGNORECASE)
+
+
+def _humanize_mission_slug(slug: str) -> str:
+    tokens = [t for t in re.split(r"[_\s]+", slug.strip()) if t]
+    if not tokens:
+        return ""
+    out: list[str] = []
+    for tok in tokens:
+        up = tok.upper()
+        if up in _MISSION_ACRONYMS or _ACRONYM_TOKEN_RE.match(tok):
+            out.append(up)
+        elif "-" in tok:
+            segs = []
+            for seg in tok.split("-"):
+                sup = seg.upper()
+                if sup in _MISSION_ACRONYMS or _ACRONYM_TOKEN_RE.match(seg):
+                    segs.append(sup)
+                elif seg:
+                    segs.append(seg[0].upper() + seg[1:].lower())
+                else:
+                    segs.append("")
+            out.append("-".join(segs))
+        else:
+            out.append(tok[0].upper() + tok[1:].lower())
+    return " ".join(out)
+
+
+def format_mission_fallback_name(rel_script: str) -> str:
+    """Resolve a deduplicated human display name from a relative script path or stem."""
+    cleaned = rel_script.strip().replace("\\", "/")
+    if cleaned.startswith("missions/"):
+        cleaned = cleaned[len("missions/") :]
+    if cleaned.endswith(".py"):
+        cleaned = cleaned[:-3]
+    if "/" in cleaned:
+        folder, stem = cleaned.split("/", 1)
+        fl = folder.lower()
+        sl = stem.lower()
+        if fl == "archive" or fl == sl or sl.startswith(f"{fl}_") or sl.startswith(f"{fl}-"):
+            target = stem
+        else:
+            target = f"{folder} {stem}"
+    else:
+        target = cleaned
+    return _humanize_mission_slug(target) or cleaned
 
 RunStatus = Literal["RUNNING", "HANDOVER", "MANUAL", "DONE", "ABORTED", "ERROR"]
 LogLevel = Literal["DEBUG", "INFO", "SAFE", "PROMPT", "WARN", "ERROR", "ABORT"]
@@ -177,6 +229,7 @@ class RunInfo(BaseModel):
     run_id: str
     script: str
     script_path: str
+    mission_name: str = ""
     status: RunStatus
     pid: int | None = None
     started_at: float
@@ -191,6 +244,12 @@ class RunInfo(BaseModel):
     handover_prompt: str | None = None
     handover_next_script: str | None = None
     closed: bool = False
+
+    @model_validator(mode="after")
+    def _default_mission_name(self) -> RunInfo:
+        if not self.mission_name.strip():
+            self.mission_name = format_mission_fallback_name(self.script or self.script_path)
+        return self
 
 
 class StartRunRequest(BaseModel):

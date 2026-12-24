@@ -1,6 +1,7 @@
 <script lang="ts">
   import { mcStore } from "$lib/stores/mc.svelte";
   import type { Live3DViewMode, ResourceLevel, RunInfo } from "$lib/types/mc";
+  import { formatMissionLabel, runDisplayName } from "$lib/utils";
   import {
     Archive,
     Camera,
@@ -34,68 +35,8 @@
   const gLoad = $derived(mcStore.liveGLoad);
   const canCapture = $derived(telemetry.connected && telemetry.scene === "flight");
 
-  const AEROSPACE_ACRONYMS = new Set([
-    "LKO",
-    "KSC",
-    "MECO",
-    "SECO",
-    "SOI",
-    "RCS",
-    "SAS",
-    "SSTO",
-    "EVA",
-    "LES",
-    "FITH",
-    "ALR",
-    "PRS",
-    "TWR",
-    "DV",
-    "VAB",
-    "SPH",
-    "IAF",
-    "OM",
-    "SM",
-    "CM",
-    "AP",
-    "PE",
-    "OOPS",
-    "FT",
-    "FT1",
-    "FT2",
-    "FT3",
-    "FT1B",
-    "FT2B",
-    "S1",
-    "S2",
-    "S3",
-  ]);
-  const MINOR_WORDS = new Set(["to", "of", "at", "in", "on", "for", "and", "or", "by", "from", "with", "via"]);
-
   function formatBroadcastLabel(raw: string): string {
-    const cleaned = raw.trim().replace(/\.py$/i, "");
-    if (!cleaned) return "";
-    const parts = cleaned.split(/[_\s]+/).filter(Boolean);
-    return parts
-      .map((word, idx) => {
-        const upper = word.toUpperCase();
-        const lower = word.toLowerCase();
-        if (AEROSPACE_ACRONYMS.has(upper) || /^(FT|M|F|S)\d+[A-Z]?$/i.test(word)) {
-          return upper;
-        }
-        if (word.includes("-")) {
-          return word
-            .split("-")
-            .map((seg) => {
-              const segUp = seg.toUpperCase();
-              if (AEROSPACE_ACRONYMS.has(segUp) || /^(FT|M|F|S)\d+[A-Z]?$/i.test(seg)) return segUp;
-              return seg ? seg[0].toUpperCase() + seg.slice(1).toLowerCase() : "";
-            })
-            .join("-");
-        }
-        if (idx > 0 && MINOR_WORDS.has(lower)) return lower;
-        return lower[0].toUpperCase() + lower.slice(1);
-      })
-      .join(" ");
+    return formatMissionLabel(raw);
   }
 
   const SITUATION_MAP: Record<string, string> = {
@@ -133,7 +74,7 @@
 
   // Mission & Vehicle identity for Top-Left badge and Bottom-Center tagline
   const missionTitle = $derived.by(() => {
-    if (activeRun) return formatBroadcastLabel(activeRun.script);
+    if (activeRun) return runDisplayName(activeRun);
     if (vessel) return vessel.name;
     return "Standby";
   });

@@ -948,5 +948,92 @@ class LivePhotoApiAndRoutingTests(unittest.TestCase):
                     rm.shutdown()
 
 
+class MissionDisplayNameTests(unittest.TestCase):
+    """Verify AST MISSION_NAME, Mission('...') extraction, deduplicated fallback, and RunInfo.mission_name."""
+
+    def test_ast_mission_name_precedence_and_fallbacks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            mdir = root / "missions"
+            (mdir / "olympus_helios").mkdir(parents=True)
+            (mdir / "orion_3_ft1").mkdir(parents=True)
+            (mdir / "ares_3").mkdir(parents=True)
+            (mdir / "archive").mkdir(parents=True)
+
+            # (a) Module-level MISSION_NAME overrides Mission("...")
+            p_const = mdir / "olympus_helios" / "olympus_helios.py"
+            p_const.write_text(
+                'MISSION_NAME = "Olympus Cargo Sortie"\n'
+                'with Mission("Ignored Title") as mission:\n'
+                '    mission.step("ascent")\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                runner.extract_mission_display_name(p_const, "olympus_helios/olympus_helios.py"),
+                "Olympus Cargo Sortie",
+            )
+
+            # (b) First string literal argument of Mission("...") when MISSION_NAME absent
+            p_call = mdir / "orion_3_ft1" / "orion_3_ft1.py"
+            p_call.write_text(
+                'with fsw.Mission("Orion 3 FT-1", contract=None) as mission:\n'
+                '    mission.step("launch")\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                runner.extract_mission_display_name(p_call, "orion_3_ft1/orion_3_ft1.py"),
+                "Orion 3 FT-1",
+            )
+
+            # (c) Deduplicated filename fallbacks when neither MISSION_NAME nor Mission("...") is present
+            p_dup = mdir / "olympus_helios" / "olympus_helios_fallback.py"
+            p_dup.write_text('"""No Mission call."""\n', encoding="utf-8")
+            self.assertEqual(
+                runner.extract_mission_display_name(p_dup, "olympus_helios/olympus_helios.py"),
+                "Olympus Helios",
+            )
+            self.assertEqual(
+                models.format_mission_fallback_name("orion_3_ft1/orion_3_ft1_phoebe.py"),
+                "Orion 3 FT1 Phoebe",
+            )
+            self.assertEqual(
+                models.format_mission_fallback_name("ares_3/orbiter.py"),
+                "Ares 3 Orbiter",
+            )
+            self.assertEqual(
+                models.format_mission_fallback_name("archive/athena_3_ft1.py"),
+                "Athena 3 FT1",
+            )
+
+            # RunInfo defaults mission_name cleanly from script when omitted
+            ri = models.RunInfo(
+                run_id="r1",
+                script="olympus_helios/olympus_helios",
+                script_path="missions/olympus_helios/olympus_helios.py",
+                status="RUNNING",
+                started_at=1.0,
+                log_path="missions/olympus_helios/logs/r1.log",
+            )
+            self.assertEqual(ri.mission_name, "Olympus Helios")
+            self.assertEqual(ri.script, "olympus_helios/olympus_helios")
+
+            # list_missions() exposes clean MissionScriptInfo.name while keeping path intact
+            rm = runner.RunManager(telemetry=MagicMock())
+            with patch.object(runner, "ROOT", root), patch.object(runner, "MISSIONS_DIR", mdir):
+                listed = {m.path: m for m in rm.list_missions()}
+                self.assertEqual(
+                    listed["missions/olympus_helios/olympus_helios.py"].name,
+                    "Olympus Cargo Sortie",
+                )
+                self.assertEqual(
+                    listed["missions/orion_3_ft1/orion_3_ft1.py"].name,
+                    "Orion 3 FT-1",
+                )
+                self.assertEqual(
+                    listed["missions/olympus_helios/olympus_helios_fallback.py"].name,
+                    "Olympus Helios Fallback",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

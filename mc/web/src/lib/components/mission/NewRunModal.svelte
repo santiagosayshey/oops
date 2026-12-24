@@ -1,6 +1,7 @@
 <script lang="ts">
   import { mcStore } from "$lib/stores/mc.svelte";
   import type { MissionScriptInfo, RunInfo } from "$lib/types/mc";
+  import { runDisplayName } from "$lib/utils";
   import { Button, Badge } from "$lib/components/ui";
   import { AlertTriangle, FileText, Loader2, Play, RefreshCw, Search, Terminal, X } from "lucide-svelte";
 
@@ -71,7 +72,7 @@
   );
 
   const showConcurrencyGuard = $derived(mcStore.hasRunningMission || requireConcurrentOverride);
-  const runningNames = $derived(mcStore.runningMissions.map((r) => r.script).join(", "));
+  const runningNames = $derived(mcStore.runningMissions.map((r) => runDisplayName(r)).join(", "));
 
   const cliPreview = $derived.by(() => {
     const scriptPath = currentMission?.path || (selectedScript ? selectedScript : "missions/<script>.py");

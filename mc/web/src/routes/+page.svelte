@@ -3,6 +3,7 @@
   import { mcStore } from "$lib/stores/mc.svelte";
   import { capcomStore, type McPaneMode } from "$lib/stores/capcom.svelte";
   import type { LogEntry, LogLevel, RunInfo, RunStatus } from "$lib/types/mc";
+  import { formatMissionLabel, runDisplayName } from "$lib/utils";
   import { Button, Badge } from "$lib/components/ui";
   import CapComPanel from "$lib/components/CapComPanel.svelte";
   import BroadcastOverlay from "$lib/components/mission/BroadcastOverlay.svelte";
@@ -140,7 +141,7 @@
         (m) => m.path === run.script_path || m.name === run.script,
       );
       items.push({
-        script: run.script,
+        script: missionInfo?.name || runDisplayName(run),
         scriptPath: missionInfo ? missionInfo.path : key,
         status: run.status,
         stepCount: missionInfo ? missionInfo.steps.length : run.steps.length,
@@ -267,8 +268,9 @@
   }
 
   function formatScriptLabel(scriptPath: string): string {
-    const parts = scriptPath.split("/");
-    return parts[parts.length - 1] || scriptPath;
+    const match = mcStore.missions.find((m) => m.path === scriptPath);
+    if (match?.name) return match.name;
+    return formatMissionLabel(scriptPath) || scriptPath;
   }
 
   const handoverNextScript = $derived(activeRun?.handover_next_script ?? null);
@@ -1360,7 +1362,7 @@
               : 'bg-transparent border-transparent text-muted-foreground hover:bg-secondary hover:text-foreground'}"
           >
             <span class="h-2 w-2 rounded-full shrink-0 {statusDotClass(run.status)}"></span>
-            <span class="tabular-mono font-medium">{run.script}</span>
+            <span class="font-medium" title={run.script_path}>{runDisplayName(run)}</span>
             <Badge variant={statusBadgeVariant(run.status)} class="text-[10px] px-1.5 py-0 h-[18px]">
               {run.status}
             </Badge>
@@ -1368,7 +1370,7 @@
               type="button"
               class="ml-0.5 inline-flex items-center justify-center h-5 w-5 rounded-xs text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
               title={isActiveStatus(run.status) ? "Stop & close active run" : "Close run tab"}
-              aria-label="Close {run.script} tab"
+              aria-label="Close {runDisplayName(run)} tab"
               onclick={(e) => handleTabCloseClick(e, run)}
             >
               <X class="h-3 w-3" />
@@ -1416,7 +1418,7 @@
           <AlertTriangle class="h-4 w-4 text-[var(--status-warn)] shrink-0" />
           <span class="truncate">
             Stop &amp; close active run
-            <strong class="tabular-mono text-amber-50">{confirmingRun.script}</strong>
+            <strong class="font-semibold text-amber-50">{runDisplayName(confirmingRun)}</strong>
             ({confirmingRun.status})? This will terminate the script process and disarm autopilots.
           </span>
         </div>
@@ -1464,7 +1466,7 @@
         <div class="flex-1 min-h-0 overflow-y-auto p-2.5 flex flex-col gap-1">
           {#if activeRun.steps.length === 0}
             <div class="px-2.5 py-4 text-[12px] text-muted-foreground">
-              No AST mission steps detected in <span class="tabular-mono">{activeRun.script}</span>.
+              No AST mission steps detected in <span class="font-medium text-foreground">{runDisplayName(activeRun)}</span>.
             </div>
           {:else}
             {#each activeRun.steps as step, idx (step)}

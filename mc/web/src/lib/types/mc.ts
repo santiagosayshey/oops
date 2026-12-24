@@ -171,6 +171,7 @@ export interface RunInfo {
   run_id: string;
   script: string;
   script_path: string;
+  mission_name: string;
   status: RunStatus;
   pid: number | null;
   started_at: number;

@@ -25,7 +25,14 @@ if str(ROOT) not in sys.path:
 from fsw.log import MISSION_DIR_ENV, resolve_mission_dir
 from tools.missions import discover_missions, resolve_mission_script
 
-from .models import LogEntry, LogLevel, MissionScriptInfo, RunInfo, StartRunRequest
+from .models import (
+    LogEntry,
+    LogLevel,
+    MissionScriptInfo,
+    RunInfo,
+    StartRunRequest,
+    format_mission_fallback_name,
+)
 from .photos import archive_staged_photos_async
 from .telemetry import TelemetryBroker
 
@@ -69,12 +76,55 @@ class InvalidRunStateError(ValueError):
     """Raised when an action is invalid for the run's current state."""
 
 
-def extract_mission_metadata(path: Path) -> tuple[list[str], str]:
-    """Parse `*.step("name")` calls in source order and module docstring via AST (zero execution)."""
+def _extract_ast_mission_name(tree: ast.AST) -> str | None:
+    """Extract clean mission display name from AST: MISSION_NAME constant or Mission('...') call."""
+    if isinstance(tree, ast.Module):
+        for stmt in tree.body:
+            if isinstance(stmt, ast.Assign):
+                if any(isinstance(t, ast.Name) and t.id == "MISSION_NAME" for t in stmt.targets):
+                    if isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
+                        val = stmt.value.value.strip()
+                        if val:
+                            return val
+            elif isinstance(stmt, ast.AnnAssign):
+                if isinstance(stmt.target, ast.Name) and stmt.target.id == "MISSION_NAME":
+                    if isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
+                        val = stmt.value.value.strip()
+                        if val:
+                            return val
+
+    mission_calls: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        is_mission = (isinstance(node.func, ast.Name) and node.func.id == "Mission") or (
+            isinstance(node.func, ast.Attribute) and node.func.attr == "Mission"
+        )
+        if not is_mission:
+            continue
+        arg_node: ast.expr | None = node.args[0] if node.args else None
+        if arg_node is None:
+            for kw in node.keywords:
+                if kw.arg == "name":
+                    arg_node = kw.value
+                    break
+        if isinstance(arg_node, ast.Constant) and isinstance(arg_node.value, str):
+            val = arg_node.value.strip()
+            if val:
+                mission_calls.append((getattr(node, "lineno", 0), val))
+    if mission_calls:
+        mission_calls.sort(key=lambda x: x[0])
+        return mission_calls[0][1]
+    return None
+
+
+def extract_mission_info(path: Path, rel_script: str | None = None) -> tuple[list[str], str, str]:
+    """Parse steps, module docstring, and human display name via AST (zero execution)."""
+    fallback_ref = rel_script if rel_script is not None else path.name
     try:
         tree = ast.parse(path.read_text(encoding="utf-8", errors="ignore"))
     except (OSError, SyntaxError):
-        return [], ""
+        return [], "", format_mission_fallback_name(fallback_ref)
 
     doc = (ast.get_docstring(tree) or "").strip()
     ordered: list[tuple[int, str]] = []
@@ -88,7 +138,20 @@ def extract_mission_metadata(path: Path) -> tuple[list[str], str]:
                     seen.add(key)
                     ordered.append((getattr(node, "lineno", 0), name))
     ordered.sort(key=lambda x: x[0])
-    return [name for _, name in ordered], doc
+    display_name = _extract_ast_mission_name(tree) or format_mission_fallback_name(fallback_ref)
+    return [name for _, name in ordered], doc, display_name
+
+
+def extract_mission_display_name(path: Path, rel_script: str | None = None) -> str:
+    """Resolve clean human display name via AST MISSION_NAME -> Mission('...') -> deduplicated filename."""
+    _, _, display_name = extract_mission_info(path, rel_script=rel_script)
+    return display_name
+
+
+def extract_mission_metadata(path: Path) -> tuple[list[str], str]:
+    """Parse `*.step("name")` calls in source order and module docstring via AST (zero execution)."""
+    steps, doc, _ = extract_mission_info(path)
+    return steps, doc
 
 
 def _normalize_level(raw: str) -> LogLevel:
@@ -281,11 +344,11 @@ class RunManager:
                 mtime = entry.path.stat().st_mtime
             except OSError:
                 continue
-            steps, doc = extract_mission_metadata(entry.path)
+            steps, doc, mission_name = extract_mission_info(entry.path, rel_script=entry.rel_script)
             rel_path = entry.path.relative_to(ROOT).as_posix()
             found.append(
                 MissionScriptInfo(
-                    name=self._mission_display_name(entry.rel_script),
+                    name=mission_name,
                     path=rel_path,
                     steps=steps,
                     mtime=mtime,
@@ -684,11 +747,12 @@ class RunManager:
 
     def start_run(self, req: StartRunRequest) -> RunInfo:
         script_abs = self._resolve_mission_path(req.script)
-        steps, _ = extract_mission_metadata(script_abs)
+        rel_under_missions = script_abs.resolve().relative_to(MISSIONS_DIR.resolve()).as_posix()
+        steps, _, mission_name = extract_mission_info(script_abs, rel_script=rel_under_missions)
 
         with self._lock:
             running_tabs = [
-                mr.info.script
+                mr.info.mission_name or mr.info.script
                 for mr in self._runs.values()
                 if not mr.info.closed and mr.info.status == "RUNNING"
             ]
@@ -700,7 +764,6 @@ class RunManager:
 
             run_id = uuid.uuid4().hex[:8]
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            rel_under_missions = script_abs.resolve().relative_to(MISSIONS_DIR.resolve()).as_posix()
             display_name = self._mission_display_name(rel_under_missions)
             safe_stem = self._safe_log_stem(script_abs)
             mission_dir = self._mission_dir_for_script(script_abs)
@@ -721,6 +784,7 @@ class RunManager:
                 run_id=run_id,
                 script=display_name,
                 script_path=script_abs.relative_to(ROOT).as_posix(),
+                mission_name=mission_name,
                 status="RUNNING",
                 pid=None,
                 started_at=time.time(),
@@ -754,7 +818,7 @@ class RunManager:
                 mr,
                 level="INFO",
                 source="mc",
-                message=f"Starting {display_name}{flag_note}...",
+                message=f"Starting {mission_name}{flag_note}...",
             )
             self._spawn_process_locked(mr, log_path, flags)
             snap = mr.info.model_copy(deep=True)
@@ -880,7 +944,7 @@ class RunManager:
                     mr,
                     level="SAFE",
                     source="mc",
-                    message=f"{mr.info.script} finished cleanly (exit 0).",
+                    message=f"{mr.info.mission_name or mr.info.script} finished cleanly (exit 0).",
                 )
             else:
                 mr.info.status = "ERROR"
@@ -889,7 +953,7 @@ class RunManager:
                     mr,
                     level="ERROR",
                     source="mc",
-                    message=f"{mr.info.script} exited with code {rc}.",
+                    message=f"{mr.info.mission_name or mr.info.script} exited with code {rc}.",
                 )
             if mr.info.status in ("DONE", "ABORTED", "ERROR"):
                 pid = mr.photo_run_id or mr.info.run_id

@@ -266,7 +266,11 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return ActionResponse(ok=True, detail=f"Started {run.script} ({run.run_id}).", run=run)
+        return ActionResponse(
+            ok=True,
+            detail=f"Started {run.mission_name or run.script} ({run.run_id}).",
+            run=run,
+        )
 
     @app.get("/api/runs/{run_id}/logs", response_model=list[LogEntry])
     def api_run_logs(
