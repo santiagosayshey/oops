@@ -490,6 +490,7 @@ class Helios2:
         *,
         prefer_end: str | None = "27",
         heavy: bool | None = None,
+        glideslope_deg: float = 4.5,
         max_warp: int = 2,
         user_warp: bool = True,
     ) -> Outcome:
@@ -499,7 +500,7 @@ class Helios2:
         return self.craft.autoland_runway(
             runway_query,
             prefer_end=prefer_end,
-            glideslope_deg=3.0,
+            glideslope_deg=glideslope_deg,
             approach_speed_ms=v_app,
             touchdown_speed_ms=v_td,
             gear_deploy_km=6.0,
@@ -519,11 +520,13 @@ class Helios2:
         self,
         *,
         runway_end: str = "auto",
+        glideslope_deg: float = 4.5,
         max_warp: int = 4,
         user_warp: bool = True,
     ) -> Outcome:
         """Fly Helios 2 lifting reentry (4-band AoA), AirBreathing recovery, and KSC autoland (after deorbit_to_ksc)."""
         return self.craft.land_spaceplane_at_ksc(
+            glideslope_deg=glideslope_deg,
             approach_speed_ms=78.0,
             touchdown_speed_ms=64.0,
             runway_end=runway_end,

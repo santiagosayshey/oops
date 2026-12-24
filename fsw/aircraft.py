@@ -998,9 +998,12 @@ def _glide_profile_alt_m(
     min_agl_m: float,
     *,
     glide_deg: float = _APPROACH_GLIDE_DEG,
+    lead_m: float = 1500.0,
 ) -> tuple[float, float]:
     """Return `(raw_glide_alt_m, terrain_safe_alt_m)` for ridge-to-gate descent scheduling."""
-    raw_glide_m = float(gate_alt_m) + max(0.0, float(dist_m) - float(arrival_m)) * math.tan(math.radians(float(glide_deg)))
+    raw_glide_m = float(gate_alt_m) + max(0.0, float(dist_m) - float(arrival_m) - float(lead_m)) * math.tan(
+        math.radians(float(glide_deg))
+    )
     terrain_floor_m = (max(0.0, float(terrain_ahead_m)) + float(min_agl_m)) if float(min_agl_m) > 0.0 else 0.0
     return raw_glide_m, max(raw_glide_m, terrain_floor_m)
 
@@ -2242,6 +2245,8 @@ def align_approach_gate(
 
     t0 = time.monotonic()
     last_debug = 0.0
+    min_dist_rwy_m = dist_rwy_init_m
+    rwy_closing = False
 
     try:
         while True:
@@ -2295,7 +2300,7 @@ def align_approach_gate(
             ap.pitch_down_limit = 20.0 if fl.mean_altitude > (gate.alt_m + 200.0) else 10.0
 
             if sit == "flying" and fl.surface_altitude > 100.0:
-                high_alt = (fl.mean_altitude > gate.alt_m + 200.0) and (fl.speed >= target_gate_speed - 15.0)
+                high_alt = (fl.mean_altitude > gate.alt_m + 200.0) and (fl.speed >= target_gate_speed + 5.0)
                 high_spd = fl.speed > target_gate_speed + 15.0
                 if not airbrakes_deployed and (high_alt or high_spd):
                     if _set_airbrakes(v, True) > 0:
@@ -2310,7 +2315,7 @@ def align_approach_gate(
                         )
                 elif airbrakes_deployed and (
                     (fl.mean_altitude <= gate.alt_m + 100.0 and fl.speed <= target_gate_speed + 10.0)
-                    or fl.speed < target_gate_speed - 20.0
+                    or fl.speed < target_gate_speed - 2.0
                 ):
                     _set_airbrakes(v, False)
                     airbrakes_deployed = False
@@ -2344,6 +2349,30 @@ def align_approach_gate(
                     fl.speed,
                 )
                 return Ok(detail=f"Gate {gate.name} (Alt {alt_m:.0f} m, Hdg {att.heading:.0f} deg)")
+
+            if dist_rwy_m < min_dist_rwy_m:
+                if (dist_rwy_init_m - dist_rwy_m) >= 50.0:
+                    rwy_closing = True
+                min_dist_rwy_m = dist_rwy_m
+            rwy_receding = rwy_closing and (dist_rwy_m > min_dist_rwy_m + 100.0)
+            if dist_rwy_m <= 8000.0 or rwy_receding:
+                warp.stop(ctx)
+                record_sample(ctx, "approach_gate", kind="aircraft", force=True, srf_frame=srf_frame)
+                record_event(ctx, "approach_gate", f"Gate Aligned: {gate.name}", kind="aircraft", srf_frame=srf_frame)
+                reason = (
+                    f"runway distance {dist_rwy_m / 1000.0:.1f} km <= 8.0 km"
+                    if dist_rwy_m <= 8000.0
+                    else f"runway distance increasing ({dist_rwy_m / 1000.0:.1f} km > min {min_dist_rwy_m / 1000.0:.1f} km)"
+                )
+                log.warning(
+                    "Gate '%s' runway-proximity guard (%s) — handing off to autoland (Hdg %.1f deg, Alt %.0f m, Spd %.0f m/s).",
+                    gate.name,
+                    reason,
+                    att.heading,
+                    alt_m,
+                    fl.speed,
+                )
+                return Ok(detail=f"Gate {gate.name} proximity handoff (dist {dist_rwy_m / 1000.0:.1f} km, Alt {alt_m:.0f} m)")
 
             straight_gate_descent = (
                 roll_abs < 5.0

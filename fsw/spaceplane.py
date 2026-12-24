@@ -13,6 +13,7 @@ from .aircraft import (
     DynamicAuthorityScheduler,
     _activate_all_engines,
     _clear_aircraft_thrust_limiters,
+    _set_airbrakes,
     align_approach_gate,
     autoland_runway,
     check_pilot_takeover,
@@ -586,6 +587,7 @@ def land_spaceplane_at_ksc(
     airbrake_max_skin_k: float = 900.0,
     jet_switch_alt_km: float = 10.0,
     jet_switch_speed_ms: float = 300.0,
+    glideslope_deg: float = 3.0,
     approach_speed_ms: float = 75.0,
     touchdown_speed_ms: float = 64.0,
     runway_end: str = "auto",
@@ -723,13 +725,16 @@ def land_spaceplane_at_ksc(
                 v.control.rcs = False
                 log.info("Atmospheric entry (Alt %.1f km < 70.0 km) — RCS disabled.", alt_km_now)
 
-            if alt_km_now <= jet_switch_alt_km and spd <= jet_switch_speed_ms:
+            if (alt_km_now <= jet_switch_alt_km and spd <= jet_switch_speed_ms) or (
+                alt_km_now <= 14.0 and spd <= 240.0
+            ):
                 break
 
             nom_aoa = _reentry_target_aoa(alt_km_now, entry_aoa_deg, high_aoa_deg, low_aoa_deg, final_aoa_deg)
             in_guidance_band = _REENTRY_GUIDANCE_MIN_ALT_KM <= alt_km_now <= _REENTRY_GUIDANCE_MAX_ALT_KM
+            in_traj_band = float(jet_switch_alt_km) <= alt_km_now <= _REENTRY_GUIDANCE_MAX_ALT_KM
             pred_err_east: float | None = None
-            if use_traj and in_guidance_band and not in_blackout_sas:
+            if use_traj and in_traj_band and not in_blackout_sas:
                 cross = _query_live_altitude_crossing(tr, body, srf_frame, target_alt_km=target_alt_km)
                 if cross is not None:
                     pred_err_east = wrap_deg(cross[1] - target_lon_deg)
@@ -748,6 +753,10 @@ def land_spaceplane_at_ksc(
                     t_floor = _thermal_aoa_floor_deg(peak_skin, max_skin_temp_k, nominal_aoa_deg=float(high_aoa_deg))
                     if t_floor is not None:
                         target_aoa = round(max(target_aoa, t_floor), 1)
+                elif alt_km_now < _REENTRY_GUIDANCE_MIN_ALT_KM and spd < 280.0:
+                    # Taper AoA below 15 km / 280 m/s so empty spaceplanes descend instead of floating level.
+                    aoa_cap = 0.0 if spd <= 220.0 else 5.0 * (spd - 220.0) / 60.0
+                    target_aoa = round(min(target_aoa, aoa_cap), 1)
             has_link = _has_control_link(v)
 
             if (
@@ -797,7 +806,7 @@ def land_spaceplane_at_ksc(
                     last_logged_aoa = target_aoa
 
             lon_diff = wrap_deg(fl.longitude - _KSC_CENTER_LON_DEG)
-            safe_brakes = (mach < airbrake_max_mach) and (peak_skin < airbrake_max_skin_k)
+            safe_brakes = (mach < airbrake_max_mach) and (peak_skin < airbrake_max_skin_k) and (spd > 220.0)
             if pred_err_east is not None:
                 if brakes_on:
                     want_brakes = (alt_km_now <= 35.0) and safe_brakes and (pred_err_east > 0.0)
@@ -877,6 +886,8 @@ def land_spaceplane_at_ksc(
         warp.stop(ctx)
         v = ctx.vessel
         v.control.brakes = False
+        _set_airbrakes(v, False)
+        brakes_on = False
         if in_blackout_sas:
             v.control.sas = False
 
@@ -920,6 +931,7 @@ def land_spaceplane_at_ksc(
             ctx,
             "KSC",
             prefer_end=prefer_end,
+            glideslope_deg=glideslope_deg,
             approach_speed_ms=approach_speed_ms,
             touchdown_speed_ms=touchdown_speed_ms,
             reverse_thrust=reverse_thrust,
@@ -941,6 +953,15 @@ def land_spaceplane_at_ksc(
         disarm_aircraft(ctx, cut_throttle=True)
         raise
     finally:
+        if brakes_on:
+            try:
+                ctx.vessel.control.brakes = False
+            except Exception:
+                pass
+        try:
+            _set_airbrakes(ctx.vessel, False)
+        except Exception:
+            pass
         if use_traj:
             try:
                 tr.always_update = False

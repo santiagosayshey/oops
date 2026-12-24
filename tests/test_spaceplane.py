@@ -1226,6 +1226,7 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         self.assertTrue(craft.land_spaceplane_at_ksc.call_args.kwargs["user_warp"])
         self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["max_warp"], 4)
         self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["runway_end"], "auto")
+        self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["glideslope_deg"], 4.5)
         self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["roll_limit"], 12.0)
         self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["approach_roll_limit"], 35.0)
         self.assertEqual(craft.land_spaceplane_at_ksc.call_args.kwargs["progressive_brakes"], (45.0, 130.0))
@@ -1233,6 +1234,7 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
 
         ship.land_at_runway("KSC", prefer_end="27")
         kw = craft.autoland_runway.call_args.kwargs
+        self.assertEqual(kw["glideslope_deg"], 4.5)
         self.assertEqual(kw["approach_speed_ms"], 108.0)
         self.assertEqual(kw["touchdown_speed_ms"], 92.0)
         self.assertEqual(kw["pitch_up_limit"], 12.0)
@@ -2827,7 +2829,7 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         self.assertAlmostEqual(tod_low, 15.0)
 
         raw_prof, cmd_flat = aircraft._glide_profile_alt_m(1050.0, 23_000.0, 3_000.0, 100.0, 600.0)
-        self.assertAlmostEqual(raw_prof, 1050.0 + 20_000.0 * math.tan(math.radians(11.0)), places=1)
+        self.assertAlmostEqual(raw_prof, 1050.0 + 18_500.0 * math.tan(math.radians(11.0)), places=1)
         self.assertAlmostEqual(cmd_flat, raw_prof, places=1)
         _, cmd_ridge = aircraft._glide_profile_alt_m(1050.0, 23_000.0, 3_000.0, 4855.0, 600.0)
         self.assertAlmostEqual(cmd_ridge, 5455.0, places=1)
@@ -2859,12 +2861,12 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         # Frames: (lon, alt_m, spd_ms)
         # 0: -79.5 deg (36.6 km), 8000 m, 115 m/s -> above 11 deg glide (~7580 m + 200) even though spd <= 125 -> deploys airbrakes + pdown=20!
         # 1: -77.5 deg (15.7 km), 3500 m (on glide ~3520 m), 135 m/s (> 110 + 15) -> stays/deploys airbrakes on speed excess!
-        # 2: -76.5 deg (5.2 km), 1500 m (on glide ~1485 m), 115 m/s -> retracts airbrakes, pitch_down drops back from 20!
+        # 2: -76.5 deg (5.2 km), 1200 m (on 1.5 km led glide ~1193 m), 115 m/s -> retracts airbrakes, pitch_down drops back from 20!
         # 3: -76.0 deg (at gate), 1050 m, 110 m/s -> Leg 1b exits, Leg 2 aligns immediately on pass 1!
         frames = [
             (-79.5, 8000.0, 115.0),
             (-77.5, 3500.0, 135.0),
-            (-76.5, 1500.0, 115.0),
+            (-76.5, 1200.0, 115.0),
             (gate.lon_deg, 1050.0, 110.0),
         ]
         fi = {"i": 0}
@@ -3000,6 +3002,193 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
         self.assertFalse(ctx.vessel.control.brakes)
         ev_disengage.trigger.assert_called_once()
         ev_engage.trigger.assert_not_called()
+
+    @patch("fsw.spaceplane.autoland_runway", return_value=Ok(detail="Stopped on KSC Runway 09"))
+    @patch("fsw.spaceplane.align_approach_gate", return_value=Ok(detail="Gate ksc_09"))
+    def test_reentry_sub15km_traj_airbrakes_speed_floor_aoa_taper_and_early_handoff(
+        self,
+        _mock_gate: MagicMock,
+        mock_autoland: MagicMock,
+    ) -> None:
+        ctx = _make_ctx()
+        ctx.vessel.crew_count = 1
+        ab = SimpleNamespace(part=SimpleNamespace(name="airbrake1"), deployed=True)
+        skin_part = SimpleNamespace(skin_temperature=500.0)
+        ctx.vessel.parts.all = [skin_part]
+        ctx.vessel.parts.control_surfaces = [ab]
+        ctx.vessel.situation.name = "flying"
+        ctx.vessel.orbit.periapsis_altitude = 34_000.0
+
+        r0 = 600_000.0
+        body = ctx.vessel.orbit.body
+        body.longitude_at_position.side_effect = lambda pos, _rf: math.degrees(math.atan2(pos[2], pos[0]))
+        body.latitude_at_position.side_effect = lambda pos, _rf: math.degrees(
+            math.asin(max(-1.0, min(1.0, pos[1] / math.sqrt(pos[0] ** 2 + pos[1] ** 2 + pos[2] ** 2))))
+        )
+        body.surface_position.side_effect = lambda lat, lon, _rf: (lon, lat, 0.0)
+
+        def _traj_for_8km_lon(cross_lon: float) -> list[tuple[float, float, float, float]]:
+            pts = []
+            for ut, alt_m, lon in ((100.0, 12_000.0, cross_lon - 2.0), (200.0, 4_000.0, cross_lon + 2.0)):
+                r = r0 + alt_m
+                lat_r, lon_r = math.radians(-0.05), math.radians(lon)
+                pts.append((ut, r * math.cos(lat_r) * math.cos(lon_r), r * math.sin(lat_r), r * math.cos(lat_r) * math.sin(lon_r)))
+            return pts
+
+        dp = SimpleNamespace(
+            entry=SimpleNamespace(mode=None, angle=None),
+            high_altitude=SimpleNamespace(mode=None, angle=None),
+            low_altitude=SimpleNamespace(mode=None, angle=None),
+            final_approach=SimpleNamespace(mode=None, angle=None),
+            save=MagicMock(),
+        )
+        patch_obj = MagicMock()
+        patch_obj.body.name = "Kerbin"
+        tr = MagicMock()
+        tr.available = True
+        tr.always_update = False
+        tr.descent_profile = dp
+        tr.DescentProfileMode.angle_of_attack = "aoa_enum"
+        tr.impact_patch.return_value = patch_obj
+        ctx.conn.trajectories = tr
+
+        # Frames: (alt_m, spd_ms, mach, pred_8km_lon) — all at lon=-78.0 (inside -8 deg brake zone!)
+        # 0: 14.8 km, 310 m/s, M1.0, pred -81.5 (-2 deg west undershoot) -> pred_err_east stays active below 15 km -> brakes OFF!
+        # 1: 14.6 km, 250 m/s, M0.8, pred -77.5 (+2 deg east overshoot) -> spd > 220 -> brakes ON, AoA tapered to 2.5 deg (<= 5.0)!
+        # 2: 14.3 km, 210 m/s, M0.7, pred -77.5 (+2 deg east overshoot) -> spd <= 220 speed floor -> brakes OFF, AoA tapered to 0.0 deg!
+        # 3: 13.8 km, 235 m/s, M0.75, pred -79.5 -> alt <= 14 km & spd <= 240 triggers early subsonic jet handoff (above jet_switch_alt_km=10)!
+        frames = [
+            (14_800.0, 310.0, 1.0, -81.5),
+            (14_600.0, 250.0, 0.8, -77.5),
+            (14_300.0, 210.0, 0.7, -77.5),
+            (13_800.0, 235.0, 0.75, -79.5),
+        ]
+        idx = {"i": 0}
+        aoa_trace: list[float] = []
+        brakes_trace: list[bool] = []
+
+        orig_aoa = spaceplane._set_smart_ass_aoa
+
+        def _rec_aoa(c, aoa, roll=0.0):
+            aoa_trace.append(aoa)
+            orig_aoa(c, aoa, roll)
+
+        def _flight(_rf=None):
+            alt_m, spd, mach, pred_lon = frames[min(idx["i"], len(frames) - 1)]
+            patch_obj.atmospheric_trajectory.return_value = _traj_for_8km_lon(pred_lon)
+            return SimpleNamespace(
+                latitude=-0.05, longitude=-78.0, mean_altitude=alt_m, surface_altitude=alt_m,
+                speed=spd, mach=mach, vertical_speed=-15.0, pitch=5.0, roll=0.0, heading=90.0,
+            )
+
+        ctx.vessel.flight.side_effect = _flight
+
+        def _adv(_dt: float) -> None:
+            brakes_trace.append(bool(ctx.vessel.control.brakes))
+            idx["i"] += 1
+
+        with (
+            patch("fsw.spaceplane._set_smart_ass_aoa", side_effect=_rec_aoa),
+            patch("fsw.spaceplane.time.sleep", side_effect=_adv),
+        ):
+            res = spaceplane.land_spaceplane_at_ksc(ctx, glideslope_deg=4.5)
+
+        self.assertIsInstance(res, Ok)
+        self.assertEqual(brakes_trace, [False, True, False])
+        self.assertEqual(aoa_trace, [15.0, 2.5, 0.0])
+        self.assertFalse(ab.deployed)
+        self.assertEqual(mock_autoland.call_args.kwargs["glideslope_deg"], 4.5)
+
+    def test_gate_leg2_airbrake_thresholds_and_runway_proximity_guards(self) -> None:
+        gate = aircraft.RUNWAY_GATES["ksc_09"]
+        rwy_lat, rwy_lon = aircraft._great_circle_destination(gate.lat_deg, gate.lon_deg, gate.heading_deg, 12_000.0, 600_000.0)
+
+        # 1. Leg 2 airbrake thresholds: high alt at target_gate_speed (+0 m/s) does NOT deploy; +6 m/s deploys; < -2 m/s retracts;
+        #    and closing inside 8 km triggers runway-proximity guard even while still high.
+        ctx = _make_ctx()
+        ctx.vessel.situation.name = "flying"
+        ctx.mj.aircraft_autopilot.enabled = True
+        ab = SimpleNamespace(part=SimpleNamespace(name="airbrake1"), deployed=False)
+        ctx.vessel.parts.control_surfaces = [ab]
+        # Build positions at 12 km, 11 km, 10 km, 7.5 km west of runway
+        pos_12 = aircraft._great_circle_destination(rwy_lat, rwy_lon, 270.0, 12_000.0, 600_000.0)
+        pos_11 = aircraft._great_circle_destination(rwy_lat, rwy_lon, 270.0, 11_000.0, 600_000.0)
+        pos_10 = aircraft._great_circle_destination(rwy_lat, rwy_lon, 270.0, 10_000.0, 600_000.0)
+        pos_75 = aircraft._great_circle_destination(rwy_lat, rwy_lon, 270.0, 7_500.0, 600_000.0)
+
+        # target_gate_speed = 110 m/s; gate.alt_m = 1050 m (all frames at 1500 m > gate+200)
+        # 0 (init + tick 0): 12 km, 110 m/s (< +5) -> airbrakes stay OFF!
+        # 1: 11 km, 116 m/s (>= +5) -> airbrakes DEPLOY!
+        # 2: 10 km, 107 m/s (< -2) -> airbrakes RETRACT!
+        # 3: 7.5 km (<= 8 km), 110 m/s -> runway-proximity guard exits cleanly to autoland!
+        frames = [
+            (*pos_12, 1500.0, 110.0),
+            (*pos_11, 1500.0, 116.0),
+            (*pos_10, 1500.0, 107.0),
+            (*pos_75, 1500.0, 110.0),
+        ]
+        st = {"i": 0}
+        ab_trace: list[bool] = []
+
+        def _flight(_rf=None):
+            lat, lon, alt, spd = frames[min(st["i"], len(frames) - 1)]
+            return SimpleNamespace(
+                latitude=lat, longitude=lon, mean_altitude=alt, surface_altitude=alt - 70.0,
+                speed=spd, horizontal_speed=spd, vertical_speed=-10.0, heading=90.0, pitch=-4.0, roll=0.0,
+                dynamic_pressure=3000.0,
+            )
+
+        ctx.vessel.flight.side_effect = _flight
+
+        def _sleep(dt: float) -> None:
+            if abs(dt - 0.15) < 1e-6:
+                ab_trace.append(bool(ab.deployed))
+                st["i"] += 1
+
+        with (
+            patch("fsw.aircraft.cruise_to_coords", return_value=Ok(detail="mock")),
+            patch("fsw.aircraft.time.sleep", side_effect=_sleep),
+        ):
+            res = aircraft.align_approach_gate(ctx, "ksc_09", gate_speed_ms=110.0)
+
+        self.assertIsInstance(res, Ok)
+        self.assertIn("proximity handoff", res.detail)
+        self.assertEqual(ab_trace, [False, True, False])
+        self.assertFalse(ab.deployed)
+
+        # 2. Receding guard: closes from 12 km -> 9.5 km then recedes to 9.8 km -> exits cleanly without overflying
+        ctx2 = _make_ctx()
+        ctx2.vessel.situation.name = "flying"
+        ctx2.mj.aircraft_autopilot.enabled = True
+        ctx2.vessel.parts.control_surfaces = []
+        pos_95 = aircraft._great_circle_destination(rwy_lat, rwy_lon, 270.0, 9_500.0, 600_000.0)
+        pos_98 = aircraft._great_circle_destination(rwy_lat, rwy_lon, 270.0, 9_800.0, 600_000.0)
+        frames2 = [
+            (*pos_12, 1500.0, 110.0),
+            (*pos_95, 1500.0, 110.0),
+            (*pos_98, 1500.0, 110.0),
+        ]
+        st2 = {"i": 0}
+        ctx2.vessel.flight.side_effect = lambda _rf=None: SimpleNamespace(
+            latitude=frames2[min(st2["i"], len(frames2) - 1)][0],
+            longitude=frames2[min(st2["i"], len(frames2) - 1)][1],
+            mean_altitude=1500.0, surface_altitude=1430.0,
+            speed=110.0, horizontal_speed=110.0, vertical_speed=-5.0, heading=90.0, pitch=-2.0, roll=0.0,
+            dynamic_pressure=3000.0,
+        )
+
+        def _sleep2(dt: float) -> None:
+            if abs(dt - 0.15) < 1e-6:
+                st2["i"] += 1
+
+        with (
+            patch("fsw.aircraft.cruise_to_coords", return_value=Ok(detail="mock")),
+            patch("fsw.aircraft.time.sleep", side_effect=_sleep2),
+        ):
+            res2 = aircraft.align_approach_gate(ctx2, "ksc_09", gate_speed_ms=110.0)
+
+        self.assertIsInstance(res2, Ok)
+        self.assertIn("proximity handoff", res2.detail)
 
 
 if __name__ == "__main__":

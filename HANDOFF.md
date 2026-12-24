@@ -1,13 +1,13 @@
 # OOPS Session Handoff
 
 ## Recent Sessions
-- **Olympus Flights 1–2 & MC V6 polish:** Docked `M03+M02` + `M04` in `150 km` LKO, recovered `ALR-50` `Titan 2` S2 & `Helios 2` cleanly, shipped SpaceX-style MC V6 Broadcast Mode.
+- **Olympus F1–F3 & MC V6:** Docked `M03+M02`, `M04`, `M05` (power-positive), shipped SpaceX-style MC V6 Broadcast Mode, fixed spaceplane mountain handoff & `4.5°` glideslope.
 - **MC V6 & Olympus prep:** Shipped MC V6 (Broadcast, 3D Ground↔Orbital, 20 Hz, `photo_ops`), added `ALR-50` to `Titan 2`, synced `olympus_assembly.md`, drafted `f22_raptor.json`.
 - **Workspace housekeeping:** Made `missions/<slug>/` self-contained, moved mod WIP to `scratch/<project>/phase*/`, cleaned `mods/` to KSP files, and dropped legacy folders.
 - **Prometheus 1 FT-1B (shelved):** Failed 6/7 pad-hop runs (only Run 3 stood upright, `61.5 m` off; Run 7 slid `87.4 m`); archived `missions/prometheus_1_ft1b/report.md`.
 
 ## Up Next
-- Nudge `Helios 2` nose gear clear of forward service bay occlusion in SPH, then fly `Olympus` Flights 3–5 (`M05–M07`) via `missions/olympus_helios/olympus_helios.py`.
+- Move `Helios 2` nose gear onto cockpit belly (clear of service-bay occlusion) and fly `Olympus` Flights 4–5 (`M06–M07`) + 7–8 (`M09–M10`) via `olympus_helios.py`.
 - Add dynamic airbrake/RCS reentry targeting and lower chute arming (`4–5 km` + `4x` warp fix) in `fsw/reentry.py` before `Olympus` `Titan 2` Flights 9–12.
 - Return `Hestia 1` crew (Leested, Munbro, Jouki, Lagergee) and transmit remaining lab science toward `Specialized Fuel Storage`.
 - Fly `Ares 5` Duna rover + coaxial drone mission to complete the `Land a rover on Duna` contract.
