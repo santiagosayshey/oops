@@ -477,19 +477,24 @@ def _stack_node_world_positions(
     part: dict[str, Any],
     spec: dict[str, Any] | None,
 ) -> dict[str, tuple[float, float, float]]:
-    """Return world RH positions of node_stack_top / node_stack_bottom for stack occlusion checks."""
+    """Return world RH positions of node_stack_top* / node_stack_bottom* for stack occlusion checks."""
     out: dict[str, tuple[float, float, float]] = {}
     if not spec:
         return out
     nodes = spec.get("nodes") or {}
+    is_bay = bool((spec.get("module_hints") or {}).get("is_cargo_bay"))
     pos = part["pos"]
     rot_raw = part.get("rot", [0.0, 0.0, 0.0, 1.0])
     rot = (float(rot_raw[0]), float(rot_raw[1]), float(rot_raw[2]), float(rot_raw[3]))
     scl_raw = part.get("scale", [1.0, 1.0, 1.0])
     scl = (float(scl_raw[0]), float(scl_raw[1]), float(scl_raw[2]))
-    for nkey in ("node_stack_top", "node_stack_bottom"):
-        nd = nodes.get(nkey)
+    for nkey, nd in nodes.items():
         if not nd:
+            continue
+        lk = nkey.lower()
+        if is_bay and lk in ("node_stack_top2", "node_stack_bottom2"):
+            continue
+        if not (lk.startswith("node_stack_top") or lk.startswith("node_stack_bottom")):
             continue
         np_lh = nd["pos"]
         local_rh = (float(np_lh[0]) * scl[0], float(np_lh[1]) * scl[1], -float(np_lh[2]) * scl[2])
@@ -706,7 +711,7 @@ def build_aero_model(
             cdy_neg = float(dc.get("cdy_neg", dc.get("cdy", 0.75)))
             cdz = float(dc.get("cdz", 0.75))
 
-            # Determine stack-node occlusion along local +Y (top) and -Y (bottom)
+            # Determine stack-node occlusion along local +Y (top*) and -Y (bottom*)
             top_occ = 0.0
             bot_occ = 0.0
             for nk, npos in snodes.items():
@@ -719,10 +724,11 @@ def build_aero_model(
                     dz = npos[2] - onpos[2]
                     if dx * dx + dy * dy + dz * dz <= 0.06 * 0.06:
                         best_occ = max(best_occ, min(ay_a, o_ay))
-                if nk == "node_stack_top":
-                    top_occ = best_occ
-                elif nk == "node_stack_bottom":
-                    bot_occ = best_occ
+                lk = nk.lower()
+                if lk.startswith("node_stack_top"):
+                    top_occ = min(ay_a, top_occ + best_occ)
+                elif lk.startswith("node_stack_bottom"):
+                    bot_occ = min(ay_a, bot_occ + best_occ)
 
             # World orientation of local axes X, Y, Z
             xw = quat_rotate_vec(rot, (1.0, 0.0, 0.0))
