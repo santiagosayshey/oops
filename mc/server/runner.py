@@ -26,6 +26,7 @@ from fsw.log import MISSION_DIR_ENV, resolve_mission_dir
 from tools.missions import discover_missions, resolve_mission_script
 
 from .models import LogEntry, LogLevel, MissionScriptInfo, RunInfo, StartRunRequest
+from .photos import archive_staged_photos_async
 from .telemetry import TelemetryBroker
 
 PYTHON = str(ROOT / ".venv" / "bin" / "python")
@@ -399,6 +400,33 @@ class RunManager:
         """Return the screenshot folder ID for the active mission run (RUNNING > HANDOVER > MANUAL)."""
         target = self.active_photo_target()
         return target[1] if target is not None else None
+
+    def photo_targets_by_id(self) -> dict[str, Path]:
+        """Return mapping of photo_run_id -> mission_dir for all tracked runs."""
+        out: dict[str, Path] = {}
+        with self._lock:
+            for mr in self._runs.values():
+                photo_id = mr.photo_run_id or mr.info.run_id
+                mdir = mr.mission_dir or self._mission_dir_for_script(mr.script_abs_path)
+                out[photo_id] = mdir
+        return out
+
+    def resolve_photo_run_target(self, run_or_photo_id: str | None) -> tuple[str | None, Path | None]:
+        """Resolve an MC run_id or photo_run_id to `(photo_run_id, mission_dir)`."""
+        raw = (run_or_photo_id or "").strip()
+        if not raw:
+            return None, None
+        with self._lock:
+            mr = self._runs.get(raw)
+            if mr is not None:
+                photo_id = mr.photo_run_id or mr.info.run_id
+                mdir = mr.mission_dir or self._mission_dir_for_script(mr.script_abs_path)
+                return photo_id, mdir
+            for cand in self._runs.values():
+                if cand.photo_run_id == raw:
+                    mdir = cand.mission_dir or self._mission_dir_for_script(cand.script_abs_path)
+                    return raw, mdir
+        return raw, None
 
     def get_logs(
         self,
@@ -819,6 +847,7 @@ class RunManager:
 
         updated_snap: RunInfo | None = None
         exit_entry: LogEntry | None = None
+        archive_target: tuple[str, Path] | None = None
         with self._lock:
             mr = self._runs.get(run_id)
             if mr is None or mr.generation != gen:
@@ -862,8 +891,14 @@ class RunManager:
                     source="mc",
                     message=f"{mr.info.script} exited with code {rc}.",
                 )
+            if mr.info.status in ("DONE", "ABORTED", "ERROR"):
+                pid = mr.photo_run_id or mr.info.run_id
+                mdir = mr.mission_dir or self._mission_dir_for_script(mr.script_abs_path)
+                archive_target = (pid, mdir)
             updated_snap = mr.info.model_copy(deep=True)
 
+        if archive_target is not None:
+            archive_staged_photos_async(run_id=archive_target[0], mission_dir=archive_target[1])
         if exit_entry is not None:
             self._emit_log_batch(run_id, [exit_entry])
         if updated_snap is not None:
@@ -1030,6 +1065,7 @@ class RunManager:
         self._terminate_proc(proc)
         disarm_ok, disarm_msg = self._telemetry.disarm_vessel_krpc()
 
+        archive_target: tuple[str, Path] | None = None
         with self._lock:
             mr = self._runs.get(run_id)
             if mr is None:
@@ -1047,8 +1083,14 @@ class RunManager:
                 source="mc",
                 message=disarm_msg,
             )
+            archive_target = (
+                mr.photo_run_id or mr.info.run_id,
+                mr.mission_dir or self._mission_dir_for_script(mr.script_abs_path),
+            )
             snap = mr.info.model_copy(deep=True)
 
+        if archive_target is not None:
+            archive_staged_photos_async(run_id=archive_target[0], mission_dir=archive_target[1])
         self._emit_log_batch(run_id, [disarm_entry])
         self._emit_run_updated(snap)
         return snap, disarm_ok, disarm_msg

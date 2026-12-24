@@ -5,8 +5,10 @@
   import type { LogEntry, LogLevel, RunInfo, RunStatus } from "$lib/types/mc";
   import { Button, Badge } from "$lib/components/ui";
   import CapComPanel from "$lib/components/CapComPanel.svelte";
+  import BroadcastOverlay from "$lib/components/mission/BroadcastOverlay.svelte";
   import NewRunModal from "$lib/components/mission/NewRunModal.svelte";
   import LiveViewport3D from "$lib/components/mission/LiveViewport3D.svelte";
+  import PhotoOpsPanel from "$lib/components/mission/PhotoOpsPanel.svelte";
   import {
     AlertTriangle,
     ArrowRight,
@@ -17,6 +19,7 @@
     Copy,
     FileText,
     Hand,
+    Image,
     Loader2,
     PauseCircle,
     Play,
@@ -61,6 +64,12 @@
 
   // Action busy flags
   let actionBusy = $state<boolean>(false);
+
+  // Camera reset trigger forwarded to persistent LiveViewport3D
+  let viewportResetTrigger = $state<number>(0);
+
+  // Empty-state photo_ops side panel toggle
+  let emptyPhotoOpen = $state<boolean>(false);
 
   // 1 Hz ticker for elapsed timer
   let nowSec = $state<number>(Date.now() / 1000);
@@ -347,30 +356,56 @@
     }
   }
 
-  // Escape closes + New Run dropdown; Enter triggers Continue during HANDOVER
+  // Escape closes dropdown or exits Broadcast Mode; B toggles Broadcast Mode; Enter continues HANDOVER
   function handleWindowKeydown(e: KeyboardEvent) {
-    if (modalOpen) return;
+    if (modalOpen || mcStore.lightboxPhotoId) return;
 
     const target = e.target as HTMLElement | null;
     if (target?.closest("[data-capcom-terminal], .xterm")) {
       return;
     }
 
-    if (e.key === "Escape" && dropdownOpen) {
+    const isEditable = Boolean(
+      target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable),
+    );
+
+    if (e.key === "Escape") {
+      if (dropdownOpen) {
+        e.preventDefault();
+        dropdownOpen = false;
+        return;
+      }
+      if (mcStore.broadcastMode) {
+        e.preventDefault();
+        mcStore.setBroadcastMode(false);
+        return;
+      }
+    }
+
+    if (
+      !isEditable &&
+      !dropdownOpen &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      e.key.toLowerCase() === "b"
+    ) {
       e.preventDefault();
-      dropdownOpen = false;
+      mcStore.toggleBroadcastMode();
       return;
     }
+
     if (dropdownOpen) return;
     if (e.key !== "Enter") return;
     if (!activeRun || activeRun.status !== "HANDOVER") return;
 
     if (target) {
       const tag = target.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) {
-        return;
-      }
-      if (tag === "BUTTON" || tag === "A") {
+      if (isEditable || tag === "BUTTON" || tag === "A") {
         return;
       }
     }
@@ -508,6 +543,7 @@
     { id: "logs", label: "Logs" },
     { id: "capcom", label: "CapCom" },
     { id: "split", label: "Logs + CapCom" },
+    { id: "photos", label: "Photo Ops" },
   ];
 </script>
 
@@ -522,13 +558,19 @@
     {#each consolePaneOptions as opt (opt.id)}
       <button
         type="button"
-        onclick={() => capcomStore.setMcPaneMode(opt.id)}
-        class="h-6 px-2 rounded-xs text-[11.5px] font-medium whitespace-nowrap transition-colors cursor-pointer {capcomStore.mcPaneMode === opt.id
+        onclick={() => {
+          capcomStore.setMcPaneMode(opt.id);
+          if (opt.id === "photos") void mcStore.refreshPhotos(mcStore.photosScope);
+        }}
+        class="h-6 px-2 rounded-xs text-[11.5px] font-medium whitespace-nowrap transition-colors cursor-pointer inline-flex items-center gap-1 {capcomStore.mcPaneMode === opt.id
           ? 'bg-secondary text-foreground'
           : 'text-muted-foreground hover:text-foreground'}"
         aria-pressed={capcomStore.mcPaneMode === opt.id}
       >
-        {opt.label}
+        <span>{opt.label}</span>
+        {#if opt.id === "photos" && mcStore.photos.length > 0}
+          <span class="tabular-mono text-[10px] text-muted-foreground">({mcStore.photos.length})</span>
+        {/if}
       </button>
     {/each}
   </div>
@@ -1129,10 +1171,27 @@
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <Button
-              variant={capcomStore.mcPaneMode !== "logs" ? "secondary" : "outline"}
+              variant={emptyPhotoOpen ? "secondary" : "outline"}
+              size="default"
+              onclick={() => {
+                emptyPhotoOpen = !emptyPhotoOpen;
+                if (emptyPhotoOpen) void mcStore.refreshPhotos(mcStore.photosScope);
+              }}
+              title="Browse staged and archived photo_ops"
+            >
+              <Image class="h-4 w-4" />
+              <span>Photo Ops</span>
+              {#if mcStore.photos.length > 0}
+                <span class="tabular-mono text-[11px] text-muted-foreground">({mcStore.photos.length})</span>
+              {/if}
+            </Button>
+            <Button
+              variant={capcomStore.mcPaneMode === "capcom" || capcomStore.mcPaneMode === "split" ? "secondary" : "outline"}
               size="default"
               onclick={() =>
-                capcomStore.setMcPaneMode(capcomStore.mcPaneMode === "logs" ? "split" : "logs")}
+                capcomStore.setMcPaneMode(
+                  capcomStore.mcPaneMode === "capcom" || capcomStore.mcPaneMode === "split" ? "logs" : "split",
+                )}
               title="Toggle embedded CapCom terminal (Ctrl+`)"
             >
               <Terminal class="h-4 w-4" />
@@ -1241,7 +1300,16 @@
       </div>
     </main>
 
-    {#if capcomStore.mcPaneMode !== "logs"}
+    {#if emptyPhotoOpen}
+      <section
+        aria-label="Photo Ops gallery"
+        class="w-[46%] min-w-[360px] max-w-[680px] shrink-0 border-l border-border flex flex-col min-h-0 overflow-hidden bg-background"
+      >
+        <PhotoOpsPanel />
+      </section>
+    {/if}
+
+    {#if capcomStore.mcPaneMode === "capcom" || capcomStore.mcPaneMode === "split"}
       <section
         aria-label="CapCom terminal workspace"
         class="w-[50%] min-w-[380px] max-w-[760px] shrink-0 border-l border-border flex flex-col min-h-0 overflow-hidden bg-background"
@@ -1252,6 +1320,16 @@
 
     {#if vessel !== null}
       {@render telemetryRail(null)}
+    {/if}
+
+    {#if mcStore.broadcastMode}
+      <div class="fixed inset-0 z-40 bg-[#09090b]">
+        <LiveViewport3D
+          runStatus={null}
+          broadcastMode={true}
+          resetTrigger={viewportResetTrigger}
+        />
+      </div>
     {/if}
   </div>
 {:else if activeRun}
@@ -1621,25 +1699,30 @@
         {/if}
 
         <div class="flex-1 min-h-0 flex flex-col">
-          <!-- Live 3D Viewport (Split or Live 3D mode) -->
-          {#if centerMode === "split" || centerMode === "3d"}
-            <div
-              class="min-h-0 flex flex-col bg-background {centerMode === 'split'
-                ? 'flex-[0_0_45%] min-h-[240px] border-b border-border'
-                : 'flex-1'}"
-            >
-              <LiveViewport3D
-                vessel={mcStore.telemetry.vessel}
-                trail={mcStore.telemetry.trail}
-                runStatus={activeRun?.status ?? null}
-              />
-            </div>
-          {/if}
+          <!-- Persistent Live 3D Viewport (stays mounted in-place across Standard Cockpit <-> Broadcast Mode) -->
+          <div
+            class={mcStore.broadcastMode
+              ? "fixed inset-0 z-40 bg-[#09090b]"
+              : centerMode === "split"
+                ? "flex-[0_0_45%] min-h-[240px] border-b border-border flex flex-col bg-background"
+                : centerMode === "3d"
+                  ? "flex-1 min-h-0 flex flex-col bg-background"
+                  : "hidden"}
+          >
+            <LiveViewport3D
+              runStatus={activeRun?.status ?? null}
+              broadcastMode={mcStore.broadcastMode}
+              resetTrigger={viewportResetTrigger}
+            />
+          </div>
 
-          <!-- Console Workspace: Logs | CapCom | Logs + CapCom -->
+          <!-- Console Workspace: Logs | CapCom | Logs + CapCom | Photo Ops -->
           {#if centerMode === "logs" || centerMode === "split"}
             <div class="flex-1 min-h-0 flex overflow-hidden bg-background">
-              {#if capcomStore.mcPaneMode === "logs" || capcomStore.mcPaneMode === "split"}
+              {#if capcomStore.mcPaneMode === "photos"}
+                <PhotoOpsPanel leftSlot={consolePaneToggle} />
+              {:else}
+                {#if capcomStore.mcPaneMode === "logs" || capcomStore.mcPaneMode === "split"}
                 {@const isSplitPane = capcomStore.mcPaneMode === "split"}
                 <div
                   class="flex-1 min-w-0 min-h-0 flex flex-col bg-background {isSplitPane
@@ -1790,6 +1873,7 @@
                   />
                 </div>
               {/if}
+              {/if}
             </div>
           {/if}
         </div>
@@ -1801,6 +1885,15 @@
       {/if}
     </div>
   </div>
+{/if}
+
+{#if mcStore.broadcastMode}
+  <BroadcastOverlay
+    {activeRun}
+    onResetCamera={() => (viewportResetTrigger += 1)}
+    onContinueHandover={handleContinue}
+    {actionBusy}
+  />
 {/if}
 
 <NewRunModal

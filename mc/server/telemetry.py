@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 from typing import Any
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 if str(ROOT) not in sys.path:
@@ -44,6 +45,7 @@ from .models import (
     TrajectoryPoint,
     VesselTelemetry,
 )
+from .photos import archive_staged_photos_async, record_photo_meta
 
 GUIDANCE_STATUS_PATH = ROOT / "logs" / "flight_guidance.json"
 GUIDANCE_MAX_AGE_S = 15.0
@@ -522,8 +524,14 @@ def capture_photo_krpc(
     scale: int = 1,
     active_run_id: str | None = None,
     active_mission_dir: Path | None = None,
+    defer_convert: bool = True,
+    vessel_meta: dict[str, Any] | None = None,
 ) -> PhotoResponse:
-    """Capture a live HUD-free KSP screenshot via a short-lived kRPC connection and convert to WebP async."""
+    """Capture a live HUD-free KSP screenshot via a short-lived kRPC connection.
+
+    By default (`defer_convert=True`), stages the raw PNG in `oops_tmp/` without running
+    CPU-heavy WebP encoding mid-flight; archiving runs on mission exit, scene idle, or explicit request.
+    """
     global _PHOTO_SEQ
     clean_label = (label or "").strip() or "manual"
     eff_scale = max(1, min(4, int(scale)))
@@ -587,13 +595,6 @@ def capture_photo_krpc(
     if raw_png is None:
         raise RuntimeError(f"KSP screenshot capture failed for label '{clean_label}'.")
 
-    convert_mission_screenshots_async(
-        [raw_png],
-        photo_dir_rel,
-        use_env_run_id=False,
-        base_dir=dest_base,
-    )
-
     ext = ".webp" if shutil.which("ffmpeg") else ".png"
     archived_name = f"{raw_png.stem}{ext}"
     archived_abs = dest_base / photo_dir_rel / archived_name
@@ -608,15 +609,66 @@ def capture_photo_krpc(
         else:
             rel_path = f"scratch/photos/{photo_dir_rel}/{archived_name}"
 
+    staged_rel = f"oops_tmp/{photo_dir_rel}/{raw_png.name}"
+    meta = vessel_meta or {}
+    mission_dir_rel: str | None = None
+    if eff_mission_dir is not None:
+        try:
+            mission_dir_rel = eff_mission_dir.relative_to(ROOT).as_posix()
+        except ValueError:
+            mission_dir_rel = str(eff_mission_dir)
+    record_photo_meta(
+        photo_dir_rel,
+        raw_png.stem,
+        label=clean_label,
+        source="manual",
+        scope="mission" if norm_run_id else "scratch",
+        run_id=norm_run_id,
+        mission=eff_mission_dir.name if eff_mission_dir is not None else None,
+        mission_dir=mission_dir_rel,
+        archive_path=rel_path,
+        hide_ui=hide_ui,
+        scale=eff_scale,
+        body=meta.get("body"),
+        alt_m=meta.get("alt_m"),
+        speed_ms=meta.get("speed_ms"),
+        met_s=meta.get("met_s"),
+        phase=meta.get("phase"),
+    )
+
+    if not defer_convert:
+        convert_mission_screenshots_async(
+            [raw_png],
+            photo_dir_rel,
+            use_env_run_id=False,
+            base_dir=dest_base,
+        )
+        return PhotoResponse(
+            ok=True,
+            detail=f"Captured {archived_name} -> {rel_path}",
+            label=clean_label,
+            run_id=norm_run_id,
+            filename=archived_name,
+            path=rel_path,
+            staging_path=str(raw_png),
+            staged_rel_path=staged_rel,
+            file_url=f"/api/photos/file?path={quote(staged_rel, safe='/')}",
+            status="converting",
+            converting=True,
+        )
+
     return PhotoResponse(
         ok=True,
-        detail=f"Captured {archived_name} -> {rel_path}",
+        detail=f"Staged {raw_png.name} (WebP deferred until post-flight)",
         label=clean_label,
         run_id=norm_run_id,
-        filename=archived_name,
+        filename=raw_png.name,
         path=rel_path,
         staging_path=str(raw_png),
-        converting=True,
+        staged_rel_path=staged_rel,
+        file_url=f"/api/photos/file?path={quote(staged_rel, safe='/')}",
+        status="staged_png",
+        converting=False,
     )
 
 
@@ -914,13 +966,27 @@ class TelemetryBroker:
         scale: int = 1,
         active_run_id: str | None = None,
         active_mission_dir: Path | None = None,
+        defer_convert: bool = True,
     ) -> PhotoResponse:
+        snap = self.latest()
+        vessel_meta: dict[str, Any] = {}
+        if snap.vessel is not None:
+            v = snap.vessel
+            vessel_meta = {
+                "body": v.body,
+                "alt_m": v.alt_asl_m,
+                "speed_ms": v.orb_speed_ms if v.situation in ("orbiting", "escaping") else v.surf_speed_ms,
+                "met_s": v.met_s,
+                "phase": snap.guidance.phase if snap.guidance is not None else v.situation,
+            }
         return capture_photo_krpc(
             label=label,
             hide_ui=hide_ui,
             scale=scale,
             active_run_id=active_run_id,
             active_mission_dir=active_mission_dir,
+            defer_convert=defer_convert,
+            vessel_meta=vessel_meta,
         )
 
     def subscribe(self) -> asyncio.Queue[dict[str, Any]]:
@@ -1417,8 +1483,12 @@ class TelemetryBroker:
                 scene_obj = s_scene()
                 scene = scene_obj.name if scene_obj else "unknown"
                 if scene != prev_scene:
+                    was_flight = prev_scene == "flight"
                     prev_scene = scene
                     self._slow_wake_event.set()
+                    if was_flight and scene != "flight":
+                        # Archive deferred free-flight scratch PNGs once KSP leaves flight scene
+                        archive_staged_photos_async(scope="scratch")
 
                 # Manage scene-scoped rails_warp_factor stream (valid in space_center/flight/tracking_station).
                 if scene in _RAILS_WARP_SCENES:

@@ -1,12 +1,14 @@
 <script lang="ts">
   import "../app.css";
   import type { Snippet } from "svelte";
+  import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import BrandMark from "$lib/components/BrandMark.svelte";
   import CapComPanel from "$lib/components/CapComPanel.svelte";
+  import PhotoLightboxModal from "$lib/components/mission/PhotoLightboxModal.svelte";
   import { capcomStore, DRAWER_MAX_WIDTH, DRAWER_MIN_WIDTH } from "$lib/stores/capcom.svelte";
   import { mcStore } from "$lib/stores/mc.svelte";
-  import { Terminal, X } from "lucide-svelte";
+  import { Camera, Loader2, Maximize2, Minimize2, Terminal, X } from "lucide-svelte";
 
   interface Props {
     children: Snippet;
@@ -48,14 +50,41 @@
   const isMissionControlRoute = $derived(pathname === "/");
   const showDrawer = $derived(!isMissionControlRoute && capcomStore.drawerOpen);
   const capcomActive = $derived(
-    isMissionControlRoute ? capcomStore.mcPaneMode !== "logs" : capcomStore.drawerOpen,
+    isMissionControlRoute
+      ? capcomStore.mcPaneMode === "capcom" || capcomStore.mcPaneMode === "split"
+      : capcomStore.drawerOpen,
   );
   const handoverCount = $derived(mcStore.handoverRuns.length);
-  const kspConnected = $derived(mcStore.telemetry.connected);
-  const activeVessel = $derived(mcStore.telemetry.vessel);
+  const kspConnected = $derived(mcStore.displayTelemetry.connected);
+  const activeVessel = $derived(mcStore.displayTelemetry.vessel);
   const sceneLabel = $derived(
-    sceneDisplayMap[mcStore.telemetry.scene] ?? mcStore.telemetry.scene.replaceAll("_", " ")
+    sceneDisplayMap[mcStore.displayTelemetry.scene] ?? mcStore.displayTelemetry.scene.replaceAll("_", " ")
   );
+  const canTakePhoto = $derived(kspConnected && mcStore.displayTelemetry.scene === "flight");
+
+  // Brief shutter flash feedback when POST /api/photo succeeds
+  let shutterFlashOn = $state<boolean>(false);
+  let lastFlashSeq = mcStore.photoFlashSeq;
+  $effect(() => {
+    const seq = mcStore.photoFlashSeq;
+    if (seq !== lastFlashSeq) {
+      lastFlashSeq = seq;
+      shutterFlashOn = true;
+      const t = setTimeout(() => {
+        shutterFlashOn = false;
+      }, 130);
+      return () => clearTimeout(t);
+    }
+  });
+
+  function handleBroadcastButton() {
+    if (isMissionControlRoute) {
+      mcStore.toggleBroadcastMode();
+    } else {
+      mcStore.setBroadcastMode(true);
+      void goto("/");
+    }
+  }
 
   // Resizable drawer drag state
   let resizingDrawer = $state<boolean>(false);
@@ -148,6 +177,47 @@
 
       <button
         type="button"
+        disabled={!canTakePhoto || mcStore.photoCapturing}
+        onclick={() => mcStore.takePhoto({ hide_ui: true, scale: 1 })}
+        title={canTakePhoto
+          ? "Capture HUD-free KSP screenshot (POST /api/photo — staged PNG, WebP deferred)"
+          : "Live photo capture requires KSP in Flight scene"}
+        class="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border text-[12.5px] font-medium transition-colors whitespace-nowrap {canTakePhoto
+          ? 'bg-card border-border text-foreground hover:bg-secondary hover:border-zinc-500 cursor-pointer'
+          : 'bg-card border-border text-muted-foreground opacity-55 cursor-not-allowed'}"
+      >
+        {#if mcStore.photoCapturing}
+          <Loader2 class="h-3.5 w-3.5 shrink-0 animate-spin" />
+        {:else}
+          <Camera class="h-3.5 w-3.5 shrink-0" />
+        {/if}
+        <span>Photo</span>
+        {#if mcStore.photos.length > 0}
+          <span class="inline-flex items-center justify-center min-w-[17px] h-[17px] px-1 rounded-full bg-white/10 tabular-mono text-[10.5px]">
+            {mcStore.photos.length}
+          </span>
+        {/if}
+      </button>
+
+      <button
+        type="button"
+        onclick={handleBroadcastButton}
+        aria-pressed={isMissionControlRoute && mcStore.broadcastMode}
+        title="Toggle full-screen Broadcast Mode (B)"
+        class="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border text-[12.5px] font-medium transition-colors whitespace-nowrap cursor-pointer {isMissionControlRoute && mcStore.broadcastMode
+          ? 'border-sky-400/60 bg-sky-500/20 text-sky-100'
+          : 'border-sky-500/35 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20 hover:border-sky-400/60'}"
+      >
+        {#if isMissionControlRoute && mcStore.broadcastMode}
+          <Minimize2 class="h-3.5 w-3.5 shrink-0" />
+        {:else}
+          <Maximize2 class="h-3.5 w-3.5 shrink-0" />
+        {/if}
+        <span>Broadcast</span>
+      </button>
+
+      <button
+        type="button"
         onclick={() => capcomStore.toggleForRoute(pathname)}
         aria-pressed={capcomActive}
         title={isMissionControlRoute
@@ -221,9 +291,20 @@
     {/if}
   </div>
 
+  <!-- Tactile Photo Shutter Flash -->
+  <div
+    class="pointer-events-none fixed inset-0 z-[70] bg-white transition-opacity duration-100 {shutterFlashOn
+      ? 'opacity-35'
+      : 'opacity-0'}"
+    aria-hidden="true"
+  ></div>
+
+  <!-- Shared Photo Ops Lightbox Modal -->
+  <PhotoLightboxModal />
+
   {#if mcStore.toasts.length > 0}
     <div
-      class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none max-w-[92vw]"
+      class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2 pointer-events-none max-w-[92vw]"
       aria-live="polite"
     >
       {#each mcStore.toasts as t (t.id)}

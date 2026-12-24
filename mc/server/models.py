@@ -218,6 +218,11 @@ class PhotoRequest(BaseModel):
     scale: int = Field(default=1, ge=1, le=4)
 
 
+PhotoStatus = Literal["staged_png", "converting", "archived_webp", "archived_png"]
+PhotoSource = Literal["manual", "scripted"]
+PhotoScope = Literal["mission", "scratch"]
+
+
 class PhotoResponse(BaseModel):
     ok: bool = True
     detail: str = ""
@@ -226,4 +231,52 @@ class PhotoResponse(BaseModel):
     filename: str
     path: str
     staging_path: str
-    converting: bool = True
+    staged_rel_path: str = ""
+    file_url: str = ""
+    status: PhotoStatus = "staged_png"
+    converting: bool = False
+
+
+class PhotoItem(BaseModel):
+    id: str
+    filename: str
+    label: str
+    source: PhotoSource
+    scope: PhotoScope
+    status: PhotoStatus
+    run_id: str | None = None
+    mission: str | None = None
+    path: str
+    archive_path: str = ""
+    url: str
+    mtime: float = 0.0
+    size_bytes: int = 0
+    hide_ui: bool = True
+    scale: int = 1
+    body: str | None = None
+    alt_m: float | None = None
+    speed_ms: float | None = None
+    met_s: float | None = None
+    phase: str | None = None
+
+
+class PhotoListResponse(BaseModel):
+    scope: str = "all"
+    active_run_id: str | None = None
+    active_mission: str | None = None
+    staged_count: int = 0
+    archived_count: int = 0
+    total_staged_count: int = 0
+    photos: list[PhotoItem] = Field(default_factory=list)
+
+
+class PhotoArchiveRequest(BaseModel):
+    scope: Literal["active", "mission", "scratch", "all"] = "all"
+    run_id: str | None = None
+
+
+class PhotoArchiveResponse(BaseModel):
+    ok: bool = True
+    converted: int = 0
+    detail: str = ""
+    destinations: list[str] = Field(default_factory=list)

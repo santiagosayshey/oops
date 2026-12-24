@@ -1,12 +1,21 @@
 import type {
   ActionResponse,
+  Effective3DViewMode,
+  Live3DViewMode,
   LogEntry,
   MissionReportResponse,
   MissionScriptInfo,
+  PhotoArchiveResponse,
+  PhotoItem,
+  PhotoListResponse,
+  PhotoQueryScope,
+  PhotoRequest,
+  PhotoResponse,
   RunInfo,
   RunsWsEvent,
   StartRunRequest,
   TelemetryMessage,
+  TrajectoryPoint,
 } from "$lib/types/mc";
 
 export type ToastVariant = "default" | "go" | "warn" | "danger";
@@ -24,10 +33,21 @@ export interface ApiResult {
   run?: RunInfo | null;
 }
 
+export interface TelemetryFramePacket {
+  msg: TelemetryMessage;
+  trail: readonly TrajectoryPoint[];
+  trailVersion: number;
+  trailResetSeq: number;
+  recvNowMs: number;
+}
+
+export type TelemetryFrameListener = (packet: TelemetryFramePacket) => void;
+
 const MAX_LOGS_PER_RUN = 5000;
+const MAX_TRAIL_POINTS = 600;
 const INITIAL_BACKOFF_MS = 800;
 const MAX_BACKOFF_MS = 10_000;
-const DISPLAY_TELEMETRY_INTERVAL_MS = 300;
+const DISPLAY_TELEMETRY_INTERVAL_MS = 100;
 // eslint-disable-next-line no-control-regex
 const ANSI_ESCAPE_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
 
@@ -42,10 +62,13 @@ function emptyTelemetry(): TelemetryMessage {
   return {
     type: "telemetry",
     ts: 0,
+    ut: 0,
     connected: false,
     scene: "offline",
     warp_factor: 1,
+    rails_warp: 0,
     physics_warp: false,
+    physics_warp_factor: 0,
     career: {
       source: "unavailable",
       funds: 0,
@@ -59,6 +82,10 @@ function emptyTelemetry(): TelemetryMessage {
     vessel: null,
     guidance: null,
     trail: [],
+    trail_delta: [],
+    trail_seq: 0,
+    trail_reset: false,
+    trail_unchanged: false,
     error: null,
   };
 }
@@ -89,8 +116,11 @@ function extractDetail(payload: unknown, fallback: string): string {
 }
 
 class MissionControlStore {
-  telemetry = $state<TelemetryMessage>(emptyTelemetry());
-  displayTelemetry = $state<TelemetryMessage>(emptyTelemetry());
+  // Use $state.raw so 20 Hz telemetry payloads are NEVER deeply wrapped in Svelte Proxies.
+  telemetry = $state.raw<TelemetryMessage>(emptyTelemetry());
+  displayTelemetry = $state.raw<TelemetryMessage>(emptyTelemetry());
+  trailLength = $state<number>(0);
+
   missions = $state<MissionScriptInfo[]>([]);
   missionsLoading = $state<boolean>(false);
 
@@ -103,6 +133,28 @@ class MissionControlStore {
 
   wsTelemetryConnected = $state<boolean>(false);
   wsRunsConnected = $state<boolean>(false);
+
+  // V6 Broadcast Mode & shared Live 3D view state (preserves WebGL context in-place on '/')
+  broadcastMode = $state<boolean>(false);
+  live3dViewMode = $state<Live3DViewMode>("auto");
+  effective3dViewMode = $state<Effective3DViewMode>("ground");
+  liveGLoad = $state<number>(0);
+  liveCadenceHz = $state<number>(0);
+  liveFps = $state<number>(0);
+
+  // V6 Photo Ops state
+  photos = $state.raw<PhotoItem[]>([]);
+  photosScope = $state<PhotoQueryScope>("all");
+  photosActiveRunId = $state<string | null>(null);
+  photosActiveMission = $state<string | null>(null);
+  photosStagedCount = $state<number>(0);
+  photosArchivedCount = $state<number>(0);
+  photosTotalStagedCount = $state<number>(0);
+  photosLoading = $state<boolean>(false);
+  photoCapturing = $state<boolean>(false);
+  photoArchiving = $state<boolean>(false);
+  photoFlashSeq = $state<number>(0);
+  lightboxPhotoId = $state<string | null>(null);
 
   toasts = $state<ToastItem[]>([]);
 
@@ -134,6 +186,13 @@ class MissionControlStore {
   private telBackoffMs = INITIAL_BACKOFF_MS;
   private lastDisplayTelemetryMs = 0;
 
+  // Imperative non-proxied 20 Hz telemetry ring & listeners for Three.js viewport
+  private latestFrame: TelemetryMessage = emptyTelemetry();
+  private trailBuffer: TrajectoryPoint[] = [];
+  private trailVersion = 0;
+  private trailResetSeq = 0;
+  private frameListeners = new Set<TelemetryFrameListener>();
+
   private runsSocket: WebSocket | null = null;
   private runsReconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private runsBackoffMs = INITIAL_BACKOFF_MS;
@@ -148,6 +207,7 @@ class MissionControlStore {
     this.destroyed = false;
 
     void this.refreshMissions();
+    void this.refreshPhotos();
     this.openTelemetryWs();
     this.openRunsWs();
   }
@@ -179,6 +239,37 @@ class MissionControlStore {
     this.wsTelemetryConnected = false;
     this.wsRunsConnected = false;
     this.lastDisplayTelemetryMs = 0;
+  }
+
+  /** Subscribe directly to 20 Hz raw telemetry frames without Svelte reactivity overhead. */
+  onTelemetryFrame(listener: TelemetryFrameListener): () => void {
+    this.frameListeners.add(listener);
+    return () => {
+      this.frameListeners.delete(listener);
+    };
+  }
+
+  getLatestFramePacket(): TelemetryFramePacket {
+    const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
+    return {
+      msg: this.latestFrame,
+      trail: this.trailBuffer,
+      trailVersion: this.trailVersion,
+      trailResetSeq: this.trailResetSeq,
+      recvNowMs: nowMs,
+    };
+  }
+
+  setBroadcastMode(enabled: boolean): void {
+    this.broadcastMode = enabled;
+  }
+
+  toggleBroadcastMode(): void {
+    this.broadcastMode = !this.broadcastMode;
+  }
+
+  setLive3dViewMode(mode: Live3DViewMode): void {
+    this.live3dViewMode = mode;
   }
 
   selectRun(runId: string | null): void {
@@ -224,6 +315,110 @@ class MissionControlStore {
     } finally {
       this.missionsLoading = false;
     }
+  }
+
+  async refreshPhotos(scope: PhotoQueryScope = this.photosScope, runId?: string | null): Promise<PhotoItem[]> {
+    this.photosScope = scope;
+    this.photosLoading = true;
+    try {
+      const params = new URLSearchParams({ scope });
+      if (runId) params.set("run_id", runId);
+      const res = await fetch(`/api/photos?${params.toString()}`, { cache: "no-store" });
+      if (!res.ok) return this.photos;
+      const payload = (await parseJsonSafe(res)) as Partial<PhotoListResponse> | null;
+      if (payload && Array.isArray(payload.photos)) {
+        this.photos = payload.photos;
+        this.photosActiveRunId = payload.active_run_id ?? null;
+        this.photosActiveMission = payload.active_mission ?? null;
+        this.photosStagedCount = Number(payload.staged_count ?? 0);
+        this.photosArchivedCount = Number(payload.archived_count ?? 0);
+        this.photosTotalStagedCount = Number(payload.total_staged_count ?? 0);
+      }
+      return this.photos;
+    } catch {
+      return this.photos;
+    } finally {
+      this.photosLoading = false;
+    }
+  }
+
+  async takePhoto(req: PhotoRequest = {}): Promise<{ ok: boolean; detail: string; photo?: PhotoResponse }> {
+    if (this.photoCapturing) {
+      return { ok: false, detail: "Photo capture already in progress." };
+    }
+    this.photoCapturing = true;
+    try {
+      const body: PhotoRequest = {
+        label: req.label?.trim() || undefined,
+        hide_ui: req.hide_ui ?? true,
+        scale: req.scale ?? 1,
+      };
+      const res = await fetch("/api/photo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const payload = await parseJsonSafe(res);
+      if (!res.ok) {
+        const detail = extractDetail(payload, `Photo capture unavailable (HTTP ${res.status}).`);
+        this.pushToast(detail, res.status === 409 ? "warn" : "danger", 3600);
+        return { ok: false, detail };
+      }
+      const photo = payload as PhotoResponse;
+      this.photoFlashSeq += 1;
+      const note =
+        photo.status === "staged_png"
+          ? `Photo staged: ${photo.filename} (WebP deferred)`
+          : photo.detail || `Captured ${photo.filename}`;
+      this.pushToast(note, "go", 3200);
+      void this.refreshPhotos(this.photosScope);
+      return { ok: true, detail: note, photo };
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "Network error capturing photo.";
+      this.pushToast(detail, "danger");
+      return { ok: false, detail };
+    } finally {
+      this.photoCapturing = false;
+    }
+  }
+
+  async archivePhotos(
+    scope: PhotoQueryScope = "all",
+    runId?: string | null,
+  ): Promise<{ ok: boolean; converted: number; detail: string }> {
+    if (this.photoArchiving) {
+      return { ok: false, converted: 0, detail: "Photo archive already running." };
+    }
+    this.photoArchiving = true;
+    try {
+      const res = await fetch("/api/photos/archive", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope, run_id: runId ?? null }),
+      });
+      const payload = await parseJsonSafe(res);
+      if (!res.ok) {
+        const detail = extractDetail(payload, `Photo archive failed (HTTP ${res.status}).`);
+        this.pushToast(detail, "danger");
+        return { ok: false, converted: 0, detail };
+      }
+      const data = payload as Partial<PhotoArchiveResponse> | null;
+      const converted = Number(data?.converted ?? 0);
+      const detail = data?.detail || `Archived ${converted} photo(s) to lossless WebP.`;
+      this.pushToast(detail, converted > 0 ? "go" : "default", 3400);
+      void this.refreshPhotos(this.photosScope);
+      return { ok: true, converted, detail };
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "Network error archiving photos.";
+      this.pushToast(detail, "danger");
+      return { ok: false, converted: 0, detail };
+    } finally {
+      this.photoArchiving = false;
+    }
+  }
+
+  openPhotoLightbox(photoId: string | null): void {
+    this.lightboxPhotoId = photoId;
   }
 
   async fetchMissionReport(
@@ -426,6 +621,36 @@ class MissionControlStore {
     return null;
   }
 
+  private mergeTrailIncremental(msg: TelemetryMessage): void {
+    if (msg.trail_reset) {
+      const incoming = Array.isArray(msg.trail) ? msg.trail : [];
+      this.trailBuffer =
+        incoming.length > MAX_TRAIL_POINTS
+          ? incoming.slice(incoming.length - MAX_TRAIL_POINTS)
+          : incoming.slice();
+      this.trailVersion += 1;
+      this.trailResetSeq += 1;
+    } else if (Array.isArray(msg.trail_delta) && msg.trail_delta.length > 0) {
+      for (let i = 0; i < msg.trail_delta.length; i++) {
+        this.trailBuffer.push(msg.trail_delta[i]);
+      }
+      if (this.trailBuffer.length > MAX_TRAIL_POINTS) {
+        const overflow = this.trailBuffer.length - MAX_TRAIL_POINTS;
+        this.trailBuffer.splice(0, overflow);
+        this.trailResetSeq += 1;
+      }
+      this.trailVersion += 1;
+    } else if (!msg.trail_unchanged && Array.isArray(msg.trail) && msg.trail.length > 0) {
+      this.trailBuffer =
+        msg.trail.length > MAX_TRAIL_POINTS
+          ? msg.trail.slice(msg.trail.length - MAX_TRAIL_POINTS)
+          : msg.trail.slice();
+      this.trailVersion += 1;
+      this.trailResetSeq += 1;
+    }
+    msg.trail = this.trailBuffer;
+  }
+
   private openTelemetryWs(): void {
     if (this.destroyed) return;
     try {
@@ -441,32 +666,58 @@ class MissionControlStore {
       ws.onmessage = (ev: MessageEvent) => {
         try {
           const msg = JSON.parse(String(ev.data)) as TelemetryMessage;
-          if (msg && msg.type === "telemetry") {
-            const prev = this.telemetry;
-            if (msg.trail_unchanged) {
-              msg.trail = prev.trail;
+          if (!msg || msg.type !== "telemetry") return;
+
+          const prev = this.latestFrame;
+          const recvNowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
+
+          // 1. Merge V6 incremental trail deltas without wiping or proxying the 600-pt buffer
+          this.mergeTrailIncremental(msg);
+          this.latestFrame = msg;
+
+          // 2. Push raw 20 Hz frame directly to imperative Three.js render loop(s)
+          if (this.frameListeners.size > 0) {
+            const packet: TelemetryFramePacket = {
+              msg,
+              trail: this.trailBuffer,
+              trailVersion: this.trailVersion,
+              trailResetSeq: this.trailResetSeq,
+              recvNowMs,
+            };
+            for (const listener of this.frameListeners) {
+              listener(packet);
             }
+          }
+
+          // Refresh photo gallery if KSP just exited flight scene (deferred scratch WebP archive)
+          if (prev.scene === "flight" && msg.scene !== "flight") {
+            setTimeout(() => {
+              if (!this.destroyed) void this.refreshPhotos(this.photosScope);
+            }, 1200);
+          }
+
+          // 3. Throttle Svelte reactive HUD updates (~10 Hz) using $state.raw (zero deep Proxy)
+          const prevVesselKey = prev.vessel ? `${prev.vessel.body}::${prev.vessel.name}` : null;
+          const nextVesselKey = msg.vessel ? `${msg.vessel.body}::${msg.vessel.name}` : null;
+          const immediate =
+            this.lastDisplayTelemetryMs === 0 ||
+            prev.connected !== msg.connected ||
+            prev.scene !== msg.scene ||
+            prevVesselKey !== nextVesselKey ||
+            prev.warp_factor !== msg.warp_factor ||
+            prev.physics_warp !== msg.physics_warp ||
+            (prev.guidance?.phase ?? null) !== (msg.guidance?.phase ?? null) ||
+            (prev.guidance?.warp_ok ?? null) !== (msg.guidance?.warp_ok ?? null) ||
+            (prev.guidance?.warp_reason ?? null) !== (msg.guidance?.warp_reason ?? null) ||
+            (prev.guidance?.max_warp ?? null) !== (msg.guidance?.max_warp ?? null);
+
+          if (immediate || recvNowMs - this.lastDisplayTelemetryMs >= DISPLAY_TELEMETRY_INTERVAL_MS) {
+            this.displayTelemetry = msg;
             this.telemetry = msg;
-
-            const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-            const prevVesselKey = prev.vessel ? `${prev.vessel.body}::${prev.vessel.name}` : null;
-            const nextVesselKey = msg.vessel ? `${msg.vessel.body}::${msg.vessel.name}` : null;
-            const immediate =
-              this.lastDisplayTelemetryMs === 0 ||
-              prev.connected !== msg.connected ||
-              prev.scene !== msg.scene ||
-              prevVesselKey !== nextVesselKey ||
-              prev.warp_factor !== msg.warp_factor ||
-              prev.physics_warp !== msg.physics_warp ||
-              (prev.guidance?.phase ?? null) !== (msg.guidance?.phase ?? null) ||
-              (prev.guidance?.warp_ok ?? null) !== (msg.guidance?.warp_ok ?? null) ||
-              (prev.guidance?.warp_reason ?? null) !== (msg.guidance?.warp_reason ?? null) ||
-              (prev.guidance?.max_warp ?? null) !== (msg.guidance?.max_warp ?? null);
-
-            if (immediate || now - this.lastDisplayTelemetryMs >= DISPLAY_TELEMETRY_INTERVAL_MS) {
-              this.displayTelemetry = msg;
-              this.lastDisplayTelemetryMs = now;
+            if (this.trailLength !== this.trailBuffer.length) {
+              this.trailLength = this.trailBuffer.length;
             }
+            this.lastDisplayTelemetryMs = recvNowMs;
           }
         } catch {
           // Ignore malformed frame
@@ -553,8 +804,20 @@ class MissionControlStore {
       }
       case "run_updated": {
         if (event.run) {
+          const prevStatus = this.runs.find((r) => r.run_id === event.run.run_id)?.status;
           this.upsertRun(event.run);
           this.ensureValidActiveRun();
+          if (
+            prevStatus !== event.run.status &&
+            (event.run.status === "DONE" ||
+              event.run.status === "ABORTED" ||
+              event.run.status === "ERROR")
+          ) {
+            // Mission exit triggers deferred WebP archiving on backend; refresh photo_ops after brief settle
+            setTimeout(() => {
+              if (!this.destroyed) void this.refreshPhotos(this.photosScope);
+            }, 1400);
+          }
         }
         break;
       }

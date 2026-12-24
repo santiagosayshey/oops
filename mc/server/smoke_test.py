@@ -549,6 +549,13 @@ def main() -> int:
         photo_off = client.post("/api/photo", json={"label": "smoke"})
         assert photo_off.status_code == 409, f"Expected 409 when kRPC offline, got {photo_off.status_code}"
 
+        photos_resp = client.get("/api/photos")
+        assert photos_resp.status_code == 200, f"GET /api/photos -> {photos_resp.status_code}"
+        pdata = photos_resp.json()
+        assert isinstance(pdata.get("photos"), list) and "staged_count" in pdata
+        bad_photo = client.get("/api/photos/file", params={"path": "../HANDOFF.md"})
+        assert bad_photo.status_code == 400, f"Expected 400 for unsafe photo path, got {bad_photo.status_code}"
+
         missions = client.get("/api/missions")
         assert missions.status_code == 200 and isinstance(missions.json(), list)
         mlist = missions.json()

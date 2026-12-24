@@ -26,12 +26,16 @@ from .models import (
     LogEntry,
     MissionReportResponse,
     MissionScriptInfo,
+    PhotoArchiveRequest,
+    PhotoArchiveResponse,
+    PhotoListResponse,
     PhotoRequest,
     PhotoResponse,
     RunInfo,
     StartRunRequest,
     TelemetryMessage,
 )
+from .photos import archive_staged_photos, list_photos, resolve_photo_file
 from .runner import (
     ConcurrencyConflictError,
     InvalidRunStateError,
@@ -166,11 +170,62 @@ def create_app(
                 scale=scale,
                 active_run_id=active_run_id,
                 active_mission_dir=active_mission_dir,
+                defer_convert=True,
             )
         except PhotoUnavailableError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    @app.get("/api/photos", response_model=PhotoListResponse)
+    def api_list_photos(
+        scope: str = Query(default="all", description="active | mission | scratch | all"),
+        run_id: str | None = Query(default=None, description="Optional run_id or photo_run_id filter"),
+        limit: int = Query(default=160, ge=1, le=500),
+    ) -> PhotoListResponse:
+        resolved_id, _mdir = runner.resolve_photo_run_target(run_id)
+        return list_photos(
+            scope=scope,
+            run_id=resolved_id,
+            active_target=runner.active_photo_target(),
+            known_targets=runner.photo_targets_by_id(),
+            limit=limit,
+        )
+
+    @app.get("/api/photos/file")
+    def api_photo_file(
+        path: str = Query(..., description="Validated photo path under oops_tmp/, missions/**/screenshots/, or scratch/photos/"),
+    ) -> FileResponse:
+        try:
+            file_path = resolve_photo_file(path)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        media_type = "image/webp" if file_path.suffix.lower() == ".webp" else "image/png"
+        cache_ctrl = "no-cache" if path.startswith("oops_tmp/") else "public, max-age=3600"
+        return FileResponse(file_path, media_type=media_type, headers={"Cache-Control": cache_ctrl})
+
+    @app.post("/api/photos/archive", response_model=PhotoArchiveResponse)
+    async def api_archive_photos(
+        req: PhotoArchiveRequest | None = Body(default=None),
+    ) -> PhotoArchiveResponse:
+        scope = req.scope if req is not None else "all"
+        raw_run_id = req.run_id if req is not None else None
+        resolved_id, resolved_mdir = runner.resolve_photo_run_target(raw_run_id)
+        if scope == "active":
+            target = runner.active_photo_target()
+            if target is not None and not resolved_id:
+                resolved_mdir, resolved_id = target
+            elif not resolved_id:
+                scope = "scratch"
+        return await asyncio.to_thread(
+            archive_staged_photos,
+            scope=scope,
+            run_id=resolved_id,
+            mission_dir=resolved_mdir,
+            known_targets=runner.photo_targets_by_id(),
+        )
 
     # ------------------------------------------------------------------
     # Missions & Multi-Tab Run Management REST Endpoints

@@ -3,7 +3,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import "@xterm/xterm/css/xterm.css";
 
-export type McPaneMode = "logs" | "capcom" | "split";
+export type McPaneMode = "logs" | "capcom" | "split" | "photos";
 
 export interface TerminalStatusPayload {
   alive: boolean;
@@ -57,7 +57,7 @@ function readStoredPaneMode(key: string, fallback: McPaneMode): McPaneMode {
   if (typeof window === "undefined") return fallback;
   try {
     const raw = window.localStorage.getItem(key);
-    if (raw === "logs" || raw === "capcom" || raw === "split") {
+    if (raw === "logs" || raw === "capcom" || raw === "split" || raw === "photos") {
       return raw;
     }
   } catch {
@@ -192,7 +192,7 @@ class CapComTerminalStore {
   setMcPaneMode(mode: McPaneMode): void {
     this.mcPaneMode = mode;
     writeStorage(MC_PANE_MODE_KEY, mode);
-    if (mode !== "logs") {
+    if (mode === "capcom" || mode === "split") {
       requestAnimationFrame(() => {
         this.scheduleFit();
       });
@@ -201,7 +201,7 @@ class CapComTerminalStore {
 
   toggleForRoute(pathname: string): void {
     if (pathname === "/") {
-      if (this.mcPaneMode === "logs") {
+      if (this.mcPaneMode === "logs" || this.mcPaneMode === "photos") {
         this.setMcPaneMode("split");
         this.revealSeq += 1;
         requestAnimationFrame(() => this.focus());

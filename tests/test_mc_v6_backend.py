@@ -23,7 +23,7 @@ for p in (str(ROOT), str(MC_DIR)):
 
 from fastapi.testclient import TestClient  # noqa: E402
 from fsw import photo as photo_mod  # noqa: E402
-from mc.server import app as app_mod, models, runner, telemetry  # noqa: E402
+from mc.server import app as app_mod, models, photos as photos_mod, runner, telemetry  # noqa: E402
 
 
 class _FakeStream:
@@ -654,21 +654,23 @@ class LivePhotoApiAndRoutingTests(unittest.TestCase):
             self.assertEqual(res_vab.status_code, 409)
             mock_conn.close.assert_called_once()
 
-    def test_capture_photo_flight_routes_manual_vs_active_run_and_async_converts(self) -> None:
+    def test_capture_photo_flight_stages_without_midflight_webp_and_serves_gallery(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tdir = Path(tmp).resolve()
             ksp_dir = tdir / "ksp_shots"
             scratch_photos_dir = tdir / "scratch" / "photos"
             missions_dir = tdir / "missions"
+            meta_file = tdir / "logs" / "photo_ops_meta.json"
             (missions_dir / "ares_3").mkdir(parents=True)
             (missions_dir / "archive").mkdir(parents=True)
 
+            png_bytes = b"\x89PNG\r\n\x1a\n" + (b"\x00" * 64) + photo_mod._PNG_IEND
+
             def _fake_screenshot(win_path: str, scale: int) -> None:
-                # Create a dummy complete-looking PNG file at the corresponding WSL path
                 rel = win_path.split("/oops_tmp/", 1)[1]
                 out = ksp_dir / "oops_tmp" / rel
                 out.parent.mkdir(parents=True, exist_ok=True)
-                out.write_bytes(b"\x89PNG\r\n\x1a\n" + (b"\x00" * 64) + photo_mod._PNG_IEND)
+                out.write_bytes(png_bytes)
 
             def _mk_conn():
                 c = MagicMock()
@@ -676,14 +678,6 @@ class LivePhotoApiAndRoutingTests(unittest.TestCase):
                 c.space_center.ui_visible = True
                 c.space_center.screenshot.side_effect = _fake_screenshot
                 return c
-
-            threads: list[threading.Thread] = []
-            orig_async = photo_mod.convert_mission_screenshots_async
-
-            def _track_async(*args, **kwargs):
-                t = orig_async(*args, **kwargs)
-                threads.append(t)
-                return t
 
             fake_broker = telemetry.TelemetryBroker()
             app = app_mod.create_app(telemetry_broker=fake_broker)
@@ -693,16 +687,24 @@ class LivePhotoApiAndRoutingTests(unittest.TestCase):
                 patch.object(photo_mod, "SCRATCH_PHOTOS_DIR", scratch_photos_dir),
                 patch.object(telemetry, "SCRATCH_PHOTOS_DIR", scratch_photos_dir),
                 patch.object(telemetry, "ROOT", tdir),
+                patch.object(photos_mod, "ROOT", tdir),
+                patch.object(photos_mod, "MISSIONS_DIR", missions_dir),
+                patch.object(photos_mod, "PHOTO_META_PATH", meta_file),
+                patch.object(photos_mod, "_META_CACHE", None),
                 patch.object(runner, "ROOT", tdir),
                 patch.object(runner, "MISSIONS_DIR", missions_dir),
                 patch.object(photo_mod.time, "sleep", return_value=None),
                 patch.object(photo_mod.shutil, "which", return_value=None),
                 patch.object(telemetry.shutil, "which", return_value=None),
-                patch.object(telemetry, "convert_mission_screenshots_async", side_effect=_track_async),
+                patch.object(
+                    telemetry,
+                    "convert_mission_screenshots_async",
+                    side_effect=AssertionError("Mid-flight WebP conversion must NOT run during POST /api/photo"),
+                ),
                 patch.object(telemetry, "connect", side_effect=lambda **_kw: _mk_conn()),
             ):
                 with TestClient(app) as client:
-                    # 1. No active run -> scratch/photos/<YYYYMMDD>/ (never top-level screenshots/)
+                    # 1. No active run -> staged PNG in oops_tmp/<YYYYMMDD>/ (zero mid-flight WebP encoding)
                     r1 = client.post("/api/photo", json={"label": "Max Q", "hide_ui": True, "scale": 2})
                     self.assertEqual(r1.status_code, 200, r1.text)
                     d1 = r1.json()
@@ -711,7 +713,11 @@ class LivePhotoApiAndRoutingTests(unittest.TestCase):
                     self.assertIsNone(d1["run_id"])
                     self.assertTrue(d1["path"].startswith(f"scratch/photos/{today}/"), d1["path"])
                     self.assertIn("max_q", d1["filename"])
-                    self.assertTrue(d1["converting"])
+                    self.assertFalse(d1["converting"])
+                    self.assertEqual(d1["status"], "staged_png")
+                    self.assertTrue(d1["staged_rel_path"].startswith(f"oops_tmp/{today}/"))
+                    self.assertTrue(Path(d1["staging_path"]).is_file())
+                    self.assertFalse((scratch_photos_dir / today / d1["filename"]).exists())
 
                     # 2. Active runs (HANDOVER parent + RUNNING folder child) -> picks RUNNING child mission dir
                     rm = app.state.runner
@@ -742,13 +748,53 @@ class LivePhotoApiAndRoutingTests(unittest.TestCase):
                     self.assertEqual(r2.status_code, 200, r2.text)
                     d2 = r2.json()
                     self.assertEqual(d2["run_id"], "20261223_100500_ares_3__child_child2")
+                    self.assertFalse(d2["converting"])
+                    self.assertEqual(d2["status"], "staged_png")
                     self.assertTrue(
                         d2["path"].startswith("missions/ares_3/screenshots/20261223_100500_ares_3__child_child2/"),
                         d2["path"],
                     )
 
-            for t in threads:
-                t.join(timeout=3.0)
+                    # 3. GET /api/photos lists staged PNGs from oops_tmp/ and serves them safely via /api/photos/file
+                    gl_all = client.get("/api/photos", params={"scope": "all"})
+                    self.assertEqual(gl_all.status_code, 200, gl_all.text)
+                    gdata = gl_all.json()
+                    self.assertEqual(gdata["staged_count"], 2)
+                    self.assertEqual(len(gdata["photos"]), 2)
+                    self.assertEqual(gdata["active_run_id"], "20261223_100500_ares_3__child_child2")
+
+                    gl_active = client.get("/api/photos", params={"scope": "active"})
+                    self.assertEqual(gl_active.status_code, 200)
+                    self.assertEqual(len(gl_active.json()["photos"]), 1)
+                    self.assertEqual(gl_active.json()["photos"][0]["filename"], d2["filename"])
+
+                    # Serve staged PNG via GET /api/photos/file
+                    img_res = client.get(d1["file_url"])
+                    self.assertEqual(img_res.status_code, 200)
+                    self.assertEqual(img_res.content, png_bytes)
+
+                    # Path traversal & non-screenshot paths rejected with 400
+                    for bad_path in (
+                        "../HANDOFF.md",
+                        "oops_tmp/../../etc/passwd.png",
+                        "missions/ares_3/child.py",
+                        "/etc/passwd.png",
+                        "missions/ares_3/logs/c.log",
+                    ):
+                        bad_res = client.get("/api/photos/file", params={"path": bad_path})
+                        self.assertEqual(bad_res.status_code, 400, f"Expected 400 for {bad_path}, got {bad_res.status_code}")
+
+                    # 4. Explicit deferred archiving converts staged PNGs into final destinations
+                    arch_res = client.post("/api/photos/archive", json={"scope": "all"})
+                    self.assertEqual(arch_res.status_code, 200, arch_res.text)
+                    self.assertEqual(arch_res.json()["converted"], 2)
+
+                    gl_after = client.get("/api/photos", params={"scope": "all"}).json()
+                    self.assertEqual(gl_after["staged_count"], 0)
+                    self.assertEqual(gl_after["archived_count"], 2)
+                    # Serve archived file via /api/photos/file
+                    first_arch_url = gl_after["photos"][0]["url"]
+                    self.assertEqual(client.get(first_arch_url).status_code, 200)
 
             self.assertFalse((tdir / "screenshots").exists())
             self.assertTrue((scratch_photos_dir / today / d1["filename"]).is_file())
@@ -836,6 +882,7 @@ class LivePhotoApiAndRoutingTests(unittest.TestCase):
         with (
             patch.object(telemetry, "connect", side_effect=lambda **_kw: _mk_conn()),
             patch.object(telemetry, "take_screenshot", side_effect=_slow_take),
+            patch.object(telemetry, "record_photo_meta"),
             patch.object(telemetry, "convert_mission_screenshots_async"),
         ):
             def _worker(lbl: str) -> None:
@@ -851,6 +898,54 @@ class LivePhotoApiAndRoutingTests(unittest.TestCase):
         self.assertEqual(max_concurrent, 1)
         self.assertEqual(len(results), 2)
         self.assertNotEqual(results[0].filename, results[1].filename)
+
+    def test_runner_archives_deferred_staged_photos_on_mission_exit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            mdir = root / "missions"
+            slug_dir = mdir / "ares_5"
+            slug_dir.mkdir(parents=True)
+            ksp_dir = root / "ksp_shots"
+            meta_file = root / "logs" / "photo_ops_meta.json"
+            png_bytes = b"\x89PNG\r\n\x1a\n" + (b"\x00" * 64) + photo_mod._PNG_IEND
+            # Subprocess creates a staged manual PNG inside oops_tmp/$OOPS_PHOTO_RUN_ID and exits 0
+            (slug_dir / "photo_exit_probe.py").write_text(
+                (
+                    "import os\n"
+                    "from pathlib import Path\n"
+                    f"out = Path({str(ksp_dir)!r}) / 'oops_tmp' / os.environ['OOPS_PHOTO_RUN_ID'] / 'manual_120000_01_exit.png'\n"
+                    "out.parent.mkdir(parents=True, exist_ok=True)\n"
+                    f"out.write_bytes({png_bytes!r})\n"
+                ),
+                encoding="utf-8",
+            )
+            rm = runner.RunManager(telemetry=MagicMock())
+            with (
+                patch.object(runner, "ROOT", root),
+                patch.object(runner, "MISSIONS_DIR", mdir),
+                patch.object(runner, "PYTHON", sys.executable),
+                patch.object(photo_mod, "KSP_SCREENSHOTS_WSL", ksp_dir),
+                patch.object(photo_mod.shutil, "which", return_value=None),
+                patch.object(photos_mod, "ROOT", root),
+                patch.object(photos_mod, "MISSIONS_DIR", mdir),
+                patch.object(photos_mod, "PHOTO_META_PATH", meta_file),
+                patch.object(photos_mod, "_META_CACHE", None),
+            ):
+                try:
+                    info = rm.start_run(models.StartRunRequest(script="ares_5/photo_exit_probe.py"))
+                    photo_id = rm.photo_targets_by_id()
+                    deadline = time.monotonic() + 5.0
+                    archived_file: Path | None = None
+                    while time.monotonic() < deadline:
+                        shots = list((slug_dir / "screenshots").rglob("manual_120000_01_exit.png"))
+                        if shots:
+                            archived_file = shots[0]
+                            break
+                        time.sleep(0.03)
+                    self.assertIsNotNone(photo_id)
+                    self.assertIsNotNone(archived_file, "Deferred staged PNG was not archived on mission exit")
+                finally:
+                    rm.shutdown()
 
 
 if __name__ == "__main__":
