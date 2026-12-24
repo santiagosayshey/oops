@@ -1535,7 +1535,7 @@ def lint_file(
 _HANDOFF_MAX_LINES = 35
 _HANDOFF_MAX_RECENT_BULLETS = 4
 _HANDOFF_MAX_BULLET_CHARS = 180
-_HANDOFF_ALLOWED_HEADINGS = frozenset({"recent sessions", "up next"})
+_HANDOFF_ALLOWED_HEADINGS = frozenset({"recent sessions", "up next", "shelved"})
 _HANDOFF_SAVE_STAT_RE = re.compile(
     r"\$[\d,]+|\b\d+\s*/\s*145\b|\bY\d+\s+D\d+\b|\b(?:funds|rep|Snacks|vessels|debris)\b",
     re.IGNORECASE,
@@ -1567,7 +1567,7 @@ def lint_handoff(path: Path | None = None) -> tuple[list[str], list[str]]:
             if section not in _HANDOFF_ALLOWED_HEADINGS:
                 errors.append(
                     f"{rel}:{lineno}: disallowed section '## {line[3:].strip()}' "
-                    "(only '## Recent Sessions' and '## Up Next' are allowed)"
+                    "(only '## Recent Sessions', '## Up Next', and '## Shelved' are allowed)"
                 )
             continue
         if re.match(r"^\s+[-*]|^\s+\d+\.", line):

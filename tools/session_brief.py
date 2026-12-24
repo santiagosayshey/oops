@@ -298,13 +298,13 @@ def _handoff_excerpt(full: bool = False) -> str:
     if full:
         return text
 
-    # Include lean Recent Sessions + Up Next sections (legacy Career State/Next Session supported too).
+    # Include lean Recent Sessions + Up Next + Shelved sections (legacy headings supported too).
     out: list[str] = []
     keep = True
     for line in text.splitlines():
         if line.startswith("## "):
             heading = line[3:].strip().lower()
-            keep = heading.startswith(("recent sessions", "up next", "career state", "next session"))
+            keep = heading.startswith(("recent sessions", "up next", "shelved", "career state", "next session"))
         if keep:
             out.append(line)
     return "\n".join(out).strip()
