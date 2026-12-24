@@ -270,7 +270,11 @@ def is_solo(
     v = craft.vessel
     docked_state = getattr(getattr(craft.ctx.sc, "DockingPortState", None), "docked", None)
     for dp in getattr(v.parts, "docking_ports", ()) or ():
-        state = getattr(dp, "state", None)
+        try:
+            state = getattr(dp, "state", None)
+        except Exception:
+            # kRPC throws InvalidOperationException on decoupled PreAttached ports with no docked_part.
+            continue
         if docked_state is not None and state == docked_state:
             return False
         if str(getattr(state, "name", "")).lower() == "docked":
