@@ -1532,6 +1532,71 @@ def lint_file(
     return errors, warnings
 
 
+_HANDOFF_MAX_LINES = 35
+_HANDOFF_MAX_RECENT_BULLETS = 4
+_HANDOFF_MAX_BULLET_CHARS = 180
+_HANDOFF_ALLOWED_HEADINGS = frozenset({"recent sessions", "up next"})
+_HANDOFF_SAVE_STAT_RE = re.compile(
+    r"\$[\d,]+|\b\d+\s*/\s*145\b|\bY\d+\s+D\d+\b|\b(?:funds|rep|Snacks|vessels|debris)\b",
+    re.IGNORECASE,
+)
+_HANDOFF_MULTI_TODO_RE = re.compile(r"\([a1]\).*\([b2]\)")
+
+
+def lint_handoff(path: Path | None = None) -> tuple[list[str], list[str]]:
+    """Enforce hard brevity and structure rules on HANDOFF.md."""
+    target = path if path is not None else ROOT / "HANDOFF.md"
+    if not target.is_file():
+        return [], []
+    lines = target.read_text(encoding="utf-8").splitlines()
+    errors: list[str] = []
+    warnings: list[str] = []
+    rel = "HANDOFF.md"
+
+    if len(lines) > _HANDOFF_MAX_LINES:
+        errors.append(
+            f"{rel}:1: {len(lines)} lines exceeds hard cap of {_HANDOFF_MAX_LINES} lines "
+            "(keep only ~3 recent sessions and flat single-topic Up Next bullets)"
+        )
+
+    section: str | None = None
+    recent_bullets = 0
+    for lineno, line in enumerate(lines, start=1):
+        if line.startswith("## "):
+            section = line[3:].strip().lower()
+            if section not in _HANDOFF_ALLOWED_HEADINGS:
+                errors.append(
+                    f"{rel}:{lineno}: disallowed section '## {line[3:].strip()}' "
+                    "(only '## Recent Sessions' and '## Up Next' are allowed)"
+                )
+            continue
+        if re.match(r"^\s+[-*]|^\s+\d+\.", line):
+            errors.append(f"{rel}:{lineno}: nested sub-bullet not allowed in HANDOFF.md")
+        if line.startswith("- ") or re.match(r"^\d+\.\s+", line):
+            if section == "recent sessions":
+                recent_bullets += 1
+            if len(line) > _HANDOFF_MAX_BULLET_CHARS:
+                errors.append(
+                    f"{rel}:{lineno}: bullet is {len(line)} chars (max {_HANDOFF_MAX_BULLET_CHARS}; keep concise)"
+                )
+            if _HANDOFF_MULTI_TODO_RE.search(line):
+                errors.append(
+                    f"{rel}:{lineno}: inline multi-todo packing '(a)...(b)' not allowed — use 1 singular topic per bullet"
+                )
+        m_stat = _HANDOFF_SAVE_STAT_RE.search(line)
+        if m_stat:
+            errors.append(
+                f"{rel}:{lineno}: save/career stat '{m_stat.group(0)}' not allowed in HANDOFF.md "
+                "(session_brief.py derives live save state)"
+            )
+
+    if recent_bullets > _HANDOFF_MAX_RECENT_BULLETS:
+        errors.append(
+            f"{rel}:1: '## Recent Sessions' has {recent_bullets} bullets (max {_HANDOFF_MAX_RECENT_BULLETS}; keep last ~3 sessions)"
+        )
+    return errors, warnings
+
+
 def main() -> int:
     craft_methods, mission_methods, fsw_funcs, fsw_mod_funcs = _load_fsw_signatures()
     fleet_class_methods = _load_fleet_signatures()
@@ -1554,6 +1619,10 @@ def main() -> int:
         )
         all_errors.extend(errs)
         all_warnings.extend(warns)
+
+    h_errs, h_warns = lint_handoff()
+    all_errors.extend(h_errs)
+    all_warnings.extend(h_warns)
 
     for w in all_warnings:
         print(f"WARN  {w}")
