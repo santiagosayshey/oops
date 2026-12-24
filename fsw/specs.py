@@ -39,9 +39,15 @@ class RecoverableCapable:
     """Atmospheric recovery parameters for a reusable booster stage."""
 
     deorbit_burnoff_dv_ms: float = 220.0
+    pe_km: float = 35.0
+    target_lon_deg: float = -74.2
+    warp_alt_km: float = 75.0
+    arm_chutes_alt_km: float = 15.0
     chute_parts: tuple[str, ...] = ()
     airbrake_part: str | None = None
     airbrake_max_temp_k: float = 1200.0
+    leg_part: str | None = None
+    deploy_legs: bool = False
 
 
 @dataclass(frozen=True)
@@ -158,6 +164,8 @@ class StageSpec:
             parts.update(p for p in self.recoverable.chute_parts if p)
             if self.recoverable.airbrake_part:
                 parts.add(self.recoverable.airbrake_part)
+            if self.recoverable.leg_part:
+                parts.add(self.recoverable.leg_part)
         if self.docking is not None and self.docking.port_part:
             parts.add(self.docking.port_part)
         if self.lander is not None:
@@ -393,15 +401,21 @@ TITAN_2_S2 = StageSpec(
     interstage_decoupler="nflv-decoupler-5-1",
     decoupler_neighbor="nflv-cluster-mount-upper-5-3",
     marker_parts=("nflv-drone-core-5-1", "nflv-cluster-mount-upper-5-3"),
-    deploy_parent_parts=("RCSTank1-2", "nflv-drone-core-5-1"),
+    deploy_parent_parts=("nflv-cargo-tube-5-1", "RCSTank1-2", "nflv-drone-core-5-1"),
     fairing_part="nflv-fairing-5-1",
     wet_mass_t=113.05,
     dry_mass_t=37.79,
     recoverable=RecoverableCapable(
         deorbit_burnoff_dv_ms=220.0,
+        pe_km=35.0,
+        target_lon_deg=-74.2,
+        warp_alt_km=75.0,
+        arm_chutes_alt_km=15.0,
         chute_parts=("oops-prs-radial-2",),
         airbrake_part="airbrake1",
         airbrake_max_temp_k=1200.0,
+        leg_part="oops-alr-500",
+        deploy_legs=True,
     ),
 )
 TITAN_2: tuple[StageSpec, StageSpec] = (TITAN_2_S1, TITAN_2_S2)
@@ -620,6 +634,25 @@ M1_PAYLOAD_2_CAPSULE = StageSpec(
 )
 M1_PAYLOAD_2: tuple[StageSpec, StageSpec] = (M1_PAYLOAD_2_SM, M1_PAYLOAD_2_CAPSULE)
 
+OLYMPUS_M03_M02 = StageSpec(
+    name="Olympus M03+M02",
+    marker_parts=(
+        "sspx-core-375-1",
+        "sspx-hub-25-1",
+        "sspx-aquaculture-375-1",
+        "sspx-greenhouse-375-1",
+        "sspx-habitation-375-3",
+    ),
+    wet_mass_t=85.870,
+    dry_mass_t=62.820,
+    docking=DockingCapable(
+        port_part="restock-docking-375-1",
+        shielded=False,
+        has_rcs=True,
+        allow_crossfeed=True,
+    ),
+)
+
 HELIOS_1 = StageSpec(
     name="Helios 1",
     control_part="mk2Cockpit.Standard",
@@ -687,6 +720,8 @@ PROMETHEUS_1 = StageSpec(
         chute_parts=(),
         airbrake_part="oops-af-500-fwd-l",
         airbrake_max_temp_k=2700.0,
+        leg_part="oops-alr-500",
+        deploy_legs=True,
     ),
 )
 

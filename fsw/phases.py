@@ -284,6 +284,9 @@ def is_solo(
     if allowed:
         allowed_names = {st.name for st in allowed}
         allowed_identity = {p for st in allowed for p in st.identity_parts()}
+        for st in allowed:
+            if st.recoverable is not None and st.recoverable.leg_part:
+                allowed_identity.add(st.recoverable.leg_part)
         for ext in CANONICAL_STAGES:
             if ext.name in allowed_names:
                 continue
@@ -1098,12 +1101,16 @@ def separate(
             f"Decouple {drop.name} in orbit and focus {retain.name}.\n"
             "Press Continue once clear."
         )
-    while is_stage_attached(craft, drop):
-        safe_stages(craft, drop)
+    while is_stage_attached(craft, drop) or (
+        retain.identity_parts() and not is_stage_attached(craft, retain)
+    ):
+        safe_stages(craft, (drop, retain))
         mission.disarm_all()
         mission.wait_for_player(msg, next_script=next_script)
         if mission.dry_run:
             break
+    if not mission.dry_run and retain.identity_parts() and not is_stage_attached(craft, retain):
+        craft.abort(f"Retained stage '{retain.name}' is not on the active vessel after separation.")
 
     arm_stage(craft, retain, passive=passive, disable_crossfeed=True)
     if deploy is not None:
@@ -1575,16 +1582,137 @@ def rendezvous(
         log.info("%s has no RCS — holding passive SAS Target attitude at %.0f m off '%s'.", actor.name, distance_m, target)
 
 
+def _stow_airbrakes(vessel, airbrake_part: str | None) -> None:
+    """Keep vessel brakes and declared airbrake surfaces stowed through atmospheric peak heating."""
+    try:
+        vessel.control.brakes = False
+    except Exception:
+        pass
+    if not airbrake_part:
+        return
+    for part in vessel.parts.with_name(airbrake_part):
+        cs = getattr(part, "control_surface", None)
+        if cs is not None:
+            try:
+                if getattr(cs, "deployed", False):
+                    cs.deployed = False
+            except Exception:
+                pass
+
+
+_BURNOFF_OUTBOUND_LEAD_S = 180.0
+_BURNOFF_FLATTEN_MIN_RESERVE_DV_MS = 150.0
+
+
+def _burnoff_excess_dv(
+    craft: Craft,
+    actor: StageSpec,
+    target_dv_ms: float,
+    *,
+    atmo_depth_km: float = 70.0,
+) -> None:
+    """Burn excess recoverable booster propellant down to `target_dv_ms` via symmetric MechJeb plane changes."""
+    # Brief settle so KER refreshes after activating cold engines.
+    time.sleep(0.5)
+    cur_dv = stage_dv_ms(craft, actor)
+    if cur_dv <= 1.0:
+        time.sleep(0.5)
+        cur_dv = stage_dv_ms(craft, actor)
+
+    def _guard_pe(leg_label: str) -> None:
+        pe_km = float(craft.vessel.orbit.periapsis_altitude) / 1000.0
+        if pe_km <= atmo_depth_km:
+            craft.abort(
+                f"{actor.name} periapsis dropped to {pe_km:.1f} km "
+                f"(<= {atmo_depth_km:.0f} km atmosphere) {leg_label}."
+            )
+
+    def _cur_inc_deg() -> float:
+        raw_inc = getattr(craft.vessel.orbit, "inclination", 0.0)
+        if isinstance(raw_inc, (int, float)) and not isinstance(raw_inc, bool):
+            return abs(math.degrees(float(raw_inc)))
+        return 0.0
+
+    # Mid-burnoff resume guard: flatten back to equatorial first only when >= 150 m/s deorbit reserve remains.
+    init_inc = _cur_inc_deg()
+    if init_inc > 2.0:
+        v_orb = _finite_positive(getattr(craft.vessel.orbit, "speed", None))
+        if v_orb > 1.0:
+            flatten_dv = 2.0 * v_orb * math.sin(math.radians(init_inc) / 2.0)
+            if cur_dv - flatten_dv >= _BURNOFF_FLATTEN_MIN_RESERVE_DV_MS:
+                log.info(
+                    "%s resuming inclined (%.1f deg, %.0f m/s dV) — flattening to equatorial first (~%.0f m/s).",
+                    actor.name,
+                    init_inc,
+                    cur_dv,
+                    flatten_dv,
+                )
+                craft.require(
+                    craft.change_inclination(0.0, at="eq_nearest_ad"),
+                    f"{actor.name} excess-propellant burnoff (equatorial recovery)",
+                )
+                _guard_pe("after equatorial recovery burn")
+                cur_dv = stage_dv_ms(craft, actor)
+            else:
+                log.warning(
+                    "%s resuming inclined (%.1f deg, %.0f m/s dV) — skipping ~%.0f m/s flatten to preserve >= %.0f m/s for deorbit.",
+                    actor.name,
+                    init_inc,
+                    cur_dv,
+                    flatten_dv,
+                    _BURNOFF_FLATTEN_MIN_RESERVE_DV_MS,
+                )
+                return
+
+    for _ in range(3):
+        _guard_pe("before burnoff cycle")
+        if cur_dv <= target_dv_ms + 100.0:
+            return
+        v_orb = _finite_positive(getattr(craft.vessel.orbit, "speed", None))
+        if v_orb <= 1.0:
+            return
+        excess_dv = cur_dv - target_dv_ms
+        half_dv = 0.5 * excess_dv
+        delta_inc_deg = min(35.0, math.degrees(2.0 * math.asin(min(0.85, half_dv / (2.0 * v_orb)))))
+        if delta_inc_deg < 2.0:
+            return
+        cur_inc = _cur_inc_deg()
+        target_inc = min(35.0, delta_inc_deg + 0.5 * cur_inc)
+        log.info(
+            "%s excess-propellant burnoff: %.0f m/s dV (target %.0f m/s -> symmetric %.1f deg plane change).",
+            actor.name,
+            cur_dv,
+            target_dv_ms,
+            target_inc,
+        )
+        craft.require(
+            craft.change_inclination(target_inc, at="x_from_now", lead_time=_BURNOFF_OUTBOUND_LEAD_S),
+            f"{actor.name} excess-propellant burnoff (outbound)",
+        )
+        _guard_pe("after outbound burnoff leg")
+        craft.require(
+            craft.change_inclination(0.0, at="eq_nearest_ad"),
+            f"{actor.name} excess-propellant burnoff (equatorial return)",
+        )
+        _guard_pe("after equatorial return burnoff leg")
+        new_dv = stage_dv_ms(craft, actor)
+        log.info("%s post-burnoff dV: %.0f m/s.", actor.name, new_dv)
+        if new_dv >= cur_dv - 20.0:
+            return
+        cur_dv = new_dv
+
+
 def deorbit(
     craft: Craft,
     body: str,
     *,
     actor: StageSpec,
     capsule: StageSpec | None = None,
+    forbid: StageSpec | Sequence[StageSpec] = (),
     sm_sep_bias_deg: float | None = None,
     daylight: bool = True,
 ) -> None:
-    """Verify solo configuration and execute a calibrated capsule or spaceplane deorbit burn."""
+    """Verify solo configuration and execute a calibrated capsule, spaceplane, or recoverable booster deorbit burn."""
     bspec = body_spec(body)
     if bspec is None or not bspec.has_atmosphere:
         craft.abort(f"Body '{body}' has no atmosphere for deorbit.")
@@ -1592,18 +1720,46 @@ def deorbit(
 
     reentry_stage = capsule or actor
     reentry_spec = reentry_stage.reentry
-    if reentry_spec is None:
-        craft.abort(f"Stage '{reentry_stage.name}' is not ReentryCapable.")
-    assert reentry_spec is not None
+    rec_spec = actor.recoverable if (capsule is None and reentry_spec is None) else None
+    if reentry_spec is None and rec_spec is None:
+        craft.abort(f"Stage '{reentry_stage.name}' is not ReentryCapable or RecoverableCapable.")
 
     allowed = (actor, capsule) if capsule is not None else (actor,)
-    if not is_solo(craft, allowed):
+    if not is_solo(craft, allowed, forbid=forbid):
         craft.abort(f"Cannot deorbit {reentry_stage.name}: vessel is not solo (undock or separate external stages first).")
 
     pe_km = float(craft.vessel.orbit.periapsis_altitude) / 1000.0
     if pe_km <= bspec.atmo_depth_km:
         craft.abort(f"Periapsis {pe_km:.1f} km <= {bspec.atmo_depth_km:.0f} km; vessel is already suborbital.")
 
+    if rec_spec is not None:
+        arm_stage(craft, actor, disable_crossfeed=True, rcs=True)
+        if not craft.mission.dry_run and rec_spec.deorbit_burnoff_dv_ms > 0.0:
+            _burnoff_excess_dv(
+                craft,
+                actor,
+                rec_spec.deorbit_burnoff_dv_ms,
+                atmo_depth_km=bspec.atmo_depth_km,
+            )
+        craft.require(
+            craft.deorbit_to_ksc(
+                pe_km=rec_spec.pe_km,
+                target_lon=rec_spec.target_lon_deg,
+                sm_sep_bias_deg=0.0,
+                profile="capsule",
+                daylight=daylight,
+            ),
+            f"{actor.name} booster deorbit ({bspec.name})",
+        )
+        post_pe_km = float(craft.vessel.orbit.periapsis_altitude) / 1000.0
+        if post_pe_km >= bspec.atmo_depth_km:
+            craft.abort(
+                f"Post-deorbit periapsis {post_pe_km:.1f} km >= {bspec.atmo_depth_km:.0f} km; refusing to proceed to reentry."
+            )
+        safe_stages(craft, actor)
+        return
+
+    assert reentry_spec is not None
     if reentry_spec.profile == "spaceplane":
         if reentry_stage.spaceplane is not None and reentry_stage.spaceplane.fleet_class_name == "Helios2":
             from .fleet.helios2 import Helios2
@@ -1658,18 +1814,60 @@ def reenter(
     *,
     actor: StageSpec,
     drop: StageSpec | None = None,
+    forbid: StageSpec | Sequence[StageSpec] = (),
     runway_end: str = "auto",
 ) -> None:
-    """Fly spaceplane reentry/KSC autoland or capsule entry warp, stow, SM separation, and splashdown."""
+    """Fly spaceplane autoland, capsule SM-sep splashdown, or recoverable booster parachute & leg landing."""
     bspec = body_spec(body)
     if bspec is None or not bspec.has_atmosphere:
         craft.abort(f"Body '{body}' has no atmosphere for reentry.")
     assert bspec is not None
 
     reentry_spec = actor.reentry
-    if reentry_spec is None:
-        craft.abort(f"Stage '{actor.name}' is not ReentryCapable.")
+    rec_spec = actor.recoverable if reentry_spec is None else None
+    if reentry_spec is None and rec_spec is None:
+        craft.abort(f"Stage '{actor.name}' is not ReentryCapable or RecoverableCapable.")
+
+    if rec_spec is not None:
+        if not is_solo(craft, (actor,), forbid=forbid):
+            craft.abort(f"Cannot reenter {actor.name}: vessel is not solo (separate payload first).")
+        pe_km = float(craft.vessel.orbit.periapsis_altitude) / 1000.0
+        if pe_km >= bspec.atmo_depth_km:
+            craft.abort(
+                f"Periapsis {pe_km:.1f} km >= {bspec.atmo_depth_km:.0f} km; complete deorbit burn before reentry."
+            )
+        _set_stage_control(craft, actor)
+        safe_stages(craft, actor)
+        if not craft.mission.dry_run:
+            _stow_airbrakes(craft.vessel, rec_spec.airbrake_part)
+        craft.stow_payload(retract_panels=True, retract_antennas=True, close_bays=True)
+        craft.lock_sas_retrograde(settle_s=4.0, retract_antennas=True)
+        warp_km = rec_spec.warp_alt_km if rec_spec.warp_alt_km > 0.0 else (bspec.entry_warp_km or (bspec.atmo_depth_km + 5.0))
+        craft.warp_to_altitude(warp_km, falling=True)
+        craft.lock_sas_retrograde(settle_s=2.0, retract_antennas=True)
+        if not craft.mission.dry_run:
+            try:
+                craft.vessel.control.rcs = True
+            except Exception:
+                pass
+            _stow_airbrakes(craft.vessel, rec_spec.airbrake_part)
+        log.info(
+            "%s entry armed: engines safe, SAS Retrograde + RCS ON (airbrakes stowed for peak heating).",
+            actor.name,
+        )
+        craft.require(
+            craft.reenter_and_land(
+                collect_science=False,
+                arm_chutes_alt_km=rec_spec.arm_chutes_alt_km,
+                deploy_legs=rec_spec.deploy_legs,
+            ),
+            f"{actor.name} booster reentry & landing ({bspec.name})",
+        )
+        return
+
     assert reentry_spec is not None
+    if forbid and not is_solo(craft, (actor, drop) if drop is not None else (actor,), forbid=forbid):
+        craft.abort(f"Cannot reenter {actor.name}: forbidden stage still attached.")
 
     if reentry_spec.profile == "spaceplane":
         if actor.spaceplane is not None and actor.spaceplane.fleet_class_name == "Helios2":

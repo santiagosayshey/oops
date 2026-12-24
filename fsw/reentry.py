@@ -937,8 +937,10 @@ def reenter_and_land(
     ctx: FlightContext,
     collect_science: bool = True,
     arm_chutes_alt_km: float = 15.0,
+    *,
+    deploy_legs: bool = False,
 ) -> None:
-    """Collect science, arm stock/OOPS parachutes at safe speed, and wait for touchdown/splashdown."""
+    """Collect science, arm stock/OOPS parachutes at safe speed, optionally deploy legs under chutes, and wait for touchdown."""
     ctx.require_flight(require_mechjeb=False)
 
     if collect_science:
@@ -958,7 +960,17 @@ def reenter_and_land(
     chutes_armed = bool(chutes_init) and all(c.armed or c.deployed for c in chutes_init)
     if chutes_armed:
         log.info("All %d active parachute(s) already armed before reentry.", len(chutes_init))
+    deploy_legs_fn = None
+    legs_deployed_fn = None
+    legs_deployed = False
+    if deploy_legs:
+        from .booster import _are_legs_deployed, deploy_landing_legs
+
+        deploy_legs_fn = deploy_landing_legs
+        legs_deployed_fn = _are_legs_deployed
+        legs_deployed = bool(legs_deployed_fn(ctx.vessel))
     last_arm_try = 0.0
+    last_leg_try = 0.0
     semi_seen_at: float | None = None
     full_seen_at: float | None = None
     last_debug = 0.0
@@ -986,6 +998,10 @@ def reenter_and_land(
                 log.info("Arming parachutes at %.1f km (%.0f m/s).", alt_km, spd)
                 set_smart_ass(ctx, "off")
                 v.control.sas = False
+                try:
+                    v.control.rcs = False
+                except Exception:
+                    pass
                 chutes_now = [c for c in v.parts.parachutes if not _is_chute_cut(c)]
                 armed_n = sum(1 for chute in chutes_now if _arm_parachute(chute))
                 if not chutes_now or armed_n == len(chutes_now):
@@ -1024,6 +1040,26 @@ def reenter_and_land(
                 record_event(ctx, "reentry", "Chutes Deployed", srf_frame=srf_ref)
             elif not any_full:
                 full_seen_at = None
+
+            under_chutes_for_legs = (
+                ((any_full or (any_semi and radar_m <= 1500.0)) and spd < 100.0 and radar_m <= 2600.0)
+                or (radar_m <= 800.0 and spd < 150.0)
+            )
+            if (
+                deploy_legs
+                and not legs_deployed
+                and deploy_legs_fn is not None
+                and legs_deployed_fn is not None
+                and under_chutes_for_legs
+                and (now - last_leg_try) >= 2.0
+            ):
+                last_leg_try = now
+                warp.stop(ctx)
+                log.info("Deploying landing legs under chutes at %.0f m radar (%.1f m/s).", radar_m, spd)
+                changed = deploy_legs_fn(v, True)
+                if changed > 0 or legs_deployed_fn(v):
+                    legs_deployed = True
+                    record_event(ctx, "reentry", "Landing Legs Deployed", srf_frame=srf_ref)
 
             eta_ground = radar_m / max(0.5, -vspd) if vspd < -0.5 else 999.0
 

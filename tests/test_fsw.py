@@ -612,6 +612,115 @@ class TestReentry(unittest.TestCase):
 
                 self.assertEqual(hold_calls, expected_warps)
 
+    @patch("fsw.reentry.play_jingle", return_value=None)
+    def test_reenter_and_land_deploy_legs_triggers_alr50_under_chutes_only(
+        self,
+        _mock_jingle: MagicMock,
+    ) -> None:
+        # Step sequence: hypersonic (40 km, 1800 m/s) -> chute arm (5 km, 400 m/s)
+        # -> drogue full deploy (2000 m, 38 m/s) -> touchdown (0 m, 0 m/s).
+        samples = [
+            (40_000.0, 1800.0, "flying", "stowed"),
+            (5_000.0, 400.0, "flying", "stowed"),
+            (2_000.0, 38.0, "flying", "deployed"),
+            (0.0, 0.0, "landed", "cut"),
+        ]
+        ctx = _make_ctx()
+        ctx.vessel.orbit.body.name = "Kerbin"
+        ctx.vessel.orbit.body.has_atmosphere = True
+        ctx.vessel.orbit.body.atmosphere_depth = 70_000.0
+        ctx.vessel.orbit.body.reference_frame = "srf"
+        ctx.vessel.control.gear = True
+        ctx.vessel.control.rcs = True
+        ctx.sc.ParachuteState.semi_deployed = "semi_deployed"
+        ctx.sc.ParachuteState.deployed = "deployed"
+
+        idx = {"i": 0}
+        deploy_triggered_at: list[int] = []
+
+        ev_deploy = MagicMock(gui_name="Deploy Legs", active=True)
+        ev_retract = MagicMock(gui_name="Retract Legs", active=False)
+
+        def _do_deploy() -> None:
+            deploy_triggered_at.append(idx["i"])
+            ev_deploy.active = False
+            ev_retract.active = True
+
+        ev_deploy.trigger.side_effect = _do_deploy
+        alr_part = SimpleNamespace(
+            name="oops-alr-500",
+            modules=[SimpleNamespace(name="ModuleAnimateGeneric", event_list=[ev_deploy, ev_retract])],
+        )
+        ctx.vessel.parts.all = [alr_part]
+        ctx.vessel.parts.legs = []
+
+        chute = MagicMock(armed=False, deployed=False, deploy_altitude=2500.0)
+        chute.part = SimpleNamespace(name="oops-prs-radial-2")
+        chute.arm.side_effect = lambda: setattr(chute, "armed", True)
+
+        class _StateProp:
+            @property
+            def name(self) -> str:
+                return samples[min(idx["i"], len(samples) - 1)][3]
+
+            def __eq__(self, other: object) -> bool:
+                return self.name == other
+
+        chute.state = _StateProp()
+        ctx.vessel.parts.parachutes = [chute]
+
+        class _SitProp:
+            @property
+            def name(self) -> str:
+                return samples[min(idx["i"], len(samples) - 1)][2]
+
+        ctx.vessel.situation = _SitProp()
+        ctx.vessel.flight.side_effect = lambda _rf=None: SimpleNamespace(
+            mean_altitude=samples[min(idx["i"], len(samples) - 1)][0],
+            surface_altitude=samples[min(idx["i"], len(samples) - 1)][0],
+            speed=samples[min(idx["i"], len(samples) - 1)][1],
+            vertical_speed=-samples[min(idx["i"], len(samples) - 1)][1],
+        )
+
+        # Fake monotonic clock stepping by 5s per loop tick so cooldown gates don't block.
+        clock = {"t": 100.0}
+
+        def _advance_sleep(_dt: float) -> None:
+            idx["i"] += 1
+            clock["t"] += 5.0
+
+        with (
+            patch("fsw.reentry.warp.hold"),
+            patch("fsw.reentry.warp.stop"),
+            patch("fsw.reentry.time.sleep", side_effect=_advance_sleep),
+            patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
+        ):
+            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=15.0, deploy_legs=True)
+
+        chute.arm.assert_called_once()
+        self.assertFalse(ctx.vessel.control.rcs)
+        # Deployed strictly at sample index 2 (2000 m radar, 38 m/s under deployed chutes), never earlier!
+        self.assertEqual(deploy_triggered_at, [2])
+        # ALR-50 must deploy via ModuleAnimateGeneric PAW event without toggling Gear.
+        self.assertTrue(ctx.vessel.control.gear)
+
+        # With deploy_legs=False (default), legs are never touched.
+        idx["i"] = 0
+        clock["t"] = 100.0
+        deploy_triggered_at.clear()
+        ev_deploy.active = True
+        ev_retract.active = False
+        chute.armed = False
+        chute.arm.reset_mock()
+        with (
+            patch("fsw.reentry.warp.hold"),
+            patch("fsw.reentry.warp.stop"),
+            patch("fsw.reentry.time.sleep", side_effect=_advance_sleep),
+            patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
+        ):
+            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=15.0, deploy_legs=False)
+        self.assertEqual(deploy_triggered_at, [])
+
 
 class TestManeuver(unittest.TestCase):
     @patch("fsw.maneuver.play_jingle", return_value=None)

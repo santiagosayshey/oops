@@ -1454,12 +1454,13 @@ class TestPhaseOperations(unittest.TestCase):
     def test_handover_and_separate_forward_next_script(self) -> None:
         s2_marker = _make_part("cryoengine-vulture-1")
         pod = _make_part("command-25-1")
-        craft_s, mission_s, ctx_s = _make_craft(parts=[s2_marker, pod])
+        sm_tank = _make_part("hydrogen-25-2")
+        craft_s, mission_s, ctx_s = _make_craft(parts=[s2_marker, pod, sm_tank])
         seen_sep: list[tuple[str, str | None]] = []
 
         def _wait_sep(prompt_text: str, *, next_script: str | None = None) -> None:
             seen_sep.append((prompt_text, next_script))
-            ctx_s.vessel.parts.all = [pod]
+            ctx_s.vessel.parts.all = [pod, sm_tank]
 
         mission_s.wait_for_player.side_effect = _wait_sep
         phases.separate(
@@ -1507,13 +1508,14 @@ class TestPhaseOperations(unittest.TestCase):
     def test_separate_default_disposal_prompt_for_transfer_vs_lko_boosters(self) -> None:
         # Transfer + disposable upper stages (Kronos 1 S2, Atlas 2 S2) get Fine Tune / Kerbin Pe disposal cue.
         pod = _make_part("command-25-1")
+        sm_tank = _make_part("hydrogen-25-2")
         for xfer_stage, marker_name in (
             (specs.KRONOS_1_S2, "cryoengine-vulture-1"),
             (specs.ATLAS_2_S2, "cryoengine-iguanodon-1"),
         ):
             with self.subTest(stage=xfer_stage.name):
                 s2_marker = _make_part(marker_name)
-                craft, mission, ctx = _make_craft(parts=[s2_marker, pod])
+                craft, mission, ctx = _make_craft(parts=[s2_marker, pod, sm_tank])
                 seen_prompts: list[str] = []
 
                 def _wait_sep(
@@ -1525,7 +1527,7 @@ class TestPhaseOperations(unittest.TestCase):
                 ) -> None:
                     self.assertIsNone(next_script)
                     _buf.append(prompt_text)
-                    _c.vessel.parts.all = [pod]
+                    _c.vessel.parts.all = [pod, sm_tank]
 
                 mission.wait_for_player.side_effect = _wait_sep
                 phases.separate(mission, craft, drop=xfer_stage, retain=specs.ATHENA_3_SM)
@@ -1548,7 +1550,7 @@ class TestPhaseOperations(unittest.TestCase):
         ):
             with self.subTest(stage=lko_stage.name):
                 m_part = _make_part(marker_name)
-                c_lko, m_lko, ctx_lko = _make_craft(parts=[m_part, pod])
+                c_lko, m_lko, ctx_lko = _make_craft(parts=[m_part, pod, sm_tank])
                 lko_prompts: list[str] = []
 
                 def _wait_lko(
@@ -1560,7 +1562,7 @@ class TestPhaseOperations(unittest.TestCase):
                 ) -> None:
                     self.assertIsNone(next_script)
                     _buf.append(text)
-                    _c.vessel.parts.all = [pod]
+                    _c.vessel.parts.all = [pod, sm_tank]
 
                 m_lko.wait_for_player.side_effect = _wait_lko
                 phases.separate(m_lko, c_lko, drop=lko_stage, retain=specs.ATHENA_3_SM)
@@ -1572,6 +1574,7 @@ class TestPhaseOperations(unittest.TestCase):
     def test_separate_explicit_deploy_list_overrides_deploy_retained(self) -> None:
         s2_marker = _make_part("cryoengine-iguanodon-1")
         probe = _make_part("probeStackSmall")
+        desc_tank = _make_part("Rockomax8BW")
         sp_asc = SimpleNamespace(
             deployable=True,
             deployed=False,
@@ -1583,13 +1586,13 @@ class TestPhaseOperations(unittest.TestCase):
             part=SimpleNamespace(parent=SimpleNamespace(name="Size1p5.Tank.01")),
         )
         craft, mission, ctx = _make_craft(
-            parts=[s2_marker, probe],
+            parts=[s2_marker, probe, desc_tank],
             solar_panels=[sp_asc],
             antennas=[ant_asc],
         )
 
         def _wait(_prompt: str, *, next_script: str | None = None) -> None:
-            ctx.vessel.parts.all = [probe]
+            ctx.vessel.parts.all = [probe, desc_tank]
 
         mission.wait_for_player.side_effect = _wait
         phases.separate(
@@ -2232,6 +2235,303 @@ class TestVerifyContract(unittest.TestCase):
                 lpe_deg=108.832,
             )
         self.assertEqual(calls[0], ("circ", "apoapsis", 60.0))
+
+    def test_titan2_recoverable_is_solo_separate_burnoff_deorbit_and_reenter(self) -> None:
+        s2_core = _make_part("nflv-drone-core-5-1")
+        s2_mount = _make_part("nflv-cluster-mount-upper-5-3")
+        s2_alr = _make_part("oops-alr-500")
+        s2_airbrake = _make_part("airbrake1")
+        s2_airbrake.control_surface = SimpleNamespace(deployed=True)
+        s2_eng = _make_engine("cryoengine-vesuvius-1", parent_name="nflv-cluster-mount-upper-5-3", stage=2, active=True)
+        s2_eng.part.parent = s2_mount
+        olympus_hub = _make_part("sspx-hub-25-1")
+        olympus_core = _make_part("sspx-core-375-1")
+        ev_disable = MagicMock(gui_name="Disable Crossfeed", active=True)
+        internal_dp = SimpleNamespace(
+            state=SimpleNamespace(name="ready"),
+            part=_make_part(
+                "dockingPortLarge",
+                title="Clamp-O-Tron Sr.",
+                modules=[SimpleNamespace(name="ModuleDockingNode", event_list=[ev_disable])],
+            ),
+        )
+
+        # 1. Solo Titan 2 S2 with oops-alr-500 passes is_solo (does not collide with PROMETHEUS_1),
+        #    while PROMETHEUS_1 (cryoengine-fuji-1) and forbidden OLYMPUS_M03_M02 are rejected.
+        craft_solo, _, _ = _make_craft(parts=[s2_core, s2_mount, s2_alr, s2_airbrake], engines=[s2_eng])
+        self.assertTrue(phases.is_solo(craft_solo, (specs.TITAN_2_S2,), forbid=(specs.OLYMPUS_M03_M02,)))
+
+        craft_prom, _, _ = _make_craft(parts=[s2_core, s2_mount, s2_alr, _make_part("cryoengine-fuji-1")])
+        self.assertFalse(phases.is_solo(craft_prom, (specs.TITAN_2_S2,)))
+
+        # 2. phases.separate(drop=OLYMPUS_M03_M02, retain=TITAN_2_S2) safes S2 Vesuvius engines during pause,
+        #    never touches internal Olympus crossfeed while attached, and re-arms S2 only after separation.
+        craft_sep, mission_sep, ctx_sep = _make_craft(
+            parts=[s2_core, s2_mount, s2_alr, olympus_hub, olympus_core],
+            engines=[s2_eng],
+            docking_ports=[internal_dp],
+        )
+        seen_active_during_wait: list[bool] = []
+
+        def _wait_release(_prompt: str, *, next_script: str | None = None) -> None:
+            seen_active_during_wait.append(s2_eng.active)
+            ev_disable.trigger.assert_not_called()
+            # Simulate operator decoupling Olympus M03+M02 (its internal ports leave with Olympus).
+            ctx_sep.vessel.parts.all = [s2_core, s2_mount, s2_alr, s2_eng.part]
+            ctx_sep.vessel.parts.docking_ports = []
+
+        mission_sep.wait_for_player.side_effect = _wait_release
+        phases.separate(
+            mission_sep,
+            craft_sep,
+            drop=specs.OLYMPUS_M03_M02,
+            retain=specs.TITAN_2_S2,
+            prompt="Decouple Olympus Core Hub's bottom docking port.\nPress Continue once clear.",
+        )
+        self.assertEqual(seen_active_during_wait, [False])
+        self.assertTrue(s2_eng.active)
+        ev_disable.trigger.assert_not_called()
+
+        # 3. phases.deorbit for RecoverableCapable enables RCS, settles KER, runs excess burnoff (> 320 m/s)
+        #    with >= 150 s outbound lead time, runs KSC deorbit, and shuts down engines.
+        craft_deo, _, ctx_deo = _make_craft(
+            pe_m=150_000.0,
+            ap_m=150_000.0,
+            parts=[s2_core, s2_mount, s2_alr, s2_airbrake],
+            engines=[s2_eng],
+        )
+        ctx_deo.vessel.orbit.speed = 2170.0
+        ctx_deo.vessel.control.rcs = False
+        # First KER read returns 0 (cold engine settle retry), second returns 1800, post-burnoff returns 220.
+        dv_seq = iter([0.0, 1800.0, 220.0])
+
+        def _drop_pe(**_kw):
+            ctx_deo.vessel.orbit.periapsis_altitude = 35_000.0
+            return Ok("deorbited")
+
+        with (
+            patch("fsw.phases.time.sleep", return_value=None) as m_sleep,
+            patch("fsw.phases.stage_dv_ms", side_effect=lambda *_a, **_kw: next(dv_seq)),
+            patch.object(craft_deo, "change_inclination", return_value=Ok("burnoff")) as m_inc,
+            patch.object(craft_deo, "deorbit_to_ksc", side_effect=_drop_pe) as m_deo,
+        ):
+            phases.deorbit(craft_deo, "Kerbin", actor=specs.TITAN_2_S2, forbid=(specs.OLYMPUS_M03_M02,))
+
+        self.assertTrue(ctx_deo.vessel.control.rcs)
+        self.assertGreaterEqual(m_sleep.call_count, 2)
+        self.assertEqual(m_inc.call_count, 2)
+        self.assertEqual(m_inc.call_args_list[0].kwargs["at"], "x_from_now")
+        self.assertGreaterEqual(m_inc.call_args_list[0].kwargs["lead_time"], 150.0)
+        self.assertEqual(m_inc.call_args_list[1].args[0], 0.0)
+        self.assertEqual(m_inc.call_args_list[1].kwargs["at"], "eq_nearest_ad")
+        m_deo.assert_called_once_with(
+            pe_km=35.0,
+            target_lon=-74.2,
+            sm_sep_bias_deg=0.0,
+            profile="capsule",
+            daylight=True,
+        )
+        self.assertFalse(s2_eng.active)
+
+        # 3b. Mid-burnoff resume (inc > 2 deg): flattens first when >= 150 m/s remains; skips flatten when tight.
+        craft_res_ok, _, ctx_res_ok = _make_craft(
+            pe_m=150_000.0,
+            ap_m=150_000.0,
+            inc_deg=20.0,
+            parts=[s2_core, s2_mount, s2_alr],
+            engines=[s2_eng],
+        )
+        ctx_res_ok.vessel.orbit.speed = 2170.0
+        # 20 deg flatten costs ~754 m/s; 1000 - 754 = 246 >= 150 m/s -> flattens first, then goes to deorbit!
+        res_ok_dvs = iter([1000.0, 240.0])
+
+        def _drop_pe_res_ok(**_kw):
+            ctx_res_ok.vessel.orbit.periapsis_altitude = 35_000.0
+            return Ok("deorbited")
+
+        with (
+            patch("fsw.phases.time.sleep", return_value=None),
+            patch("fsw.phases.stage_dv_ms", side_effect=lambda *_a, **_kw: next(res_ok_dvs)),
+            patch.object(craft_res_ok, "change_inclination", return_value=Ok("flat")) as m_flat_ok,
+            patch.object(craft_res_ok, "deorbit_to_ksc", side_effect=_drop_pe_res_ok) as m_deo_ok,
+        ):
+            phases.deorbit(craft_res_ok, "Kerbin", actor=specs.TITAN_2_S2)
+        m_flat_ok.assert_called_once_with(0.0, at="eq_nearest_ad")
+        m_deo_ok.assert_called_once()
+
+        craft_res_low, _, ctx_res_low = _make_craft(
+            pe_m=150_000.0,
+            ap_m=150_000.0,
+            inc_deg=20.0,
+            parts=[s2_core, s2_mount, s2_alr],
+            engines=[s2_eng],
+        )
+        ctx_res_low.vessel.orbit.speed = 2170.0
+        # 20 deg flatten costs ~754 m/s; 850 - 754 = 96 < 150 m/s -> skips flatten, goes straight to deorbit!
+        def _drop_pe_res_low(**_kw):
+            ctx_res_low.vessel.orbit.periapsis_altitude = 35_000.0
+            return Ok("deorbited")
+
+        with (
+            patch("fsw.phases.time.sleep", return_value=None),
+            patch("fsw.phases.stage_dv_ms", return_value=850.0),
+            patch.object(craft_res_low, "change_inclination", return_value=Ok("flat")) as m_flat_low,
+            patch.object(craft_res_low, "deorbit_to_ksc", side_effect=_drop_pe_res_low) as m_deo_low,
+        ):
+            phases.deorbit(craft_res_low, "Kerbin", actor=specs.TITAN_2_S2)
+        m_flat_low.assert_not_called()
+        m_deo_low.assert_called_once()
+
+        # 3c. Pe guard between burnoff legs aborts if outbound leg drops Pe into atmosphere (return leg never fires).
+        craft_pe_drop, _, ctx_pe_drop = _make_craft(
+            pe_m=150_000.0,
+            ap_m=150_000.0,
+            parts=[s2_core, s2_mount, s2_alr],
+            engines=[s2_eng],
+        )
+        ctx_pe_drop.vessel.orbit.speed = 2170.0
+
+        def _outbound_drops_pe(*_a, **_kw):
+            ctx_pe_drop.vessel.orbit.periapsis_altitude = 65_000.0
+            return Ok("dropped")
+
+        with (
+            patch("fsw.phases.time.sleep", return_value=None),
+            patch("fsw.phases.stage_dv_ms", return_value=1800.0),
+            patch.object(craft_pe_drop, "change_inclination", side_effect=_outbound_drops_pe) as m_inc_drop,
+            patch.object(craft_pe_drop, "deorbit_to_ksc") as m_deo_drop,
+        ):
+            with self.assertRaises(MissionAbort):
+                phases.deorbit(craft_pe_drop, "Kerbin", actor=specs.TITAN_2_S2)
+        self.assertEqual(m_inc_drop.call_count, 1)
+        m_deo_drop.assert_not_called()
+
+        # 3d. is_solo(ATHENA_3_SM) does NOT mask ATHENA_3_CM; separate() re-prompts when retain is missing;
+        #     TITAN_2_S2.deploy_parent_parts includes nflv-cargo-tube-5-1.
+        self.assertIn("nflv-cargo-tube-5-1", specs.TITAN_2_S2.deploy_parent_parts)
+        craft_sm_cm, _, _ = _make_craft(
+            parts=[_make_part("hydrogen-25-2"), _make_part("command-25-1"), _make_part("HeatShield2")]
+        )
+        self.assertFalse(phases.is_solo(craft_sm_cm, (specs.ATHENA_3_SM,)))
+
+        craft_wrong_focus, mission_wf, ctx_wf = _make_craft(
+            parts=[s2_core, s2_mount, olympus_hub],
+            engines=[s2_eng],
+        )
+        wf_calls = {"n": 0}
+
+        def _wait_wf(_prompt: str, *, next_script: str | None = None) -> None:
+            wf_calls["n"] += 1
+            if wf_calls["n"] == 1:
+                # Decoupled drop, but accidentally focused stray debris (retain missing!) -> must re-prompt.
+                ctx_wf.vessel.parts.all = [_make_part("nflv-fairing-5-1")]
+            else:
+                # Focused solo Titan 2 S2 -> exits cleanly.
+                ctx_wf.vessel.parts.all = [s2_core, s2_mount]
+
+        mission_wf.wait_for_player.side_effect = _wait_wf
+        phases.separate(mission_wf, craft_wrong_focus, drop=specs.OLYMPUS_M03_M02, retain=specs.TITAN_2_S2)
+        self.assertEqual(wf_calls["n"], 2)
+
+        # Deorbit aborts if Olympus M03+M02 is still attached.
+        craft_bad_deo, _, _ = _make_craft(
+            pe_m=150_000.0,
+            parts=[s2_core, s2_mount, s2_alr, olympus_hub],
+            engines=[s2_eng],
+        )
+        with self.assertRaises(MissionAbort):
+            phases.deorbit(craft_bad_deo, "Kerbin", actor=specs.TITAN_2_S2, forbid=(specs.OLYMPUS_M03_M02,))
+
+        # 4. phases.reenter for RecoverableCapable safes engines, stows airbrakes/panels/antennas,
+        #    warps to 75 km, arms SAS Retrograde + RCS, and calls reenter_and_land(..., deploy_legs=True).
+        s2_eng.active = True
+        s2_airbrake.control_surface.deployed = True
+        craft_re, _, ctx_re = _make_craft(
+            pe_m=35_000.0,
+            ap_m=150_000.0,
+            parts=[s2_core, s2_mount, s2_alr, s2_airbrake],
+            engines=[s2_eng],
+        )
+        ctx_re.vessel.control.brakes = True
+        ctx_re.vessel.control.rcs = False
+        with (
+            patch.object(craft_re, "stow_payload") as m_stow,
+            patch.object(craft_re, "lock_sas_retrograde") as m_sas,
+            patch.object(craft_re, "warp_to_altitude") as m_warp,
+            patch.object(craft_re, "reenter_and_land", return_value=Ok("landed")) as m_land,
+        ):
+            phases.reenter(craft_re, "Kerbin", actor=specs.TITAN_2_S2, forbid=(specs.OLYMPUS_M03_M02,))
+
+        self.assertFalse(s2_eng.active)
+        self.assertFalse(ctx_re.vessel.control.brakes)
+        self.assertFalse(s2_airbrake.control_surface.deployed)
+        self.assertTrue(ctx_re.vessel.control.rcs)
+        m_stow.assert_called_once_with(retract_panels=True, retract_antennas=True, close_bays=True)
+        self.assertEqual(m_sas.call_count, 2)
+        m_warp.assert_called_once_with(75.0, falling=True)
+        m_land.assert_called_once_with(collect_science=False, arm_chutes_alt_km=15.0, deploy_legs=True)
+
+        # Reenter aborts if still orbital or if Olympus M03+M02 is attached.
+        craft_orb_re, _, _ = _make_craft(pe_m=150_000.0, parts=[s2_core, s2_mount, s2_alr])
+        with self.assertRaises(MissionAbort):
+            phases.reenter(craft_orb_re, "Kerbin", actor=specs.TITAN_2_S2, forbid=(specs.OLYMPUS_M03_M02,))
+
+        craft_att_re, _, _ = _make_craft(pe_m=35_000.0, parts=[s2_core, s2_mount, s2_alr, olympus_core])
+        with self.assertRaises(MissionAbort):
+            phases.reenter(craft_att_re, "Kerbin", actor=specs.TITAN_2_S2, forbid=(specs.OLYMPUS_M03_M02,))
+
+    def test_verify_contract_olympus_f1_allows_internal_station_crossfeed(self) -> None:
+        upper_mount = _make_part("nflv-cluster-mount-upper-5-3")
+        s2_dec = _make_part("nflv-decoupler-5-1", stage=2, parent=upper_mount)
+        s1_eng = _make_engine("cryoengine-vesuvius-1", parent_name="nflv-cluster-mount-lower-5-4", stage=4)
+        s2_eng = _make_engine("cryoengine-vesuvius-1", parent_name="nflv-cluster-mount-upper-5-3", stage=2)
+        ev_disable = MagicMock(gui_name="Disable Crossfeed", active=True)
+        station_dp_part = _make_part(
+            "dockingPortLarge",
+            title="Clamp-O-Tron Sr.",
+            modules=[SimpleNamespace(name="ModuleDockingNode", event_list=[ev_disable])],
+            crossfeed=True,
+        )
+        parts = [
+            _make_part("nflv-drone-core-5-1"),
+            upper_mount,
+            s2_dec,
+            _make_part("oops-alr-500"),
+            _make_part("nflv-fueltank-5-1"),
+            _make_part("nflv-fueltank-5-4"),
+            _make_part("Clydesdale", stage=4),
+            _make_part("sspx-core-375-1"),
+            _make_part("sspx-hub-25-1"),
+            _make_part("sspx-aquaculture-375-1"),
+            _make_part("sspx-greenhouse-375-1"),
+            _make_part("sspx-habitation-375-3"),
+            station_dp_part,
+        ]
+        contract = specs.MissionContract(
+            craft="VAB/Olympus M2_3",
+            stages=(specs.TITAN_2_S1, specs.TITAN_2_S2, specs.OLYMPUS_M03_M02),
+            crew=(0, 0),
+            body="Kerbin",
+        )
+        booster_t = specs.TITAN_2_S1.wet_mass_t + specs.TITAN_2_S2.wet_mass_t
+        clamps = [_make_part("launchClamp1", stage=4) for _ in range(4)]
+        craft, _, _ = _make_craft(
+            situation="pre_launch",
+            parts=parts,
+            engines=[s1_eng, s2_eng],
+            docking_ports=[SimpleNamespace(part=station_dp_part, state=SimpleNamespace(name="ready"))],
+            launch_clamps=clamps,
+            vessel_resources={"MonoPropellant": 3750.0, "ElectricCharge": 35450.0},
+            vessel_resources_max={"MonoPropellant": 3750.0, "ElectricCharge": 35450.0},
+            mass_t=booster_t + 103.5 + 0.4,
+            crew_count=0,
+            pitch_deg=90.0,
+            current_stage=5,
+            contract=contract,
+        )
+        with patch("fsw.craft.stage_dv_ms", side_effect=lambda _ctx, total=False, **_kw: 4583.0 if total else 2806.0):
+            self.assertEqual(phases.verify_contract(craft), [])
+        ev_disable.trigger.assert_not_called()
 
 
 if __name__ == "__main__":

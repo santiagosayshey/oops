@@ -1153,9 +1153,20 @@ class Craft:
         """Lock stock SAS Retrograde (survives plasmaBlackout) and optionally retract antennas/bays."""
         _lock_sas_retrograde(self.ctx, settle_s=settle_s, retract_antennas=retract_antennas)
 
-    def reenter_and_land(self, collect_science: bool = True, arm_chutes_alt_km: float = 15.0) -> Outcome:
-        """Monitor atmospheric reentry, arm stock/OOPS parachutes (< 450 m/s), manage safe physics warp, and wait for touchdown."""
-        _reenter_and_land(self.ctx, collect_science=collect_science, arm_chutes_alt_km=arm_chutes_alt_km)
+    def reenter_and_land(
+        self,
+        collect_science: bool = True,
+        arm_chutes_alt_km: float = 15.0,
+        *,
+        deploy_legs: bool = False,
+    ) -> Outcome:
+        """Monitor atmospheric reentry, arm stock/OOPS parachutes (< 450 m/s), optionally deploy legs under chutes, and wait for touchdown."""
+        _reenter_and_land(
+            self.ctx,
+            collect_science=collect_science,
+            arm_chutes_alt_km=arm_chutes_alt_km,
+            deploy_legs=deploy_legs,
+        )
         return Ok(detail=self.ctx.vessel.situation.name)
 
     def deploy_payload(
