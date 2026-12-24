@@ -1,17 +1,15 @@
 # `Olympus` Orbital Station — Master Modular Assembly Plan
 
-Authoritative 16-flight orbital construction plan for **`Olympus Station`** (`SPH/Olympus Station.craft`, `270` parts, `740.11 t` wet / `236.97 t` dry, `$942,456` station hardware, `99` base seats / `113` deployed, `16` self-docking modules) using a **100% reusable launch architecture** (`6× Helios 2` + `10× 5.0 m Reusable Rocket SSTO`) targeting **`~$385k–$430k` net campaign launch cost** (under the `$500k` launch budget cap).
+Authoritative 16-flight orbital construction plan for **`Olympus Station`** (`SPH/Olympus Station.craft`, `263` parts, `778.13 t` wet / `241.29 t` dry, `99` base seats / `113` deployed, `16` self-docking modules, `0` lights, `0` warnings) using a **100% reusable launch architecture** (`6× Helios 2` + `10× 5.0 m Reusable Rocket SSTO`) targeting **`~$416k` net campaign launch cost** (under the `$500k` launch budget cap).
 
 ---
 
-## 1. Pre-Split SPH Polish Checklist (`SPH/Olympus Station.craft`)
+## 1. Pre-Split SPH Final Audit Status (`SPH/Olympus Station.craft`)
 
-Verified clean (`0` Studio warnings, `0` docking size mismatches across `47` ports + `2` airlocks, `0` `LFO` RCS blocks, `64× MP` `rcsblock-aero-5way-1` in `4×` rings on all `16` modules, `"Olympus Space Station"` spelling fixed, all `17` external visiting berths + `2` airlocks `crossfeed = False`). Complete these 4 quick SPH tweaks before saving subassemblies/module craft:
+Verified clean (`263` parts, `0` lights, `0` Studio warnings, `0` docking size mismatches across `47` ports + `2` airlocks, `0` `LFO` RCS blocks -> `64× MP` `rcsblock-aero-5way-1` in `4×` rings on all `16` modules, `"Olympus Space Station"` fixed, `M12` upgraded to inline `FL-S1` `1,650 MP` with zero radial pods, `M16` all-`Methalox`, all `17` external visiting berths + `2` airlocks `crossfeed = False`). Only two minor checks before splitting:
 
-1. **Delete remaining `4× navLight1` on `M01`:** Still surface-attached to `restock-drone-core-375-1` (drops station to `266` parts, `0` lights).
-2. **Boost `M12` (Depot Spine Fore) `MP` reserve:** Currently carries only `80 MP` (`~7.5 m/s` RCS Δv on `83.9 t` — too tight for safe final docking). Swap its `4× radialRCSTank` for `~400–600 MP` (e.g. `4× FL-R25` or `Stratus-V Cylindrified`), tucked inside `<= 4.5 m` radius so `M12` clears `RHF-50` or `RHF-75` cleanly.
-3. **Verify `M16` tip tank (`hydrogen-375-2_820759781`):** Currently set to `LH2/O` (`35,964 LH2 + 2,398 Ox`) rather than `Methalox` (if intentional mixed arm, leave as-is; switching to `Methalox` raises `M16` from `90.75 t` to `106.2 t` wet -> launch at `~82%` fuel on the `5 m` SSTO).
-4. **Optional cosmetic & isolation polish:** Straighten the `~15°` roll / fore-aft asymmetry on `M12`'s `"Space Station"` banners; optionally set `crossfeed = False` on the `M03 <-> M12` depot neck (`Grande` pair) if you want depot `MP` (`19,080` units) isolated from core station RCS.
+1. **Confirm `M15` tip tank (`hydrogen-375-2_3889790517`):** Currently set to `Methalox` (raising `M15` from `35.9 t` to `51.37 t` wet — still launches `100%` wet on the `5 m` SSTO, or flip back to `LH2/O` if you want `M15` strictly Hydrolox).
+2. **`Helios 2` cargo bay payload mount:** `SPH/Helios 2.craft` currently has its front `5 m` (`mk4cargo-2`) and rear `10 m` (`mk4cargo-1`) cargo bays empty (`0` internal docking ports or decouplers on the internal `top2`/`bottom2` bulkhead nodes — only the nose docking port for station docking). When loading each `Helios 2` sortie (`M04–M07`, `M09–M10`), attach a `Clamp-O-Tron Sr.` (or stack decoupler) on the bay's internal bulkhead node to hold and release the module in orbit.
 
 ---
 
@@ -88,10 +86,10 @@ All `16` modules carry their own probe core, reaction wheels, battery bank, and 
 | **9** | **`M11`** | Nadir Airlock / Comms / Cupola | **`15.76 t`** (`10.80 / 15.76`) | `5m SSTO` + `RHF-75 Med` | `M11` Zenith `Sr.` -> `M03` Nadir `Sr.` | `6.82 m` wide (`2×` airlocks) -> `RHF-75`; brings `4× 88-88` (`20 Mit/s`) + `RA-100` | `~$35k` |
 | **10** | **`M09`** | Port `30k` Snack Pantry | **`39.56 t`** (`9.16 / 39.56`) | `Helios 2` Bay (`8.6 m`) | `M09` `Sr.` -> `M03` Port-Lower `Sr.` | Near `40 t` `Helios 2` limit (`0.44 t` margin; optional offload `1–2 t` Snacks) | `~$10.3k` |
 | **11** | **`M10`** | Stbd `30k` Snack Pantry | **`39.56 t`** (`9.16 / 39.56`) | `Helios 2` Bay (`8.6 m`) | `M10` `Sr.` -> `M03` Stbd-Lower `Sr.` | Brings station to `79.2k` Snacks — **Core Hab/Science Station 100% operational** | `~$10.3k` |
-| **12** | **`M12`** | Depot Spine Fore (`Olympus` Sign) | **`83.85 t`** (`11.53 / 83.85`) | `5m SSTO` + `RHF-75 Med` | `M12` Fore `G` -> `M03` Aft `G` | `100%` wet (`72 t` LFO); **fix `80 MP` -> `400+ MP` before launch!** | `~$36k` |
+| **12** | **`M12`** | Depot Spine Fore (`Olympus` Sign) | **`~89.5 t`** (`FL-S1` `1,650 MP`) | `5m SSTO` + `RHF-50 Long` | `M12` Fore `G` -> `M03` Aft `G` | `100%` wet (`72 t` LFO + `1,650 MP` inline — fits inside `RHF-50` cleanly!) | `~$36k` |
 | **13** | **`M13`** | Depot Spine Aft + 3-Arm Hub | **`~87.0 t`** (`25.57 / 111.97`) | `5m SSTO` + `RHF-75 Long` | `M13` Fore `G` -> `M12` Aft `G` | Launch at **`~65%` LFO** (`~47 t` LFO + `100%` `12 t` MP + `2.4 t` Snacks) | `~$36k` |
-| **14** | **`M15`** | Depot Arm B `240°` (`LH2`+`LH2/O`) | **`35.90 t`** (`7.11 / 35.90`) | `5m SSTO` + `RHF-75 MedLong` | `M15` Root `G` -> `M13` `240°` `G` | `100%` wet; enable CryoTanks ZBO immediately on dock (powered by `M05`/`M07`) | `~$35k` |
-| **15** | **`M16`** | Depot Arm C `120°` (`CH4`+`LH2/O`) | **`~88–90.8 t`** (`13.12 / 90.75`) | `5m SSTO` + `RHF-75 MedLong` | `M16` Root `G` -> `M13` `120°` `G` | `97–100%` wet (or `~82%` if tip tank switched to Methalox); balances `M15` | `~$36k` |
+| **14** | **`M15`** | Depot Arm B `240°` (`LH2`+`CH4`) | **`51.37 t`** (`7.11 / 51.37`) | `5m SSTO` + `RHF-75 MedLong` | `M15` Root `G` -> `M13` `240°` `G` | `100%` wet; enable CryoTanks ZBO immediately on dock *(tip tank currently Methalox)* | `~$35k` |
+| **15** | **`M16`** | Depot Arm C `120°` (All `Methalox`) | **`~87.0 t`** (`13.12 / 106.22`) | `5m SSTO` + `RHF-75 MedLong` | `M16` Root `G` -> `M13` `120°` `G` | Launch at **`~80%` Methalox** (`~68 t` CH4/Ox + `100%` MP); balances `M15` | `~$36k` |
 | **16** | **`M14`** | Depot Arm A `0°/+Y` (`LFO`) | **`~88.0 t`** (`17.07 / 131.67`) | `5m SSTO` + `RHF-75 MedLong` | `M14` Root `G` -> `M13` `0°` `G` | Launch at **`~60%` LFO** (`~64.3 t` LFO + `100%` `6.6 t` MP) — **16/16 Modules Docked!** | `~$36k` |
 
 ### Post-Assembly Commissioning & Optional Top-Off
