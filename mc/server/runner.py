@@ -36,7 +36,7 @@ CONTINUE_DEBOUNCE_S = 1.0
 HANDOVER_DEDUP_S = 3.0
 
 LOG_LINE_RE = re.compile(
-    r"^(?:\d{4}-\d{2}-\d{2}\s+)?(\d{2}:\d{2}:\d{2})\s+(DEBUG|INFO|SAFE|PROMPT|WARNING|WARN|ERROR|ABORT|CRITICAL|CRIT)\s+\[([^\]]+)\]\s*(.*)$"
+    r"^(?:\d{4}-\d{2}-\d{2}\s+)?(\d{2}:\d{2}:\d{2})(?:[.,]\d{1,6})?\s+(DEBUG|INFO|SAFE|PROMPT|WARNING|WARN|ERROR|ABORT|CRITICAL|CRIT)\s+\[([^\]]+)\]\s*(.*)$"
 )
 CONSOLE_LOG_RE = re.compile(
     r"^\d{2}:\d{2}:\d{2}\s+(DEBUG|INFO|SAFE|PROMPT|WARNING|WARN|ERROR|ABORT|CRITICAL|CRIT)\s+"

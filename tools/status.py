@@ -108,7 +108,7 @@ KEY_BIOME_EXPERIMENTS: tuple[tuple[str, tuple[str, ...], bool], ...] = (
 )
 
 
-_DEBUG_LINE_RE = re.compile(r"^(?:\d{4}-\d{2}-\d{2}\s+)?\d{2}:\d{2}:\d{2}\s+DEBUG\b")
+_DEBUG_LINE_RE = re.compile(r"^(?:\d{4}-\d{2}-\d{2}\s+)?\d{2}:\d{2}:\d{2}(?:[.,]\d{1,6})?\s+DEBUG\b")
 
 
 def _filter_event_lines(lines: list[str]) -> list[str]:

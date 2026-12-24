@@ -750,7 +750,7 @@ class Craft:
         landing_engines: int = 2,
         use_flaps: bool = True,
         touchdown_speed: float = 1.5,
-        leg_deploy_alt_m: float = 250.0,
+        leg_deploy_alt_m: float = 320.0,
     ) -> Outcome:
         """Fly an autonomous Grasshopper suborbital booster hop from the pad to `pad` via `fsw/pdg.py`."""
         return _hop_booster_to_pad(
@@ -772,7 +772,7 @@ class Craft:
         landing_engines: int = 2,
         entry_mode: str = "tail_first",
         touchdown_speed: float = 1.5,
-        leg_deploy_alt_m: float = 250.0,
+        leg_deploy_alt_m: float = 320.0,
     ) -> Outcome:
         """Fly atmospheric booster descent and propulsive KSC pad landing via `fsw/pdg.py`."""
         return _land_booster_at_pad(

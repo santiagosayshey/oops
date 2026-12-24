@@ -184,7 +184,10 @@ def setup_logging(mission_name: str, verbose: bool = False) -> tuple[OopsLogger,
     file_handler = logging.FileHandler(log_path, mode="w", encoding="utf-8")
     file_handler.setLevel(logging.DEBUG)
     file_handler.setFormatter(
-        logging.Formatter("%(asctime)s %(levelname)-6s [%(name)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+        logging.Formatter(
+            "%(asctime)s.%(msecs)03d %(levelname)-6s [%(name)s] %(message)s",
+            datefmt="%Y-%m-%d %H:%M:%S",
+        )
     )
     root.addHandler(file_handler)
 

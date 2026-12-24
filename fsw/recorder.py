@@ -386,6 +386,16 @@ class FlightRecorder:
 
         ut = _safe_float(lambda: float(ctx.sc.ut), -1.0)
 
+        # 1-RPC early-out: inside the minimum UT spacing on an unchanged phase, skip every vessel/orbit/flight RPC.
+        if (
+            not force
+            and ut >= 0.0
+            and self._last_sample_ut is not None
+            and phase_str == self._last_phase
+            and 0.0 <= (ut - self._last_sample_ut) < self.min_dt_ut
+        ):
+            return False
+
         try:
             v = ctx.vessel
         except Exception:

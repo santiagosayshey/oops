@@ -15,6 +15,12 @@ SUICIDE_TRIGGER_FRAC = 0.72
 AIM_ALT_M = 25.0
 AIM_DESCENT_MS = 1.5
 TERMINAL_MAX_TILT_DEG = 10.0
+_PEN_CLEARANCE = 1e8
+_PEN_SATURATION = 1e6
+_PEN_CLIMB = 5e4
+_PEN_HEADROOM = 1e4
+_ANTI_CLIMB_V_UP_MS = 0.25
+_STOP_FLOOR_SPEED_FRAC = 0.92
 
 
 # ---------------------------------------------------------------------------
@@ -249,24 +255,59 @@ def predict_ballistic_impact(
 # ---------------------------------------------------------------------------
 
 
-def adaptive_pdg_limits(max_accel: float, g_mag: float) -> tuple[float, float, float]:
+def adaptive_pdg_limits(
+    max_accel: float,
+    g_mag: float,
+    *,
+    net_reserve_frac: float | None = None,
+) -> tuple[float, float, float]:
     """Return `(a0_limit_frac, a1_limit_frac, suicide_trigger_frac)` scaled for body TWR.
 
     Sizes nominal ZEM/ZEV braking at ~72-76% throttle (reserving ~24-28% peak headroom up
     to 0.95+ for slope/perturbation recovery) while lifting low-TWR (`<= 2.2`) limits to
-    86-90% so net deceleration (`a_max - g`) remains crisp.
+    86-90% so net deceleration (`a_max - g`) remains crisp. When `net_reserve_frac` is given
+    (atmospheric boosters pass `0.35`), `suicide_trigger_frac` is additionally capped so the
+    trigger spends at most `1 - net_reserve_frac` of the *net* deceleration `a_max - g`;
+    the default `None` keeps exact airless behavior.
     """
     twr = max_accel / max(1e-6, g_mag)
     if twr <= 2.2:
-        return (0.90, 0.86, 0.85)
-    if twr <= 3.0:
+        limits = (0.90, 0.86, 0.85)
+    elif twr <= 3.0:
         frac = (twr - 2.2) / 0.8
-        return (
+        limits = (
             0.90 - (0.90 - PDG_ACCEL_LIMIT_FRAC) * frac,
             0.86 - (0.86 - PDG_TERMINAL_LIMIT_FRAC) * frac,
             0.85 - (0.85 - SUICIDE_TRIGGER_FRAC) * frac,
         )
-    return (PDG_ACCEL_LIMIT_FRAC, PDG_TERMINAL_LIMIT_FRAC, SUICIDE_TRIGGER_FRAC)
+    else:
+        limits = (PDG_ACCEL_LIMIT_FRAC, PDG_TERMINAL_LIMIT_FRAC, SUICIDE_TRIGGER_FRAC)
+    if net_reserve_frac is None:
+        return limits
+    keep = max(0.0, min(1.0, 1.0 - float(net_reserve_frac)))
+    net_cap = (1.0 + keep * max(0.0, twr - 1.0)) / max(1.0, twr)
+    return (limits[0], limits[1], min(limits[2], net_cap))
+
+
+def vertical_pnr_time_s(h_m: float, v_down_ms: float, g_fall: float, a_net_max: float) -> float:
+    """Return seconds of further unpowered fall before a full-thrust vertical stop within `h_m` is impossible.
+
+    Solves `h - v*t - g_fall*t^2/2 = (v + g_fall*t)^2 / (2*a_net_max)` for `t >= 0`, where `v_down_ms`
+    is the current descent rate, `g_fall` the unpowered downward acceleration, and `a_net_max` the
+    net upward deceleration at 100% thrust. Returns `0.0` once the point of no return has passed.
+    """
+    a_net = max(1e-3, float(a_net_max))
+    g_f = max(0.0, float(g_fall))
+    v_dn = max(0.0, float(v_down_ms))
+    c_term = (v_dn * v_dn) / (2.0 * a_net) - float(h_m)
+    if c_term >= 0.0:
+        return 0.0
+    k = 1.0 + g_f / a_net
+    a_term = 0.5 * g_f * k
+    b_term = v_dn * k
+    if a_term <= 1e-9:
+        return -c_term / b_term if b_term > 1e-9 else math.inf
+    return (-b_term + math.sqrt(b_term * b_term - 4.0 * a_term * c_term)) / (2.0 * a_term)
 
 
 def pdg_eval(
@@ -321,6 +362,35 @@ def pdg_min_clearance(
     return min_clr
 
 
+def _tilt_clamped_mag(a: Vec3, u_up: Vec3, tan_max_tilt: float | None) -> float:
+    """Return acceleration magnitude after clamping lateral component to `a_up * tan(max_tilt)`."""
+    if tan_max_tilt is None:
+        return norm(a)
+    a_up = dot(a, u_up)
+    if a_up <= 0.0:
+        return norm(a)
+    a_h = norm(sub(a, scale(u_up, a_up)))
+    a_h_clamped = min(a_h, a_up * tan_max_tilt)
+    return math.hypot(a_up, a_h_clamped)
+
+
+def _clamp_accel_tilt(a: Vec3, u_up: Vec3, tan_max_tilt: float, max_accel: float | None = None) -> Vec3:
+    """Clamp horizontal acceleration to `a_up * tan(max_tilt)` (and thrust budget), preserving `a_up`."""
+    a_up = dot(a, u_up)
+    a_h_vec = sub(a, scale(u_up, a_up))
+    a_up_pos = max(0.0, a_up)
+    if max_accel is not None and max_accel > 0.0:
+        a_up_pos = min(a_up_pos, max_accel)
+        a_h_thr = math.sqrt(max(0.0, max_accel * max_accel - a_up_pos * a_up_pos))
+        a_h_lim = min(a_up_pos * tan_max_tilt, a_h_thr)
+    else:
+        a_h_lim = a_up_pos * tan_max_tilt
+    a_h_n = norm(a_h_vec)
+    if a_h_n > a_h_lim and a_h_n > 1e-6:
+        a_h_vec = scale(a_h_vec, a_h_lim / a_h_n)
+    return add(scale(u_up, a_up_pos), a_h_vec)
+
+
 def compute_pdg_command(
     r_bf: Vec3,
     v_bf: Vec3,
@@ -331,15 +401,22 @@ def compute_pdg_command(
     t_go_prev: float | None = None,
     *,
     drag_accel_bf: Vec3 = (0.0, 0.0, 0.0),
+    max_tilt_deg: float | None = None,
+    aim_alt_m: float = AIM_ALT_M,
+    horiz_lead_s: float = 0.0,
 ) -> tuple[Vec3, float, float]:
     """Compute Apollo/SpaceX ZEM/ZEV optimal powered descent command `(thrust_dir, throttle, t_go)`.
 
-    Minimizes propellant effort over `t_go > 0` subject to peak-acceleration headroom and radial
-    terrain-clearance protection using effective non-thrust acceleration `a_eff = g_vec + drag_accel_bf`.
-    Defaults `drag_accel_bf = (0, 0, 0)` for exact airless behavior.
+    Minimizes propellant effort over `t_go > 0` subject to peak-acceleration headroom, monotonic
+    descent (anti-climb when `v_up < 0`), and radial terrain-clearance protection using effective
+    non-thrust acceleration `a_eff = g_vec + drag_accel_bf`. When `max_tilt_deg` is provided, clamps
+    lateral thrust relative to vertical acceleration `a_up` so tilt clamping never inflates vertical
+    thrust. Defaults `drag_accel_bf = (0, 0, 0)`, `max_tilt_deg = None`, `aim_alt_m = AIM_ALT_M`, and
+    `horiz_lead_s = 0.0` for exact airless behavior.
     """
     has_drag = drag_accel_bf != (0.0, 0.0, 0.0)
     a_eff = add(g_vec, drag_accel_bf) if has_drag else g_vec
+    tan_max_tilt = math.tan(math.radians(max(0.0, float(max_tilt_deg)))) if max_tilt_deg is not None else None
 
     u_up = unit(r_aim_bf)
     r_aim_mag = norm(r_aim_bf)
@@ -348,28 +425,69 @@ def compute_pdg_command(
     dist_mag = norm(sub(r_aim_bf, r_bf))
 
     u_local = unit(r_bf)
+    v_up0 = dot(v_bf, u_local)
+    check_climb = v_up0 < 0.0 and (norm(r_bf) - r_aim_mag) > 3.0
     a0_lim_frac, a1_lim_frac, _ = adaptive_pdg_limits(max_accel, g_mag)
-    a0_limit = a0_lim_frac * max(0.1, max_accel)
-    a1_limit = a1_lim_frac * max(0.1, max_accel)
+    a_cap = max(0.1, max_accel)
+    a0_limit = a0_lim_frac * a_cap
+    a1_limit = a1_lim_frac * a_cap
     r_floor_m = min(norm(r_bf), r_aim_mag) - 3.0
 
     def score(t_go: float) -> float:
         a0, a1, _, dv_est = pdg_eval(r_bf, v_bf, r_aim_bf, v_aim_bf, a_eff, t_go)
-        a0_n = norm(a0)
-        a1_n = norm(a1)
+        a0_n = _tilt_clamped_mag(a0, u_local, tan_max_tilt)
+        a1_n = _tilt_clamped_mag(a1, u_local, tan_max_tilt)
+        # Strict penalty hierarchy: clearance floor (1e8) >> physical thrust saturation (1e6) >>
+        # downward initial thrust (2e5) >> interior dip-and-climb (5e4) >> single peak headroom
+        # overshoot (1e4), so the solver never dips/climbs merely to stay inside nominal headroom.
         pen = 0.0
-        if a0_n > a0_limit:
-            over = (a0_n - a0_limit) / max(0.1, a0_limit)
-            pen += 1e6 * (1.0 + over * over)
-        if a1_n > a1_limit:
-            over = (a1_n - a1_limit) / max(0.1, a1_limit)
-            pen += 1e6 * (1.0 + over * over)
+        for a_n in (a0_n, a1_n):
+            if a_n > a_cap:
+                over_sat = (a_n - a_cap) / a_cap
+                pen += _PEN_SATURATION * (1.0 + over_sat * over_sat)
+        over_a0 = (a0_n - a0_limit) / max(0.1, a0_limit) if a0_n <= a_cap and a0_n > a0_limit else 0.0
+        over_a1 = (a1_n - a1_limit) / max(0.1, a1_limit) if a1_n <= a_cap and a1_n > a1_limit else 0.0
+        over_hr = max(over_a0, over_a1)
+        if over_hr > 0.0:
+            pen += _PEN_HEADROOM * (1.0 + over_hr)
         # Disallow downward initial thrust (prevents wasteful dive-and-slam solutions).
         if dot(a0, u_local) < 0.0:
             pen += 2e5 * (1.0 + (-dot(a0, u_local)))
-        min_clr = pdg_min_clearance(r_bf, v_bf, a_eff, a0, a1, t_go, r_floor_m)
+        da = sub(a1, a0)
+        ga0 = add(a_eff, a0)
+        min_clr = 1e9
+        max_v_up = -1e9
+        for frac in (0.2, 0.4, 0.6, 0.8):
+            tau = frac * t_go
+            tau2 = tau * tau
+            pos = add(
+                add(r_bf, scale(v_bf, tau)),
+                add(scale(ga0, 0.5 * tau2), scale(da, (tau2 * tau) / (6.0 * t_go))),
+            )
+            pos_mag = norm(pos)
+            clr = pos_mag - r_floor_m
+            if clr < min_clr:
+                min_clr = clr
+            if check_climb:
+                vel = add(v_bf, add(scale(ga0, tau), scale(da, (0.5 * tau2) / t_go)))
+                v_up_tau = dot(vel, pos) / max(1.0, pos_mag)
+                if v_up_tau > max_v_up:
+                    max_v_up = v_up_tau
+        if check_climb:
+            tau9 = 0.9 * t_go
+            tau9_2 = tau9 * tau9
+            pos9 = add(
+                add(r_bf, scale(v_bf, tau9)),
+                add(scale(ga0, 0.5 * tau9_2), scale(da, (tau9_2 * tau9) / (6.0 * t_go))),
+            )
+            vel9 = add(v_bf, add(scale(ga0, tau9), scale(da, (0.5 * tau9_2) / t_go)))
+            v_up9 = dot(vel9, pos9) / max(1.0, norm(pos9))
+            if v_up9 > max_v_up:
+                max_v_up = v_up9
+            if max_v_up > _ANTI_CLIMB_V_UP_MS:
+                pen += _PEN_CLIMB * (1.0 + (max_v_up - _ANTI_CLIMB_V_UP_MS))
         if min_clr < 0.0:
-            pen += 5e5 * (1.0 + (-min_clr) * 0.1)
+            pen += _PEN_CLEARANCE * (1.0 + (-min_clr) * 0.1)
         return dv_est + pen
 
     # Dynamic search bounds for t_go.
@@ -391,7 +509,7 @@ def compute_pdg_command(
                 best_s = sc
                 best_t = tg
         # If local window had a penalty, fall back to full log-spaced scan.
-        if best_s >= 5e5:
+        if best_s >= _PEN_HEADROOM:
             t_go_prev = None
 
     if t_go_prev is None or t_go_prev <= 0.8:
@@ -435,13 +553,24 @@ def compute_pdg_command(
     t_go = 0.5 * (lo_s + hi_s)
 
     a0, _, _, _ = pdg_eval(r_bf, v_bf, r_aim_bf, v_aim_bf, a_eff, t_go)
+    if horiz_lead_s > 0.0:
+        lead_h = min(float(horiz_lead_s), 0.35 * max(0.0, t_go - 1.5))
+        t_h = max(3.2, t_go - lead_h)
+        a0_h, _, _, _ = pdg_eval(r_bf, v_bf, r_aim_bf, v_aim_bf, a_eff, t_h)
+        a0_up_only = dot(a0, u_local)
+        a0_horiz_lead = sub(a0_h, scale(u_local, dot(a0_h, u_local)))
+        a0 = add(scale(u_local, a0_up_only), a0_horiz_lead)
 
     # Hard vertical terrain-clearance protection when close to or below aim altitude.
     h_above_aim = norm(r_bf) - r_aim_mag
     v_up = dot(v_bf, u_local)
     a_up = dot(a0, u_local)
-    if h_above_aim < 40.0 and v_up < -1.0:
-        h_stop_avail = max(4.0, h_above_aim + AIM_ALT_M - 3.0)
+    h_stop_avail = max(4.0, h_above_aim + float(aim_alt_m) - 3.0)
+    # Same kinematic stop floor at any BRAKING altitude once descent rate nears the 100%-thrust stop limit.
+    g_stop = max(0.0, -dot(a_eff, u_local))
+    v_stop_max = math.sqrt(2.0 * max(0.3, max_accel - g_stop) * h_stop_avail)
+    near_stop_limit = -v_up > _STOP_FLOOR_SPEED_FRAC * v_stop_max
+    if v_up < -1.0 and (h_above_aim < 40.0 or near_stop_limit):
         a_up_need = g_mag + (v_up * v_up) / (2.0 * h_stop_avail)
         a_up_need = min(max_accel, a_up_need)
         if a_up < a_up_need:
@@ -460,12 +589,15 @@ def compute_pdg_command(
     if t_go < 2.2 and h_above_aim < 24.0 and norm(sub(v_bf, scale(u_local, v_up))) < 5.0:
         a_up_now = max(0.3 * g_mag, dot(a0, u_local))
         a_horiz_now = sub(a0, scale(u_local, dot(a0, u_local)))
-        max_tilt_deg = 8.0 + 17.0 * max(0.0, min(1.0, (t_go - 0.6) / 1.6))
-        a_h_lim = a_up_now * math.tan(math.radians(max_tilt_deg))
+        handoff_tilt_deg = 8.0 + 17.0 * max(0.0, min(1.0, (t_go - 0.6) / 1.6))
+        a_h_lim = a_up_now * math.tan(math.radians(handoff_tilt_deg))
         a_h_n = norm(a_horiz_now)
         if a_h_n > a_h_lim and a_h_n > 1e-6:
             a_horiz_now = scale(a_horiz_now, a_h_lim / a_h_n)
             a0 = add(scale(u_local, a_up_now), a_horiz_now)
+
+    if tan_max_tilt is not None:
+        a0 = _clamp_accel_tilt(a0, u_local, tan_max_tilt, max_accel=max_accel)
 
     a_mag = norm(a0)
     if a_mag <= 1e-4:
@@ -487,24 +619,40 @@ def should_start_braking(
     t_go_prev: float | None = None,
     *,
     drag_accel_bf: Vec3 = (0.0, 0.0, 0.0),
+    max_tilt_deg: float | None = None,
+    lead_time_s: float = 0.0,
+    net_reserve_frac: float | None = None,
+    pnr_guard_s: float | None = None,
 ) -> tuple[bool, Vec3, float, float, float | None]:
     """Evaluate suicide-burn ignition trigger during COAST.
 
     Returns `(ignite, cmd_dir_bf, throttle_preview, t_go_opt, t_imp_s)`.
-    Minimizes `a_peak(t_go) = max(||a(0)||, ||a(t_go)||)` over `t_go > 0` under
-    `a_eff = g_eff + drag_accel_bf`; ignites once minimum required peak thrust reaches the
-    suicide-burn band or ballistic time-to-impact reaches the burn-start margin.
+    Evaluates feasible peak thrust under the same gravity, drag, and optional `max_tilt_deg`
+    model used by `compute_pdg_command`, and aligns pre-ignition attitude and handoff `t_go`
+    with `compute_pdg_command` to eliminate any COAST -> BRAKING `t_go` cliff.
+
+    `lead_time_s > 0` tests ignition on the state propagated that far ahead under gravity + drag
+    (covering poll period and command latency), `net_reserve_frac` caps the trigger fraction via
+    `adaptive_pdg_limits`, and `pnr_guard_s` ignites whenever the vertical point of no return is
+    closer than that many seconds. All three default off for exact airless behavior; the returned
+    `cmd_dir_bf` / `t_go_opt` always describe the live (unpropagated) state.
     """
-    _ = t_go_prev
     g_eff = effective_gravity_bf(r_bf, v_bf, mu, omega_vec)
     has_drag = drag_accel_bf != (0.0, 0.0, 0.0)
     a_eff = add(g_eff, drag_accel_bf) if has_drag else g_eff
     g_mag = norm(g_eff)
+    r_live, v_live = r_bf, v_bf
+    lead = max(0.0, float(lead_time_s))
+    if lead > 0.0:
+        r_bf = add(add(r_live, scale(v_live, lead)), scale(a_eff, 0.5 * lead * lead))
+        v_bf = add(v_live, scale(a_eff, lead))
     v_mag = norm(v_bf)
     dist_mag = norm(sub(r_aim_bf, r_bf))
+    u_local = unit(r_bf)
+    tan_max_tilt = math.tan(math.radians(max(0.0, float(max_tilt_deg)))) if max_tilt_deg is not None else None
 
     # Find t_go that minimizes peak acceleration a_peak(t_go) = max(|a0|, |a1|)
-    # strictly over ABOVE-GROUND trajectories (never dipping below target altitude).
+    # strictly over above-ground, upward-thrust trajectories matching compute_pdg_command.
     r_aim_mag = norm(r_aim_bf)
     r_floor_m = min(norm(r_bf), r_aim_mag) - 2.0
     a_net = max(0.3, max_accel - g_mag)
@@ -514,11 +662,17 @@ def should_start_braking(
     log_hi = math.log(t_hi)
 
     def peak_score(tg: float) -> float:
-        a0, a1, a_peak, _ = pdg_eval(r_bf, v_bf, r_aim_bf, v_aim_bf, a_eff, tg)
+        a0, a1, _, _ = pdg_eval(r_bf, v_bf, r_aim_bf, v_aim_bf, a_eff, tg)
+        a0_n = _tilt_clamped_mag(a0, u_local, tan_max_tilt)
+        a1_n = _tilt_clamped_mag(a1, u_local, tan_max_tilt)
+        a_peak = a0_n if a0_n >= a1_n else a1_n
+        pen = 0.0
+        if dot(a0, u_local) < 0.0:
+            pen += 1e4 * (1.0 + (-dot(a0, u_local)))
         min_clr = pdg_min_clearance(r_bf, v_bf, a_eff, a0, a1, tg, r_floor_m)
         if min_clr < 0.0:
-            return a_peak + 1e4 * (1.0 + (-min_clr) * 0.1)
-        return a_peak
+            pen += 1e4 * (1.0 + (-min_clr) * 0.1)
+        return a_peak + pen
 
     best_t = t_lo
     best_sc = 1e12
@@ -550,22 +704,24 @@ def should_start_braking(
             fc = fd
             d_pt = lo_s + inv_phi * (hi_s - lo_s)
             fd = peak_score(d_pt)
-    t_go = 0.5 * (lo_s + hi_s)
-    best_a0, best_a1, best_peak, _ = pdg_eval(r_bf, v_bf, r_aim_bf, v_aim_bf, a_eff, t_go)
-    best_clr = pdg_min_clearance(r_bf, v_bf, a_eff, best_a0, best_a1, t_go, r_floor_m)
-    cmd_dir = unit(best_a0, fallback=unit(r_bf))
+    t_go_peak = 0.5 * (lo_s + hi_s)
+    best_a0, best_a1, _, _ = pdg_eval(r_bf, v_bf, r_aim_bf, v_aim_bf, a_eff, t_go_peak)
+    a0_best_n = _tilt_clamped_mag(best_a0, u_local, tan_max_tilt)
+    a1_best_n = _tilt_clamped_mag(best_a1, u_local, tan_max_tilt)
+    best_peak = a0_best_n if a0_best_n >= a1_best_n else a1_best_n
     thr_prev = max(0.0, min(1.0, best_peak / max(0.1, max_accel)))
 
-    v_inert = bf_to_inert_vel(r_bf, v_bf, omega_vec)
-    imp = predict_ballistic_impact(r_bf, v_inert, mu, r_aim_mag - AIM_ALT_M, omega_vec)
+    # Impact time, fallback, and point-of-no-return guards always use the live state.
+    u_live = unit(r_live)
+    v_inert = bf_to_inert_vel(r_live, v_live, omega_vec)
+    imp = predict_ballistic_impact(r_live, v_inert, mu, r_aim_mag - AIM_ALT_M, omega_vec)
     t_imp = imp[1] if imp is not None else None
 
-    u_local = unit(r_bf)
-    v_up = dot(v_bf, u_local)
-    h_above_tgt = norm(r_bf) - (r_aim_mag - AIM_ALT_M)
+    v_up = dot(v_live, u_live)
+    h_above_tgt = norm(r_live) - (r_aim_mag - AIM_ALT_M)
 
-    _, _, trig_frac = adaptive_pdg_limits(max_accel, g_mag)
-    g_stop = max(0.0, -dot(a_eff, u_local)) if has_drag else g_mag
+    _, _, trig_frac = adaptive_pdg_limits(max_accel, g_mag, net_reserve_frac=net_reserve_frac)
+    g_stop = max(0.0, -dot(a_eff, u_live)) if has_drag else g_mag
 
     ignite = False
     if best_peak >= trig_frac * max_accel:
@@ -574,8 +730,36 @@ def should_start_braking(
         ignite = True
     elif v_up < -1.0 and h_above_tgt <= max(40.0, 1.15 * (v_up * v_up) / max(0.3, 2.0 * (max_accel - g_stop))):
         ignite = True
+    elif pnr_guard_s is not None and v_up < -1.0:
+        t_pnr = vertical_pnr_time_s(h_above_tgt - 3.0, -v_up, g_stop, max(0.3, max_accel - g_stop))
+        if t_pnr <= float(pnr_guard_s):
+            ignite = True
 
-    _ = best_clr
+    r_bf, v_bf = r_live, v_live
+    u_local = u_live
+
+    # Align pre-ignition steering & handoff t_go directly with compute_pdg_command to prevent any t_go cliff.
+    if ignite or thr_prev >= 0.50:
+        cmd_dir, _, t_go = compute_pdg_command(
+            r_bf,
+            v_bf,
+            r_aim_bf,
+            v_aim_bf,
+            g_eff,
+            max_accel,
+            t_go_prev=t_go_prev,
+            drag_accel_bf=drag_accel_bf,
+            max_tilt_deg=max_tilt_deg,
+        )
+    else:
+        a0_dir = (
+            _clamp_accel_tilt(best_a0, u_local, tan_max_tilt, max_accel=max_accel)
+            if tan_max_tilt is not None
+            else best_a0
+        )
+        cmd_dir = unit(a0_dir, fallback=u_local)
+        t_go = t_go_peak
+
     return (ignite, cmd_dir, thr_prev, t_go, t_imp)
 
 
@@ -624,12 +808,41 @@ def alignment_gate(
     cmd_dir: Vec3,
     throttle: float,
     max_err_deg: float = 25.0,
+    *,
+    min_gimbal_throttle: float = 0.0,
+    u_up: Vec3 | None = None,
 ) -> tuple[float, float]:
-    """Return `(gated_throttle, err_deg)` applying cosine-squared alignment gating."""
-    cos_err = max(-1.0, min(1.0, dot(unit(cur_dir), unit(cmd_dir))))
+    """Return `(gated_throttle, err_deg)` with optional gimbal-recovery floor above horizon.
+
+    Default (`min_gimbal_throttle=0.0`) preserves exact cosine-squared airless gating and 0% cut
+    past `max_err_deg`. When `min_gimbal_throttle > 0.0`, smoothly tapers braking thrust with
+    attitude error down to `min_gimbal_throttle` whenever the nose is above horizon
+    (`dot(cur_dir, u_up) > 0`), cutting to 0% only if inverted (`pitch <= 0 deg`).
+    """
+    u_cur = unit(cur_dir)
+    u_cmd = unit(cmd_dir)
+    cos_err = max(-1.0, min(1.0, dot(u_cur, u_cmd)))
     err_deg = math.degrees(math.acos(cos_err))
     if throttle <= 0.0:
         return (0.0, err_deg)
-    if err_deg > max_err_deg:
+
+    gimbal_floor = max(0.0, min(1.0, float(min_gimbal_throttle)))
+    if gimbal_floor <= 0.0:
+        if err_deg > max_err_deg:
+            return (0.0, err_deg)
+        return (throttle * (cos_err * cos_err), err_deg)
+
+    # Cut thrust only if nose is inverted / at or below local horizon (pitch <= 0 deg).
+    if u_up is not None and dot(u_cur, unit(u_up)) <= 0.0:
         return (0.0, err_deg)
-    return (throttle * (cos_err * cos_err), err_deg)
+
+    knee_deg = min(10.0, max_err_deg)
+    if err_deg <= knee_deg:
+        return (throttle * cos_err, err_deg)
+    if err_deg >= max_err_deg:
+        return (gimbal_floor, err_deg)
+
+    span = max(1e-6, max_err_deg - knee_deg)
+    frac = (max_err_deg - err_deg) / span
+    tapered = throttle * math.cos(math.radians(knee_deg)) * frac
+    return (max(gimbal_floor, tapered), err_deg)
