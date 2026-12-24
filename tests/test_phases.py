@@ -2533,6 +2533,159 @@ class TestVerifyContract(unittest.TestCase):
             self.assertEqual(phases.verify_contract(craft), [])
         ev_disable.trigger.assert_not_called()
 
+    def test_verify_contract_ssto_cargo_allows_isolated_station_module_crossfeed(self) -> None:
+        contract = specs.MissionContract(
+            craft="SPH/Helios 2",
+            stages=(specs.HELIOS_2,),
+            crew=(0, 4),
+            body="Kerbin",
+        )
+        ev_on = MagicMock(gui_name="Disable Crossfeed", active=True)
+        ev_off = MagicMock(gui_name="Enable Crossfeed", active=True)
+
+        cockpit = _make_part("mk4cockpit-1")
+        drone = _make_part("mk4drone-1", parent=cockpit)
+        nose = _make_part(
+            "mk4nose-docking",
+            parent=cockpit,
+            modules=[SimpleNamespace(name="ModuleDockingNode", event_list=[ev_off])],
+            crossfeed=False,
+        )
+        cargo_bay = _make_part("mk4cargo-1", parent=drone)
+        bay_port_locked = _make_part(
+            "dockingPortLarge",
+            title="Helios 2 Bay Sr.",
+            parent=cargo_bay,
+            modules=[SimpleNamespace(name="ModuleDockingNode", event_list=[ev_off])],
+            crossfeed=False,
+        )
+        # Carried Olympus module ports with crossfeed=True attached behind bay_port_locked.
+        m04_inboard = _make_part(
+            "truss-octo-docking-25",
+            title="M04 O25",
+            parent=bay_port_locked,
+            modules=[SimpleNamespace(name="ModuleDockingNode", event_list=[ev_on])],
+            crossfeed=True,
+        )
+        m04_outboard = _make_part(
+            "truss-octo-docking-octo",
+            title="M04 Octo",
+            parent=m04_inboard,
+            modules=[SimpleNamespace(name="ModuleDockingNode", event_list=[ev_on])],
+            crossfeed=True,
+        )
+        eng = _make_engine("nfa-multimodal-25-2", stage=1)
+        chute = _make_part("oops-prs-radial-2")
+
+        # 1. Heavy M09/M10 (39.56 t) + 4 crew (254.94 t) with internal cargo crossfeed -> PAD GO.
+        craft_go, _, _ = _make_craft(
+            situation="pre_launch",
+            parts=[cockpit, drone, nose, cargo_bay, bay_port_locked, m04_inboard, m04_outboard, chute],
+            engines=[eng],
+            docking_ports=[
+                SimpleNamespace(part=nose, state=SimpleNamespace(name="shielded")),
+                SimpleNamespace(part=bay_port_locked, state=SimpleNamespace(name="docked")),
+                SimpleNamespace(part=m04_inboard, state=SimpleNamespace(name="docked")),
+                SimpleNamespace(part=m04_outboard, state=SimpleNamespace(name="ready")),
+            ],
+            vessel_resources={"MonoPropellant": 1760.0, "ElectricCharge": 10350.0},
+            vessel_resources_max={"MonoPropellant": 1760.0, "ElectricCharge": 10350.0},
+            mass_t=254.94,
+            crew_count=4,
+            pitch_deg=0.0,
+            current_stage=2,
+            contract=contract,
+        )
+        self.assertEqual(phases.verify_contract(craft_go), [])
+
+        # 2. If Helios 2's own bay bulkhead port has crossfeed ENABLED -> caught (NO-GO).
+        bay_port_open = _make_part(
+            "dockingPortLarge",
+            title="Helios 2 Bay Sr.",
+            parent=cargo_bay,
+            modules=[SimpleNamespace(name="ModuleDockingNode", event_list=[ev_on])],
+            crossfeed=True,
+        )
+        m04_on_open = _make_part(
+            "truss-octo-docking-25",
+            title="M04 O25",
+            parent=bay_port_open,
+            modules=[SimpleNamespace(name="ModuleDockingNode", event_list=[ev_on])],
+            crossfeed=True,
+        )
+        craft_bad, _, _ = _make_craft(
+            situation="pre_launch",
+            parts=[cockpit, drone, nose, cargo_bay, bay_port_open, m04_on_open, chute],
+            engines=[eng],
+            docking_ports=[
+                SimpleNamespace(part=nose, state=SimpleNamespace(name="shielded")),
+                SimpleNamespace(part=bay_port_open, state=SimpleNamespace(name="docked")),
+                SimpleNamespace(part=m04_on_open, state=SimpleNamespace(name="docked")),
+            ],
+            vessel_resources={"MonoPropellant": 1760.0, "ElectricCharge": 10350.0},
+            vessel_resources_max={"MonoPropellant": 1760.0, "ElectricCharge": 10350.0},
+            mass_t=228.3,
+            crew_count=0,
+            pitch_deg=0.0,
+            current_stage=2,
+            contract=contract,
+        )
+        issues = phases.verify_contract(craft_bad, abort_on_fail=False)
+        self.assertTrue(any("Helios 2 Bay Sr." in i for i in issues), issues)
+
+    def test_handover_until_present_and_require_pause(self) -> None:
+        h2_parts = [_make_part("mk4cockpit-1"), _make_part("mk4drone-1")]
+        m04_parts = [_make_part("truss-octo-drone-01")]
+        bay_dp = SimpleNamespace(state=SimpleNamespace(name="docked"), part=_make_part("dockingPortLarge"))
+        eng = _make_engine("nfa-multimodal-25-2", active=True)
+        craft, mission, ctx = _make_craft(
+            parts=[*h2_parts, *m04_parts],
+            engines=[eng],
+            docking_ports=[bay_dp],
+        )
+        calls = {"n": 0}
+
+        def _wait(_prompt: str, *, next_script: str | None = None) -> None:
+            calls["n"] += 1
+            if calls["n"] == 1:
+                # Undocked, but operator is still focused on solo M04 (Helios 2 missing!) -> must re-prompt.
+                ctx.vessel.parts.all = list(m04_parts)
+                ctx.vessel.parts.docking_ports = []
+            elif calls["n"] == 2:
+                # Switched back to solo Helios 2 with bay port ready -> exits cleanly.
+                bay_dp.state = SimpleNamespace(name="ready")
+                ctx.vessel.parts.all = list(h2_parts)
+                ctx.vessel.parts.docking_ports = [bay_dp]
+
+        mission.wait_for_player.side_effect = _wait
+        phases.handover(
+            mission,
+            craft,
+            safe=(specs.HELIOS_2,),
+            until_present=(specs.HELIOS_2,),
+            until_solo=True,
+            require_pause=True,
+            prompt="Undock payload and focus solo Helios 2.",
+        )
+        self.assertEqual(calls["n"], 2)
+        self.assertFalse(eng.active)
+
+        # require_pause=True still pauses once even if active vessel already looks solo.
+        craft_solo, mission_solo, _ = _make_craft(
+            parts=list(h2_parts),
+            docking_ports=[SimpleNamespace(state=SimpleNamespace(name="ready"), part=_make_part("dockingPortLarge"))],
+        )
+        phases.handover(
+            mission_solo,
+            craft_solo,
+            safe=(specs.HELIOS_2,),
+            until_present=(specs.HELIOS_2,),
+            until_solo=True,
+            require_pause=True,
+            prompt="Confirm cargo clear.",
+        )
+        mission_solo.wait_for_player.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

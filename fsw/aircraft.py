@@ -1894,7 +1894,7 @@ def cruise_to_coords(
 
             if use_airbrakes and sit == "flying":
                 if fl.surface_altitude > 100.0:
-                    high_alt = (fl.mean_altitude > cmd_alt_m + 200.0) and (fl.speed >= speed_ms - 15.0)
+                    high_alt = (fl.mean_altitude > cmd_alt_m + 200.0) and (fl.speed >= speed_ms + 5.0)
                     high_spd = fl.speed > speed_ms + 15.0
                     if not airbrakes_deployed and (high_alt or high_spd):
                         if _set_airbrakes(v, True) > 0:
@@ -1908,7 +1908,7 @@ def cruise_to_coords(
                             )
                     elif airbrakes_deployed and (
                         (fl.mean_altitude <= cmd_alt_m + 100.0 and fl.speed <= speed_ms + 10.0)
-                        or fl.speed < speed_ms - 20.0
+                        or fl.speed < speed_ms - 2.0
                     ):
                         _set_airbrakes(v, False)
                         airbrakes_deployed = False

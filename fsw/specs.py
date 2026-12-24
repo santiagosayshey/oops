@@ -681,8 +681,8 @@ HELIOS_2 = StageSpec(
     engine_part="nfa-multimodal-25-2",
     marker_parts=("mk4drone-1", "mk4cockpit-1", "mk4nose-docking", "nfa-multimodal-25-2"),
     deploy_parent_parts=("mk4servicebay-1",),
-    wet_mass_t=214.220,
-    dry_mass_t=87.380,
+    wet_mass_t=215.000,
+    dry_mass_t=88.160,
     launch=LaunchCapable(max_payload_t=40.0, min_payload_t=0.0, fairing_alt_km=None, hold_down_s=0),
     docking=DockingCapable(port_part="mk4nose-docking", shielded=True, has_rcs=True),
     reentry=ReentryCapable(

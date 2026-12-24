@@ -494,6 +494,30 @@ def _docking_port_crossfeed_enabled(dp) -> bool:
     return getattr(part, "crossfeed", False) is True
 
 
+def _part_identity(part) -> int:
+    """Return a stable integer identity for a live kRPC or mock Part."""
+    obj_id = getattr(part, "_object_id", None)
+    return int(obj_id) if isinstance(obj_id, int) and not isinstance(obj_id, bool) else id(part)
+
+
+def _is_behind_isolated_port(dp, isolated_port_ids: set[int]) -> bool:
+    """Return True if docking port `dp` sits downstream of a crossfeed-disabled carrier port."""
+    if not isolated_port_ids:
+        return False
+    part = getattr(dp, "part", None)
+    anc = getattr(part, "parent", None)
+    seen: set[int] = set()
+    while anc is not None:
+        anc_id = _part_identity(anc)
+        if anc_id in seen:
+            break
+        seen.add(anc_id)
+        if anc_id in isolated_port_ids:
+            return True
+        anc = getattr(anc, "parent", None)
+    return False
+
+
 def _finite_positive(val: object) -> float:
     if isinstance(val, (int, float)) and not isinstance(val, bool):
         fval = float(val)
@@ -782,10 +806,22 @@ def verify_contract(
         st.docking is not None and not st.docking.allow_crossfeed for st in contract.stages
     )
     if forbids_crossfeed:
+        all_dps = list(getattr(v.parts, "docking_ports", ()) or ())
+        # Generic SSTO cargo contracts (without declared payload stages) allow carried station
+        # modules to retain internal crossfeed when isolated behind a crossfeed-disabled bay port.
+        isolated_port_ids: set[int] = (
+            {
+                _part_identity(dp.part)
+                for dp in all_dps
+                if getattr(dp, "part", None) is not None and not _docking_port_crossfeed_enabled(dp)
+            }
+            if (is_ssto and not contract.payload_stages)
+            else set()
+        )
         cf_ports = [
             getattr(dp.part, "title", None) or getattr(dp.part, "name", "docking port")
-            for dp in (getattr(v.parts, "docking_ports", ()) or ())
-            if _docking_port_crossfeed_enabled(dp)
+            for dp in all_dps
+            if _docking_port_crossfeed_enabled(dp) and not _is_behind_isolated_port(dp, isolated_port_ids)
         ]
         if cf_ports:
             issues.append(
@@ -1923,14 +1959,17 @@ def handover(
     prompt: str,
     safe: StageSpec | Sequence[StageSpec] = (),
     until_absent: StageSpec | Sequence[StageSpec] = (),
+    until_present: StageSpec | Sequence[StageSpec] = (),
     until_solo: bool = False,
+    require_pause: bool = False,
     next_script: str | None = None,
 ) -> None:
     """Safe specified stages, disarm MechJeb, and pause until operator handover (re-validating postconditions)."""
     safe_list = _as_stages(safe)
     absent_list = _as_stages(until_absent)
+    present_list = _as_stages(until_present)
 
-    if not absent_list and not until_solo:
+    if not absent_list and not present_list and not until_solo:
         safe_stages(craft, safe_list)
         mission.disarm_all()
         mission.wait_for_player(prompt, next_script=next_script)
@@ -1939,14 +1978,18 @@ def handover(
     def _needs_wait() -> bool:
         if any(is_stage_attached(craft, st) for st in absent_list):
             return True
+        if any(not is_stage_attached(craft, st) for st in present_list):
+            return True
         if until_solo and not is_solo(craft):
             return True
         return False
 
-    while _needs_wait():
+    paused = False
+    while (require_pause and not paused) or _needs_wait():
         safe_stages(craft, safe_list)
         mission.disarm_all()
         mission.wait_for_player(prompt, next_script=next_script)
+        paused = True
         if mission.dry_run:
             break
 
