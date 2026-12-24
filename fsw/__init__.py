@@ -16,7 +16,16 @@ from .aircraft import (
     takeoff_runway,
 )
 from .ascent import AscentConfig, launch_to_orbit, suborbital_hop
-from .bodies import BODIES, BodySpec, body_spec, safe_warp_altitude_km
+from .bodies import BODIES, KSC_LANDING_ZONES, BodySpec, LandingPad, body_spec, safe_warp_altitude_km
+from .booster import (
+    deploy_landing_legs,
+    hop_booster_to_pad,
+    land_booster_at_pad,
+    measure_com_to_feet_m,
+    resolve_landing_pad,
+    select_landing_engines,
+    set_flaps,
+)
 from .connection import FlightContext, connect, stage_dv_ms
 from .craft import Craft
 from .fleet import HELIOS2_AUTH, HELIOS2_PID, Helios2, Spaceplane
@@ -39,7 +48,7 @@ from .maneuver import (
 )
 from .mission import Mission, MissionAbort
 from .outcomes import BurnedOut, Failed, Ok, Outcome, ScienceResult, Tipped
-from . import phases, specs
+from . import booster, pdg, phases, specs
 from .payload import deploy_solar_and_antennas, start_fuel_cells, start_scansat_scanners, stow_solar_and_antennas
 from .phases import (
     approach,
@@ -124,6 +133,7 @@ from .specs import (
     PHOEBE_3,
     PHOEBE_3_ASCENT,
     PHOEBE_3_DESCENT,
+    PROMETHEUS_1,
     RecoverableCapable,
     ReentryCapable,
     SpaceplaneCapable,
@@ -193,7 +203,9 @@ __all__ = [
     "KRONOS_1",
     "KRONOS_1_S1",
     "KRONOS_1_S2",
+    "KSC_LANDING_ZONES",
     "LanderCapable",
+    "LandingPad",
     "LaunchCapable",
     "M1_PAYLOAD_1",
     "M1_PAYLOAD_2",
@@ -209,6 +221,7 @@ __all__ = [
     "PHOEBE_3",
     "PHOEBE_3_ASCENT",
     "PHOEBE_3_DESCENT",
+    "PROMETHEUS_1",
     "PROMPT",
     "RUNWAY_GATES",
     "RecoverableCapable",
@@ -238,6 +251,7 @@ __all__ = [
     "autoland_runway",
     "beep",
     "body_spec",
+    "booster",
     "capture",
     "change_apoapsis",
     "change_inclination",
@@ -254,6 +268,7 @@ __all__ = [
     "cruise_to_coords",
     "deorbit",
     "deorbit_to_ksc",
+    "deploy_landing_legs",
     "deploy_solar_and_antennas",
     "deploy_stages",
     "disarm_aircraft",
@@ -266,10 +281,12 @@ __all__ = [
     "handover",
     "hold_warp",
     "hop",
+    "hop_booster_to_pad",
     "interplanetary_transfer_to",
     "is_solo",
     "is_stage_attached",
     "land",
+    "land_booster_at_pad",
     "land_on_body",
     "land_spaceplane_at_ksc",
     "launch_to_orbit",
@@ -277,7 +294,9 @@ __all__ = [
     "lock_sas_retrograde",
     "match_orbit",
     "match_planes",
+    "measure_com_to_feet_m",
     "moon_return",
+    "pdg",
     "phases",
     "pick_flat_site",
     "play_jingle",
@@ -288,12 +307,15 @@ __all__ = [
     "reenter_and_land",
     "relative_state",
     "rendezvous_with_target",
+    "resolve_landing_pad",
     "resolve_stop_stage",
     "resonant_orbit",
     "run_science",
     "safe_stages",
     "safe_warp_altitude_km",
+    "select_landing_engines",
     "separate",
+    "set_flaps",
     "set_multimodal_engine_mode",
     "set_smart_ass",
     "setup_logging",

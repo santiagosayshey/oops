@@ -267,7 +267,7 @@ class TestSpecs(unittest.TestCase):
             "mod = importlib.util.module_from_spec(spec)\n"
             "sys.modules['fsw_specs_isolated'] = mod\n"
             "spec.loader.exec_module(mod)\n"
-            "assert len(mod.CANONICAL_STAGES) == 16\n"
+            "assert len(mod.CANONICAL_STAGES) == 17\n"
             "assert 'cryoengine-vesuvius-1' in mod.fleet_part_literals()\n"
         )
         res = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)

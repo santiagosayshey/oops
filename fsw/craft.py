@@ -14,6 +14,11 @@ from .aircraft import (
     takeoff_runway as _takeoff_runway,
 )
 from .ascent import AscentConfig, launch_to_orbit as _launch_to_orbit, suborbital_hop as _suborbital_hop
+from .bodies import LandingPad
+from .booster import (
+    hop_booster_to_pad as _hop_booster_to_pad,
+    land_booster_at_pad as _land_booster_at_pad,
+)
 from .connection import FlightContext, stage_dv_ms
 from .hopper import hop_to_target as _hop_to_target
 from .landing import airless_liftoff_to_orbit, land_on_body, pick_flat_site
@@ -733,6 +738,50 @@ class Craft:
             clearance_m=clearance_m,
             max_dv_ms=max_dv_ms,
             autowarp=autowarp,
+            wait_comms=True,
+        )
+
+    def hop_booster_to_pad(
+        self,
+        pad: LandingPad | str,
+        *,
+        apex_alt_m: float = 3500.0,
+        ascent_engines: int = 3,
+        landing_engines: int = 2,
+        use_flaps: bool = True,
+        touchdown_speed: float = 1.5,
+        leg_deploy_alt_m: float = 250.0,
+    ) -> Outcome:
+        """Fly an autonomous Grasshopper suborbital booster hop from the pad to `pad` via `fsw/pdg.py`."""
+        return _hop_booster_to_pad(
+            self.ctx,
+            pad,
+            apex_alt_m=apex_alt_m,
+            ascent_engines=ascent_engines,
+            landing_engines=landing_engines,
+            use_flaps=use_flaps,
+            touchdown_speed=touchdown_speed,
+            leg_deploy_alt_m=leg_deploy_alt_m,
+            wait_comms=True,
+        )
+
+    def land_booster_at_pad(
+        self,
+        pad: LandingPad | str,
+        *,
+        landing_engines: int = 2,
+        entry_mode: str = "tail_first",
+        touchdown_speed: float = 1.5,
+        leg_deploy_alt_m: float = 250.0,
+    ) -> Outcome:
+        """Fly atmospheric booster descent and propulsive KSC pad landing via `fsw/pdg.py`."""
+        return _land_booster_at_pad(
+            self.ctx,
+            pad,
+            landing_engines=landing_engines,
+            entry_mode=entry_mode,
+            touchdown_speed=touchdown_speed,
+            leg_deploy_alt_m=leg_deploy_alt_m,
             wait_comms=True,
         )
 

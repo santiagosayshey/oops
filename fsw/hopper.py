@@ -6,17 +6,61 @@ import math
 import time
 
 from .connection import FlightContext, stage_dv_ms
-from .geo import vector_great_circle_distance_m
 from .landing import wait_until_settled
 from .log import get_logger, play_jingle
 from .maneuver import clear_nodes, set_smart_ass
 from .outcomes import BurnedOut, Failed, Ok, Outcome, Tipped
+from .pdg import (
+    AIM_ALT_M as _AIM_ALT_M,
+    AIM_DESCENT_MS as _AIM_DESCENT_MS,
+    PDG_ACCEL_LIMIT_FRAC as _PDG_ACCEL_LIMIT_FRAC,
+    PDG_TERMINAL_LIMIT_FRAC as _PDG_TERMINAL_LIMIT_FRAC,
+    SUICIDE_TRIGGER_FRAC as _SUICIDE_TRIGGER_FRAC,
+    TERMINAL_MAX_TILT_DEG as _TERMINAL_MAX_TILT_DEG,
+    Vec3,
+    adaptive_pdg_limits as _adaptive_pdg_limits,
+    add as _add,
+    alignment_gate as _alignment_gate,
+    bf_to_inert_vel as _bf_to_inert_vel,
+    compute_pdg_command,
+    compute_terminal_command,
+    cross as _cross,
+    dot as _dot,
+    effective_gravity_bf as _effective_gravity_bf,
+    great_circle_distance_m as _great_circle_distance_m,
+    norm as _norm,
+    pdg_eval as _pdg_eval,
+    pdg_min_clearance as _pdg_min_clearance,
+    predict_ballistic_impact,
+    rk4_ballistic_impact as _rk4_ballistic_impact,
+    rotate_around_omega as _rotate_around_omega,
+    scale as _scale,
+    should_start_braking,
+    sub as _sub,
+    unit as _unit,
+)
 from .recorder import record_event, record_sample
 from . import warp
 
 log = get_logger("hopper")
 
-Vec3 = tuple[float, float, float]
+__all__ = [
+    "Vec3",
+    "minimum_energy_hop_dv",
+    "predict_ballistic_impact",
+    "compute_boost_guidance",
+    "compute_pdg_command",
+    "should_start_braking",
+    "compute_terminal_command",
+    "hop_to_target",
+    "_PDG_ACCEL_LIMIT_FRAC",
+    "_PDG_TERMINAL_LIMIT_FRAC",
+    "_SUICIDE_TRIGGER_FRAC",
+    "_TERMINAL_MAX_TILT_DEG",
+    "_rk4_ballistic_impact",
+    "_pdg_eval",
+    "_pdg_min_clearance",
+]
 
 # Control & safety constants
 _MIN_PITCH_DEG = 70.0
@@ -24,159 +68,12 @@ _MIN_BODY_TWR = 1.5
 _DV_SAFETY_FACTOR = 1.35
 _LOW_TWR_DV_SAFETY_FACTOR = 1.50
 _MIN_BOOST_THROTTLE = 0.08
-_PDG_ACCEL_LIMIT_FRAC = 0.76
-_PDG_TERMINAL_LIMIT_FRAC = 0.72
-_SUICIDE_TRIGGER_FRAC = 0.72
-_AIM_ALT_M = 25.0
-_AIM_DESCENT_MS = 1.5
-_TERMINAL_MAX_TILT_DEG = 10.0
 _LOOP_DT_S = 0.05
 
 
 # ---------------------------------------------------------------------------
-# Pure-Python 3D vector & coordinate helpers (zero external dependencies)
+# Airless Lambert Transfer Helpers
 # ---------------------------------------------------------------------------
-
-
-def _add(a: Vec3, b: Vec3) -> Vec3:
-    return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
-
-
-def _sub(a: Vec3, b: Vec3) -> Vec3:
-    return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
-
-
-def _scale(a: Vec3, s: float) -> Vec3:
-    return (a[0] * s, a[1] * s, a[2] * s)
-
-
-def _dot(a: Vec3, b: Vec3) -> float:
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-
-
-def _cross(a: Vec3, b: Vec3) -> Vec3:
-    return (
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    )
-
-
-def _norm(a: Vec3) -> float:
-    return math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
-
-
-def _unit(a: Vec3, fallback: Vec3 = (0.0, 1.0, 0.0)) -> Vec3:
-    n = _norm(a)
-    if n <= 1e-12:
-        return fallback
-    return (a[0] / n, a[1] / n, a[2] / n)
-
-
-def _rotate_around_omega(v: Vec3, omega_vec: Vec3, dt: float) -> Vec3:
-    """Rotate `v` by `exp([omega_vec]_x * dt)` using Rodrigues' formula.
-
-    In KSP's left-handed `body.reference_frame` (+X=0E, +Y=North, +Z=90E), a prograde
-    eastward-rotating body has `omega_vec = (0, -rotational_speed, 0)` so that
-    `v_inert = v_bf + cross(omega_vec, r_bf)` moves surface points eastward (+Z at +X).
-    Passing `+dt` maps a body-fixed point at `t=0` to its inertial position at `t=dt`;
-    passing `-dt` maps an inertial position at `t=dt` back into the body-fixed frame.
-    """
-    w = _norm(omega_vec)
-    if w <= 1e-12 or abs(dt) <= 1e-12:
-        return v
-    u = (omega_vec[0] / w, omega_vec[1] / w, omega_vec[2] / w)
-    theta = w * dt
-    c = math.cos(theta)
-    s = math.sin(theta)
-    uxv = _cross(u, v)
-    udotv = _dot(u, v)
-    k = udotv * (1.0 - c)
-    return (
-        v[0] * c + uxv[0] * s + u[0] * k,
-        v[1] * c + uxv[1] * s + u[1] * k,
-        v[2] * c + uxv[2] * s + u[2] * k,
-    )
-
-
-def _bf_to_inert_vel(r_bf: Vec3, v_bf: Vec3, omega_vec: Vec3) -> Vec3:
-    """Convert body-fixed velocity to instantaneous inertial velocity at `t = 0`."""
-    return _add(v_bf, _cross(omega_vec, r_bf))
-
-
-def _effective_gravity_bf(r_bf: Vec3, v_bf: Vec3, mu: float, omega_vec: Vec3) -> Vec3:
-    """Return total body-fixed gravitational + Coriolis + centrifugal acceleration vector."""
-    r = _norm(r_bf)
-    if r <= 1e-6:
-        return (0.0, 0.0, 0.0)
-    g_grav = _scale(r_bf, -mu / (r * r * r))
-    coriolis = _scale(_cross(omega_vec, v_bf), -2.0)
-    centrifugal = _scale(_cross(omega_vec, _cross(omega_vec, r_bf)), -1.0)
-    return _add(_add(g_grav, coriolis), centrifugal)
-
-
-def _great_circle_distance_m(r1: Vec3, r2: Vec3, radius_m: float) -> float:
-    """Return great-circle surface arc distance (m) between two position vectors on `radius_m`."""
-    return vector_great_circle_distance_m(r1, r2, radius_m)
-
-
-def _rk4_ballistic_impact(
-    r_inert: Vec3,
-    v_inert: Vec3,
-    mu: float,
-    target_radius_m: float,
-    omega_vec: Vec3,
-    max_time_s: float = 3600.0,
-) -> tuple[Vec3, float] | None:
-    """Fallback RK4 ballistic impact predictor for near-radial or parabolic states."""
-    r = r_inert
-    v = v_inert
-    t = 0.0
-    dt = 1.0
-    prev_r = r
-    prev_t = 0.0
-
-    def accel(pos: Vec3) -> Vec3:
-        rm = _norm(pos)
-        return _scale(pos, -mu / max(1.0, rm * rm * rm))
-
-    while t < max_time_s:
-        rm = _norm(r)
-        vr = _dot(r, v) / max(1.0, rm)
-        if rm <= target_radius_m and vr <= 0.0:
-            if t <= 0.0:
-                return (_rotate_around_omega(r, omega_vec, 0.0), 0.0)
-            r0_m = _norm(prev_r)
-            frac = max(0.0, min(1.0, (r0_m - target_radius_m) / max(1e-6, r0_m - rm)))
-            t_imp = prev_t + frac * (t - prev_t)
-            r_imp = _add(prev_r, _scale(_sub(r, prev_r), frac))
-            return (_rotate_around_omega(r_imp, omega_vec, -t_imp), t_imp)
-
-        # Adaptive step size: smaller near target altitude
-        h_rem = abs(rm - target_radius_m)
-        dt = max(0.25, min(5.0, 0.2 * h_rem / max(10.0, _norm(v))))
-        prev_r = r
-        prev_t = t
-
-        k1_r = v
-        k1_v = accel(r)
-        r2 = _add(r, _scale(k1_r, 0.5 * dt))
-        v2 = _add(v, _scale(k1_v, 0.5 * dt))
-        k2_r = v2
-        k2_v = accel(r2)
-        r3 = _add(r, _scale(k2_r, 0.5 * dt))
-        v3 = _add(v, _scale(k2_v, 0.5 * dt))
-        k3_r = v3
-        k3_v = accel(r3)
-        r4 = _add(r, _scale(k3_r, dt))
-        v4 = _add(v, _scale(k3_v, dt))
-        k4_r = v4
-        k4_v = accel(r4)
-
-        r = _add(r, _scale(_add(_add(k1_r, _scale(_add(k2_r, k3_r), 2.0)), k4_r), dt / 6.0))
-        v = _add(v, _scale(_add(_add(k1_v, _scale(_add(k2_v, k3_v), 2.0)), k4_v), dt / 6.0))
-        t += dt
-    return None
 
 
 def _lambert_conic(
@@ -318,7 +215,6 @@ def _optimal_hop_lambert(
     v1_inert = _bf_to_inert_vel(r1_bf, v1_bf, omega_vec)
     min_ap_r = _min_hop_apoapsis_radius(r1_mag, r2_mag, chord_m, r_terrain_peak)
 
-    # Depressed candidates (low-TWR gravity-loss reduction) + lofted candidates (ridge clearance).
     candidates: list[tuple[float, bool]] = [
         (0.0, False),
         (0.12, False),
@@ -329,7 +225,6 @@ def _optimal_hop_lambert(
         (0.72, False),
     ]
     if r_terrain_peak > 0.0:
-        # Add lofted branch ratios (a = a_min / (1 - u_loft * c/s), plus high-loft ratios for tall walls).
         candidates.extend(
             (
                 (0.15, True),
@@ -351,7 +246,6 @@ def _optimal_hop_lambert(
 
     for u_val, lofted in candidates:
         if lofted:
-            # For steep lofting over tall ridges on short hops, scale `a` directly above `a_min`.
             ratio = 1.0 / max(0.04, 1.0 - u_val * max(c_over_s, 0.25))
         else:
             ratio = 1.0 / max(0.05, 1.0 - u_val * c_over_s)
@@ -372,8 +266,6 @@ def _optimal_hop_lambert(
             fallback_v1 = v_req
             fallback_t = t_flt
 
-        # Enforce terrain-peak apoapsis clearance on all candidates when r_terrain_peak > 0,
-        # and on all depressed candidates unconditionally.
         if r_terrain_peak > 0.0 or u_val > 0.0:
             if r_ap < min_ap_r:
                 continue
@@ -384,7 +276,6 @@ def _optimal_hop_lambert(
             if v_req_up < 0.26 * v_req_mag:
                 continue
 
-        # Estimate total finite-burn launch + braking time (proportional to total dV).
         dv_launch = _sub(v_req, v1_inert)
         t_boost = _finite_burn_time(dv_launch, g1_vec, max_accel)
 
@@ -406,28 +297,8 @@ def _optimal_hop_lambert(
     return best_v1, best_t
 
 
-def _adaptive_pdg_limits(max_accel: float, g_mag: float) -> tuple[float, float, float]:
-    """Return `(a0_limit_frac, a1_limit_frac, suicide_trigger_frac)` scaled for body TWR.
-
-    Sizes nominal ZEM/ZEV braking at ~72-76% throttle (reserving ~24-28% peak headroom up
-    to 0.95+ for slope/perturbation recovery) while lifting low-TWR (`<= 2.2`) limits to
-    86-90% so net deceleration (`a_max - g`) remains crisp.
-    """
-    twr = max_accel / max(1e-6, g_mag)
-    if twr <= 2.2:
-        return (0.90, 0.86, 0.85)
-    if twr <= 3.0:
-        frac = (twr - 2.2) / 0.8
-        return (
-            0.90 - (0.90 - _PDG_ACCEL_LIMIT_FRAC) * frac,
-            0.86 - (0.86 - _PDG_TERMINAL_LIMIT_FRAC) * frac,
-            0.85 - (0.85 - _SUICIDE_TRIGGER_FRAC) * frac,
-        )
-    return (_PDG_ACCEL_LIMIT_FRAC, _PDG_TERMINAL_LIMIT_FRAC, _SUICIDE_TRIGGER_FRAC)
-
-
 # ---------------------------------------------------------------------------
-# Public Pure-Python Guidance Core (offline-testable without kRPC)
+# Public Airless Hop Guidance Functions
 # ---------------------------------------------------------------------------
 
 
@@ -439,77 +310,6 @@ def minimum_energy_hop_dv(radius_m: float, mu: float, dist_m: float) -> float:
     v_circ = math.sqrt(mu / radius_m)
     sin_phi = math.sin(phi)
     return 2.0 * v_circ * math.sqrt((2.0 * sin_phi) / (1.0 + sin_phi))
-
-
-def predict_ballistic_impact(
-    r_inert: Vec3,
-    v_inert: Vec3,
-    mu: float,
-    target_radius_m: float,
-    omega_vec: Vec3,
-) -> tuple[Vec3, float] | None:
-    """Predict suborbital ballistic impact `(r_imp_bf, t_imp_s)` on a rotating sphere of `target_radius_m`.
-
-    Uses exact Keplerian conic intersection with Lagrange `f, g` propagation (with RK4 fallback
-    for near-vertical radial states), rotating the inertial impact position into the body-fixed
-    frame at `t = t_imp_s`. Returns `None` if the trajectory never crosses `target_radius_m` descending.
-    """
-    r_mag = _norm(r_inert)
-    v_mag = _norm(v_inert)
-    if r_mag <= 1e-3 or mu <= 0.0:
-        return None
-
-    rdotv = _dot(r_inert, v_inert)
-    if r_mag <= target_radius_m and rdotv <= 0.0:
-        return (r_inert, 0.0)
-
-    eps = 0.5 * v_mag * v_mag - mu / r_mag
-    if eps >= -1e-6:
-        if rdotv >= 0.0:
-            return None
-        return _rk4_ballistic_impact(r_inert, v_inert, mu, target_radius_m, omega_vec)
-
-    h_vec = _cross(r_inert, v_inert)
-    h_mag = _norm(h_vec)
-    a = -mu / (2.0 * eps)
-    # Eccentricity vector
-    e_vec = _scale(
-        _sub(_scale(r_inert, v_mag * v_mag - mu / r_mag), _scale(v_inert, rdotv)),
-        1.0 / mu,
-    )
-    e = _norm(e_vec)
-
-    if e >= 0.999999 or h_mag < 1e-3 * r_mag * max(1.0, v_mag):
-        return _rk4_ballistic_impact(r_inert, v_inert, mu, target_radius_m, omega_vec)
-
-    r_ap = a * (1.0 + e)
-    r_pe = a * (1.0 - e)
-    if r_ap < target_radius_m or r_pe > target_radius_m:
-        return None
-
-    sqrt_mu_a = math.sqrt(mu * a)
-    cos_e0 = max(-1.0, min(1.0, (1.0 - r_mag / a) / e))
-    sin_e0 = max(-1.0, min(1.0, rdotv / (e * sqrt_mu_a)))
-    e0 = math.atan2(sin_e0, cos_e0)
-    if e0 < 0.0:
-        e0 += 2.0 * math.pi
-
-    cos_e_imp = max(-1.0, min(1.0, (1.0 - target_radius_m / a) / e))
-    e_imp = 2.0 * math.pi - math.acos(cos_e_imp)
-    if e0 > e_imp + 1e-9:
-        return (r_inert, 0.0)
-
-    m0 = e0 - e * math.sin(e0)
-    m_imp = e_imp - e * math.sin(e_imp)
-    n = math.sqrt(mu / (a * a * a))
-    t_imp = max(0.0, (m_imp - m0) / n)
-
-    de = e_imp - e0
-    f = 1.0 - (a / r_mag) * (1.0 - math.cos(de))
-    g = t_imp - math.sqrt((a * a * a) / mu) * (de - math.sin(de))
-    r_imp_inert = _add(_scale(r_inert, f), _scale(v_inert, g))
-    r_imp_bf = _rotate_around_omega(r_imp_inert, omega_vec, -t_imp)
-    return (r_imp_bf, t_imp)
 
 
 def compute_boost_guidance(
@@ -534,7 +334,6 @@ def compute_boost_guidance(
     r_tgt_mag = _norm(r_tgt_bf)
     v_inert = _bf_to_inert_vel(r_bf, v_bf, omega_vec)
 
-    # Finite-TWR optimal rotating-target Lambert solution (depressed at low TWR, lofted over tall ridges).
     v_req_inert, _ = _optimal_hop_lambert(
         r_bf, v_bf, r_tgt_bf, mu, omega_vec, max_accel, r_terrain_peak=r_terrain_peak
     )
@@ -542,14 +341,12 @@ def compute_boost_guidance(
     dv_vec = _sub(v_req_inert, v_inert)
     dv_rem = _norm(dv_vec)
 
-    # Downrange tangent unit vector at target for overshoot / MECO detection.
     u_tgt = _unit(r_tgt_bf)
     chord_proj = _sub(r_tgt_bf, r_bf)
     chord_tang = _sub(chord_proj, _scale(u_tgt, _dot(chord_proj, u_tgt)))
     u_downrange = _unit(chord_tang, fallback=u_up)
     chord_len = max(1.0, _norm(chord_proj))
 
-    # Require apoapsis clearance before permitting early downrange-overshoot MECO when clearing a ridge.
     ap_clear = True
     if r_terrain_peak > 0.0:
         min_ap_r = _min_hop_apoapsis_radius(r_mag, r_tgt_mag, chord_len, r_terrain_peak)
@@ -567,8 +364,6 @@ def compute_boost_guidance(
     if dv_rem <= 0.30:
         return (_unit(dv_vec, fallback=u_up), 0.0, dv_rem)
 
-    # Exact finite-burn gravity-compensated boost steering:
-    # Solve |dv_vec - g_vec * t_b| = a_eff * t_b so vertical & horizontal velocities hit v_req together.
     g_vec = _scale(r_bf, -mu / (r_mag * r_mag * r_mag))
     g_mag = _norm(g_vec)
     a_eff = max(max_accel, 1.15 * g_mag)
@@ -576,17 +371,14 @@ def compute_boost_guidance(
     qb = 2.0 * _dot(dv_vec, g_vec)
     qc = -(dv_rem * dv_rem)
     t_b = (-qb + math.sqrt(max(0.0, qb * qb - 4.0 * qa * qc))) / max(1e-6, 2.0 * qa)
-    # Apply gravity lead during bulk boost; taper smoothly to pure dv_vec near MECO.
     lead_scale = min(1.0, dv_rem / max(5.0, 2.0 * g_mag))
     a_cmd = _sub(dv_vec, _scale(g_vec, t_b * lead_scale))
     cmd_dir = _unit(a_cmd, fallback=u_up)
 
-    # Keep thrust direction above local horizon while near surface so we never point downward.
     if _dot(cmd_dir, u_up) < 0.05 and dv_rem > 5.0:
         horiz = _sub(cmd_dir, _scale(u_up, _dot(cmd_dir, u_up)))
         cmd_dir = _unit(_add(_scale(_unit(horiz, fallback=u_downrange), 0.998), _scale(u_up, 0.06)))
 
-    # Smooth throttle taper in the final ~3-5% while keeping thrust strictly above gravity so MECO never stalls.
     min_thr = max(_MIN_BOOST_THROTTLE, min(0.85, 1.45 * g_mag / max(0.1, max_accel)))
     taper_dv = max(3.0, min(12.0, 0.8 * max(0.5, max_accel), 0.04 * max(20.0, _norm(v_req_inert))))
     if dv_rem < taper_dv:
@@ -595,341 +387,6 @@ def compute_boost_guidance(
         throttle = 1.0
 
     return (cmd_dir, throttle, dv_rem)
-
-
-def _pdg_eval(
-    r_bf: Vec3,
-    v_bf: Vec3,
-    r_aim_bf: Vec3,
-    v_aim_bf: Vec3,
-    g_vec: Vec3,
-    t_go: float,
-) -> tuple[Vec3, Vec3, float, float]:
-    """Return `(a0, a1, a_peak, dv_est)` for a linear ZEM/ZEV trajectory of duration `t_go`."""
-    inv_t = 1.0 / t_go
-    inv_t2 = inv_t * inv_t
-    # ZEM = r_aim - (r + v*t + 0.5*g*t^2)
-    zem = _sub(r_aim_bf, _add(_add(r_bf, _scale(v_bf, t_go)), _scale(g_vec, 0.5 * t_go * t_go)))
-    # ZEV = v_aim - (v + g*t)
-    zev = _sub(v_aim_bf, _add(v_bf, _scale(g_vec, t_go)))
-    a0 = _sub(_scale(zem, 6.0 * inv_t2), _scale(zev, 2.0 * inv_t))
-    a1 = _sub(_scale(zev, 4.0 * inv_t), _scale(zem, 6.0 * inv_t2))
-    a0_n = _norm(a0)
-    a1_n = _norm(a1)
-    a_peak = a0_n if a0_n >= a1_n else a1_n
-    # 3-point Simpson integration of ||a(tau)|| over [0, t_go] -> exact propellant dV proxy.
-    a_mid_n = _norm(_scale(_add(a0, a1), 0.5))
-    dv_est = (t_go / 6.0) * (a0_n + 4.0 * a_mid_n + a1_n)
-    return (a0, a1, a_peak, dv_est)
-
-
-def _pdg_min_clearance(
-    r_bf: Vec3,
-    v_bf: Vec3,
-    g_vec: Vec3,
-    a0: Vec3,
-    a1: Vec3,
-    t_go: float,
-    r_floor_m: float,
-) -> float:
-    """Return minimum radial clearance (m) above `r_floor_m` along the cubic ZEM/ZEV arc."""
-    da = _sub(a1, a0)
-    ga0 = _add(g_vec, a0)
-    min_clr = 1e9
-    for frac in (0.2, 0.4, 0.6, 0.8):
-        tau = frac * t_go
-        tau2 = tau * tau
-        pos = _add(
-            _add(r_bf, _scale(v_bf, tau)),
-            _add(_scale(ga0, 0.5 * tau2), _scale(da, (tau2 * tau) / (6.0 * t_go))),
-        )
-        clr = _norm(pos) - r_floor_m
-        if clr < min_clr:
-            min_clr = clr
-    return min_clr
-
-
-def compute_pdg_command(
-    r_bf: Vec3,
-    v_bf: Vec3,
-    r_aim_bf: Vec3,
-    v_aim_bf: Vec3,
-    g_vec: Vec3,
-    max_accel: float,
-    t_go_prev: float | None = None,
-) -> tuple[Vec3, float, float]:
-    """Compute Apollo/SpaceX ZEM/ZEV optimal powered descent command `(thrust_dir, throttle, t_go)`.
-
-    Minimizes quadratic control effort `integral ||a(t)||^2 dt` over `t_go > 0` subject to
-    peak-acceleration headroom `max(||a(0)||, ||a(t_go)||) <= 0.85 * max_accel` and radial
-    terrain-clearance protection so the cubic trajectory never dips below the aim altitude.
-    """
-    u_up = _unit(r_aim_bf)
-    r_aim_mag = _norm(r_aim_bf)
-    g_mag = _norm(g_vec)
-    v_mag = _norm(v_bf)
-    dist_mag = _norm(_sub(r_aim_bf, r_bf))
-
-    u_local = _unit(r_bf)
-    a0_lim_frac, a1_lim_frac, _ = _adaptive_pdg_limits(max_accel, g_mag)
-    a0_limit = a0_lim_frac * max(0.1, max_accel)
-    a1_limit = a1_lim_frac * max(0.1, max_accel)
-    r_floor_m = min(_norm(r_bf), r_aim_mag) - 3.0
-
-    def score(t_go: float) -> float:
-        a0, a1, _, dv_est = _pdg_eval(r_bf, v_bf, r_aim_bf, v_aim_bf, g_vec, t_go)
-        a0_n = _norm(a0)
-        a1_n = _norm(a1)
-        pen = 0.0
-        if a0_n > a0_limit:
-            over = (a0_n - a0_limit) / max(0.1, a0_limit)
-            pen += 1e6 * (1.0 + over * over)
-        if a1_n > a1_limit:
-            over = (a1_n - a1_limit) / max(0.1, a1_limit)
-            pen += 1e6 * (1.0 + over * over)
-        # Disallow downward initial thrust (prevents wasteful dive-and-slam solutions).
-        if _dot(a0, u_local) < 0.0:
-            pen += 2e5 * (1.0 + (-_dot(a0, u_local)))
-        min_clr = _pdg_min_clearance(r_bf, v_bf, g_vec, a0, a1, t_go, r_floor_m)
-        if min_clr < 0.0:
-            pen += 5e5 * (1.0 + (-min_clr) * 0.1)
-        return dv_est + pen
-
-    # Dynamic search bounds for t_go.
-    t_min = 0.6
-    a_net = max(0.3, max_accel - g_mag)
-    t_scale = max(25.0, 3.0 * v_mag / a_net + 2.5 * math.sqrt(max(1.0, dist_mag) / max(0.2, g_mag)))
-    t_max = min(600.0, max(80.0, t_scale))
-
-    if t_go_prev is not None and t_go_prev > 0.8:
-        lo_s = max(t_min, 0.55 * t_go_prev)
-        hi_s = min(t_max, max(lo_s + 4.0, 1.45 * t_go_prev))
-        n_grid = 20
-        best_t = lo_s
-        best_s = score(lo_s)
-        for i in range(1, n_grid + 1):
-            tg = lo_s + (hi_s - lo_s) * (i / n_grid)
-            sc = score(tg)
-            if sc < best_s:
-                best_s = sc
-                best_t = tg
-        # If local window had a penalty, fall back to full log-spaced scan.
-        if best_s >= 5e5:
-            t_go_prev = None
-
-    if t_go_prev is None or t_go_prev <= 0.8:
-        log_lo = math.log(t_min)
-        log_hi = math.log(t_max)
-        n_grid = 36
-        best_t = t_min
-        best_s = score(t_min)
-        for i in range(1, n_grid + 1):
-            tg = math.exp(log_lo + (log_hi - log_lo) * (i / n_grid))
-            sc = score(tg)
-            if sc < best_s:
-                best_s = sc
-                best_t = tg
-        lo_s = max(t_min, best_t * 0.72)
-        hi_s = min(t_max, best_t * 1.38)
-    else:
-        span = max(0.4, 0.12 * best_t)
-        lo_s = max(t_min, best_t - span)
-        hi_s = min(t_max, best_t + span)
-
-    # Golden-section refinement (14 iterations -> ~0.1% t_go precision).
-    inv_phi = 0.6180339887498949
-    c_pt = hi_s - inv_phi * (hi_s - lo_s)
-    d_pt = lo_s + inv_phi * (hi_s - lo_s)
-    fc = score(c_pt)
-    fd = score(d_pt)
-    for _ in range(14):
-        if fc < fd:
-            hi_s = d_pt
-            d_pt = c_pt
-            fd = fc
-            c_pt = hi_s - inv_phi * (hi_s - lo_s)
-            fc = score(c_pt)
-        else:
-            lo_s = c_pt
-            c_pt = d_pt
-            fc = fd
-            d_pt = lo_s + inv_phi * (hi_s - lo_s)
-            fd = score(d_pt)
-    t_go = 0.5 * (lo_s + hi_s)
-
-    a0, _, _, _ = _pdg_eval(r_bf, v_bf, r_aim_bf, v_aim_bf, g_vec, t_go)
-
-    # Hard vertical terrain-clearance protection when close to or below aim altitude.
-    h_above_aim = _norm(r_bf) - r_aim_mag
-    v_up = _dot(v_bf, u_local)
-    a_up = _dot(a0, u_local)
-    if h_above_aim < 40.0 and v_up < -1.0:
-        # Ensure vertical deceleration can arrest descent above ground.
-        h_stop_avail = max(4.0, h_above_aim + _AIM_ALT_M - 3.0)
-        a_up_need = g_mag + (v_up * v_up) / (2.0 * h_stop_avail)
-        a_up_need = min(max_accel, a_up_need)
-        if a_up < a_up_need:
-            a_horiz = _sub(a0, _scale(u_local, a_up))
-            a_h_cap = math.sqrt(max(0.0, max_accel * max_accel - a_up_need * a_up_need))
-            a_h_n = _norm(a_horiz)
-            if a_h_n > a_h_cap and a_h_n > 1e-6:
-                a_horiz = _scale(a_horiz, a_h_cap / a_h_n)
-            a0 = _add(_scale(u_local, a_up_need), a_horiz)
-    elif a_up < 0.05 * g_mag and h_above_aim < 150.0:
-        a_horiz = _sub(a0, _scale(u_local, a_up))
-        a0 = _add(_scale(u_local, 0.05 * g_mag), a_horiz)
-
-    # Straighten smoothly toward vertical in the final ~2.2 s before terminal handoff
-    # so the vessel never enters TERMINAL mid-slew with a sideways thrust kick.
-    if t_go < 2.2 and h_above_aim < 24.0 and _norm(_sub(v_bf, _scale(u_local, v_up))) < 5.0:
-        a_up_now = max(0.3 * g_mag, _dot(a0, u_local))
-        a_horiz_now = _sub(a0, _scale(u_local, _dot(a0, u_local)))
-        max_tilt_deg = 8.0 + 17.0 * max(0.0, min(1.0, (t_go - 0.6) / 1.6))
-        a_h_lim = a_up_now * math.tan(math.radians(max_tilt_deg))
-        a_h_n = _norm(a_horiz_now)
-        if a_h_n > a_h_lim and a_h_n > 1e-6:
-            a_horiz_now = _scale(a_horiz_now, a_h_lim / a_h_n)
-            a0 = _add(_scale(u_local, a_up_now), a_horiz_now)
-
-    a_mag = _norm(a0)
-    if a_mag <= 1e-4:
-        return (u_up, 0.0, t_go)
-
-    cmd_dir = _scale(a0, 1.0 / a_mag)
-    throttle = max(0.0, min(1.0, a_mag / max(0.1, max_accel)))
-    return (cmd_dir, throttle, t_go)
-
-
-def should_start_braking(
-    r_bf: Vec3,
-    v_bf: Vec3,
-    r_aim_bf: Vec3,
-    v_aim_bf: Vec3,
-    mu: float,
-    omega_vec: Vec3,
-    max_accel: float,
-    t_go_prev: float | None = None,
-) -> tuple[bool, Vec3, float, float, float | None]:
-    """Evaluate suicide-burn ignition trigger during COAST.
-
-    Returns `(ignite, cmd_dir_bf, throttle_preview, t_go_opt, t_imp_s)`.
-    Minimizes `a_peak(t_go) = max(||a(0)||, ||a(t_go)||)` over `t_go > 0`; ignites
-    once the minimum required peak thrust reaches the suicide-burn band (`>= 82%` max_accel)
-    or ballistic time-to-impact reaches the burn-start margin.
-    """
-    g_eff = _effective_gravity_bf(r_bf, v_bf, mu, omega_vec)
-    g_mag = _norm(g_eff)
-    v_mag = _norm(v_bf)
-    dist_mag = _norm(_sub(r_aim_bf, r_bf))
-
-    # Find t_go that minimizes peak acceleration a_peak(t_go) = max(|a0|, |a1|)
-    # strictly over ABOVE-GROUND trajectories (never dipping below target altitude).
-    r_aim_mag = _norm(r_aim_bf)
-    r_floor_m = min(_norm(r_bf), r_aim_mag) - 2.0
-    a_net = max(0.3, max_accel - g_mag)
-    t_lo = 1.0
-    t_hi = min(600.0, max(80.0, 3.0 * v_mag / a_net + 2.5 * math.sqrt(max(1.0, dist_mag) / max(0.2, g_mag))))
-    log_lo = math.log(t_lo)
-    log_hi = math.log(t_hi)
-
-    def peak_score(tg: float) -> float:
-        a0, a1, a_peak, _ = _pdg_eval(r_bf, v_bf, r_aim_bf, v_aim_bf, g_eff, tg)
-        min_clr = _pdg_min_clearance(r_bf, v_bf, g_eff, a0, a1, tg, r_floor_m)
-        if min_clr < 0.0:
-            return a_peak + 1e4 * (1.0 + (-min_clr) * 0.1)
-        return a_peak
-
-    best_t = t_lo
-    best_sc = 1e12
-    for i in range(36):
-        tg = math.exp(log_lo + (log_hi - log_lo) * (i / 35.0))
-        sc = peak_score(tg)
-        if sc < best_sc:
-            best_sc = sc
-            best_t = tg
-
-    # Refine around best_t with golden-section search.
-    lo_s = max(t_lo, best_t * 0.72)
-    hi_s = min(t_hi, best_t * 1.38)
-    inv_phi = 0.6180339887498949
-    c_pt = hi_s - inv_phi * (hi_s - lo_s)
-    d_pt = lo_s + inv_phi * (hi_s - lo_s)
-    fc = peak_score(c_pt)
-    fd = peak_score(d_pt)
-    for _ in range(12):
-        if fc < fd:
-            hi_s = d_pt
-            d_pt = c_pt
-            fd = fc
-            c_pt = hi_s - inv_phi * (hi_s - lo_s)
-            fc = peak_score(c_pt)
-        else:
-            lo_s = c_pt
-            c_pt = d_pt
-            fc = fd
-            d_pt = lo_s + inv_phi * (hi_s - lo_s)
-            fd = peak_score(d_pt)
-    t_go = 0.5 * (lo_s + hi_s)
-    best_a0, best_a1, best_peak, _ = _pdg_eval(r_bf, v_bf, r_aim_bf, v_aim_bf, g_eff, t_go)
-    best_clr = _pdg_min_clearance(r_bf, v_bf, g_eff, best_a0, best_a1, t_go, r_floor_m)
-    cmd_dir = _unit(best_a0, fallback=_unit(r_bf))
-    thr_prev = max(0.0, min(1.0, best_peak / max(0.1, max_accel)))
-
-    v_inert = _bf_to_inert_vel(r_bf, v_bf, omega_vec)
-    imp = predict_ballistic_impact(r_bf, v_inert, mu, r_aim_mag - _AIM_ALT_M, omega_vec)
-    t_imp = imp[1] if imp is not None else None
-
-    u_local = _unit(r_bf)
-    v_up = _dot(v_bf, u_local)
-    h_above_tgt = _norm(r_bf) - (r_aim_mag - _AIM_ALT_M)
-
-    _, _, trig_frac = _adaptive_pdg_limits(max_accel, g_mag)
-
-    ignite = False
-    if best_peak >= trig_frac * max_accel:
-        ignite = True
-    elif t_imp is not None and t_imp <= 4.0 and v_up < 0.0:
-        ignite = True
-    elif v_up < -1.0 and h_above_tgt <= max(40.0, 1.15 * (v_up * v_up) / max(0.3, 2.0 * (max_accel - g_mag))):
-        ignite = True
-
-    # Check unused best_clr variable cleanly
-    _ = best_clr
-    return (ignite, cmd_dir, thr_prev, t_go, t_imp)
-
-
-def compute_terminal_command(
-    radar_m: float,
-    v_up: float,
-    v_horiz_vec: Vec3,
-    u_up: Vec3,
-    g_mag: float,
-    max_accel: float,
-    touchdown_speed: float,
-) -> tuple[Vec3, float]:
-    """Compute final vertical flare & touchdown command `(thrust_dir, throttle)`.
-
-    Nulls residual horizontal velocity while capping tilt at `<= 10 deg` from vertical
-    so legs touch down square, tracking `v_up_cmd = -clamp(0.22 * radar_m, touchdown_speed, 3.5)`.
-    """
-    v_up_cmd = -max(touchdown_speed, min(3.5, 0.22 * max(0.0, radar_m)))
-    a_up = g_mag + 1.8 * (v_up_cmd - v_up)
-    a_up = max(0.15 * g_mag, min(max_accel, a_up))
-
-    a_horiz = _scale(v_horiz_vec, -1.6)
-    max_tilt_tan = math.tan(math.radians(_TERMINAL_MAX_TILT_DEG))
-    a_h_max = a_up * max_tilt_tan
-    a_h_n = _norm(a_horiz)
-    if a_h_n > a_h_max and a_h_n > 1e-9:
-        a_horiz = _scale(a_horiz, a_h_max / a_h_n)
-
-    a_vec = _add(_scale(u_up, a_up), a_horiz)
-    a_mag = _norm(a_vec)
-    if a_mag <= 1e-6:
-        return (u_up, 0.0)
-    cmd_dir = _scale(a_vec, 1.0 / a_mag)
-    throttle = max(0.0, min(1.0, a_mag / max(0.1, max_accel)))
-    return (cmd_dir, throttle)
 
 
 # ---------------------------------------------------------------------------
@@ -949,17 +406,6 @@ def _set_legs_deployed(vessel, deployed: bool) -> None:
                 leg.deployed = deployed
         except Exception:
             pass
-
-
-def _alignment_gate(cur_dir: Vec3, cmd_dir: Vec3, throttle: float, max_err_deg: float = 25.0) -> tuple[float, float]:
-    """Return `(gated_throttle, err_deg)` applying cosine alignment gating."""
-    cos_err = max(-1.0, min(1.0, _dot(_unit(cur_dir), _unit(cmd_dir))))
-    err_deg = math.degrees(math.acos(cos_err))
-    if throttle <= 0.0:
-        return (0.0, err_deg)
-    if err_deg > max_err_deg:
-        return (0.0, err_deg)
-    return (throttle * (cos_err * cos_err), err_deg)
 
 
 def _sample_track_terrain_peak(body, r_start: Vec3, r_tgt: Vec3, radius_m: float, n_samples: int = 20) -> float:
@@ -1039,11 +485,9 @@ def hop_to_target(
         log.info("Already within %.1f m of target (lat=%+.3f, lon=%+.3f) on %s.", dist_m, lat, lon, body.name)
         return Ok(detail=f"Already at target ({dist_m:.1f} m)")
 
-    # Sample intermediate terrain along the great-circle track to clear ridges and crater walls.
     r_terrain_peak = _sample_track_terrain_peak(body, r_start, r_tgt, radius_m, n_samples=20)
     peak_elev_m = r_terrain_peak - radius_m
 
-    # Measure vessel CoM-to-footpad offset while resting on surface so terminal flare targets true foot AGL.
     if v.situation.name == "landed":
         com_foot_m = max(0.0, min(15.0, float(v.flight(body_frame).surface_altitude)))
     else:
@@ -1090,7 +534,6 @@ def hop_to_target(
         ideal_dv,
     )
 
-    # Disarm MechJeb before engaging native kRPC AutoPilot inside the guarded try/finally block.
     try:
         ctx.mj.ascent_guidance.enabled = False
         ctx.mj.landing_guidance.abort_autoland()
@@ -1156,7 +599,6 @@ def hop_to_target(
                 rec_phase = "landing"
             record_sample(ctx, rec_phase, srf_frame=body_frame)
 
-            # Fail immediately if unexpected ground contact occurs during ballistic COAST.
             if phase == "COAST" and sit in ("landed", "splashed"):
                 v.control.throttle = 0.0
                 return Failed(
@@ -1166,7 +608,6 @@ def hop_to_target(
                     )
                 )
 
-            # Check touchdown during powered descent phases.
             if phase in ("BRAKING", "TERMINAL") and sit in ("landed", "splashed"):
                 v.control.throttle = 0.0
                 ap.engaged = False
@@ -1194,8 +635,6 @@ def hop_to_target(
             diag_extra = ""
 
             if phase == "CLIMB":
-                # Climb vertically off the pad; once clear of legs (foot_agl > 15 m), smoothly
-                # blend toward the boost azimuth so BOOST begins without a zero-throttle slew stall.
                 if foot_agl > 15.0:
                     blend = min(1.0, (foot_agl - 15.0) / max(10.0, clearance_m - 15.0))
                     boost_dir, _, _ = compute_boost_guidance(
@@ -1259,7 +698,6 @@ def hop_to_target(
                     record_event(ctx, "landing", "Hop Suicide Burn", srf_frame=body_frame)
                     continue
 
-                # Optional rails warp across long ballistic coasts once aligned and strictly above peak terrain + 1500 m.
                 can_warp = autowarp and getattr(ctx, "autowarp", True)
                 warp_floor_r = r_terrain_peak + 1500.0
                 if can_warp and not coast_warped and t_imp is not None and r_now_mag > warp_floor_r and err_deg < 12.0:
@@ -1330,7 +768,6 @@ def hop_to_target(
                 v.control.throttle = gated_thr
                 diag_extra = f"agl={foot_agl:.1f}m"
 
-            # Burnout guard whenever commanding active thrust.
             if v.control.throttle > 0.05 and float(v.thrust) < 0.1:
                 if dry_since is None:
                     dry_since = now
@@ -1339,7 +776,6 @@ def hop_to_target(
             else:
                 dry_since = None
 
-            # Structured logging: INFO only on slow cadence, DEBUG at 2 s.
             if (now - last_info) >= 15.0:
                 log.info(
                     "Hop [%s]: Radar %.0f m | Vspd %+.1f m/s | Hspd %.1f m/s | Err %.1f deg | %s",

@@ -224,3 +224,24 @@ def safe_warp_altitude_km(name: str, default_km: float = 100.0) -> float:
     """Return a body's recommended orbital altitude (km) cleanly above KSP's fast rails-warp floor."""
     spec = body_spec(name)
     return spec.safe_warp_km if spec is not None else float(default_km)
+
+
+@dataclass(frozen=True)
+class LandingPad:
+    """Surveyed surface landing pad coordinates and concrete deck elevation."""
+
+    name: str
+    body: str
+    lat: float
+    lon: float
+    deck_alt_m: float
+    inner_radius_m: float
+    apron_radius_m: float
+
+
+# Surveyed live via Vigilance 1 rover (Y33 D304); concrete decks sit ~2.62 m below body.surface_height().
+KSC_LANDING_ZONES: dict[str, LandingPad] = {
+    "lz_1": LandingPad("KSC LZ-1 (West)", "Kerbin", -0.006128, -74.706048, 69.12, 19.5, 36.0),
+    "lz_2": LandingPad("KSC LZ-2 (Middle)", "Kerbin", -0.005667, -74.630759, 68.36, 19.5, 36.0),
+    "lz_3": LandingPad("KSC LZ-3 (East)", "Kerbin", -0.007135, -74.561315, 68.18, 19.5, 36.0),
+}

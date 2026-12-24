@@ -453,13 +453,22 @@ def _print_active_vessel(conn, dv_to_km: float | None, deorbit_pe_km: float | No
     body = o.body
     mu = body.gravitational_parameter
     rad = body.equatorial_radius
-    alt_km = v.flight().mean_altitude / 1000.0
+    flt = v.flight()
+    alt_km = flt.mean_altitude / 1000.0
     ap_km = o.apoapsis_altitude / 1000.0
     pe_km = o.periapsis_altitude / 1000.0
     inc_deg = math.degrees(o.inclination)
 
     print(f"\n=== ACTIVE VESSEL: {v.name} ({v.situation.name} @ {body.name}) ===")
     print(f"  Orbit  : Alt {alt_km:.1f} km | Ap {ap_km:.1f} km x Pe {pe_km:.1f} km | Inc {inc_deg:.2f} deg | Period {o.period/60:.1f} min")
+    if v.situation.name in ("landed", "pre_launch", "splashed"):
+        terrain_m = body.surface_height(flt.latitude, flt.longitude)
+        deck_m = flt.mean_altitude - flt.surface_altitude
+        print(
+            f"  Surface: lat={flt.latitude:.6f}, lon={flt.longitude:.6f} | "
+            f"ASL {flt.mean_altitude:.2f} m | radar {flt.surface_altitude:.2f} m | "
+            f"deck {deck_m:.2f} m | elev {flt.elevation:.2f} m | terrain {terrain_m:.2f} m"
+        )
     print(f"  Mass   : {v.mass/1e3:.2f} t wet ({v.dry_mass/1e3:.2f} t structural dry) | Crew {v.crew_count} | Stage {v.control.current_stage}")
 
     if v.crew_count > 0:

@@ -123,6 +123,11 @@ class StageSpec:
     lander: LanderCapable | None = None
     reentry: ReentryCapable | None = None
     spaceplane: SpaceplaneCapable | None = None
+    is_ssto: bool = False
+
+    def __post_init__(self) -> None:
+        if self.spaceplane is not None and not self.is_ssto:
+            object.__setattr__(self, "is_ssto", True)
 
     def identity_parts(self) -> tuple[str, ...]:
         """Return unambiguous KSP part names identifying this stage's presence on a vessel."""
@@ -164,11 +169,6 @@ class StageSpec:
                 parts.add(self.reentry.heat_shield_part)
             parts.update(p for p in self.reentry.chute_parts if p)
         return frozenset(parts)
-
-    @property
-    def is_ssto(self) -> bool:
-        """Return True if this stage represents a single-stage-to-orbit spaceplane."""
-        return self.spaceplane is not None
 
 
 @dataclass(frozen=True)
@@ -664,6 +664,32 @@ HELIOS_2 = StageSpec(
     spaceplane=SpaceplaneCapable(fleet_class_name="Helios2", heavy_mass_t=160.0),
 )
 
+PROMETHEUS_1 = StageSpec(
+    name="Prometheus 1",
+    control_part="nflv-drone-core-5-1",
+    engine_part="cryoengine-fuji-1",
+    engine_parent="oops-alr-500",
+    marker_parts=("oops-alr-500", "cryoengine-fuji-1"),
+    deploy_parent_parts=("nflv-cargo-tube-5-1",),
+    wet_mass_t=403.276,
+    dry_mass_t=93.170,
+    is_ssto=True,
+    launch=LaunchCapable(
+        max_payload_t=90.0,
+        min_payload_t=0.0,
+        max_s1_vac_dv_ms=6500.0,
+        min_lko_dv_ms=3650.0,
+        fairing_alt_km=None,
+        hold_down_s=2,
+    ),
+    recoverable=RecoverableCapable(
+        deorbit_burnoff_dv_ms=150.0,
+        chute_parts=(),
+        airbrake_part="oops-af-500-fwd-l",
+        airbrake_max_temp_k=2700.0,
+    ),
+)
+
 CANONICAL_STAGES: tuple[StageSpec, ...] = (
     HYPERION_1_S1,
     HYPERION_1_S2,
@@ -681,6 +707,7 @@ CANONICAL_STAGES: tuple[StageSpec, ...] = (
     PHOEBE_3_ASCENT,
     HELIOS_1,
     HELIOS_2,
+    PROMETHEUS_1,
 )
 
 
