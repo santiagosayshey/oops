@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 import heapq
 import json
 import math
@@ -18,8 +19,9 @@ import builder as B  # noqa: E402
 import collar as C  # noqa: E402
 import footpad  # noqa: E402
 import kinematics as K  # noqa: E402
+import mounts as A  # noqa: E402
 import primary_leg as PL  # noqa: E402
-from meshkit import IDX, MATS, Part, _extrude, circle, prism_z  # noqa: E402
+from meshkit import IDX, MATS  # noqa: E402
 
 SPLIT = math.radians(34.0)
 SEAM = math.radians(40.0)
@@ -27,7 +29,9 @@ LEG_BODIES = ("carriage", "clam", "truss", "shin_a", "shin_b", "shin_c", "foot",
 BAY_INDEX = {0: 0, 90: 1, 120: 1, 180: 2, 240: 3, 270: 3, 60: 4, 300: 5}   # unique inside every 3x / 4x / 6x set
 # texel density weight by material (door = 1); hidden liners need far fewer pixels than the painted shell
 DENSITY = {"door": 1.0, "skin": 0.80, "rim": 0.30, "gunmetal": 0.52, "pocket": 0.42, "dark": 0.24, "rubber": 0.50, "chrome": 0.60, "band": 0.40,
-           "pin": 0.60, "rail": 0.40, "foot": 0.70, "foot_pocket": 0.60, "hose": 0.70, "sole": 0.62}
+           "pin": 0.60, "rail": 0.40, "foot": 0.70, "foot_pocket": 0.60, "hose": 0.70, "sole": 0.62,
+           "titan": 0.62, "stringer": 0.34, "carbon": 0.36, "cup": 0.34}
+HIDDEN = 0.05
 
 
 def _single(part, uv=None):
@@ -58,69 +62,13 @@ def build_unique():
     out["bay"] = _single(C.bay(), lambda co, _m: (math.atan2(co.y, co.x) * K.R_TANK, co.z))
     out["rim_4"] = _single(C.rim(90.0))
     out["top"] = _single(C.top_common())
-    out.update(_plate_units())
-    return out
-
-
-RING = (0.60, 0.055, -0.994)             # unit engine boss: outer radius, width, face z
-RIB = (0.596, 1.105)
-
-
-def _open(part, keep):
-    """Drop faces that are buried by construction."""
-    part.bm.normal_update()
-    bmesh.ops.delete(part.bm, geom=[f for f in part.bm.faces if not keep(f)], context="FACES")
-    return _single(part)
-
-
-def _plate_units():
-    z0 = K.BULKHEAD_Z[0]
-    disc, ring, rib = Part("disc"), Part("ring"), Part("rib")
-    disc.add(prism_z(circle(0, 0, 1.126, 40), z0, K.BULKHEAD_Z[1], "dark"))
-    ro, w, zb = RING
-    ring.lathe([(ro, z0 + 0.004, "gunmetal"), (ro - 0.003, zb, "gunmetal"), (ro - w + 0.003, zb, "gunmetal"), (ro - w, z0 + 0.004, "gunmetal")], 24, close=True)
-    for i in range(8):
-        a = 2 * math.pi * (i + 0.5) / 8
-        ring.bolt(((ro - w / 2) * math.cos(a), (ro - w / 2) * math.sin(a), zb), (0, 0, -1), 0.012)
-    x0, x1 = RIB
-    rib.add(_extrude([(x0, -0.018, z0 + 0.007), (x1, -0.018, z0 + 0.007), (x1, 0.018, z0 + 0.007), (x0, 0.018, z0 + 0.007)],
-                     [(x0, -0.012, -0.988), (x1, -0.012, -0.984), (x1, 0.012, -0.984), (x0, 0.012, -0.988)], "gunmetal"))
-    return {"disc": _open(disc, lambda f: f.normal.z < -0.9), "ring": _open(ring, lambda f: f.normal.z < 0.5), "rib": _open(rib, lambda f: f.normal.z < 0.5)}
-
-
-def plate_mesh(me, count):
-    """MountPlate_<count>x assembled from the shared units (same atlas texels for every variant); mirrors collar.plate."""
-    z0 = K.BULKHEAD_Z[0]
-    bm = bmesh.new()
-
-    def put(name, fn):
-        m = me[name].copy()
-        for v in m.vertices:
-            v.co = fn(v.co)
-        bm.from_mesh(m)
-        bpy.data.meshes.remove(m)
-
-    put("disc", lambda c: c)
-    r_boss = 0.60 if count == 1 else 0.40 * K.MOUNTS[count][2]
-    ro, w, zb = RING
-    for x, y in K.mount_nodes(count):
-        for ro2, w2, zb2 in ((r_boss, 0.055, -0.994), (r_boss * 0.5, 0.040, -0.990)):
-            def fn(c, ro2=ro2, w2=w2, zb2=zb2, x=x, y=y):
-                r = math.hypot(c.x, c.y)
-                q = (ro2 - (ro - r) * w2 / w) / r
-                return Vector((c.x * q + x, c.y * q + y, zb2 if c.z < z0 else c.z))
-            put("ring", fn)
-    a0 = K.MOUNTS[count][1]
-    ribs = [22.5 + 45 * i for i in range(8)] if count == 1 else [a0 + 180 / count + 360 * i / count for i in range(count)]
-    x0 = r_boss - 0.004 if count == 1 else 0.12
-    for az in ribs:
-        rot = Matrix.Rotation(math.radians(az), 4, "Z")
-        put("rib", lambda c, rot=rot: rot @ Vector((K.lerp(x0, RIB[1], (c.x - RIB[0]) / (RIB[1] - RIB[0])), c.y, c.z)))
-    out = bpy.data.meshes.new(f"MountPlate_{count}x")
-    for m in me["disc"].materials:
-        out.materials.append(m)
-    bm.to_mesh(out)
-    bm.free()
+    lay = out["rim_4"].attributes.new("brush", "FLOAT_VECTOR", "POINT")   # aft lip is brushed around the stack axis
+    for v, d in zip(out["rim_4"].vertices, lay.data):
+        r = v.co.xy.length
+        d.vector = (r * 380, 1.5 * v.co.x / r, 1.5 * v.co.y / r)
+    mounts = A.build_all()
+    A.tag_hidden(mounts, B._rays())
+    out.update(mounts)
     return out
 
 
@@ -137,7 +85,8 @@ class _Assembly:
             return o
 
         self.tank = [ob("bay"), ob("top")]
-        self.occluders = [ob("disc"), ob("wall_4"), ob("wall_4", -90), ob("rim_4"), ob("rim_4", -90)]
+        me["full_1x"] = A.assemble(me, A.layout(1) + A.aft_layout())
+        self.occluders = [ob("full_1x"), ob("wall_4"), ob("wall_4", -90), ob("rim_4"), ob("rim_4", -90)]
         self.legs = [(0.0, {b: [ob(b)] for b in LEG_BODIES})]
 
     def pose(self, t):
@@ -360,12 +309,16 @@ def _pack(objs):
     area = [float(np.abs(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])).sum() / 2) for t in tris]
     big = sorted(((float(np.ptp(t.reshape(-1, 2), 0).max()), refs[i][0].name, len(t), round(area[i], 5)) for i, t in enumerate(tris)), reverse=True)[:8]
     print("longest islands:", [(round(a, 2), *b) for a, *b in big])
-    order = sorted(range(len(tris)), key=lambda i: -(np.ptp(tris[i].reshape(-1, 2), 0).max() * 0.6 + math.sqrt(area[i])))
-    scale, spots = math.sqrt(0.86 / sum(area)), None
-    while spots is None:
-        spots = _try_pack(tris, order, scale)
-        if spots is None:
-            scale *= 0.975
+    ext = [np.ptp(t.reshape(-1, 2), 0) for t in tris]
+    keys = (lambda i: -(ext[i].max() * 0.6 + math.sqrt(area[i])), lambda i: -ext[i].prod(), lambda i: -(ext[i].max() + 0.5 * ext[i].min()))
+    orders = [sorted(range(len(tris)), key=k) for k in keys]
+    top, best = math.sqrt(0.78 / sum(area)), None
+    with ThreadPoolExecutor(12) as pool:                   # try three orders at four scales at once; numpy FFTs run in parallel
+        while best is None:
+            jobs = [(top * 0.98 ** k, pool.submit(_try_pack, tris, o, top * 0.98 ** k)) for k in range(4) for o in orders]
+            best = max(((s, f.result()) for s, f in jobs if f.result()), key=lambda q: q[0], default=None)
+            top *= 0.98 ** 4
+    scale, spots = best
     for i, (o, loops) in enumerate(refs):
         rot, x, y = spots[i]
         t = tris[i]
@@ -384,7 +337,7 @@ def _scale_islands(me):
     bm = bmesh.new()
     bm.from_mesh(me)
     lay = bm.loops.layers.uv["atlas"]
-    shell = bm.loops.layers.uv.get("shell")
+    shell, hid = bm.loops.layers.uv.get("shell"), bm.faces.layers.int.get("hid")
     seen = set()
     for f0 in bm.faces:
         if f0 in seen:
@@ -422,7 +375,7 @@ def _scale_islands(me):
             k = 1.0
         for f in chart:
             for lp in f.loops:
-                lp[lay].uv *= k * DENSITY[name]
+                lp[lay].uv *= k * (HIDDEN if hid and all(g[hid] for g in chart) else DENSITY[name])
     bm.to_mesh(me)
     bm.free()
 
@@ -448,6 +401,7 @@ def make():
     print("culled hidden faces:", B.cull_hidden(asm, unique=True))
     for o in [*asm.tank, *asm.occluders, *(o for obs in asm.legs[0][1].values() for o in obs)]:
         bpy.data.objects.remove(o)
+    bpy.data.meshes.remove(me.pop("full_1x"))
     for m in me.values():
         _prepare(m)
     clam = me["clam"]                                      # five extra index cells: copies of the patch faces only
@@ -476,5 +430,5 @@ def make():
 def tri_report(me):
     t = {n: len(m.polygons) for n, m in me.items()}
     leg = sum(t[b] for b in LEG_BODIES)
-    active = {n: t["top"] + t["disc"] + 2 * t["ring"] + 8 * t["rib"] + n * (leg + t["bay"]) + n * (t["wall_4"] + t["rim_4"]) for n in (4,)}
+    active = {n: t["top"] + 12 * t["aft"] + 4 * t["m1"] + n * (leg + t["bay"]) + n * (t["wall_4"] + t["rim_4"]) for n in (4,)}
     return t, leg, active[4]

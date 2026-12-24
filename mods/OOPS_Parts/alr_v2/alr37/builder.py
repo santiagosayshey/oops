@@ -24,6 +24,7 @@ import collar  # noqa: E402
 import footpad  # noqa: E402
 import kinematics as K  # noqa: E402
 import meshutil as M  # noqa: E402
+import mounts  # noqa: E402
 import primary_leg  # noqa: E402
 
 OUT = HERE / "out"
@@ -59,11 +60,13 @@ def make_materials():
         "collar": slate, "yoke": slate, "barrel": slate, "tongue": slate, "foot": slate,
         "midstage": ((116, 119, 124), 0.42, 0.55), "foot_boss": ((116, 119, 124), 0.42, 0.55),
         "rod": ((188, 191, 196), 0.24, 0.90), "pin": ((142, 146, 152), 0.36, 0.60), "bolt": ((142, 146, 152), 0.36, 0.60),
-        "spine": ((56, 59, 64), 0.72), "bulkhead": ((56, 59, 64), 0.72), "hose": ((56, 59, 64), 0.72),
+        "spine": ((56, 59, 64), 0.72), "hose": ((56, 59, 64), 0.72),
         "recess": ((78, 80, 84), 0.75), "foot_recess": ((78, 80, 84), 0.75),
         "sole": ((43, 45, 48), 0.85), "wiper": ((43, 45, 48), 0.85),
-        "engine": ((70, 70, 74), 0.42, 0.60), "ground": ((196, 199, 204), 0.90),
+        "engine": ((70, 70, 74), 0.42, 0.60), "ground": ((196, 199, 204), 0.90), "bay_rim": ((152, 154, 158), 0.45, 0.60),
     }
+    for s in {s for _, slots in mounts.PIECES.values() for s in slots}:
+        spec[s] = ((52, 54, 57), 0.8) if s in ("bay_tps", "bay_cup_s", "bay_cup_l", "bay_cap", "bay_dome") else ((86, 88, 92), 0.5) if s in ("bay_gun", "bay_line") else ((152, 154, 158), 0.45, 0.6)
     return {k: material(k, *v) for k, v in spec.items()}
 
 
@@ -74,15 +77,16 @@ def collection(name):
 
 
 def build_engines(mats, coll):
-    """5x Vector-class 1.25 m cluster, nozzle exit at z = -1.60."""
+    """5x Vector-class 1.25 m cluster, hung from the cup lips."""
     ro, n = K.VECTOR_OD / 2.0, K.VECTOR_LEN
-    prof = [(0, 0.092), (0.240, 0.092), (0.240, 0.030), (0.200, 0.010), (0.200, -0.300), (0.165, -0.380),
+    dz = K.Z_ENGINE
+    prof = [(0, 0.050), (0.240, 0.050), (0.240, 0.020), (0.200, 0.010), (0.200, -0.300), (0.165, -0.380),
             (0.150, -0.470), (0.200, -0.560), (0.290, -0.700), (0.375, -0.880), (0.402, -0.950),
             (0.424, -0.955), (0.424, -0.990), (0.418, -1.000), (0.480, -1.200), (0.527, -1.400),
             (0.548, -1.520), (ro, -1.530), (ro, -n), (ro - 0.020, -n), (0.500, -1.380), (0.350, -0.900), (0, -0.60)]
     for i, (x, y) in enumerate(K.ENGINE_MOUNTS["5x"]["nodes"]):
         bm = M.new_bm()
-        M.revolve(bm, prof, 32, x=x, y=y)
+        M.revolve(bm, [(r, z + dz) for r, z in prof], 32, x=x, y=y)
         M.to_object(f"RefEngine_{i}", bm, mats["engine"], coll)
 
 
@@ -101,7 +105,7 @@ def build(make_mats=make_materials):
     shells = {n: collar.build_tank_shell(n, mats, hull) for n in K.LEG_LAYOUTS}
     collars = {n: collar.build_collar(n, mats, hull) for n in K.LEG_LAYOUTS}
     ribs = {n: collar.build_collar_ribs(n, mats, hull) for n in K.LEG_LAYOUTS}
-    collar.build_bulkhead(mats, hull)
+    mounts.build_scene("5x", mats, hull)
     z0, z1 = K.H_TANK + 0.006, K.H_TANK + K.H_REF_UPPER
     bm = M.new_bm()
     M.revolve(bm, [(0, z0 - 0.003), (K.R - 0.012, z0 - 0.003), (K.R - 0.012, z0 + 0.010), (K.R - 0.004, z0),
@@ -417,7 +421,7 @@ def stills(world, cam, only=None):
             extra = []
             if "Side" in title:
                 cell = CELLS[tag]
-                yg, yn = pixel_y(cam, K.z_ground(), cell), pixel_y(cam, -K.VECTOR_LEN, cell)
+                yg, yn = pixel_y(cam, K.z_ground(), cell), pixel_y(cam, K.Z_ENGINE - K.VECTOR_LEN, cell)
                 extra = [f"drawbox=x=0:y={yg}:w=iw:h=2:color=0xc0392b:t=fill",
                          f"drawbox=x=200:y={yn}:w=240:h=2:color=0x1f6fb2:t=fill",
                          text(f"g{i}", f"Ground Z = {K.z_ground():.2f} m", 14, yg + 7, 15, "0x9a2a1e"),
@@ -474,7 +478,7 @@ def main():
         world = build()
         if "audit" in modes:            # the game mesh must be exactly as clean as the full mesh
             M.LOD = True
-            low = audit(build(), 16000)
+            low = audit(build(), 18500)
             M.LOD = False
             if low:
                 raise SystemExit("game mesh audit failed")

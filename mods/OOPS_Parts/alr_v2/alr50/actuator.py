@@ -41,14 +41,14 @@ def build_frame():
     for s in (-1, 1):
         plate(bm, list(K.CHEEK_PROFILE), K.CHEEK_Y[0], K.CHEEK_Y[1], 0.006,
               lambda a, b, t, s=s: Vector((a, s * t, -b)), GUNMETAL)
-        for d in (0.75, 1.70):  # struts tie the guide rings to the cheeks, outside the barrel bore
+        for d in (0.75, 1.80):  # struts tie the guide rings to the cheeks, outside the barrel bore
             y0, y1 = sorted((s * 0.172, s * 0.202))
             box(bm, (K.AXIS_O - 0.055, y0, -d - 0.055), (K.AXIS_O + 0.055, y1, -d + 0.055), 0.0, GUNMETAL)
     box(bm, (-0.300, -0.200, 0.018), (-0.030, 0.200, 0.050), 0.0, GUNMETAL)
     b0, b1 = K.BARREL_D
     r, bore, gland, ring = K.BARREL_R, K.BARREL_BORE, K.GLAND_R, K.SHROUD_R
-    lathe(bm, [(0, b0), (r, b0), (r, 0.67), (ring, 0.69), (ring, 0.81), (r, 0.83), (r, 1.62), (ring, 1.64),
-               (ring, 1.76), (r, 1.78), (r, 1.93), (gland, 1.95), (gland, b1), (bore, b1), (bore, K.BARREL_BORE_D0)],
+    lathe(bm, [(0, b0), (r, b0), (r, 0.67), (ring, 0.69), (ring, 0.81), (r, 0.83), (r, 1.72), (ring, 1.74),
+               (ring, 1.86), (r, 1.88), (r, 2.13), (gland, 2.15), (gland, b1), (bore, b1), (bore, K.BARREL_BORE_D0)],
           SEGS, AXIS, lambda i: DARK if i >= 13 else GUNMETAL)
     return finish(bm, "ActuatorFrame")
 

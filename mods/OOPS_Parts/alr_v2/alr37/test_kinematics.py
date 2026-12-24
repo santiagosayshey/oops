@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kinematics as K  # noqa: E402
+import mu_audit  # noqa: E402
 
 FAILS = []
 COUNT = [0]
@@ -111,7 +112,19 @@ def main():
         for bell in m["bells"]:
             gap, edge = K.mount_metrics(name, bell)
             check(gap >= 0.020, f"{name} {bell} gap {gap:.3f}")
-            check(edge <= (K.R_BULKHEAD if name != "1x" else K.R) + 1e-9, f"{name} {bell} edge {edge:.3f}")
+            check(edge <= K.R + 1e-9, f"{name} {bell} edge {edge:.3f}")      # bells hang below the rim
+        rho = {"1x": 0.0, "3x": 0.960, "4x": 1.060, "5x": 1.240, "7x": 1.240}[name]
+        check(all(min(abs(math.hypot(*n) - rho), math.hypot(*n)) < 1e-9 for n in m["nodes"]), f"{name} cluster radius")
+        for k, v in K.bay_clearances(name).items():
+            check(v >= 0.002, f"{name} {k} = {v * 1000:.1f} mm")
+    for name in ("5x", "7x"):
+        check(K.mount_metrics(name, 1.214)[0] >= 0.025, f"{name} Vector bells touch")
+    for name, cup in K.CUP.items():
+        lip = min(z for _, z in cup)
+        check(0.050 <= cup[0][1] - lip <= 0.070 and lip == K.Z_ENGINE, f"{name} cup relief {cup[0][1] - lip:.3f}")
+    for name in ("WEB", "BOX_WEB"):
+        check(0.050 <= K.Z_BULKHEAD - min(z for _, z in getattr(K, name)) <= 0.075, f"{name} depth")
+    check(K.Z_SLAB_TOP - K.Z_BULKHEAD >= 0.040, "bulkhead slab too thin")
 
     # Blender -> Unity
     check(K.blender_to_unity((0, 0, 1)) == (0, 1, 0), "+Z -> +Y")
@@ -123,6 +136,7 @@ def main():
         check(up[1] > 0.0 > dn[1], f"deploy sign wrong at {az}")
         check(math.hypot(dn[0], dn[2]) > math.hypot(up[0], up[2]), f"deploy not outward at {az}")
 
+    audit = mu_audit.run(check)
     ms, md = K.stage_margins(0.0), K.stage_margins(1.0)
     rows = [
         ("Tank D x H", f"{K.D:.3f} x {K.H_TANK:.3f} m"),
@@ -149,7 +163,7 @@ def main():
         ("Beam root / tip (w x d)", f"{K.W_ROOT * 1e3:.0f} x {K.ROOT_DEPTH * 1e3:.0f} / {K.W_TIP * 1e3:.0f} x {K.TIP_DEPTH * 1e3:.0f} mm"),
         ("Pusher dia barrel/gland/mid/rod", " / ".join(f"{2e3 * r:.0f}" for r in (K.BARREL_R, K.BARREL_GLAND_R, K.MID_R, K.ROD_R)) + " mm"),
     ]
-    print("ALR-37 'Intrepid' Phase 1 kinematics")
+    print("ALR-37 'Intrepid' kinematics, clearances and exported aft bay")
     for k, v in rows:
         print(f"  {k:<32} {v}")
     print("  minimum gap over 0..100% sweep:")
@@ -160,6 +174,11 @@ def main():
         for bell in m["bells"]:
             gap, edge = K.mount_metrics(name, bell)
             print(f"    mount {name} bell {bell:.2f} m: gap {gap * 1e3:.0f} mm, edge r {edge:.3f} m")
+    for name in K.ENGINE_MOUNTS:
+        print(f"    bay {name}: " + ", ".join(f"{k} {v * 1e3:.0f}" for k, v in K.bay_clearances(name).items()) + " mm")
+    print("  exported .mu / .cfg:")
+    for row in audit:
+        print("    " + row)
     for f in FAILS[:40]:
         print("  FAIL", f)
     print(f"{COUNT[0]} checks, {len(FAILS)} errors")

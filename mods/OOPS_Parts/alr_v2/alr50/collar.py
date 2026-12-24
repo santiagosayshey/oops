@@ -9,7 +9,7 @@ from mathutils import Matrix, Vector
 from mathutils.geometry import delaunay_2d_cdt
 
 import kinematics as K
-from mesh_utils import BULKHEAD, CHARCOAL, DARK, GUNMETAL, PIN, WHITE, finish, lathe, plate, rod_y
+from mesh_utils import BULKHEAD, CHARCOAL, DARK, FRAME, GUNMETAL, PIN, TITAN, WHITE, finish, plate, rod_y
 
 BASE_SEGS = 48
 STEP = 360.0 / BASE_SEGS
@@ -18,13 +18,11 @@ R = K.R_TANK
 CONDUIT_AZ = 30.0
 LATCH_AZ = (45.0, 135.0, 150.0, 210.0, 225.0, 315.0, 330.0)
 SEAM_Z = 1.950
-RING_SEGS = 18
 
 # (r, z, material of the strip above this row)
 PROFILE: tuple[tuple[float, float, int], ...] = (
-    (K.R_SKIRT_INNER, K.Z_SHELL_CAP, CHARCOAL),
-    (K.R_SKIRT_INNER, K.Z_AFT, CHARCOAL),
-    (R - 0.018, K.Z_AFT, CHARCOAL),
+    (K.R_SKIRT_INNER + 0.008, K.Z_AFT, TITAN),  # the one bolted aft flange; the recessed bay is built inside it
+    (R - 0.018, K.Z_AFT, TITAN),
     (R, K.Z_AFT + 0.018, CHARCOAL),
     (R, K.Z_AFT + 0.050, DARK),
     (R - 0.010, K.Z_AFT + 0.058, DARK),
@@ -38,7 +36,7 @@ PROFILE: tuple[tuple[float, float, int], ...] = (
     (R, K.Z_TOP - 0.020, WHITE),
     (R - 0.018, K.Z_TOP, GUNMETAL),
 )
-BAY_ROW, POCKET_ROW = 6, 9
+BAY_ROW, POCKET_ROW = 5, 8
 
 
 def _on_hull(y: float, z: float, r: float = R) -> Vector:
@@ -98,7 +96,7 @@ def leg_hardware(bm: bmesh.types.BMesh, turn: Matrix) -> None:
 def _conformal_strip(bm: bmesh.types.BMesh, az: float, half_w: float, r0: float, r1: float, z0: float, z1: float,
                      mat: int, chamfer: float = 0.0) -> None:
     turn = Matrix.Rotation(math.radians(az), 4, "Z")
-    ramp = (r1 - R) * 1.2
+    ramp = min((r1 - R) * 1.2, 0.3 * (z1 - z0))  # longer ramps would cross and turn the outer face inside out
     poly = [(r0, z0), (r1, z0 + ramp), (r1, z1 - ramp), (r0, z1)]
     plate(bm, poly, -half_w, half_w, chamfer, lambda a, b, t: turn @ Vector((a, t, b)), mat)
 
@@ -108,6 +106,20 @@ def _fan(bm: bmesh.types.BMesh, ring: list[bmesh.types.BMVert], z: float, mat: i
     hub = bm.verts.new((0.0, 0.0, z))
     for a, b in zip(ring, ring[1:] + ring[:1]):
         bm.faces.new((a, b, hub)).material_index = mat
+
+
+def _aft_recess(bm: bmesh.types.BMesh, rim: list[bmesh.types.BMVert]) -> None:
+    """Flange lip, plain skirt wall, level ledge and recess wall: the same all round, whatever the leg count."""
+    ledge = K.Z_BULKHEAD + K.LEDGE_H
+    rings = [rim]
+    for r, z, mat in ((K.R_SKIRT_INNER, K.Z_AFT + 0.006, TITAN), (K.R_SKIRT_INNER, ledge, FRAME), (K.R_RECESS, ledge, BULKHEAD),
+                      (K.R_RECESS, K.Z_BULKHEAD + K.DECK_H - 0.005, FRAME), (K.R_RECESS, K.Z_SHELL_CAP, DARK)):
+        ring = [bm.verts.new((r * math.cos(math.radians(j * STEP)), r * math.sin(math.radians(j * STEP)), z)) for j in range(BASE_SEGS)]
+        for j in range(BASE_SEGS):
+            k = (j + 1) % BASE_SEGS
+            bm.faces.new((rings[-1][j], rings[-1][k], ring[k], ring[j])).material_index = mat
+        rings.append(ring)
+    _fan(bm, rings[-1], K.Z_SHELL_CAP, DARK)
 
 
 def add_hull(bm: bmesh.types.BMesh, azimuths: tuple[int, ...]) -> None:
@@ -126,7 +138,7 @@ def add_hull(bm: bmesh.types.BMesh, azimuths: tuple[int, ...]) -> None:
                 continue
             k = (j + 1) % BASE_SEGS
             bm.faces.new((grid[i][j], grid[i][k], grid[i + 1][k], grid[i + 1][j])).material_index = PROFILE[i][2]
-    _fan(bm, grid[0], PROFILE[0][1], DARK)
+    _aft_recess(bm, grid[0])
     _fan(bm, grid[-1], PROFILE[-1][1], GUNMETAL)
     for az in azimuths:
         turn = Matrix.Rotation(math.radians(az), 4, "Z")
@@ -149,50 +161,8 @@ def add_latch(bm: bmesh.types.BMesh, az: float) -> None:
     _conformal_strip(bm, az, 0.050, R - 0.012, R + 0.034, K.Z_SKIRT_TOP - 0.17, K.Z_SKIRT_TOP + 0.10, GUNMETAL)
 
 
-def build_tank_shell(leg_count: int):
-    """Watertight shell with bays only at this leg count's azimuths."""
-    azimuths = K.LEG_SETS[leg_count]
-    bm = bmesh.new()
-    add_hull(bm, azimuths)
-    for az in azimuths:
-        leg_hardware(bm, Matrix.Rotation(math.radians(az), 4, "Z"))
-    add_conduit(bm)
-    for az in LATCH_AZ:
-        add_latch(bm, az)
-    return finish(bm, f"TankShell_{leg_count}x")
-
-
 def build_hinge_pins():
     """Aft hinge pin for one leg (leg-local); the frame pivot is carried by the half-moon bosses."""
     bm = bmesh.new()
     rod_y(bm, K.R_HINGE, K.Z_HINGE, K.HINGE_PIN_R, -0.418, 0.418, 0.0, 12, PIN)
     return finish(bm, "HingePins")
-
-
-def build_bulkhead():
-    """Recessed dark thermal plate with concentric ribs."""
-    z = K.Z_BULKHEAD
-    prof: list[K.Vec2] = [(0.0, z)]
-    for r in (0.72, 1.90):
-        prof += [(r - 0.035, z), (r - 0.022, z - 0.014), (r + 0.022, z - 0.014), (r + 0.035, z)]
-    prof += [(K.R_SKIRT_INNER - 0.010, z), (K.R_SKIRT_INNER - 0.010, z + 0.006), (0.0, z + 0.006)]
-    bm = bmesh.new()
-    lathe(bm, prof, 36, Matrix.Identity(4), BULKHEAD)
-    return finish(bm, "EngineBulkhead")
-
-
-def build_mount_rings(pattern: str):
-    """Raised gunmetal V-rings at one EngineMount pattern; the buried top side is left open."""
-    z = K.Z_BULKHEAD
-    mount = K.ENGINE_MOUNTS[pattern]
-    r = mount.ring_od / 2
-    bm = bmesh.new()
-    for x, y in mount.nodes:
-        lathe(bm, [(r - 0.044, z + 0.003), (r - 0.022, z - 0.022), (r, z + 0.003)], RING_SEGS,
-              Matrix.Translation((x, y, 0)), GUNMETAL)
-    mesh = finish(bm, f"MountPlate_{pattern}")
-    if any(p.normal.z > 0.0 for p in mesh.polygons):  # open strips have no inside: face them aft explicitly
-        if not all(p.normal.z > 0.0 for p in mesh.polygons):
-            raise RuntimeError("mount ring winding is inconsistent")
-        mesh.flip_normals()
-    return mesh

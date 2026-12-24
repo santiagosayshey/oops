@@ -22,7 +22,7 @@ import render_phase2 as P2  # noqa: E402
 
 OUT = X.HERE / "out" / "raw3"
 W, H = 960, 660
-SHOWN = {"TankCommon", "TankShell_4x", "MountPlate_1x", "Leg_000", "Leg_090", "Leg_180", "Leg_270"}
+SHOWN = {"TankCommon", "TankShell_4x", "AftBulkhead", "MountPlate_1x", "Leg_000", "Leg_090", "Leg_180", "Leg_270"}
 SWIVELS = {("HoseSegA", "HoseSegB"), ("CantileverTruss", "HoseSegA"), ("StrutHousing", "HoseSegB")}
 PINNED = {("Carriage", "ClamshellArm"), ("CantileverTruss", "ShinA"), ("ShinC", "SkidFoot"), ("CantileverTruss", "StrutRod"), ("Shell", "StrutHousing")}
 

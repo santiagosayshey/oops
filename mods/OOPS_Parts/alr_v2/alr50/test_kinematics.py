@@ -1,4 +1,4 @@
-"""Offline proof for ALR-50 'Altair' Phase 1. Run: .venv/bin/python mods/OOPS_Parts/alr_v2/alr50/test_kinematics.py"""
+"""Offline proof for ALR-50 'Altair': 5.55 m legs at 45 deg, ALR-37 style mounts and the staged .mu. Run: .venv/bin/python mods/OOPS_Parts/alr_v2/alr50/test_kinematics.py"""
 
 from __future__ import annotations
 
@@ -79,7 +79,7 @@ def frame_points() -> list[K.Vec3]:
             for k in range(7):
                 pts += [(cover_o(w * k / 6), w * k / 6, d), (cover_inner_o(w), w * k / 6, d)]
     pts += plate(list(K.CHEEK_PROFILE), *K.CHEEK_Y, 0.05)
-    for d in (K.BARREL_D[0], 0.9, 1.7, K.BARREL_D[1]):
+    for d in (K.BARREL_D[0], 0.9, 1.8, K.BARREL_D[1]):
         r = K.BARREL_R if d < 0.0 else K.SHROUD_R
         pts += [(K.AXIS_O + r * math.cos(a), r * math.sin(a), d) for a in (math.pi * i / 12 for i in range(13))]
     return pts
@@ -91,14 +91,14 @@ FRAME = frame_points()
 def test_static() -> None:
     top = K.Z_HINGE + K.L_BLADE
     check("tank height", 4.85 <= K.H_TANK <= 5.05, f"H={K.H_TANK:.3f} m ({K.H_TANK / K.D_TANK:.3f} D)")
-    check("stowed collar", 0.25 <= K.Z_TOP - top <= 0.30, f"{K.Z_TOP - top:.3f} m above blade nose")
-    check("ground drop", 2.35 <= K.GROUND_DROP <= 2.55, f"{K.GROUND_DROP:.4f} m below Z_aft")
+    check("stowed nose tuck", 1.00 <= top - K.Z_TOP <= 1.04, f"{top - K.Z_TOP:.3f} m above Z_top, beside the upper tank")
+    check("leg spec", K.L_BLADE == 5.55 and abs(math.degrees(K.THETA_DEP) - 45.0) < 1e-9, f"{K.L_BLADE} m at 45 deg")
+    check("ground drop", K.GROUND_DROP >= 3.58 and K.BULKHEAD_DROP >= 3.66,
+          f"{K.GROUND_DROP:.4f} m below aft rim, {K.BULKHEAD_DROP:.4f} m below the engine plane")
     stance = 2 * max(K.blade_to_leg(s, n, y, K.PHI_DEP)[0] for n, y, s in SOLE)
-    check("stance", 10.8 <= stance <= 11.4, f"{stance:.3f} m outer diameter")
-    check("Vector clearance", 0.60 <= K.GROUND_DROP - K.VECTOR_BELL_DEPTH <= 0.80,
-          f"{K.GROUND_DROP - K.VECTOR_BELL_DEPTH:.3f} m")
-    check("Mainsail/Mastodon clearance", K.GROUND_DROP - K.MAINSAIL_BELL_DEPTH >= 0.10,
-          f"{K.GROUND_DROP - K.MAINSAIL_BELL_DEPTH:.3f} m")
+    check("stance", 12.4 <= stance <= 12.6, f"{stance:.3f} m outer diameter")
+    for name, height in K.ENGINE_HEIGHTS.items():
+        check(f"engine height {name}", K.BULKHEAD_DROP - height >= 0.10, f"{height:.2f} m, {K.BULKHEAD_DROP - height:.3f} m to ground")
     gaps = {
         "sleeve/barrel": K.BARREL_BORE - K.SLEEVE_R,
         "rod/sleeve": K.SLEEVE_BORE - K.ROD_R,
@@ -116,8 +116,14 @@ def test_static() -> None:
         "pivot boss/door": cover_inner_o(K.POCKET_HALF_HI - K.DOOR_GAP) - max(
             K.PIVOT_BOSS_O * math.cos(a) + K.PIVOT_R * math.sin(a) for a in (0.0, K.ALPHA_DEP / 2, K.ALPHA_DEP)),
         "pivot pin/door": cover_inner_o(K.POCKET_HALF_HI - K.DOOR_GAP) - K.PIVOT_PIN_R,
-        "bulkhead/cap": K.Z_SHELL_CAP - K.Z_BULKHEAD,
-        "bay floor/cap": K.BAY_Z0 - K.Z_SHELL_CAP,
+        "bulkhead/cap": K.CAP_H - K.DECK_H - K.DECK_T,
+        "bay floor/housing": K.BAY_Z0 - K.Z_BULKHEAD - K.LEDGE_H,
+        "bay floor/spoke strap": K.BAY_Z0 - K.Z_BULKHEAD - K.WEB_STRAP_TOP,
+        "bay floor/cup rim": K.BAY_Z0 - K.Z_BULKHEAD - K.CUP_RIM_T,
+        "bay back/recess wall": K.BAY_BACK_X - 0.012 - K.R_RECESS,
+        "recess wall/deck": K.R_RECESS * math.cos(math.radians(3.75)) - K.DECK_R,
+        "spoke/ledge": K.LEDGE_H - K.WEB_H,
+        "ledge/cup lip": K.LEDGE_H - K.CUP_LIP,
         "collar/barrel mouth": K.SLEEVE_COLLAR_D0 - K.BARREL_D[1],
         "eye/sleeve mouth": K.PIN_D_RETRACTED - K.EYE_R - K.SLEEVE_D[1],
     }
@@ -133,13 +139,13 @@ def test_static() -> None:
 def test_proportions() -> None:
     w = {s: 2.0 * K.interp(K.T_W, s) for s in (0.74, 2.30, K.L_BLADE)}
     check("blade root width", 0.94 <= w[0.74] <= 1.04, f"{w[0.74]:.3f} m")
-    check("blade mid width", 0.62 <= w[2.30] <= 0.70, f"{w[2.30]:.3f} m at s=2.30")
+    check("blade mid width", 0.62 <= w[2.30] <= 0.72, f"{w[2.30]:.3f} m at s=2.30")
     check("blade tip width", 0.44 <= w[K.L_BLADE] <= 0.50, f"{w[K.L_BLADE]:.3f} m, ratio {w[0.74] / w[K.L_BLADE]:.2f}:1")
     slopes = [(b[1] - a[1]) / (b[0] - a[0]) for a, b in itertools.pairwise(K.T_W) if a[0] >= K.S_PAINT0]
     check("blade narrows monotonically", all(m < 0.0 for m in slopes), f"{len(slopes)} spans")
     n0, n1 = K.interp(K.T_N_OUT, 0.74), K.interp(K.T_N_OUT, K.L_BLADE)
     check("blade depth", 0.66 <= n0 <= 0.74 and 0.46 <= n1 <= 0.52, f"n_out {n0:.3f} m root, {n1:.3f} m tip")
-    check("blade aspect", K.L_BLADE / w[0.74] <= 4.35, f"{K.L_BLADE / w[0.74]:.2f}:1")
+    check("blade aspect", K.L_BLADE / w[0.74] <= 5.60, f"{K.L_BLADE / w[0.74]:.2f}:1")
     half = math.radians(30.0)
     gaps = {}
     for t in (0.0, 0.2, K.T_STAGE2, 1.0):
@@ -156,7 +162,7 @@ def blade_floor_clearance(s: float, n: float, y: float) -> float:
     if n < K.n_inner(s, 0.2):
         wall = math.hypot(max(0.0, wall), K.n_inner(s, 0.2) - n)
     best = wall
-    pts = [(x, K.n_inner(x, 0.15) + K.interp(K.T_TROUGH, x)) for x in K.BLADE_STATIONS if x > 0.8] + [(4.0, 0.1)]
+    pts = [(x, K.n_inner(x, 0.15) + K.interp(K.T_TROUGH, x)) for x in K.BLADE_STATIONS if x > 0.8] + [(5.3, 0.1)]
     if n >= K.interp(tuple(pts), s):
         return -1.0
     for (s0, n0), (s1, n1) in zip(pts, pts[1:]):
@@ -180,7 +186,7 @@ def pusher_points(rod_ext: float, sleeve_ext: float) -> list[K.Vec3]:
 
 
 def test_sweep() -> None:
-    lo = {"blade/tank": (9.0, 0.0), "frame/pocket": (9.0, 0.0), "blade/closed frame": (9.0, 0.0),
+    lo = {"blade/tank": (9.0, 0.0), "nose/upper tank": (9.0, 0.0), "nose/live tank hoop": (9.0, 0.0), "frame/pocket": (9.0, 0.0), "blade/closed frame": (9.0, 0.0),
           "pusher/blade": (9.0, 0.0), "frame/blade": (9.0, 0.0)}
 
     def note(key: str, v: float, t: float) -> None:
@@ -195,6 +201,9 @@ def test_sweep() -> None:
             for n, y, s in BLADE_ALL:
                 x, yy, z = K.blade_to_leg(s, n, y, st.phi)
                 note("blade/tank", K.tank_clearance(x, yy, z), t)
+                if z > K.Z_TOP:
+                    note("nose/upper tank", math.hypot(x, yy) - K.R_TANK, t)
+                    note("nose/live tank hoop", math.hypot(x, yy) - K.UPPER_TANK_OBSTACLE_R, t)
                 if t <= K.T_STAGE2 and K.POCKET_Z0 < z < K.POCKET_Z1 and yy < K.POCKET_HALF_LO:
                     note("blade/closed frame", math.hypot(x, yy) - K.COVER_R, t)
                 if z < K.Z_AFT:
@@ -227,7 +236,9 @@ def test_stages() -> None:
           and s1.alpha == dep.alpha, f"eye tip d={tip:.3f} m inside frame d={K.door_rows()[-1][0]:.3f} m")
     eng1 = K.BARREL_D[1] - (K.SLEEVE_D[0] + K.STROKE / 2)
     eng2 = (K.SLEEVE_D[1] + K.STROKE / 2) - (K.ROD_D[0] + K.STROKE)
-    check("stage engagement at full stroke", min(eng1, eng2) >= 0.25, f"{eng1:.3f} / {eng2:.3f} m, stroke {K.STROKE:.3f} m")
+    share = min(eng1 / (K.BARREL_D[1] - K.BARREL_D[0]), eng2 / (K.SLEEVE_D[1] - K.SLEEVE_D[0]))
+    check("stage engagement at full stroke", share >= 0.15,
+          f"{eng1:.3f} / {eng2:.3f} m = {share * 100:.1f}% of cylinder, stroke {K.STROKE:.3f} m")
     mono = all(a.rod_ext <= b.rod_ext + 1e-12 and a.alpha <= b.alpha + 1e-12 and a.phi <= b.phi + 1e-12
                for a, b in itertools.pairwise(K.evaluate_state(t) for t in STEPS))
     check("monotonic sequenced motion", mono, "phi, alpha and stroke never reverse")
@@ -237,7 +248,7 @@ def test_stages() -> None:
           f"r_max={r_max:.4f} m <= {K.R_TANK:.3f} m")
     z = [K.blade_to_leg(s, n, y, sto.phi)[2] for n, y, s in BLADE_ALL]
     check("stowed flush vertical", abs(sto.phi) < 1e-9, f"phi={math.degrees(sto.phi):.6f} deg")
-    check("stowed no aft overhang", min(z) >= K.Z_AFT and max(z) <= K.Z_TOP,
+    check("stowed no aft overhang", min(z) >= K.Z_AFT and max(z) <= K.Z_TOP + 1.04,
           f"z in [{min(z):.3f}, {max(z):.3f}], tank [{K.Z_AFT:.3f}, {K.Z_TOP:.3f}]")
     rim = K.offset_polygon(K.pocket_outline(), -K.BEZEL)  # full bezel, not just the opening
     zs = [z for _, z in rim]
@@ -266,12 +277,6 @@ def test_layout() -> None:
     even = all(len(s) == n and {b - a for a, b in itertools.pairwise((*s, 360))} == {360 // n}
                for n, s in K.LEG_SETS.items())
     check("3/4/6 sets evenly spaced", even, str(K.LEG_SETS))
-    for name, m in K.ENGINE_MOUNTS.items():
-        pairs = list(itertools.combinations(m.nodes, 2))
-        gap = min((math.dist(a, b) for a, b in pairs), default=math.inf) - m.max_od
-        edge = K.R_TANK - max(math.hypot(*p) for p in m.nodes) - m.max_od / 2
-        ok = len(m.nodes) == int(name[:-1]) and gap >= 0.0 and edge >= 0.0
-        check(f"EngineMount {name}", ok, f"OD {m.max_od:.3f} m, {len(pairs)} pairs, gap {gap:.3f} m, edge {edge:.3f} m")
     unity = [K.to_unity(p) for p in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))]
     check("Blender->Unity axes", unity == [(1, 0, 0), (0, 0, 1), (0, 1, 0)], "+Z->+Y up, +Y->+Z, +X->+X")
     h = math.sqrt(0.5)
@@ -281,7 +286,160 @@ def test_layout() -> None:
     check("Unity rotation handedness", math.dist(up, (1, 0, 0)) < 1e-9, f"up -> ({up[0]:.1f}, {up[1]:.1f}, {up[2]:.1f})")
     for fuel, res in K.FUEL_TYPES.items():
         sys.stdout.write(f"       {fuel:15s} {res}  dry {K.dry_mass(fuel):.2f} t  prop {K.propellant_mass(fuel):.2f} t\n")
-    check("fuel between S4-64 and S4-128", 6400 < K.FUEL_UNITS < 12800, f"{K.FUEL_UNITS} units")
+    check("fuel class unchanged", K.FUEL_UNITS == 11680 and abs(K.FUEL_ESTIMATE / K.FUEL_UNITS - 1.0) < 0.01,
+          f"{K.FUEL_UNITS} units locked, geometry says {K.FUEL_ESTIMATE:.0f}")
+
+
+def test_mounts() -> None:
+    check("mount roster", tuple(K.ENGINE_MOUNTS) == ("1x", "4x", "5x", "7x", "9x"), "13x removed")
+    radius = {"4x": 1.380, "5x": 1.620, "7x": 1.720, "9x": 1.780}
+    for name, m in K.ENGINE_MOUNTS.items():
+        pairs = [math.dist(a, b) for a, b in itertools.combinations(m.nodes, 2)]
+        chord, r_max = min(pairs, default=math.inf), max(math.hypot(*p) for p in m.nodes)
+        room = {e: chord - od for e, od in m.fits}
+        ok = (len(m.nodes) == int(name[:-1]) and min(room.values()) >= -1e-9 and abs(r_max - radius.get(name, 0.0)) < 1e-9
+              and (name == "7x" or r_max + m.max_od / 2 <= K.R_TANK + 1e-9))  # Fuji bells overhang, but only below the rim
+        check(f"EngineMount {name}", ok, f"r {r_max:.3f} m, chord {chord:.3f} m, " + ", ".join(
+            f"{e} {od:.3f}: gap {room[e]:.3f}" for e, od in m.fits))
+        if m.cup:
+            c = K.CUPS[m.cup]
+            check(f"{name} cups", chord - 2 * c.r >= 0.02 and K.R_SKIRT_INNER - r_max - c.r >= 0.080
+                  and r_max + c.bore <= K.R_RECESS * math.cos(math.radians(3.75)) - 0.005 and r_max + c.bore + K.CUP_WALL <= K.BAY_BACK_X - 0.012 and 0.065 <= K.CUP_DEPTH <= 0.095,
+                  f"rim OD {2 * c.r:.2f} m, {chord - 2 * c.r:.3f} m apart, {K.CUP_DEPTH * 1e3:.0f} mm deep, {(K.R_SKIRT_INNER - r_max - c.r) * 1e3:.0f} mm of dark ledge to the flange")
+        st = K.web_stations(name)
+        half, hub = K.WEB_HALF[K.WEBS[name]], K.HUBS[K.HUB[name]].prof
+        gap = min(K.web_room(name, st[0][0] + (st[-1][0] - st[0][0]) * k / 200) - half for k in range(201))
+        hub_r = [r for r, _ in hub if r > 0.0]
+        rim = min((math.hypot(*p) - K.CUPS[m.cup].r for p in m.nodes if p != (0.0, 0.0)), default=math.inf) if m.cup else math.inf
+        core = min(hub_r) - K.CUPS[m.cup].r if (0.0, 0.0) in m.nodes and m.cup else math.inf
+        check(f"{name} hub", min(rim - max(hub_r), core) >= 0.080, f"{K.HUB[name]}: {(rim - max(hub_r)) * 1e3:.0f} mm to the outer cups, {core * 1e3:.0f} mm to the centre cup")
+        check(f"{name} blast dividers", gap >= 0.080 and len(m.webs) == {"1x": 4, "4x": 4, "5x": 4, "7x": 6, "9x": 8}[name] and 0.080 <= K.DECK_H - K.WEB_H <= 0.100,
+              f"{len(m.webs)} webs, {(K.DECK_H - K.WEB_H) * 1e3:.0f} mm deep, {gap * 1e3:.1f} mm from the nearest cup rim")
+    seven = K.ENGINE_MOUNTS["7x"]
+    chord = min(math.dist(a, b) for a, b in itertools.combinations(seven.nodes, 2))
+    check("7x Fuji cluster", chord - 1.69 >= 0.030 - 1e-9 and K.BULKHEAD_DROP - 2.90 >= 0.75,
+          f"{(chord - 1.69) * 1e3:.0f} mm between 1.69 m envelopes at any yaw, {K.BULKHEAD_DROP - 2.90:.3f} m to ground")
+    for fuel, (units, tank) in K.CRYO_TANKS.items():
+        prop = sum(n * K.FUEL_UNITS * (K.DENSITY_LH2 if r == "LqdHydrogen" else K.DENSITY[r]) for r, n in units.items())
+        dry = K.dry_mass("Structural") + tank * K.FUEL_UNITS
+        want = {"LH2O": (23.58, 8.94), "LH2": (6.21, 6.93)}[fuel]
+        check(f"{fuel} masses", abs(prop - want[0]) < 0.01 and abs(dry - want[1]) < 0.01, f"{prop:.2f} t propellant, {dry:.2f} t dry")
+    check("bulkhead thickness", K.DECK_T >= 0.045, f"{K.DECK_T * 1e3:.0f} mm solid, floor {(K.Z_BULKHEAD + K.DECK_H - K.Z_AFT) * 1e3:.0f} mm above the aft rim")
+    overlaps = (K.CUP_LIP, K.LEDGE_H, K.CUP_RIM_T)  # everything stacked under one outer cup
+    check("cup clears the ledge", all(b - a >= MIN_CLEAR for a, b in itertools.pairwise(overlaps)),
+          "lip, ledge and rim back in that order from below")
+    layers = sorted([0.0, 0.002, K.WEB_H, K.LEDGE_H, K.CUP_RIM_T, K.WEB_STRAP_TOP, K.BAY_Z0 - K.Z_BULKHEAD, K.DECK_H, K.BURY])
+    step = min(b - a for a, b in itertools.pairwise(layers))
+    check("mount layers never coplanar", step >= MIN_CLEAR, f"parallel faces at least {step * 1e3:.1f} mm apart")
+
+
+# --- Binary audit of the staged .mu ---------------------------------------------------------------
+def _triangles(node) -> list[tuple[K.Vec3, K.Vec3, K.Vec3, float]]:
+    """Mesh-space triangles plus the mean stored normal Y."""
+    v, n = node.mesh.verts, node.mesh.normals
+    out = []
+    for sub in node.mesh.submeshes:
+        for i in range(0, len(sub), 3):
+            ids = sub[i:i + 3]
+            out.append((*(tuple(v[3 * k:3 * k + 3]) for k in ids), sum(n[3 * k + 1] for k in ids) / 3))
+    return out
+
+
+def _face(a: K.Vec3, b: K.Vec3, c: K.Vec3) -> K.Vec3:
+    """Front-face normal times twice the area. Unity winds front faces clockwise in left-handed axes, so e1 x e2 is outward."""
+    u, w = [b[i] - a[i] for i in range(3)], [c[i] - a[i] for i in range(3)]
+    return (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
+
+
+def _seen_from_below(tris, step: float) -> tuple[int, int, int]:
+    """Rays cast straight up: how many hit, how many first hits face down, and how many also store a downward normal."""
+    first: dict[tuple[int, int], tuple[float, bool, bool]] = {}
+    for a, b, c, stored in tris:
+        f = _face(a, b, c)
+        if abs(f[1]) < 1e-9:
+            continue
+        xs, zs = [p[0] for p in (a, b, c)], [p[2] for p in (a, b, c)]
+        for ix in range(math.ceil(min(xs) / step - 0.37), math.floor(max(xs) / step - 0.37) + 1):
+            for iz in range(math.ceil(min(zs) / step - 0.41), math.floor(max(zs) / step - 0.41) + 1):
+                x, z = (ix + 0.37) * step, (iz + 0.41) * step
+                w = [((q[0] - p[0]) * (z - p[2]) - (q[2] - p[2]) * (x - p[0])) for p, q in ((b, c), (c, a), (a, b))]
+                if min(w) < 0.0 < max(w):
+                    continue
+                y = sum(k * p[1] for k, p in zip(w, (a, b, c))) / sum(w)
+                if (ix, iz) not in first or y < first[ix, iz][0]:
+                    first[ix, iz] = (y, f[1] < 0.0, stored < 0.0)
+    return len(first), sum(d for _, d, _ in first.values()), sum(s for _, _, s in first.values())
+
+
+def _inside_out(tris) -> tuple[int, int]:
+    """(closed shells, shells enclosing negative volume) of one mesh; those would vanish under backface culling."""
+    up: dict[tuple, tuple] = {}
+
+    def root(k: tuple) -> tuple:
+        while up.setdefault(k, k) != k:
+            up[k] = up[up[k]]
+            k = up[k]
+        return k
+
+    keyed = [[tuple(round(x * 2e4) for x in p) for p in t[:3]] for t in tris]
+    for ks in keyed:
+        for k in ks[1:]:
+            up[root(k)] = root(ks[0])
+    shells: dict[tuple, list[int]] = {}
+    for i, ks in enumerate(keyed):
+        shells.setdefault(root(ks[0]), []).append(i)
+    closed = bad = 0
+    for ids in shells.values():
+        edges: dict[tuple, int] = {}
+        for i in ids:
+            for p, q in zip(keyed[i], keyed[i][1:] + keyed[i][:1]):
+                edges[p, q] = edges.get((p, q), 0) + 1
+        if any(edges.get((q, p), 0) != n for (p, q), n in edges.items()):
+            continue
+        o = tris[ids[0]][0]
+        volume = sum(sum(f * (x - y) for f, x, y in zip(_face(*tris[i][:3]), tris[i][0], o)) for i in ids)
+        closed, bad = closed + 1, bad + (volume < 0.0)
+    return closed, bad
+
+
+def test_mu_normals() -> None:
+    """AftBulkhead and every MountPlate must be closed solids whose underside faces Unity -Y."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+    from tools.mu_parser import parse_mu_file
+
+    path = Path(__file__).resolve().parent.parent / "export/GameData/OOPS_Parts/Parts/ALR/oops-alr-500.mu"
+    found, stack = {}, [parse_mu_file(path).root]
+    while stack:
+        node = stack.pop()
+        stack += node.children
+        if node.mesh:
+            found[node.name] = node
+    plates = sorted(n for n in found if n.startswith("MountPlate_"))
+    shells = {n: _inside_out(_triangles(o)) for n, o in found.items() if n[-4:] == "_000" or "_0" not in n and n[-3:].isdigit() is False}
+    bad = {n: b for n, (_, b) in shells.items() if b}
+    check(".mu no inside-out solids", not bad, f"{sum(c for c, _ in shells.values())} closed shells in {len(shells)} meshes {bad or ''}")
+    check(".mu mount roster", plates == [f"MountPlate_{p}" for p in K.ENGINE_MOUNTS], ", ".join(plates))
+    for name in sorted(n for n in found if n.startswith("TankShell_")):
+        hits, down, _ = _seen_from_below(_triangles(found[name]), 0.017)
+        check(f".mu {name} underside", hits > 500 and down == hits, f"{hits} rays from below, {hits - down} hit a back face")
+    for name in ("AftBulkhead", *plates):
+        if name not in found:
+            check(f".mu {name}", False, "missing")
+            continue
+        tris = _triangles(found[name])
+        edges: dict[tuple, int] = {}
+        volume = 0.0
+        for a, b, c, _ in tris:
+            f = _face(a, b, c)
+            volume += sum(f[i] * a[i] for i in range(3)) / 6
+            ks = [tuple(round(x * 2e4) for x in p) for p in (a, b, c)]
+            for p, q in zip(ks, ks[1:] + ks[:1]):
+                edges[p, q] = edges.get((p, q), 0) + 1
+        loose = sum(1 for (p, q), n in edges.items() if edges.get((q, p), 0) != n)
+        hits, down, stored = _seen_from_below(tris, 0.021)
+        check(f".mu {name} faces -Y", hits > 500 and down == hits and stored == hits and volume > 0.0 and loose == 0,
+              f"{hits} rays from below: {down} hit a downward face, {stored} a downward stored normal; "
+              f"{loose} open edges, volume {volume:.3f} m3")
 
 
 def main() -> int:
@@ -290,6 +448,8 @@ def main() -> int:
     test_stages()
     test_sweep()
     test_layout()
+    test_mounts()
+    test_mu_normals()
     sys.stdout.write(f"\n{'PASS' if not FAILURES else 'FAIL'}: {len(FAILURES)} errors {FAILURES or ''}\n")
     return 1 if FAILURES else 0
 

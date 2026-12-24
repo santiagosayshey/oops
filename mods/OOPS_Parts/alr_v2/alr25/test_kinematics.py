@@ -141,6 +141,178 @@ def z_min(st):
     return min(v[1] for b, ps in w.items() if b not in ("tank", "engine") for p in ps for v in p[1])
 
 
+def disc_clearance(cx, cy, r, z0, z1, prim):
+    """Gap between a vertical cylinder and one leg primitive (mirrored in y), cut to the cylinder's height."""
+    _, poly, y0, y1 = prim
+    xs = [v[0] for v in poly if z0 <= v[1] <= z1]
+    for (xa, za), (xb, zb) in edges(poly):
+        for z in (z0, z1):
+            if (za - z) * (zb - z) < 0:
+                xs.append(xa + (xb - xa) * (z - za) / (zb - za))
+    if not xs:
+        return 9.0
+    dx = max(0.0, min(xs) - cx, cx - max(xs))
+    return min(math.hypot(dx, max(0.0, a - cy, cy - b)) for a, b in ((y0, y1), (-y1, -y0))) - r
+
+
+def mounts():
+    before, gaps = len(ERRORS), {}
+    swept = [K.world_prims(K.pose(t)) for t in SAMPLES]
+    legs = [p for w in swept for b, ps in w.items() if b not in ("tank", "engine") for p in ps]
+    for n, (_, _, dia) in K.MOUNTS.items():
+        pts, cup = K.mount_nodes(n), K.CUP_R[n]
+        check(len(pts) == n, f"{n}x mount count")
+        check(cup <= 0.575 or n == 1, f"{n}x cup OD above 1.15 m")
+        wall = min(1.078 - math.hypot(*p) - cup for p in pts)
+        check(wall >= 0.040, f"{n}x cup to skirt ring {wall * 1000:.1f} mm")
+        if n > 1:
+            pair = min(math.dist(p, q) for i, p in enumerate(pts) for q in pts[i + 1:])
+            check(pair - 2 * cup >= 0.050, f"{n}x cups {1000 * (pair - 2 * cup):.1f} mm apart")
+            check(pair >= dia, f"{n}x bells overlap at {dia}")
+            check(min(math.hypot(*p) for p in pts) - cup - K.HUB_R[n] >= 0.010, f"{n}x cup touches the sump hub")
+            gaps[n] = {"pair": round(pair, 3), "cup-wall_mm": round(wall * 1000)}
+        for eng in K.FITS.get(n, ()):
+            bands = K.ENGINES[eng]
+            r = max(b[1] for b in bands)
+            slabs = [(K.Z_MATE - z1, min(K.Z_BOT, K.Z_MATE - z0), rb) for (z0, _), (z1, rb) in zip(((0.0, 0.0), *bands), bands)]
+            check(2 * r <= dia and pair - 2 * r >= 0.025, f"{n}x {eng} bells {1000 * (pair - 2 * r):.0f} mm apart")
+            leg = 9.0
+            for az in K.LEG_AZIMUTHS:
+                c, d = math.cos(math.radians(az)), math.sin(math.radians(az))
+                for x, y in pts:
+                    leg = min(leg, *(disc_clearance(x * c + y * d, y * c - x * d, rb, z0, z1, p) for z0, z1, rb in slabs for p in legs))
+            check(leg >= 0.020, f"{n}x {eng} bell to moving leg {leg * 1000:.0f} mm")
+            gaps[n][eng] = (round(1000 * (pair - 2 * r)), round(1000 * leg))
+    print(f"8. {'PASS' if len(ERRORS) == before else 'FAIL'} mounts; (bell-to-bell, bell-to-leg over the full deploy sweep) mm:")
+    for n, g in gaps.items():
+        print(f"   {n}x", g)
+
+
+# ------------------------------------------------------------------ exported .mu: normals, solids, z-fighting
+def cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def solid_errors(verts, tris):
+    """Weld by position; count edges that are not shared by exactly two opposed triangles, and list shell volumes."""
+    grid, ids, reps = {}, [], []
+    for v in verts:
+        c = tuple(math.floor(x / 2e-4) for x in v)
+        near = next((k for dx in (0, -1, 1) for dy in (0, -1, 1) for dz in (0, -1, 1) for k in grid.get((c[0] + dx, c[1] + dy, c[2] + dz), ()) if math.dist(reps[k], v) < 5e-5), None)
+        if near is None:
+            near = len(reps)
+            reps.append(v)
+            grid.setdefault(c, []).append(near)
+        ids.append(near)
+    use, parent = {}, list(range(len(reps)))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    for t in tris:
+        a, b, c = (ids[i] for i in t)
+        parent[find(a)] = parent[find(b)] = find(c)
+        for e in ((a, b), (b, c), (c, a)):
+            use[e] = use.get(e, 0) + 1
+    vol = {}
+    for t in tris:
+        p, q, r = (reps[ids[i]] for i in t)
+        n = cross(q, r)
+        vol[find(ids[t[0]])] = vol.get(find(ids[t[0]]), 0.0) + sum(p[k] * n[k] for k in range(3)) / 6
+    return sum(1 for (a, b), n in use.items() if use.get((b, a), 0) != n), list(vol.values())
+
+
+def column_scan(tris, step=0.0131, r_max=1.090):
+    """Look straight up from below: for every (x, z) column list the hits as (y, normal y, triangle, strictly inside)."""
+    cols = {}
+    for k, (a, b, c, ny) in enumerate(tris):
+        den = (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0])
+        if abs(den) < 1e-10:
+            continue
+        for i in range(math.ceil(min(a[0], b[0], c[0]) / step - 0.37), math.floor(max(a[0], b[0], c[0]) / step - 0.37) + 1):
+            for j in range(math.ceil(min(a[2], b[2], c[2]) / step - 0.61), math.floor(max(a[2], b[2], c[2]) / step - 0.61) + 1):
+                x, z = (i + 0.37) * step, (j + 0.61) * step
+                u = ((x - a[0]) * (c[2] - a[2]) - (z - a[2]) * (c[0] - a[0])) / den
+                v = ((b[0] - a[0]) * (z - a[2]) - (b[2] - a[2]) * (x - a[0])) / den
+                inner = min(u, v, 1 - u - v)
+                if inner > -1e-5 and math.hypot(x, z) < r_max:
+                    cols.setdefault((i, j), []).append((a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1]), ny, k, inner > 1e-3))
+    return cols
+
+
+def exported_mu():
+    """Aft surfaces of the staged .mu must face down (Unity -Y), be closed solids and never z-fight."""
+    before = len(ERRORS)
+    path = Path(__file__).resolve().parents[1] / "export/GameData/OOPS_Parts/Parts/ALR/oops-alr-250.mu"
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
+    import mu_parser
+    data = {}
+
+    def walk(node):
+        if node.mesh and (node.name == "AftBulkhead" or node.name.startswith("MountPlate_")):
+            m = node.mesh
+            check(node.local_pos == (0.0, 0.0, 0.0) and all(abs(s - 1) < 1e-6 for s in node.local_scale), f"{node.name} is offset")
+            v = [tuple(m.verts[i:i + 3]) for i in range(0, len(m.verts), 3)]
+            nr = [tuple(m.normals[i:i + 3]) for i in range(0, len(m.normals), 3)]
+            data[node.name] = (v, nr, [t for s in m.submeshes for t in zip(s[0::3], s[1::3], s[2::3])])
+        for c in node.children:
+            walk(c)
+    walk(mu_parser.parse_mu_file(path).root)
+    check(sorted(data) == ["AftBulkhead"] + [f"MountPlate_{n}x" for n in K.MOUNTS], f"aft nodes {sorted(data)}")
+    print("8b. exported oops-alr-250.mu, seen from below:")
+    ring, scan = [], {}
+    for name, (v, nr, idx) in sorted(data.items()):
+        faces, flipped, down = [], 0, 0.0
+        for t in idx:
+            p, q, r = (v[i] for i in t)
+            n = cross([q[k] - p[k] for k in range(3)], [r[k] - p[k] for k in range(3)])
+            m = math.hypot(*n)
+            if m < 1e-12:
+                continue
+            flipped += sum(sum(n[k] * nr[i][k] for k in range(3)) for i in t) <= 0
+            faces.append((p, q, r, n[1] / m))
+            down += 0.5 * m if n[1] / m < -0.5 else 0.0
+        open_edges, vol = solid_errors(v, idx)
+        check(not flipped, f"{name}: {flipped} triangles wound against their normals")
+        check(not open_edges, f"{name}: {open_edges} open or inverted edges")
+        check(min(vol) > 0, f"{name}: inside-out shell")
+        if name == "AftBulkhead":
+            ring = faces
+            low = [f for f in faces if min(f[0][1], f[1][1], f[2][1]) < -0.985 and abs(f[3]) > 0.5]
+            check(low and all(f[3] < -0.5 for f in low), "AftBulkhead underside does not face down")
+        scan[name] = f"{len(idx)} tris, {len(vol)} closed solids, {down:.2f} m2 facing down"
+        faces_all = faces + (ring if name != "AftBulkhead" else [])
+        cols = column_scan(faces_all)
+        up = fight = thin = 0
+        for hits in cols.values():
+            hits.sort()
+            up += hits[0][1] >= 0
+            thin += hits[-1][0] - hits[0][0] < 0.0199
+            fight += any(b[0] - a[0] < 5e-4 and a[3] and b[3] and abs(a[1] - b[1]) < 1e-3 and abs(a[1]) > 0.5 for a, b in zip(hits, hits[1:]))
+        if name != "AftBulkhead":
+            want = math.pi * 1.090 ** 2 / 0.0131 ** 2
+            check(len(cols) > 0.985 * want, f"{name}: see-through floor, {len(cols)}/{want:.0f} columns")
+            check(not thin, f"{name}: {thin} columns thinner than 20 mm")
+            scan[name] += f"; {len(cols)} columns: {up} upward-facing first hits, {thin} thinner than 20 mm, {fight} coplanar"
+            low = min(f[i][1] for f in faces for i in range(3))
+            check(abs(low - K.Z_MATE) < 1e-5, f"{name}: lowest face {low:.4f} is not the engine plane")
+        check(not up, f"{name}: {up} columns show a back face from below")
+        check(not fight, f"{name}: {fight} coplanar columns")
+    for name, line in scan.items():
+        print(f"   {name}: {line}")
+    cfg = path.with_suffix(".cfg").read_text(encoding="utf-8")
+    for n in K.MOUNTS:
+        for i, (x, y) in enumerate(K.mount_nodes(n)):
+            check(f"node_stack_{K.node_id(n, i)} = {x + 0.0:.4f}, {K.Z_MATE:.4f}, {y + 0.0:.4f}," in cfg.replace("-0.0000", "0.0000"), f"cfg node {K.node_id(n, i)}")
+            check(f"node = {K.node_id(n, i)}\n" in cfg, f"cfg switch node {K.node_id(n, i)}")
+        check(f"transform = MountPlate_{n}x\n" in cfg, f"cfg transform {n}x")
+    ids = [ln.split("=")[0].strip()[11:] for ln in cfg.splitlines() if ln.strip().startswith("node_stack_")]
+    check(not any("_" in i for i in ids) and {"top", "bottom"} < set(ids), f"node ids {ids}")
+    print(f"8c. {'PASS' if len(ERRORS) == before else 'FAIL'} downward normals, closed solids, cfg node ids: {' '.join(ids)}")
+
+
 def main():
     print("ALR-25 test_kinematics")
     s0, s6, s1 = K.pose(0.0), K.pose(0.6), K.pose(1.0)
@@ -247,19 +419,8 @@ def main():
         check(K.BAY_FLOOR * math.tan(math.radians(gap / 2)) > half_w + 0.05 if n > 3 else True, f"{n}x legs touch")
         print(f"7. {n}x: arc {math.radians(gap) * K.R_TANK:.3f} m, solid wall between bays {wall:.3f} m")
 
-    for n, (_, _, dia) in K.MOUNTS.items():
-        pts = K.mount_nodes(n)
-        check(len(pts) == n, f"{n}x mount count")
-        for i, p in enumerate(pts):
-            check(math.hypot(*p) + dia / 2 <= K.R_BULKHEAD, f"{n}x bell outside bulkhead")
-            for q in pts[i + 1:]:
-                check(math.dist(p, q) >= dia, f"{n}x bells overlap")
-            for az in K.LEG_AZIMUTHS:
-                a = math.radians(az)
-                x, y = p[0] * math.cos(a) + p[1] * math.sin(a), -p[0] * math.sin(a) + p[1] * math.cos(a)
-                d = math.hypot(max(0.0, K.NOTCH_BACK - x), max(0.0, abs(y) - K.NOTCH_HW))
-                check(d - dia / 2 >= TOL, f"{n}x bell hits socket {az}: {(d - dia / 2) * 1000:.1f} mm")
-    print("8. mounts:", {n: f"r={v[0]} bell<={v[2]}" for n, v in K.MOUNTS.items()})
+    mounts()
+    exported_mu()
 
     sole = s1["ankle"][1] - K.ANKLE_H
     drop = K.Z_BOT - sole

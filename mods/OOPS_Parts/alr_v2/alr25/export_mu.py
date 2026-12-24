@@ -1,7 +1,7 @@
 """Phase 3: real Cycles atlas bake, `.mu` / `.cfg` export for `oops-alr-250` (staged only, never deployed).
 
 Blender stages (blender -t 3 -b --python-exit-code 1 --python export_mu.py -- <stage>):
-    pieces | bake <finish index | normal> | compose | export
+    pieces | bake <finish index[a|s] | normal> | compose | export
 Offline:  .venv/bin/python export_mu.py cfg
 """
 from __future__ import annotations
@@ -79,12 +79,14 @@ def stage_bake(what):
     sc.cycles.samples = 24
     img = bpy.data.images.new("target", TEX, TEX, alpha=False, float_buffer=True, is_data=True)
     M.BAKE["image"] = img
+    import mounts as A
+    A.stage_scene(objs, sc.collection.objects.link)
     for ob in objs.values():
         ob.select_set(True)
         ob.data.uv_layers.active = ob.data.uv_layers["atlas"]
         ob.data.uv_layers["atlas"].active_render = True
     bpy.context.view_layer.objects.active = next(iter(objs.values()))
-    jobs = [("normal", 0)] if what == "normal" else [("albedo", int(what)), ("smooth", int(what))]
+    jobs = [("normal", 0)] if what == "normal" else [(m, int(what[0])) for m in ("albedo", "smooth") if what[1:] in ("", m[0])]   # "2", "2a", "2s"
     for mode, fin in jobs:
         img.pixels.foreach_set(np.full(TEX * TEX * 4, -1.0, np.float32))
         M.BAKE["mode"] = mode
@@ -236,7 +238,7 @@ def stage_compose():
             gain = np.clip(np.array(tgt) / np.maximum(np.median(rgb[m], 0), 1), 1 - TARGET_BAND, 1 + TARGET_BAND)
             rgb[m] = rgb[m] * gain
             med = float(np.median(sm[m]))
-            sm[m] = alpha + (sm[m] - med) * min(1.0, 0.10 * alpha / max(1.0, float(np.percentile(np.abs(sm[m] - med), 80))) if name not in ("gunmetal", "foot", "rail") else 1.0)
+            sm[m] = alpha + (sm[m] - med) * min(1.0, 0.10 * alpha / max(1.0, float(np.percentile(np.abs(sm[m] - med), 80))) if name not in ("gunmetal", "foot", "rail", "titan", "stringer") else 1.0)
             reg[name] = m
         rgba = np.concatenate([rgb, sm], -1)
         full, have = _grow(rgba, ok, 24)
@@ -288,14 +290,14 @@ def _material():
         c = mp.color.properties.add()
         c.name, c.value = name, val
     f = mp.float3.properties.add()
-    f.name, f.value = "_Shininess", 0.28
+    f.name, f.value = "_Shininess", 0.30
     for name, tex, bump in (("_MainTex", STEMS[0], False), ("_BumpMap", NRM, True)):
         t = mp.texture.properties.add()
         t.name, t.tex, t.type, t.scale, t.offset = name, tex, bump, (1.0, 1.0), (0.0, 0.0)
     return mat
 
 
-def _final_mesh(name, parts, mat):
+def _final_mesh(name, parts, mat, weld=False):
     """Join (mesh, matrix) parts into one export mesh: single material, `atlas` UV only."""
     import bmesh
     import bpy
@@ -305,9 +307,15 @@ def _final_mesh(name, parts, mat):
         m = me.copy()
         for lay in [u.name for u in m.uv_layers if u.name != "atlas"]:
             m.uv_layers.remove(m.uv_layers[lay])
+        for lay in [a.name for a in m.attributes if a.name in ("brush", "tile", "hid")]:
+            m.attributes.remove(m.attributes[lay])
         m.transform(mtx)
         bm.from_mesh(m)
         bpy.data.meshes.remove(m)
+    if weld:
+        import mounts as A
+        bm.normal_update()
+        A.weld_sectors(bm)
     for f in bm.faces:
         f.smooth, f.material_index = True, 0
     bm.to_mesh(out)
@@ -465,6 +473,7 @@ def stage_export():
     import addon_utils
     import bpy
     from mathutils import Matrix, Quaternion
+    import mounts as A
     import pieces as P
     src = {n: o.data for n, o in _open().items()}
     addon_utils.enable("io_object_mu", default_set=False, persistent=False)
@@ -497,7 +506,8 @@ def stage_export():
             parts += [(w, m), (r, m), (src["bay"], m)]
         node(f"TankShell_{n}x", _final_mesh(f"TankShell_{n}x", parts, mat), model)
     for n in K.MOUNTS:
-        node(f"MountPlate_{n}x", _final_mesh(f"MountPlate_{n}x", [(P.plate_mesh(src, n), ident)], mat), model)
+        node(f"MountPlate_{n}x", _final_mesh(f"MountPlate_{n}x", [(src[p], m) for p, m in A.layout(n)], mat, True), model)
+    node("AftBulkhead", _final_mesh("AftBulkhead", [(src[p], m) for p, m in A.aft_layout()], mat, True), model)
 
     ap = 1.170                                            # perimeter octagon: corners stay within 17 mm of the OML
     for i in range(8):
@@ -537,8 +547,8 @@ def stage_export():
     tris = {o.name: len(o.data.polygons) for o in coll.all_objects if o.type == "MESH"}
     leg = sum(len(m.polygons) for m in meshes.values()) + len(src["clam"].polygons)
     print("MU", round(path.stat().st_size / 1048576, 2), "MB; serialized tris", sum(tris.values()), "per leg", leg,
-          "active 4-leg 1x", tris["TankCommon"] + tris["TankShell_4x"] + tris["MountPlate_1x"] + 4 * leg,
-          {n: tris[n] for n in tris if n.startswith(("Tank", "Mount"))})
+          "active 4-leg 1x", tris["TankCommon"] + tris["AftBulkhead"] + tris["TankShell_4x"] + tris["MountPlate_1x"] + 4 * leg,
+          {n: tris[n] for n in tris if n.startswith(("Tank", "Mount", "Aft"))})
 
 
 def _door_for(src, index):
@@ -567,13 +577,13 @@ def cfg_text():
     def nodes():
         out = ["node_stack_top = 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 2", "node_stack_bottom = 0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 2"]
         for n in K.MOUNTS:
-            for i, (x, y) in enumerate(K.mount_nodes(n), 1):
-                p, d = K.blender_to_unity((x, y, -0.994)), K.blender_to_unity((0.0, 0.0, -1.0))
-                out.append(f"node_stack_eng{n}_{i} = " + ", ".join(f"{v + 0.0:.4f}" for v in p) + ", " + ", ".join(f"{v + 0.0:.1f}" for v in d) + f", {2 if n == 1 else 1}")
+            for i, (x, y) in enumerate(K.mount_nodes(n)):
+                p, d = K.blender_to_unity((x, y, K.Z_MATE)), K.blender_to_unity((0.0, 0.0, -1.0))
+                out.append(f"node_stack_{K.node_id(n, i)} = " + ", ".join(f"{v + 0.0:.4f}" for v in p) + ", " + ", ".join(f"{v + 0.0:.1f}" for v in d) + f", {2 if n == 1 else 1}")
         return out
 
     def switch(mid, desc, subs, extra=()):
-        return block("MODULE", ["name = ModuleB9PartSwitch", f"moduleID = {mid}", f"switcherDescription = {desc}", f"switcherDescriptionPlural = {desc}s",
+        return block("MODULE", ["name = ModuleB9PartSwitch", f"moduleID = {mid}", f"switcherDescription = {desc}", f"switcherDescriptionPlural = {desc}{'es' if desc.endswith('sh') else 's'}",
                                 "affectDragCubes = false", *extra, *(block("SUBTYPE", s, 2) for s in subs)])
 
     legs = [[f"name = {n}Leg", f"title = {n} Legs", *(["defaultSubtypePriority = 1"] if n == 4 else []), f"addedMass = {m}", f"addedCost = {c}",
@@ -581,14 +591,14 @@ def cfg_text():
     fuel = [[f"name = {n}", f"title = {t}", f"tankType = {n}", *(["defaultSubtypePriority = 1"] if n == "LFO" else [])]
             for n, t in (("LFO", "Liquid Fuel + Oxidizer"), ("LiquidFuel", "Liquid Fuel"), ("MonoPropellant", "Monopropellant"), ("Structural", "Structural (empty)"))]
     mount = [[f"name = {n}x", f"title = {n}x Engine Mount", *(["defaultSubtypePriority = 1"] if n == 1 else []), f"transform = MountPlate_{n}x",
-              *(f"node = eng{n}_{i}" for i in range(1, n + 1)), f"stackSymmetry = {n - 1}"] for n in K.MOUNTS]
+              *(f"node = {K.node_id(n, i)}" for i in range(n)), f"stackSymmetry = {n - 1}"] for n in K.MOUNTS]
     colors = (("#c0c1bf", "#5a5e64"), ("#6a6c6f", "#90938f"), ("#333539", "#747579"), ("#a0a1a3", "#4c4e52"))
     fin = [[f"name = {n}", f"title = {t}", *(["defaultSubtypePriority = 1"] if i == 0 else []), f"primaryColor = {colors[i][0]}", f"secondaryColor = {colors[i][1]}",
             block("TEXTURE", [f"texture = {URL}/{STEMS[i]}", f"currentTexture = {STEMS[0]}", "baseTransform = ALR25_Model", "shaderProperty = _MainTex"], 3)]
-           for i, (n, t) in enumerate((("RestockWhite", "Restock White"), ("SlateGunmetal", "Slate Gunmetal"), ("MatteThermal", "Matte Thermal"), ("SatinTitanium", "Satin Titanium")))]
+           for i, (n, t) in enumerate((("RestockWhite", "ReStock White"), ("SlateGunmetal", "Slate Gunmetal"), ("MatteThermal", "Matte Thermal"), ("SatinTitanium", "Satin Titanium")))]
     drop = K.Z_BOT - (K.pose(1.0)["ankle"][1] - K.ANKLE_H)
     head = ["name = oops-alr-250", "module = Part", "author = OOPS Aerospace", "", block("MODEL", [f"model = {URL}/oops-alr-250"]), "", "rescaleFactor = 1",
-            "", *nodes(), "", "TechRequired = advLanding", "entryCost = 14500", "cost = 3200", "category = Ground", "subcategory = 0",
+            "", *nodes(), "", "TechRequired = advLanding", "entryCost = 14500", "cost = 3800", "category = Ground", "subcategory = 0",
             "title = ALR-25 'Insight' Integrated Landing Tank (2.5m)", "manufacturer = OOPS Aerospace",
             f"description = A 2.5 m aft propellant tank with its landing legs hidden behind flush hull doors. Stowed, it is a smooth cylinder. Deployed, "
             f"the legs reach {drop:.2f} m below the aft rim on a {2 * K.pose(1.0)['ankle'][0]:.1f} m stance. Switchable leg count, propellant, engine mount and finish.",

@@ -33,14 +33,16 @@ def base(o):
     return o.name.split(".")[0].rstrip("\u2227")
 
 
-def staged_material():
-    """KSP/Bumped Specular stand-in on the staged PNGs: RGB albedo, A = smoothness, OpenGL +Y normals."""
+def staged_material(finish=0):
+    """KSP/Bumped Specular stand-in on the staged PNGs: RGB albedo, A = smoothness, OpenGL +Y normals.
+    Back faces are transparent, as in Unity, so an inverted surface disappears."""
     mat = bpy.data.materials.new("staged")
     mat.use_nodes = True
     g = P.Net(mat)
     out, b = g.n("ShaderNodeOutputMaterial"), g.n("ShaderNodeBsdfPrincipled", {"Specular IOR Level": 0.4})
-    g.t.links.new(b.outputs[0], out.inputs[0])
-    d = bpy.data.images.load(str(X.STAGE / f"{X.STEMS[0]}.png"))
+    cull = g.n("ShaderNodeMixShader", {0: g.n("ShaderNodeNewGeometry").outputs["Backfacing"], 1: b.outputs[0], 2: g.n("ShaderNodeBsdfTransparent").outputs[0]})
+    g.t.links.new(cull.outputs[0], out.inputs[0])
+    d = bpy.data.images.load(str(X.STAGE / f"{X.STEMS[finish]}.png"))
     d.alpha_mode = "CHANNEL_PACKED"
     n = bpy.data.images.load(str(X.STAGE / f"{X.NRM}.png"))
     n.colorspace_settings.name = "Non-Color"
@@ -52,7 +54,7 @@ def staged_material():
     return mat
 
 
-def load(coll_parent, lift=K.H_TANK / 2):
+def load(coll_parent, lift=K.H_TANK / 2, finish=0):
     """Import the staged .mu untouched, bind its staged textures, show only the default subtypes."""
     import addon_utils
     addon_utils.enable("io_object_mu", default_set=False, persistent=False)
@@ -67,7 +69,7 @@ def load(coll_parent, lift=K.H_TANK / 2):
     root.location = (0, 0, lift)
     mine = [o for o in bpy.data.objects if o not in before]
     model = next(o for o in root.children if base(o) == "ALR37_Model")
-    mat, nodes = staged_material(), {}
+    mat, nodes = staged_material(finish), {}
     for top in model.children:
         for o in [top, *top.children_recursive]:
             if o.type == "MESH" and not base(o).startswith("COL_"):

@@ -253,18 +253,20 @@ def fill(mask, tri):
     mask[lo[1]:hi[1], lo[0]:hi[0]] |= ok
 
 
-def pack(meshes, density, size, gap_px):
-    """Bitmap packer: densest scale at which every island fits. meshes: {name: mesh}. Writes final UVs."""
+def pack(meshes, density, size, gap_px, buried=None):
+    """Bitmap packer: densest scale at which every island fits. meshes: {name: mesh}. Writes final UVs.
+    buried(name, polygon) marks faces nobody sees; islands made only of those shrink to a token patch."""
     isles = []
     for n, me in meshes.items():
         uv = me.uv_layers["atlas"].data
         for polys in uv_islands(me):
             loops = [li for i in polys for li in me.polygons[i].loop_indices]
             pts = np.array([uv[li].uv for li in loops], float)
+            dens = density.get(n, 1.0) * (0.12 if buried and all(buried(n, me.polygons[i]) for i in polys) else 1.0)
             t = pts.reshape(-1, 3, 2)
             a2 = np.abs(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])).sum() / 2
             a3 = sum(me.polygons[i].area for i in polys)
-            s = math.sqrt(a3 / max(a2, 1e-12)) * density.get(n, 1.0)
+            s = math.sqrt(a3 / max(a2, 1e-12)) * dens
             if np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]).sum() < 0:      # never mirror: keeps tangents and text true
                 pts[:, 0] *= -1
             # best of 45 rotations: tightest bounding box, long side horizontal
@@ -274,7 +276,7 @@ def pack(meshes, density, size, gap_px):
             if np.ptp(pts[:, 1]) > np.ptp(pts[:, 0]):
                 pts = pts @ np.array([[0.0, 1.0], [-1.0, 0.0]])
             pts -= pts.min(0)
-            isles.append((me, loops, pts, a3 * density.get(n, 1.0) ** 2))
+            isles.append((me, loops, pts, a3 * dens ** 2))
     isles.sort(key=lambda q: -(np.ptp(q[2][:, 0]) + 0.5 * np.ptp(q[2][:, 1])) * math.sqrt(q[3]))
     total = sum(q[3] for q in isles)
 
@@ -282,9 +284,11 @@ def pack(meshes, density, size, gap_px):
         """scale: pixels per metre on an n-pixel grid."""
         occ = np.zeros((n, n), np.float32)
         occ[:2] = occ[-2:] = occ[:, :2] = occ[:, -2:] = 1
-        spots = []
+        spots, spectrum, area = [], None, None
         for _, _, pts, _ in isles:
             best = None
+            if area is None:
+                area = np.pad(np.cumsum(np.cumsum(occ > 0, 0, dtype=np.int32), 1), ((1, 0), (1, 0)))
             for quarter in range(4 if len(spots) > 0 else 2):
                 c, s = ((1, 0), (0, 1), (-1, 0), (0, -1))[quarter]
                 q = pts @ np.array([[c, s], [-s, c]], float) * scale
@@ -301,8 +305,14 @@ def pack(meshes, density, size, gap_px):
                     m[:-1] |= m[1:].copy()
                     m[:, 1:] |= m[:, :-1].copy()
                     m[:, :-1] |= m[:, 1:].copy()
-                hits = np.fft.irfft2(fo[0] * np.conj(np.fft.rfft2(m, (n, n))), (n, n))
-                free = hits[:n - h, :n - w] < 0.5
+                if m.mean() > 0.82 or m.size < 900 * (n / 1024) ** 2:     # near-rectangles: a summed-area table is exact enough
+                    if quarter > 1:
+                        continue
+                    free = area[h:n, w:n] - area[:n - h, w:n] - area[h:n, :n - w] + area[:n - h, :n - w] == 0
+                else:
+                    if spectrum is None:
+                        spectrum = np.fft.rfft2(np.minimum(occ, 1))
+                    free = np.fft.irfft2(spectrum * np.conj(np.fft.rfft2(m, (n, n))), (n, n))[:n - h, :n - w] < 0.5
                 if not free.any():
                     continue
                 y, x = np.nonzero(free)
@@ -314,27 +324,21 @@ def pack(meshes, density, size, gap_px):
                 return None
             _, x, y, m, cs, off = best
             occ[y:y + m.shape[0], x:x + m.shape[1]] += m
-            fo[0] = np.fft.rfft2(np.minimum(occ, 1))
+            spectrum = area = None
             spots.append((x + gap, y + gap, cs, off))
         return spots
-    fo = [None]
-
-    def run(scale, n, gap):
-        occ = np.zeros((n, n), np.float32)
-        occ[:2] = occ[-2:] = occ[:, :2] = occ[:, -2:] = 1
-        fo[0] = np.fft.rfft2(occ)
-        return attempt(scale, n, gap)
-    n, gap = 512, max(1, round(gap_px / 2 * 512 / size))
-    lo, hi = math.sqrt(0.45 / total) * n, math.sqrt(0.92 / total) * n
-    for _ in range(5):
+    gap = lambda n: max(1, round(gap_px / 2 * n / size))        # noqa: E731
+    lo, hi, n2 = math.sqrt(0.56 / total) * 512, math.sqrt(0.80 / total) * 512, 1024
+    while not attempt(lo, 512, gap(512)):
+        lo, hi = lo * 0.94, lo
+    for _ in range(3):
         mid = (lo + hi) / 2
-        lo, hi = (mid, hi) if run(mid, n, gap) else (lo, mid)
-    n2, gap2 = 1024, max(1, round(gap_px / 2 * 1024 / size))
-    scale = lo * 2 * 1.02
-    spots = run(scale, n2, gap2)
+        lo, hi = (mid, hi) if attempt(mid, 512, gap(512)) else (lo, mid)
+    scale = lo * 2 * 1.01
+    spots = attempt(scale, n2, gap(n2))
     while spots is None:
-        scale *= 0.975
-        spots = run(scale, n2, gap2)
+        scale *= 0.980
+        spots = attempt(scale, n2, gap(n2))
     for (me, loops, pts, _), (x, y, (c, s), off) in zip(isles, spots):
         q = pts @ np.array([[c, s], [-s, c]], float) * scale - off + (x, y)
         uv = me.uv_layers["atlas"].data

@@ -133,13 +133,78 @@ def _ring(n, rho, a0=0.0):
 # nodes + largest validated bell OD; "bells" lists every OD the test checks.
 ENGINE_MOUNTS = {
     "1x": {"nodes": ((0.0, 0.0),), "bells": (3.75, 2.50)},
-    "3x": {"nodes": _ring(3, 0.930, 90.0), "bells": (1.56, 1.25)},
-    "4x": {"nodes": _ring(4, 1.020, 45.0), "bells": (1.40, 1.25)},
-    "5x": {"nodes": ((0.0, 0.0),) + _ring(4, 1.160, 45.0), "bells": (1.12,)},
-    "7x": {"nodes": ((0.0, 0.0),) + _ring(6, 1.160, 0.0), "bells": (1.12,)},
+    "3x": {"nodes": _ring(3, 0.960, 90.0), "bells": (1.64, 1.25, 1.214)},
+    "4x": {"nodes": _ring(4, 1.060, 45.0), "bells": (1.47, 1.25, 1.214)},
+    "5x": {"nodes": ((0.0, 0.0),) + _ring(4, 1.240, 0.0), "bells": (1.214,)},
+    "7x": {"nodes": ((0.0, 0.0),) + _ring(6, 1.240, 0.0), "bells": (1.214,)},
 }
+NODE_SIZE = {"1x": 3, "3x": 2, "4x": 2, "5x": 1, "7x": 1}
 INTERSTAGE_NODE = (0.0, 0.0, 0.0)
-VECTOR_LEN, VECTOR_OD = 1.600, 1.120
+VECTOR_LEN, VECTOR_OD = 1.600, 1.214       # live ReStock KS-25: node to exit, bell OD
+VECTOR_CAN_R = 0.604                       # its 1.25 m mount can, which straddles the attach plane
+
+# ------------------------------------------------------------------ aft bay hardware
+# Every solid is closed. z falls toward the engines: floor 0.100, web caps 0.049, hubs 0.045, cup lips 0.040.
+Z_SLAB_TOP = 0.145              # 45 mm structural bulkhead slab
+R_SLAB = 1.760                  # its edge is buried in the collar wall
+Z_ENGINE = 0.040                # engine attach plane = titanium cup lip
+Z_BURY = 0.106                  # hardware roots end inside the slab
+CUP_FLOOR = 0.096               # dark cup floor at its centre
+
+# (r, z) profiles from the axis outward; revolved profiles are closed over Z_BURY
+CUP_S = ((0.0, CUP_FLOOR), (0.236, 0.094), (0.288, Z_ENGINE), (0.338, Z_ENGINE), (0.354, 0.068), (0.394, 0.070), (0.404, Z_BURY))
+CUP_L = ((0.0, CUP_FLOOR), (0.340, 0.094), (0.396, Z_ENGINE), (0.466, Z_ENGINE), (0.486, 0.068), (0.546, 0.070), (0.558, Z_BURY))
+HUB_3 = ((0.0, 0.056), (0.168, 0.056), (0.180, 0.045), (0.318, 0.045), (0.334, 0.066), (0.372, 0.068), (0.382, Z_BURY))
+HUB_4 = ((0.0, 0.043), (0.110, 0.048), (0.210, 0.064), (0.282, 0.088), (0.300, 0.045), (0.372, 0.045), (0.386, 0.068), (0.398, Z_BURY))
+HUB_RING = ((0.600, Z_BURY), (0.610, 0.045), (0.690, 0.045), (0.700, Z_BURY))                       # 5x / 7x
+RING_1 = ((0.736, Z_BURY), (0.748, 0.052), (0.760, Z_ENGINE), (0.880, Z_ENGINE), (0.892, 0.052), (0.896, 0.070), (0.960, 0.072),
+          (0.970, Z_BURY))
+LINER = ((1.754, 0.006), (1.714, 0.008), (1.714, 0.024), (1.740, 0.028), (1.740, 0.104), (1.754, 0.104))   # waffle skirt + hoop
+STRINGER = (1.704, 1.744, 0.008, 0.012, 0.103)      # r0, r1, half width, z0, z1
+STRINGERS = 48
+# half sections (|y|, z), root to cap
+WEB = ((0.050, Z_BURY), (0.050, 0.090), (0.018, 0.084), (0.018, 0.061), (0.044, 0.056), (0.044, 0.049))
+BOX_WEB = ((0.100, Z_BURY), (0.100, 0.055), (0.094, 0.049), (0.070, 0.049), (0.064, 0.078))
+R_WEB_OUT = 1.746
+WEB_IN = {"1x": 0.940, "3x": 0.310, "4x": 0.310, "5x": 0.680, "7x": 0.680}
+WEB_AZ = {"1x": (0, 90, 180, 270), "3x": (30, 150, 270), "4x": (0, 90, 180, 270), "5x": (45, 135, 225, 315),
+          "7x": (30, 90, 150, 210, 270, 330)}
+WEB_FOOT = (1.600, 0.050, 0.074, 0.062)             # skirt gusset: start r, half width in / out, z
+LINE = (0.092, 0.082, 0.014)                        # propellant manifold: y offset, z, radius
+LINE_IN = {"3x": 0.360, "4x": 0.360, "5x": 0.690}
+CUP = {"3x": CUP_L, "4x": CUP_L, "5x": CUP_S, "7x": CUP_S}
+HUB = {"1x": RING_1, "3x": HUB_3, "4x": HUB_4, "5x": HUB_RING, "7x": HUB_RING}
+
+
+def bay_clearances(name):
+    """Plan-view gaps (m) between the separate solids of one mount and its engines."""
+    cup, hub = CUP.get(name), HUB[name]
+    half = max(y for y, _ in (BOX_WEB if name == "1x" else WEB))
+    pitch = math.radians(360.0 / STRINGERS)
+    az = min(abs((a - (k + 0.5) * 360.0 / STRINGERS + 180.0) % 360.0 - 180.0) for a in WEB_AZ[name] for k in range(STRINGERS))
+    out = {"web_stringer": STRINGER[0] * math.sin(math.radians(az)) - STRINGER[2] - half,
+           "stringer_stringer": STRINGER[0] * pitch - 2 * STRINGER[2]}
+    if not cup:
+        return out
+    rc, nodes = cup[-1][0], ENGINE_MOUNTS[name]["nodes"]
+    ring = [n for n in nodes if math.hypot(*n) > 0.1]
+    out["cup_cup"] = min(math.dist(a, b) for i, a in enumerate(nodes) for b in nodes[:i]) - 2 * rc
+    out["cup_hub"] = math.hypot(*ring[0]) - rc - hub[-1][0]
+    if len(ring) < len(nodes):
+        out["center_cup_hub"] = hub[0][0] - rc
+    out["cup_skirt"] = STRINGER[0] - math.hypot(*ring[0]) - rc
+    reach = {1: half, -1: half}
+    if name in LINE_IN:
+        reach[1] = LINE[0] + 0.022
+    side = 1e9
+    for a in WEB_AZ[name]:
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        for x, y in ring:
+            u, v = x * c + y * s, y * c - x * s
+            if u > 0:
+                side = min(side, abs(v) - rc - reach[1 if v > 0 else -1])
+    out["cup_web"] = side
+    return out
 
 
 # ================================================================== profiles
@@ -372,7 +437,7 @@ SHOE_SECTION = ([(x, foot_profile(x)[0]) for x in foot_stations()]
 EAR_SECTION = pad_ear_poly()
 WEB_SECTION = [(-SADDLE_WEB[0], -H_ANKLE + DECK_T), (SADDLE_WEB[0], -H_ANKLE + DECK_T),
                (SADDLE_WEB[1], SADDLE_WEB[2]), (-SADDLE_WEB[1], SADDLE_WEB[2])]
-ENGINE_SECTION = _rect(-1.0, 1.160 + VECTOR_OD / 2, -VECTOR_LEN, 0.0)
+ENGINE_SECTION = _rect(-1.0, 1.240 + VECTOR_OD / 2, Z_ENGINE - VECTOR_LEN, 0.0)
 
 
 def _pusher_sections(p):
@@ -480,7 +545,8 @@ def stack_planes():
                    RAIL_T[0]],
         "collar_r": [R_RECESS_FLOOR, R, 1.895, R_COLLAR_MAX],
         "spine_x": [X_OUT, X_OUT - 0.0025, X_OUT - SPINE_GROOVE],
-        "bulkhead_z": [0.0, Z_BULKHEAD - 0.025, Z_BULKHEAD - 0.015, Z_BULKHEAD, Z_BULKHEAD + 0.030],
+        "bulkhead_z": [0.0, 0.006, 0.012, Z_ENGINE, HUB_RING[1][1], WEB[-1][1], CUP_FLOOR, Z_BULKHEAD, Z_BURY, Z_SLAB_TOP],
+        "skirt_r": [R_SLAB, LINER[0][0], R_BULKHEAD, R_WEB_OUT, LINER[3][0], LINER[1][0], STRINGER[0]],
         "tank_z": [Z_COLLAR_TOP, Z_TANK_BOT, H_TANK, H_TANK + 0.006],
     }
 
@@ -494,7 +560,7 @@ def mount_metrics(name, bell):
 
 
 def nozzle_ground_clearance():
-    return -VECTOR_LEN - z_ground()
+    return Z_ENGINE - VECTOR_LEN - z_ground()
 
 
 def blender_to_unity(v):

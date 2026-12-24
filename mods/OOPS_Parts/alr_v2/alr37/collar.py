@@ -1,4 +1,4 @@
-"""Integrated 3.75 m aft tank shells, wrap-collar, engine bulkhead, yokes, pocket trunnions."""
+"""Integrated 3.75 m aft tank shells, wrap-collar, yokes, pocket trunnions (aft bay: mounts.py)."""
 import math
 
 import kinematics as K
@@ -62,7 +62,7 @@ def build_collar(legs, mats, coll):
     if M.LOD:
         prof[-3:-1] = [(1.895, zt)]
     M.revolve(bm, prof, M.q(SEG_COLLAR, SEG_GAME), closed=True)
-    ob = M.to_object(f"WrapCollar_{legs}x", bm, [mats["collar"], mats["recess"]], coll)
+    ob = M.to_object(f"WrapCollar_{legs}x", bm, [mats["collar"], mats["recess"], mats["bay_rim"]], coll)
     cutters = []
     for az in K.LEG_LAYOUTS[legs]:
         c = M.new_bm()
@@ -72,7 +72,8 @@ def build_collar(legs, mats, coll):
     M.cut(ob, cutters, coll)
     for p in ob.data.polygons:
         r = math.hypot(p.center.x, p.center.y)
-        p.material_index = 1 if (1.76 < r < 1.862 and abs(p.normal.z) < 0.5) else 0
+        rim = p.normal.z < -0.9 and p.center.z < 1e-3           # perimeter bolt flange, same metal as the bay
+        p.material_index = 2 if rim else 1 if (1.76 < r < 1.862 and abs(p.normal.z) < 0.5) else 0
     return ob
 
 
@@ -104,36 +105,6 @@ def _tmp_mesh(bm):
 def _free(me):
     import bpy
     bpy.data.meshes.remove(me)
-
-
-def build_bulkhead(mats, coll):
-    zb = K.Z_BULKHEAD
-    bm = M.new_bm()
-    M.revolve(bm, [(0, zb), (K.R_BULKHEAD + 0.010, zb)], M.q(SEG_COLLAR, SEG_GAME))
-    M.to_object("AftBulkhead", bm, mats["bulkhead"], coll)
-    build_mount("5x", mats, coll)
-    bm = M.new_bm()
-    for i in range(4):      # chamfered stiffeners between the bosses
-        r = M.new_bm()
-        prof = [(-0.028, zb + 0.004), (-0.028, zb - 0.007), (-0.018, zb - 0.015), (0.018, zb - 0.015),
-                (0.028, zb - 0.007), (0.028, zb + 0.004)]
-        M.loft(r, [[(x, y, z) for y, z in prof] for x in (0.420, 1.745)], caps=(True, False))
-        r.transform(Matrix.Rotation(math.radians(90 * i), 4, "Z"))
-        me = _tmp_mesh(r)
-        bm.from_mesh(me)
-        _free(me)
-    M.to_object("BulkheadRibs", bm, mats["bulkhead"], coll)
-
-
-def build_mount(pattern, mats, coll):
-    """Chamfered mount rings of one EngineMount pattern (1x gets one large ring)."""
-    zb = K.Z_BULKHEAD
-    bm = M.new_bm()
-    r0, seg = (1.180, M.q(48, 32)) if pattern == "1x" else (0.298, M.q(18, 16))
-    for x, y in K.ENGINE_MOUNTS[pattern]["nodes"]:
-        M.revolve(bm, [(r0, zb + 0.004), (r0 + 0.008, zb - 0.025), (r0 + 0.052, zb - 0.025), (r0 + 0.064, zb - 0.013),
-                       (r0 + 0.064, zb + 0.004)], seg, x=x, y=y)
-    return M.to_object(f"EngineMountBosses_{pattern}", bm, mats["collar"], coll)
 
 
 def build_lower_yoke(mats, coll):

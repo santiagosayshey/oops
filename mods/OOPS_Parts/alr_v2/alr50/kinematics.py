@@ -5,7 +5,7 @@ Leg frame (azimuth 0): x = radial outward, y = tangential, z = up (Blender axes)
 Blade local frame (origin = aft hinge): s = along the blade, n = outward skin normal, y = tangential.
 At fold angle phi:  s_hat = (sin phi, 0, cos phi),  n_hat = (cos phi, 0, -sin phi).
   phi = 0 deg   -> stowed: s_hat = +Z, n_hat = +X (sculpted skin outward, U-trough against the hull)
-  phi = 132 deg -> deployed: 48 deg from -Z, trough facing up / tank-ward
+  phi = 135 deg -> deployed: 45 deg from -Z, trough facing up / tank-ward
 
 Actuator frame local (origin = top hinge): d = down the frame, o = outward.
 At open angle alpha:  d_hat = (sin alpha, 0, -cos alpha),  o_hat = (cos alpha, 0, sin alpha).
@@ -28,9 +28,17 @@ Z_AFT = -H_TANK / 2.0
 Z_TOP = H_TANK / 2.0
 SKIRT_H = 1.360
 Z_SKIRT_TOP = Z_AFT + SKIRT_H
-R_SKIRT_INNER = 2.430
-Z_BULKHEAD = Z_AFT + 0.076
-Z_SHELL_CAP = Z_AFT + 0.088
+R_SKIRT_INNER = 2.385  # inner edge of the single aft flange
+
+# --- Recessed engine bay. Heights h are measured up from the engine attach plane (Z_BULKHEAD) --------
+Z_BULKHEAD = Z_AFT + 0.076  # engine node plane = bottom face of every gimbal cup
+DECK_H = 0.104  # TPS floor
+DECK_T = 0.050  # solid bulkhead thickness
+DECK_R = 2.155
+R_RECESS = 2.170  # recess wall; everything deep stays inside, clear of the hinge bay backs
+LEDGE_H = 0.012  # quiet carbon ledge between recess and flange, level all round under the hinge bays
+CAP_H = 0.164
+Z_SHELL_CAP = Z_BULKHEAD + CAP_H
 
 # --- Aft hinge and its arched recessed bay ----------------------------------------------------------
 R_HINGE = 2.400
@@ -51,25 +59,25 @@ HINGE_PIN_R = 0.055
 
 # --- Upper capsule bay + top-hinged frame -----------------------------------------------------------
 R_FRAME_HINGE = 2.445
-Z_FRAME_HINGE = 1.440
+Z_FRAME_HINGE = 1.640
 POCKET_HALF_LO = 0.325  # half width at the lower arch spring line
 POCKET_HALF_HI = 0.250  # half width at the upper arch spring line
 POCKET_Z0 = -1.040
 POCKET_SPRING_LO = -0.680
-POCKET_SPRING_HI = 1.390
-POCKET_Z1 = 1.650
+POCKET_SPRING_HI = 1.590
+POCKET_Z1 = 1.850
 POCKET_BACK_X = 1.985
 RIB_H = 0.018
 RIB_RISE = 0.150
-RIB_Z = (-0.52, 0.12, 0.76)
+RIB_Z = (-0.52, 0.18, 0.90)
 RIB_T = 0.070
 DOOR_GAP = 0.010
 COVER_R = R_TANK - 0.001
 COVER_T = 0.022
 CHEEK_Y = (0.196, 0.222)
 CHEEK_PROFILE: Table = (  # (o, d)
-    (0.028, -0.045), (-0.200, -0.055), (-0.310, 0.010), (-0.350, 0.150), (-0.350, 0.850),
-    (-0.320, 1.300), (-0.255, 1.750), (-0.160, 2.090), (-0.050, 2.290), (0.028, 2.350),
+    (0.028, -0.045), (-0.200, -0.055), (-0.310, 0.010), (-0.350, 0.150), (-0.350, 1.050),
+    (-0.320, 1.500), (-0.255, 1.950), (-0.160, 2.290), (-0.050, 2.490), (0.028, 2.550),
 )
 PIVOT_R = 0.036
 PIVOT_BOSS_Y0 = 0.228
@@ -79,52 +87,52 @@ PIVOT_PIN_R = 0.017
 # --- Twin-stage pusher (coaxial, axis offset inward of the frame hinge) ---------------------------
 AXIS_O = -0.198
 BARREL_R, BARREL_BORE = 0.165, 0.143
-BARREL_D = (-0.060, 2.080)
+BARREL_D = (-0.060, 2.280)
 BARREL_BORE_D0 = -0.010
 GLAND_R = 0.182
 SHROUD_R = 0.188
 SLEEVE_R, SLEEVE_BORE = 0.130, 0.106
-SLEEVE_D = (0.020, 2.130)
+SLEEVE_D = (0.020, 2.330)
 SLEEVE_BORE_D0 = 0.050
 SLEEVE_COLLAR_R = 0.148
-SLEEVE_COLLAR_D0 = 2.090
+SLEEVE_COLLAR_D0 = 2.290
 ROD_R = 0.095
-ROD_D = (0.070, 2.200)
-PIN_D_RETRACTED = 2.270
+ROD_D = (0.070, 2.400)
+PIN_D_RETRACTED = 2.470
 EYE_R = 0.085
 EYE_HALF_W = 0.070
 TRUNNION_R = 0.036
 TRUNNION_HALF_L = 0.165
 
 # --- Monolithic blade-beam ------------------------------------------------------------------------
-THETA_DEP = math.radians(48.0)
+THETA_DEP = math.radians(45.0)
 PHI_DEP = math.pi - THETA_DEP
-HULL_GAP = 0.012
-L_BLADE = 4.250
+HULL_GAP = 0.024  # clears the 19 mm hoops on live ReStock 5 m tanks above Z_TOP
+L_BLADE = 5.550
 N_INNER = R_TANK + HULL_GAP - R_HINGE
 N_NECK = -0.100
 S_BODY0 = 0.320
 SOLE_PAD_T = 0.075
 SOLE_BEVEL = 0.018
-S_SADDLE = 2.800
+S_SADDLE = 2.950
 N_SADDLE = 0.230
 CRADLE_Y0 = 0.085
 CRADLE_W = 0.088
 SLOT_HALF_W = TRUNNION_R + 0.003
-S_SECTION_TIP = 4.000  # section whose outline is extruded obliquely into the sole
+S_SECTION_TIP = 5.300  # section whose outline is extruded obliquely into the sole
 
 T_W: Table = (  # half width: recessed neck, wide armoured cover, then a concave sweep to the tip
     (0.36, 0.420), (0.54, 0.462), (0.74, 0.505), (0.92, 0.500), (1.15, 0.466), (1.40, 0.430), (1.65, 0.398),
-    (1.90, 0.372), (2.30, 0.345), (2.95, 0.317), (3.45, 0.296), (L_BLADE, 0.238),
+    (1.90, 0.375), (2.30, 0.356), (3.10, 0.334), (4.00, 0.312), (4.65, 0.288), (L_BLADE, 0.238),
 )
-T_N_OUT: Table = ((0.32, 0.135), (0.74, 0.700), (1.40, 0.685), (2.30, 0.625), (L_BLADE, 0.490))
+T_N_OUT: Table = ((0.32, 0.135), (0.74, 0.665), (1.40, 0.675), (2.30, 0.640), (L_BLADE, 0.490))
 T_CONFORMAL: Table = ((0.36, 0.0), (0.54, 1.0))  # 0 = recessed neck, 1 = hull-conformal inner face
-T_TROUGH: Table = ((0.92, 0.0), (0.98, 0.150), (2.40, 0.150), (2.45, 0.250), (2.95, 0.250), (3.02, 0.0))
-T_RELIEF: Table = ((1.10, 0.0), (1.15, 0.060), (2.40, 0.060), (2.45, 0.0))
-T_RELIEF_W: Table = ((0.98, 0.120), (1.10, 0.270), (2.40, 0.150), (2.45, 0.120))
-T_SPINE: Table = ((0.92, 0.0), (0.98, 0.026), (2.95, 0.026), (3.02, 0.0))
-T_SPINE_W: Table = ((0.92, 0.300), (3.02, 0.170))
-SEAMS = (1.65, 3.45)
+T_TROUGH: Table = ((0.92, 0.0), (0.98, 0.150), (2.55, 0.150), (2.60, 0.250), (3.10, 0.250), (3.17, 0.0))
+T_RELIEF: Table = ((1.10, 0.0), (1.15, 0.060), (2.55, 0.060), (2.60, 0.0))
+T_RELIEF_W: Table = ((0.98, 0.120), (1.10, 0.270), (2.55, 0.150), (2.60, 0.120))
+T_SPINE: Table = ((0.92, 0.0), (0.98, 0.026), (3.95, 0.026), (4.02, 0.0))
+T_SPINE_W: Table = ((0.92, 0.300), (4.02, 0.165))
+SEAMS = (1.65, 3.30, 4.65)
 SEAM_HALF, SEAM_DEPTH = 0.007, 0.007
 RAIL_W = 0.100
 S_PAINT0 = 0.740  # bare charcoal root yoke below, ceramic cover above
@@ -142,9 +150,11 @@ LEG_SETS: dict[int, tuple[int, ...]] = {
 }
 DEFAULT_LEG_COUNT = 4
 
-# --- Reference engine envelopes (depth below Z_AFT; brief values, not measured from .mu) ----------
+# --- Reference engine heights below the attach plane (operator brief values) -------------------------
+ENGINE_HEIGHTS = {"Fuji": 2.90, "Mainsail Full": 2.98, "Porpoise": 3.12, "Ocelot": 3.22, "Orca": 3.29, "Mastodon Full": 3.34,
+                  "Allosaur": 3.54, "Lynx": 3.57}
 VECTOR_BELL_DEPTH = 1.75
-MAINSAIL_BELL_DEPTH = 2.40
+UPPER_TANK_OBSTACLE_R = 2.519  # proudest full-circumference hoop on a live ReStock 5 m tank
 
 
 def smoothstep(u: float) -> float:
@@ -202,6 +212,7 @@ SOLE_C = L_BLADE * _COS + N_INNER * _SIN  # sole plane in blade frame: s cos(the
 SOLE_NORMAL_LOCAL: Vec2 = (_COS, _SIN)  # (s, n)
 Z_SOLE_DEPLOYED = Z_HINGE - SOLE_C
 GROUND_DROP = Z_AFT - Z_SOLE_DEPLOYED
+BULKHEAD_DROP = Z_BULKHEAD - Z_SOLE_DEPLOYED
 
 
 def sole_normal(phi: float) -> Vec3:
@@ -472,21 +483,116 @@ def _ring(count: int, radius: float, start_deg: float) -> list[Vec2]:
 
 
 @dataclass(frozen=True)
+class Cup:
+    """Single-rim gimbal cup: one bevelled collar around a smooth dark bowl."""
+
+    r: float  # rim outer radius
+    bore: float  # where the bowl starts to fall away; the shallow lip outside it passes under the ledge
+    segs: int
+    arc: int  # segments of the unwrapped, repeated arc
+
+
+@dataclass(frozen=True)
 class MountPattern:
     nodes: tuple[Vec2, ...]
-    ring_od: float  # visible mount-ring diameter on the bulkhead
+    cup: str | None
     max_od: float  # largest engine/bell diameter the pattern accepts
-    label: str
+    fits: tuple[tuple[str, float], ...]  # engines the brief requires, with their diameters
+    webs: tuple[float, ...]  # blast-divider azimuths, degrees
+    web_r0: float
+    node_size: int
+
+
+CUPS = {"cup4": Cup(0.780, 0.655, 36, 6), "cup5": Cup(0.600, 0.485, 30, 5), "cup7": Cup(0.560, 0.435, 30, 5),
+        "cup9": Cup(0.520, 0.375, 24, 4)}
+CUP_DEPTH = 0.088
+CUP_RIM_T = 0.018
+CUP_LIP = 0.0095  # must stay below LEDGE_H, or the ledge shows through the cup
+CUP_WALL = 0.020
+RIM_W = 0.090
+BOWL = (18.0, 36.0, 54.0, 72.0, 81.0, 90.0)  # degrees round the elliptical bowl, axis to lip
+
+
+def _spokes(count: int, start: float) -> tuple[float, ...]:
+    return tuple(start + 360.0 * k / count for k in range(count))
 
 
 ENGINE_MOUNTS: dict[str, MountPattern] = {
-    "1x": MountPattern(((0.0, 0.0),), 2.500, 5.000, "5.0 / 3.75 / 2.5 m"),
-    "4x": MountPattern(tuple(_ring(4, 1.35, 45.0)), 1.875, 1.875, "1.875 m, compact 2.5 m bells"),
-    "5x": MountPattern(((0.0, 0.0), *_ring(4, 1.55, 45.0)), 1.250, 1.500, "1.25 m, compact 1.875 m bells"),
-    "7x": MountPattern(((0.0, 0.0), *_ring(6, 1.50, 30.0)), 1.250, 1.450, "1.25 m, compact 1.875 m bells"),
-    "9x": MountPattern(((0.0, 0.0), *_ring(8, 1.72, 22.5)), 1.250, 1.250, "1.25 m Octaweb"),
-    "13x": MountPattern(((0.0, 0.0), *_ring(6, 1.10, 0.0), *_ring(6, 1.90, 30.0)), 1.050, 1.050, "compact 1.25 m bells"),
+    "1x": MountPattern(((0.0, 0.0),), None, 5.000, (("5 m sustainer", 5.0),), _spokes(4, 0.0), 1.165, 4),
+    "4x": MountPattern(tuple(_ring(4, 1.38, 45.0)), "cup4", 1.950, (("Mainsail", 1.84),), _spokes(4, 0.0), 0.455, 2),
+    "5x": MountPattern(((0.0, 0.0), *_ring(4, 1.62, 0.0)), "cup5", 1.620, (("Mastodon class", 1.62), ("Walrus", 1.26)),
+                       _spokes(4, 45.0), 0.865, 2),
+    "7x": MountPattern(((0.0, 0.0), *_ring(6, 1.72, 30.0)), "cup7", 1.690, (("Fuji with ducts", 1.69), ("Vector", 1.214)),
+                       _spokes(6, 0.0), 0.865, 2),
+    "9x": MountPattern(((0.0, 0.0), *_ring(8, 1.78, 0.0)), "cup9", 1.300, (("Walrus", 1.26), ("Vector", 1.214)),
+                       _spokes(8, 22.5), 0.865, 1),
 }
+BURY = DECK_H + 0.006  # hardware roots end inside the deck
+
+
+@dataclass(frozen=True)
+class Hub:
+    """Lathe-turned centre piece; rings are closed (r, h) sections, the dome is closed over the axis."""
+
+    prof: tuple[Vec2, ...]
+    ring: bool
+    land: int  # profile index where the bolted land starts
+    segs: int
+    arc: int
+
+
+HUBS = {
+    "ring1": Hub(((1.000, BURY), (1.012, 0.012), (1.026, 0.0), (1.170, 0.0), (1.184, 0.012), (1.190, 0.026), (1.262, 0.029), (1.272, BURY)),
+                 True, 2, 48, 4),
+    "hub4": Hub(((0.0, 0.010), (0.140, 0.016), (0.260, 0.034), (0.352, 0.062), (0.366, 0.012), (0.376, 0.002), (0.462, 0.002), (0.474, 0.012),
+                 (0.490, BURY), (0.0, BURY)), False, 5, 36, 6),
+    "hub": Hub(((0.776, BURY), (0.776, 0.012), (0.786, 0.002), (0.874, 0.002), (0.884, 0.012), (0.884, BURY)), True, 2, 48, 4),
+}
+HUB = {"1x": "ring1", "4x": "hub4", "5x": "hub", "7x": "hub", "9x": "hub"}
+WEBS = {"1x": "web1", "4x": "web4", "5x": "web", "7x": "web", "9x": "web"}
+WEB_H = 0.005
+WEB_HALF = {"web1": 0.085, "web4": 0.050, "web": 0.050}
+WEB_R1 = 2.392  # ends inside the aft flange
+WEB_STEP = (2.148, 2.154)  # outboard of this the spoke is a flat strap, thin enough to pass under a hinge bay
+WEB_STRAP_TOP = 0.0215
+
+
+def cup_profile(cup: Cup) -> list[Vec2]:
+    """Closed solid (r, h): bowl floor, smooth concave wall, lip, one bevelled rim, buried back."""
+    r, g, b, body, d = cup.r, cup.bore, cup.r - RIM_W, cup.bore + CUP_WALL, CUP_DEPTH - CUP_LIP
+    bowl = [(g * math.sin(math.radians(a)), CUP_LIP + d * math.cos(math.radians(a))) for a in BOWL]
+    return [(0.0, CUP_DEPTH), *bowl, (b, 0.005), (b + 0.010, 0.0), (r - 0.010, 0.0), (r, 0.008), (r, CUP_RIM_T),
+            (body, CUP_RIM_T), (body, BURY + 0.002), (0.0, BURY + 0.002)]
+
+
+def web_section(w: float, top: float) -> list[Vec2]:
+    """Closed spoke section (t, h): flat bevelled cap below, narrowing to its root."""
+    n, h = 0.40 * w, WEB_H
+    return [(-n, top), (-w, h + 0.012), (-w, h + 0.006), (-w + 0.006, h), (w - 0.006, h), (w, h + 0.006), (w, h + 0.012), (n, top)]
+
+
+def lengths(profile: list[Vec2], closed: bool = False) -> list[float]:
+    """Developed length at every profile point."""
+    out = [0.0]
+    for a, b in zip(profile, profile[1:] + (profile[:1] if closed else [])):
+        out.append(out[-1] + math.dist(a, b))
+    return out
+
+
+def web_room(pattern: str, r: float) -> float:
+    """Gap from a point on the web centreline to the nearest cup rim."""
+    m = ENGINE_MOUNTS[pattern]
+    if m.cup is None:
+        return math.inf
+    a = math.radians(m.webs[0])
+    return min(math.dist((r * math.cos(a), r * math.sin(a)), n) for n in m.nodes) - CUPS[m.cup].r
+
+
+def web_stations(pattern: str) -> list[Vec2]:
+    """(r, top of the section): straight and parallel from the hub to the flange."""
+    return [(ENGINE_MOUNTS[pattern].web_r0, BURY), (WEB_STEP[0], BURY), (WEB_STEP[1], WEB_STRAP_TOP), (WEB_R1, WEB_STRAP_TOP)]
+
+
 DEFAULT_ENGINE_MOUNT = "1x"
 NODE_BOTTOM: Vec3 = (0.0, 0.0, Z_AFT)
 NODE_TOP: Vec3 = (0.0, 0.0, Z_TOP)
@@ -498,7 +604,8 @@ _PO = pocket_outline()
 POCKET_AREA = 0.5 * sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(_PO, _PO[1:] + _PO[:1]))
 POCKET_VOLUME = POCKET_AREA * (R_TANK - POCKET_BACK_X)
 TANK_EFFECTIVE_H = (Z_TOP - BAY_Z1) - 6.0 * POCKET_VOLUME / (math.pi * R_TANK**2)
-FUEL_UNITS = round(S4_UNITS_PER_M * TANK_EFFECTIVE_H / 40.0) * 40
+FUEL_ESTIMATE = S4_UNITS_PER_M * TANK_EFFECTIVE_H
+FUEL_UNITS = 11680  # locked: the leg stretch must not change the tank class or existing craft
 MONO_PER_LFO_UNIT = 750.0 / 800.0  # FL-R1 vs X200-8, near-equal 2.5 m volumes
 DENSITY = {"LiquidFuel": 0.005, "Oxidizer": 0.005, "MonoPropellant": 0.004}
 MASS_PER_LEG = 0.45  # design estimate
@@ -511,6 +618,13 @@ FUEL_TYPES: dict[str, dict[str, float]] = {
     "Monopropellant": {"MonoPropellant": FUEL_UNITS * MONO_PER_LFO_UNIT},
     "Structural": {},
 }
+
+# CryoTanks B9 tank types: resource units per volume unit, and tank mass per volume unit
+CRYO_TANKS: dict[str, tuple[dict[str, float], float]] = {
+    "LH2O": ({"LqdHydrogen": 4.995, "Oxidizer": 0.333}, 0.000278904),
+    "LH2": ({"LqdHydrogen": 7.5}, 0.000106275),
+}
+DENSITY_LH2 = 7.085e-5
 
 
 def dry_mass(fuel: str = "LFO", legs: int = DEFAULT_LEG_COUNT) -> float:

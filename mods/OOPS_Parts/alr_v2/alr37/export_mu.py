@@ -1,13 +1,11 @@
 """ALR-37 Phase 3: UV atlas, Cycles bake and staged .mu / .cfg export. Never writes to live GameData.
 
-blender -b -t 3 --python-exit-code 1 --python export_mu.py -- pieces | bake <0..3 | normal> | compose | export
+blender -b -t 3 --python-exit-code 1 --python export_mu.py -- pieces | bake <0..3 | normal> [piece prefix] | compose | export
 .venv/bin/python export_mu.py cfg
 """
-import json
 import math
-import struct
+import os
 import sys
-import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -35,11 +33,11 @@ FROM_FULL = {"Footpad": ("DeckBolts",), "ThermalSpine": ("ThermalSpine",), "Foot
 # linear texel density relative to the legs
 DENSITY = {"Footpad": 1.25, "ClevisEar_L": 1.15, "ClevisEar_R": 1.15, "FootpadSole": 1.1, "BearingBosses": 1.2, "AnklePin": 1.3,
            "Pusher_Rod": 0.7, "Pusher_Mid": 0.8, "UpperTrunnion": 0.8, "TrunnionPin": 0.8, "h_skin": 0.92, "h_mark": 1.15,
-           "h_pocket": 0.50, "h_collar": 0.92, "h_bulk": 0.55, "h_bulkrib": 0.7, "h_ring": 0.8, "h_ring1": 0.6, "h_top": 0.22}
+           "h_pocket": 0.50, "h_collar": 0.92, "h_top": 0.22}
 
 
 BOXY = ("PrimaryLeg", "ClevisEar_L", "ClevisEar_R", "LowerYoke", "SaddleClevis", "Footpad", "AnkleTongue", "ShoeRibs",
-        "UpperTrunnion", "h_pocket", "FootpadSole", "h_bulkrib")
+        "UpperTrunnion", "h_pocket", "FootpadSole")
 
 
 # ================================================================== mesh helpers
@@ -100,15 +98,14 @@ def stage_pieces():
     import bpy
     import atlas as A
     import builder as B
-    import collar
     import meshutil as M
+    import mounts
     M.LOD = True
     w = B.build()
     for g in ("shells", "collars", "ribs"):
         for ob in w[g].values():
             ob.hide_viewport = False
-    mounts = {n: collar.build_mount(n, w["mats"], w["hull"]) for n in MOUNTS if n != "5x"}
-    mounts["5x"] = bpy.data.objects["EngineMountBosses_5x"]
+    bay = mounts.build_pieces(w["mats"], w["hull"])
     bpy.context.view_layer.update()
     dg = bpy.context.evaluated_depsgraph_get()
     out = {}
@@ -125,7 +122,6 @@ def stage_pieces():
     top = M.new_bm()
     M.revolve(top, [(K.R - 0.010, K.H_TANK), (0, K.H_TANK)], 48)
     top = _bake_down(M.to_object("top", top, w["mats"]["skin"], w["hull"]), bpy.context.evaluated_depsgraph_get())
-    bulk, brib = (_bake_down(bpy.data.objects[n], dg) for n in ("AftBulkhead", "BulkheadRibs"))
     ribs = _bake_down(w["ribs"][4], dg)
 
     front = lambda p: p.material_index == 0 and p.normal.dot(p.center.xy.to_3d().normalized()) > 0.6      # noqa: E731
@@ -135,11 +131,9 @@ def stage_pieces():
     out["h_pocket"] = _subset(s4, "h_pocket", lambda p: not front(p) and abs(_deg(p.center)) < 45)
     out["h_collar"] = _subset(c4, "h_collar", lambda p: abs(_deg(p.center)) < 45)
     out["h_rib"] = _subset(ribs, "h_rib", lambda p: abs(_deg(p.center) - 45) < 5)
-    out["h_bulk"] = _subset(bulk, "h_bulk", lambda p: 0 < _deg(p.center) < 90)
-    out["h_bulkrib"] = _subset(brib, "h_bulkrib", lambda p: abs(_deg(p.center)) < 10)
     out["h_top"] = _subset(top, "h_top", lambda p: 0 < _deg(p.center) < 90)
-    out["h_ring"] = _subset(_bake_down(mounts["5x"], dg), "h_ring", lambda p: p.center.xy.length < 0.5)
-    out["h_ring1"] = _subset(_bake_down(mounts["1x"], dg), "h_ring1", lambda p: 0 < _deg(p.center) < 90)
+    for n, ob in bay.items():               # closed solids; round ones keep one 60 deg sector
+        out[f"b_{n}"] = _subset(_bake_down(ob, dg), f"b_{n}", lambda p: n not in mounts.ROUND or 0 < _deg(p.center) < mounts.SECTOR)
     marked = bpy.data.materials.new("skin_mark")
     out["h_mark"].materials.clear()
     out["h_mark"].materials.append(marked)
@@ -154,7 +148,7 @@ def stage_pieces():
         "Pusher_Outer": (lambda p: p.center.z > 0.1625 or min(out["Pusher_Outer"].vertices[i].co.z for i in p.vertices) > 0.1499
                          and round_r(p) and p.center.xy.length > 0.05, K.BARREL_R),
         "Pusher_Mid": (lambda p: True, K.MID_R), "Pusher_Rod": (lambda p: True, K.ROD_R), "h_skin": (lambda p: True, K.R),
-        "h_mark": (lambda p: True, K.R), "h_ring": (lambda p: True, 0.33), "h_ring1": (lambda p: True, 1.21),
+        "h_mark": (lambda p: True, K.R),
         "h_collar": (lambda p: round_r(p) and p.center.xy.length > (1.755 if abs(p.normal.z) > 0.9 else 1.862)
                      and not (abs(p.center.z - K.Z_RECESS_BOT) < 1e-3 and p.normal.z > 0.9), 1.895)}
     obs = {}
@@ -162,7 +156,11 @@ def stage_pieces():
         obs[n] = bpy.data.objects.new(n, out[n])
         coll.objects.link(obs[n])
         A.unwrap(obs[n], revolved.get(n), 34.0 if n in BOXY else 0.0)
-    print("PACK", A.pack({n: out[n] for n in atlas}, DENSITY, TEX, 10))
+    density = {**DENSITY, **{f"b_{n}": d for n, (d, _) in mounts.PIECES.items()}}
+
+    def buried(n, p):       # includes the collar bore, which the waffle liner covers
+        return mounts.buried(n[2:], p) if n.startswith("b_") else n == "h_collar" and p.center.xy.length < 1.76 and abs(p.normal.z) < 0.5
+    print("PACK", A.pack({n: out[n] for n in atlas}, density, TEX, 10, buried))
     # ---- hull variants borrow the canonical 90 deg sector
     canon = {"skin": [out["h_skin"]], "mark": [out["h_mark"]], "pocket": [out["h_pocket"]], "collar": [out["h_collar"]]}
     for n, az in K.LEG_LAYOUTS.items():
@@ -231,10 +229,13 @@ def _load_low():
     return {o.name[3:]: o for o in dst.objects}
 
 
-def stage_bake(what):
+def stage_bake(what, only=""):
+    """only = comma separated piece name prefixes: rebake just those islands over the saved result."""
+    only = tuple(q for q in only.split(",") if q)
     import bpy
     import builder as B
     import materials_pbr as P
+    import mounts
     import numpy as np
     jobs = [("normal", 0)] if what == "normal" else [("albedo", int(what)), ("smooth", int(what))]
     for mode, fin in jobs:
@@ -248,11 +249,14 @@ def stage_bake(what):
         low = _load_low()
         sc = bpy.context.scene
         sc.render.engine, sc.cycles.device = "CYCLES", "CPU"
-        sc.render.threads_mode, sc.render.threads = "FIXED", 3
+        sc.render.threads_mode, sc.render.threads = "FIXED", int(os.environ.get("ALR_THREADS", 3))
         sc.cycles.use_denoising = sc.cycles.use_adaptive_sampling = False
         sc.cycles.samples = 20
         img = bpy.data.images.new("target", TEX, TEX, alpha=False, float_buffer=True, is_data=True)
-        img.pixels.foreach_set(np.full(TEX * TEX * 4, -1.0, np.float32))
+        start = np.full((TEX, TEX, 4), -1.0, np.float32)
+        if only:
+            start[..., :3] = np.load(WORK / f"{mode}_{fin}.npy")
+        img.pixels.foreach_set(start.ravel())
         tgt = bpy.data.materials.new("tgt")
         tgt.use_nodes = True
         for m in [tgt, *w["mats"].values()]:
@@ -266,7 +270,13 @@ def stage_bake(what):
             o.hide_render = o.hide_viewport = True
         kind = "NORMAL" if mode == "normal" else "EMIT"
 
-        def go(active, sources):
+        def go(active, sources, shade=()):
+            extra = []
+            for q, mtx in shade:                # neighbours only cast occlusion
+                e = bpy.data.objects.new("shade", low[f"b_{q}"].data)
+                sc.collection.objects.link(e)
+                e.matrix_world = mtx
+                extra.append(e)
             for o in (active, *sources):
                 o.hide_render = o.hide_viewport = False
                 o.parent = None
@@ -280,13 +290,15 @@ def stage_bake(what):
             bpy.ops.object.bake(type=kind, margin=0, use_clear=False, normal_space="TANGENT", **kw)
             for o in (active, *sources):
                 o.hide_render = o.hide_viewport = True
+            for e in extra:
+                bpy.data.objects.remove(e)
         for name, o in low.items():
-            if name.startswith(("shell_", "collar_")):
+            if name.startswith(("shell_", "collar_")) or only and not name.startswith(only):
                 continue
             slots = [m.name.split(".")[0] for m in o.data.materials]
             for i, s in enumerate(slots):       # own surface first: borders stay exact
                 o.data.materials[i] = w["mats"][s]
-            go(o, [])
+            go(o, [], mounts.context(name[2:]) if name.startswith("b_") else ())
             if name in FROM_FULL:
                 for i in range(len(slots)):
                     o.data.materials[i] = tgt
@@ -301,7 +313,7 @@ if __name__ == "__main__":
     from export_stages import stage_compose, stage_export, write_cfg
     if "--" in sys.argv:
         args = sys.argv[sys.argv.index("--") + 1:]
-        {"pieces": stage_pieces, "compose": stage_compose, "export": stage_export,
-         "bake": lambda: stage_bake(args[1])}[args[0]]()
+        {"pieces": stage_pieces, "compose": lambda: stage_compose(*args[1:]), "export": stage_export,
+         "bake": lambda: stage_bake(*args[1:])}[args[0]]()
     elif sys.argv[1:] == ["cfg"]:
         write_cfg()

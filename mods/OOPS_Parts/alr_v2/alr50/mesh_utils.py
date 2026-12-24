@@ -11,10 +11,11 @@ from mathutils import Matrix, Vector
 
 import kinematics as K
 
-WHITE, CHARCOAL, GUNMETAL, DARK, STEEL, CHROME, PIN, SOLE, BULKHEAD = range(9)
+WHITE, CHARCOAL, GUNMETAL, DARK, STEEL, CHROME, PIN, SOLE, BULKHEAD, TITAN, FRAME, LINER = range(12)
 MATERIAL_NAMES = ("ALR50_CeramicWhite", "ALR50_CharcoalTPS", "ALR50_SlateGunmetal",
                   "ALR50_DarkRecess", "ALR50_SatinSteel", "ALR50_PolishedChrome",
-                  "ALR50_DryFilmPin", "ALR50_ThermalSole", "ALR50_ThermalBulkhead")
+                  "ALR50_DryFilmPin", "ALR50_ThermalSole", "ALR50_ThermalBulkhead",
+                  "ALR50_BrushedTitanium", "ALR50_SkirtFrame", "ALR50_CupLiner")
 EDGE_SPLIT_DEG = 34.0
 
 MatFn = Callable[[int, int], int]
@@ -86,10 +87,33 @@ def rod_y(bm: bmesh.types.BMesh, x: float, z: float, r: float, y0: float, y1: fl
     lathe(bm, [(0, y0), *rim, (0, y1)], segs, along_y(x, z), mat)
 
 
+def _face_outward(bm: bmesh.types.BMesh) -> None:
+    """recalc_face_normals guesses wrong on some interlocked solids; a closed shell must enclose positive volume."""
+    bm.faces.index_update()
+    seen: set[int] = set()
+    for start in bm.faces:
+        if start.index in seen:
+            continue
+        stack, shell = [start], []
+        seen.add(start.index)
+        while stack:
+            f = stack.pop()
+            shell.append(f)
+            for g in (g for e in f.edges for g in e.link_faces if g.index not in seen):
+                seen.add(g.index)
+                stack.append(g)
+        if any(e.is_boundary for f in shell for e in f.edges):
+            continue
+        origin = shell[0].verts[0].co.copy()
+        if sum(f.normal.dot(f.verts[0].co - origin) * f.calc_area() for f in shell) < 0.0:
+            bmesh.ops.reverse_faces(bm, faces=shell)
+
+
 def finish(bm: bmesh.types.BMesh, name: str) -> bpy.types.Mesh:
     """Recalculate normals, smooth-shade and return a mesh with the shared material slots."""
     bm.normal_update()
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    _face_outward(bm)
     bm.normal_update()
     for f in bm.faces:
         f.smooth = True

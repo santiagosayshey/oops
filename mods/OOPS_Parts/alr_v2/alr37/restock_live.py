@@ -63,7 +63,7 @@ def part(rel, keep, mat, scale=1.0):
     meshes = []
     for o in fam:
         base = o.name.split(".")[0].rstrip("\u2227")      # importer marks shared names
-        ok = o.type == "MESH" and "ollider" not in base.lower() and (keep is None or base == keep)
+        ok = o.type == "MESH" and "ollider" not in base.lower() and (keep is None or base in ((keep,) if isinstance(keep, str) else keep))
         o.hide_render = not ok
         if ok:
             o.data.materials.clear()

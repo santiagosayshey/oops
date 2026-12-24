@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import math
 
@@ -45,6 +46,24 @@ def _mask(tris: np.ndarray, cell: float, grow: float) -> np.ndarray:
     return out
 
 
+POOL = ThreadPoolExecutor(4)  # numpy's FFT releases the GIL, so the four quarter turns are tried side by side
+
+
+def _try(tris: np.ndarray, spectrum: np.ndarray, grid: int, gap: float, q: int) -> tuple | None:
+    """Best (key, q, x, y, mask) for one quarter turn."""
+    t = rotate(tris, q * math.pi / 2)
+    m = _mask(t - t.reshape(-1, 2).min(0), 1.0 / grid, gap / 2)
+    h, w = m.shape
+    if h > grid or w > grid or (q > 1 and m.mean() > 0.93):  # a solid box looks the same half a turn round
+        return None
+    pad = np.zeros((grid, grid), np.float32)
+    pad[:h, :w] = m
+    clash = np.fft.irfft2(spectrum * np.conj(np.fft.rfft2(pad)), s=(grid, grid))[:grid - h + 1, :grid - w + 1]
+    hit = int(np.argmax(clash < 0.5))  # row-major: lowest, then leftmost
+    y, x = divmod(hit, clash.shape[1])
+    return ((y + h, x), q, x, y, m) if clash[y, x] < 0.5 else None
+
+
 def _place(islands: list[Island], scale: float, grid: int, gap: float) -> list[tuple[int, float, float]] | None:
     """(quarter turns, x, y) per island in 0-1 space, or None when they do not fit. gap = clear space in UV units."""
     cell = 1.0 / grid
@@ -53,26 +72,8 @@ def _place(islands: list[Island], scale: float, grid: int, gap: float) -> list[t
     order = sorted(range(len(islands)), key=lambda i: -islands[i].area)
     out: list[tuple[int, float, float]] = [(0, 0.0, 0.0)] * len(islands)
     for i in order:
-        best = None
-        for q in range(4):
-            t = rotate(islands[i].tris * scale, q * math.pi / 2)
-            t = t - t.reshape(-1, 2).min(0)
-            m = _mask(t, cell, gap / 2)
-            h, w = m.shape
-            if h > grid or w > grid:
-                continue
-            solid = m.mean() > 0.93
-            if solid and q > 1:
-                break
-            pad = np.zeros((grid, grid), np.float32)
-            pad[:h, :w] = m
-            clash = np.fft.irfft2(spectrum * np.conj(np.fft.rfft2(pad)), s=(grid, grid))[:grid - h + 1, :grid - w + 1]
-            free = np.argwhere(clash < 0.5)
-            if len(free):
-                y, x = free[0]  # row-major: lowest, then leftmost
-                key = (y + h, x)
-                if best is None or key < best[0]:
-                    best = (key, q, x, y, m)
+        tries = POOL.map(lambda q, t=islands[i].tris * scale: _try(t, spectrum, grid, gap, q), range(4))
+        best = min((r for r in tries if r), key=lambda r: r[0], default=None)
         if best is None:
             return None
         _, q, x, y, m = best
@@ -82,17 +83,17 @@ def _place(islands: list[Island], scale: float, grid: int, gap: float) -> list[t
     return out
 
 
-def pack(islands: list[Island], gap: float) -> tuple[float, list[tuple[int, float, float]]]:
-    """Largest scale that fits: coarse bisection, then a fine-grid finish."""
+def pack(islands: list[Island], gap: float, hint: float = 0.0) -> tuple[float, list[tuple[int, float, float]]]:
+    """Largest scale that fits: coarse bisection (skipped when the last run's scale is given), then a fine-grid finish."""
     total = sum(i.area for i in islands)
     lo, hi = math.sqrt(0.40 / total), math.sqrt(0.92 / total)
-    for _ in range(5):
+    for _ in range(0 if hint else 5):
         mid = (lo + hi) / 2
         if _place(islands, mid, 512, gap) is None:
             hi = mid
         else:
             lo = mid
-    scale = lo * 1.035  # the finer grid wastes less, so start slightly above the coarse optimum
+    scale = hint * 1.012 if hint else lo * 1.035  # the finer grid wastes less, so start slightly above the coarse optimum
     while True:
         spots = _place(islands, scale, 1024, gap)
         if spots is not None:

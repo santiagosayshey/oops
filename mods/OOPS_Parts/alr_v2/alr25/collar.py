@@ -6,7 +6,7 @@ import math
 import bmesh
 import bpy
 import kinematics as K
-from meshkit import IDX, Part, _extrude, circle, prism_z
+from meshkit import IDX, Part, circle, prism_z
 
 STEP = 3.75
 
@@ -88,9 +88,17 @@ def rim(gap):
         k = i / n
         oc, os = (f(math.radians(K.lerp(ho, gap - ho, k))) for f in (math.cos, math.sin))
         ic, is_ = (f(math.radians(K.lerp(hi, gap - hi, k))) for f in (math.cos, math.sin))
-        loops.append([(r_in * ic, r_in * is_, z0), ((r - c) * oc, (r - c) * os, z0), (r * oc, r * os, z0 + c),
+        land = [(q * math.cos(a), q * math.sin(a), z0) for q in (1.142, 1.226) for a in (math.radians(K.lerp(_deg(K.NOTCH_HW, q), gap - _deg(K.NOTCH_HW, q), k)),)]
+        loops.append([(r_in * ic, r_in * is_, z0), *land, ((r - c) * oc, (r - c) * os, z0), (r * oc, r * os, z0 + c),
                       (r * oc, r * os, z1 - c), ((r - c) * oc, (r - c) * os, z1), (r_in * ic, r_in * is_, z1)])
     p.loft(loops, lambda j, i: "rim", ngon_caps=True)
+    p.bm.normal_update()
+    for f in p.bm.faces:                                   # aft lip: narrow bolted titanium land between dark edges
+        if f.normal.z < -0.9 and 1.13 < f.calc_center_median().xy.length < 1.226:
+            f.material_index = IDX["titan"]
+    for i in range(10):
+        a = math.radians(K.lerp(11.0, gap - 11.0, i / 9))
+        p.bolt((1.183 * math.cos(a), 1.183 * math.sin(a), z0), (0, 0, -1), 0.0105)
     return p
 
 
@@ -112,13 +120,13 @@ def bay():
     """Everything that belongs to one bay at azimuth 0; identical for every leg count."""
     p = Part("bay")
     x = K.oml(K.BAY_HW) - K.SKIN_T
-    _strip(p, [(x, -K.BAY_HW), (K.BAY_FLOOR, -K.BAY_HW), (K.BAY_FLOOR, K.BAY_HW), (x, K.BAY_HW)], ["dark"] * 3, SKIN_LO, SKIN_HI)
-    hs, hb = _deg(K.NOTCH_HW, K.SILL_R), _deg(K.BAY_HW - 0.003, K.SILL_R)
+    _strip(p, [(x, -K.BAY_HW), (K.BAY_FLOOR, -K.BAY_HW), (K.BAY_FLOOR, K.BAY_HW), (x, K.BAY_HW)], ["dark"] * 3, -0.912, SKIN_HI)   # liner foot stays inside the sill box, above the bulkhead shelf
+    hs, hb, r_in = _deg(K.NOTCH_HW, K.SILL_R), _deg(K.BAY_HW - 0.003, K.SILL_R), 1.106   # sills start inside the skirt ring
     for s in (1, -1):
-        poly = _arc(K.SILL_R, s * hs, s * hb) + [(1.0, s * (K.BAY_HW - 0.003)), (1.0, s * K.NOTCH_HW)]
+        poly = _arc(K.SILL_R, s * hs, s * hb) + _arc(r_in, s * _deg(K.NOTCH_HW, r_in), s * _deg(K.BAY_HW - 0.003, r_in))[::-1]
         p.add(prism_z(poly, K.SKIN_Z[0] - 0.003, K.BAY_Z[0], "gunmetal"))
-    p.box((0.84, 1.126), (-K.BAY_HW - 0.004, K.BAY_HW + 0.004), (-0.932, -0.9035), "dark")
-    p.box((1.03, K.NOTCH_BACK - 0.002), (-K.NOTCH_HW + 0.003, K.NOTCH_HW - 0.003), (-0.971, -0.907), "dark")
+    p.box((0.84, 1.126), (-K.BAY_HW - 0.004, K.BAY_HW + 0.004), (-0.918, -0.9035), "dark")
+    p.box((1.104, K.NOTCH_BACK - 0.002), (-K.NOTCH_HW + 0.003, K.NOTCH_HW - 0.003), (-0.971, -0.907), "dark")
     # fixed flush skin panel over the parked hinge (same OML and map column as the door)
     h = _deg(K.BAY_HW + 0.004, K.R_TANK)
     outer, inn = _arc(K.R_TANK, -h, h), _arc(K.R_TANK - K.SKIN_T, -h, h)[::-1]
@@ -135,26 +143,11 @@ def bay():
 
 
 def plate(count):
-    """Recessed aft bulkhead + engine bosses + stiffeners; notch-free so it fits every leg count."""
+    """AftBulkhead ring plus one complete engine mount; notch-free so it fits every leg count."""
+    import mounts as A
     p = Part(f"plate_{count}")
-    z0, z1 = K.BULKHEAD_Z
-    p.add(prism_z(circle(0, 0, 1.126, 40), z0, z1, "dark"))
-    _, _, dia = K.MOUNTS[count]
-    r_boss = 0.60 if count == 1 else 0.40 * dia
-    for x, y in K.mount_nodes(count):
-        for ro, w, zb in ((r_boss, 0.055, -0.994), (r_boss * 0.5, 0.040, -0.990)):
-            p.lathe([(ro, z0 + 0.004, "gunmetal"), (ro - 0.003, zb, "gunmetal"), (ro - w + 0.003, zb, "gunmetal"),
-                     (ro - w, z0 + 0.004, "gunmetal")], 24, close=True, at=(x, y, 0))
-        for i in range(8):
-            a = 2 * math.pi * (i + 0.5) / 8
-            rr = r_boss - 0.0275
-            p.bolt((x + rr * math.cos(a), y + rr * math.sin(a), -0.994), (0, 0, -1), 0.012, 0.004)
-    a0 = K.MOUNTS[count][1]
-    ribs = [22.5 + 45 * i for i in range(8)] if count == 1 else [a0 + 180 / count + 360 * i / count for i in range(count)]
-    x0, x1 = (r_boss - 0.004 if count == 1 else 0.12), 1.105
-    for az in ribs:                                        # stiffeners run clear of every boss and receiver pocket
-        p.add(_extrude([(x0, -0.018, z0 + 0.007), (x1, -0.018, z0 + 0.007), (x1, 0.018, z0 + 0.007), (x0, 0.018, z0 + 0.007)],
-                       [(x0, -0.012, -0.988), (x1, -0.012, -0.984), (x1, 0.012, -0.984), (x0, 0.012, -0.988)], "gunmetal"), az=az)
+    me = A.build_all()
+    p.bm.from_mesh(A.assemble(me, A.layout(count) + A.aft_layout()))
     return p
 
 

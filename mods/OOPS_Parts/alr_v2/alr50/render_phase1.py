@@ -45,7 +45,7 @@ OVERVIEW: dict[str, tuple[float, Vec3, Vec3, float, bool, str]] = {
     "o2": (K.T_STAGE1, *HERO, True, "2  STAGE 1 (70%)  pushers in frames"),
     "o3": (K.T_STAGE2, *HERO, True, "3  STAGE 2 (45%)  frames flush"),
     "o4": (0.00, *HERO, True, "4  STOWED 0%  blades cover pockets"),
-    "o5": (1.00, (0.0, -27.0, -2.2), (0.0, 0.0, -0.55), 70.0, True, "5  SIDE PROFILE  48 deg stance, flat soles"),
+    "o5": (1.00, (0.0, -27.0, -2.2), (0.0, 0.0, -0.55), 70.0, True, "5  SIDE PROFILE  45 deg stance, flat soles"),
     "o6": (1.00, polar(12.5, -38.0, -14.5), (0.0, 0.0, -2.9), 50.0, False, "6  AFT BULKHEAD  7x cluster mount"),
 }
 CLOSEUPS: dict[str, tuple[float, Vec3, Vec3, float, bool, str]] = {

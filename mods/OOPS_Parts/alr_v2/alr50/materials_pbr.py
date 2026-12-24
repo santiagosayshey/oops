@@ -36,6 +36,7 @@ class Surface:
     ao: float = 0.08  # crevice search distance, metres
     burnish: RGB = BURNISH
     plates: float = 1.0  # panel-to-panel tone contrast
+    turned: bool = False  # grain follows the Detail UV (lathe and mill direction) instead of the vertical
 
 
 @dataclass(frozen=True)
@@ -56,7 +57,13 @@ COMMON = {
     "ALR50_PolishedChrome": Surface((175, 177, 180), 190, 0.95, brushed=0.12, grime=0.35),
     "ALR50_DryFilmPin": Surface((66, 67, 70), 104, 0.55, brushed=0.3, wear=0.65, grime=0.8),
     "ALR50_ThermalSole": Surface((51, 52, 55), 34, wear=0.60, grime=0.35, dust=0.50, ao=0.05, burnish=(112, 113, 116)),
-    "ALR50_ThermalBulkhead": Surface((46, 47, 51), 38, wear=0.30, grime=0.5, atlas=True, ao=0.10, burnish=(88, 89, 92)),
+    # engine bay palette = ALR-37 bay_tps / bay_web / bay_gun / bay_cup, the same on every finish
+    "ALR50_ThermalBulkhead": Surface((47, 49, 52), 40, wear=0.15, grime=0.50, atlas=True, ao=0.10, burnish=(72, 74, 77)),
+    "ALR50_BrushedTitanium": Surface((149, 151, 155), 130, 0.70, brushed=0.8, wear=0.35, grime=0.80, atlas=True, ao=0.09,
+                                     burnish=(172, 175, 179), plates=0.5, turned=True),
+    "ALR50_SkirtFrame": Surface((74, 76, 80), 100, 0.45, brushed=0.4, wear=0.30, grime=0.75, atlas=True, ao=0.10,
+                                burnish=(104, 106, 110), plates=0.8),
+    "ALR50_CupLiner": Surface((43, 44, 47), 38, grime=0.40, atlas=True, ao=0.06, plates=2.6),
 }
 FINISHES: dict[str, Finish] = {
     "Restock White": Finish(
@@ -140,9 +147,15 @@ def _build(name: str, sf: Surface, mark: RGB) -> None:
     grain = g.noise(co, 230.0, 1.0)
     height, relief = grain, 0.00010
     if sf.brushed:
-        lay = g.node("ShaderNodeMapping", {"Vector": co, "Scale": (150.0, 150.0, 3.5)}).outputs[0]
+        along = co
+        if sf.turned:  # metres in the 500 px/m regions: u across the cut, v along it
+            k = detail_maps.SIZE / 500.0
+            flat = g.node("ShaderNodeUVMap", uv_map=detail_maps.UV_NAME).outputs[0]
+            along = g.node("ShaderNodeMapping", {"Vector": g.node("ShaderNodeMapping", {
+                "Vector": flat, "Scale": (k, k, 1.0)}).outputs[0], "Rotation": (np.pi / 2, 0.0, 0.0)}).outputs[0]
+        lay = g.node("ShaderNodeMapping", {"Vector": along, "Scale": (150.0, 150.0, 3.5)}).outputs[0]
         fine = g.math("SUBTRACT", g.noise(lay, 1.0, 2.0), 0.5)
-        lay = g.node("ShaderNodeMapping", {"Vector": co, "Scale": (22.0, 22.0, 0.45)}).outputs[0]
+        lay = g.node("ShaderNodeMapping", {"Vector": along, "Scale": (22.0, 22.0, 0.45)}).outputs[0]
         broad = g.math("SUBTRACT", g.noise(lay, 1.0, 2.0), 0.5)  # rolling-mill bands, readable at VAB distance
         streak = g.math("MULTIPLY_ADD", broad, 0.75, fine)
         tone = g.math("MULTIPLY", tone, g.math("MULTIPLY_ADD", streak, 0.30 * sf.brushed, 1.0))

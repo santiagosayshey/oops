@@ -6,7 +6,7 @@ import math
 import bmesh
 import bpy
 
-MATS = ("skin", "door", "rim", "gunmetal", "pocket", "dark", "rubber", "chrome", "band", "pin", "rail", "foot", "foot_pocket", "hose", "sole")
+MATS = ("skin", "door", "rim", "gunmetal", "pocket", "dark", "rubber", "chrome", "band", "pin", "rail", "foot", "foot_pocket", "hose", "sole", "titan", "stringer", "carbon", "cup")
 GEO_BEVEL = False   # chamfers come from the bevel shader (baked to _NRM in Phase 3), not from tris
 IDX = {m: i for i, m in enumerate(MATS)}
 

@@ -25,14 +25,15 @@ MU, CFG = STAGE / f"{PART}.mu", STAGE / f"{PART}.cfg"
 CLIP, FPS, FRAME_0, FRAME_1 = "ALR_Deploy", 30, 1, 121  # io_object_mu time = (frame - frame_start) / fps
 KEYS = (*range(1, 37, 4), *range(37, 67, 5), *range(67, 122, 6))  # stage ends land exactly on u = 0.30 and 0.55
 NRM = "alr50_NRM"
-FINISHES = (("RestockWhite", "Restock White", "restock_white", "#bfc0bf", "#67686b"),
+FINISHES = (("RestockWhite", "ReStock White", "restock_white", "#bfc0bf", "#67686b"),
             ("SlateGunmetal", "Slate Gunmetal", "slate_gunmetal", "#6a6b6e", "#919394"),
             ("MatteThermal", "Matte Thermal", "matte_thermal", "#333539", "#747579"),
             ("SatinTitanium", "Satin Titanium", "satin_titanium", "#92918e", "#4c4e52"))
 DIFF_DEFAULT = "alr50_restock_white_DIFF"
 TANK_SLABS = 12
 SLAB_T = 0.160
-BLADE_BOX = ((0.300, 0.0, 2.200), (0.340, 0.620, 2.900))  # blade-local (n, y, s) centre and size
+BLADE_BOX = ((0.300, 0.0, 2.900), (0.340, 0.620, 4.000))  # blade-local (n, y, s) centre and size
+ACT_BOX = ((-0.185, 0.0, -1.225), (0.350, 0.460, 2.450))  # frame-local (o, y, -d): bay door and barrel
 SOLE_BOX_H = 0.080
 
 
@@ -112,7 +113,7 @@ def _material():
         c = mp.color.properties.add()
         c.name, c.value = name, value
     f = mp.float3.properties.add()
-    f.name, f.value = "_Shininess", 0.28
+    f.name, f.value = "_Shininess", 0.30
     for name, tex, bump in (("_MainTex", DIFF_DEFAULT, False), ("_BumpMap", NRM, True)):
         t = mp.texture.properties.add()
         t.name, t.tex, t.type, t.scale, t.offset = name, tex, bump, (1.0, 1.0), (0.0, 0.0)
@@ -170,9 +171,9 @@ def stage_mu() -> None:
     model = node("ALR50_Model", root)
     for n in K.LEG_SETS:
         node(f"TankShell_{n}x", model, clean(U.tank_shell(pieces, n)))
-    node("EngineBulkhead", model, clean(U.bulkhead(pieces)))
-    for pattern, ring in pieces.rings.items():
-        node(f"MountPlate_{pattern}", model, clean(U.single(ring, f"MountPlate_{pattern}")))
+    node("AftBulkhead", model, clean(U.bulkhead(pieces)))
+    for pattern in K.ENGINE_MOUNTS:
+        node(f"MountPlate_{pattern}", model, clean(U.mount(pieces, pattern)))
 
     up = (0.0, 0.0, 1.0)
     for i in range(TANK_SLABS):  # corners on the skin, so nothing pokes out past the hull
@@ -200,8 +201,9 @@ def stage_mu() -> None:
         node(f"HingePins_{az:03d}", leg, mesh["HingePins"])
         for body, obj in (("BladeBeam", blade), ("ActuatorFrame", frame), ("PusherSleeve", sleeve), ("PusherRod", rod)):
             _strip(obj, actions[body])
-        box(f"COL_Blade_{az:03d}", blade, *BLADE_BOX)
-        box(f"COL_Sole_{az:03d}", blade, (n, sy, s), sole_size, turn["BladeBeam"].inverted())
+        box(f"Col_Leg_{az:03d}", blade, *BLADE_BOX)
+        box(f"Col_Foot_{az:03d}", blade, (n, sy, s), sole_size, turn["BladeBeam"].inverted())
+        box(f"Col_Act_{az:03d}", frame, *ACT_BOX)
     anchor = bpy.data.actions.new("ALR50_Anchor")  # identity track, so the clip component sits on ALR50_Model
     for i in range(3):
         fc = anchor.fcurves.new("scale", index=i)
@@ -244,7 +246,7 @@ def _audit_binary() -> None:
             boxes.append((obj.transform.name, type(col).__name__, tuple(round(x, 4) for x in col.size)))
     kinds = {k for _, k, _ in boxes}
     LOG.info("%d colliders, kinds %s, e.g. %s", len(boxes), kinds, sorted(boxes)[:1] + sorted(boxes)[8:10])
-    if kinds != {"MuColliderBox"} or len(boxes) != TANK_SLABS + 2 * len(K.LEG_AZIMUTHS):
+    if kinds != {"MuColliderBox"} or len(boxes) != TANK_SLABS + 3 * len(K.LEG_AZIMUTHS):
         raise RuntimeError("only box colliders are allowed")
 
 
@@ -255,14 +257,14 @@ def _block(name: str, lines: list[str]) -> list[str]:
 
 def _switch(module_id: str, label: str, subtypes: list[list[str]], extra: tuple[str, ...] = ()) -> list[str]:
     body = ["name = ModuleB9PartSwitch", f"moduleID = {module_id}", f"switcherDescription = {label}",
-            f"switcherDescriptionPlural = {label}s", "affectDragCubes = false", *extra]
+            f"switcherDescriptionPlural = {'Finishes' if label == 'Finish' else label + 's'}", "affectDragCubes = false", *extra]
     for sub in subtypes:
         body += _block("SUBTYPE", sub)
     return _block("MODULE", body)
 
 
 def _engine_nodes() -> dict[str, list[tuple[str, K.Vec3]]]:
-    return {p: [(f"eng_{p}_{i}", K.to_unity((x, y, K.Z_BULKHEAD))) for i, (x, y) in enumerate(m.nodes, 1)]
+    return {p: [(f"eng{p[0]}{chr(97 + i)}", K.to_unity((x, y, K.Z_BULKHEAD))) for i, (x, y) in enumerate(m.nodes)]
             for p, m in K.ENGINE_MOUNTS.items()}
 
 
@@ -275,21 +277,21 @@ def cfg_text() -> str:
 
     dry = K.dry_mass("Structural")
     walls = K.dry_mass("LFO") - dry - 0.000125 * K.FUEL_UNITS  # what B9's LFO tank mass leaves uncovered
-    node_size = {"1x": 4, "4x": 2}
     nodes = [attach("top", K.to_unity(K.NODE_TOP), 1.0, 4), attach("bottom", K.to_unity(K.NODE_BOTTOM), -1.0, 4)]
     for pattern, points in _engine_nodes().items():
-        nodes += [attach(n, p, -1.0, node_size.get(pattern, 1)) for n, p in points]
+        nodes += [attach(n, p, -1.0, K.ENGINE_MOUNTS[pattern].node_size) for n, p in points]
     first = "defaultSubtypePriority = 1"
     legs = [[f"name = {n}Leg", f"title = {n} Legs", *([first] if n == 4 else []),
-             f"addedMass = {(n - 4) * K.MASS_PER_LEG:.2f}", f"addedCost = {(n - 4) * 900}", f"transform = TankShell_{n}x",
+             f"addedMass = {(n - 4) * K.MASS_PER_LEG:.2f}", f"addedCost = {(n - 4) * 1500}", f"transform = TankShell_{n}x",
              *(f"transform = Leg_{a:03d}" for a in K.LEG_SETS[n])] for n in (4, 3, 6)]
     fuel = [[f"name = {n}", f"title = {t}", f"tankType = {n}", *([first] if n == "LFO" else []), *extra]
             for n, t, extra in (("LFO", "Liquid Fuel + Oxidizer", [f"addedMass = {walls:.3f}"]),
+                                ("LH2O", "LH2 + Oxidizer", []), ("LH2", "Liquid Hydrogen", []),
                                 ("LiquidFuel", "Liquid Fuel", [f"addedMass = {walls:.3f}"]),
                                 ("MonoPropellant", "Monopropellant", [f"addedMass = {walls:.3f}"]),
                                 ("Structural", "Structural (empty)", []))]
     mounts = [[f"name = {p}", f"title = {p} Engine Mount", *([first] if p == K.DEFAULT_ENGINE_MOUNT else []),
-               f"transform = MountPlate_{p}", *(f"node = {n}" for n, _ in points), f"stackSymmetry = {len(points) - 1}"]
+               f"transform = MountPlate_{p}", *(f"node = {n}" for n, _ in points), f"stackSymmetry = {sum(math.hypot(*xy) > 0 for xy in K.ENGINE_MOUNTS[p].nodes) - 1 if len(points) > 1 else 0}"]
               for p, points in _engine_nodes().items()]
     finish = [[f"name = {n}", f"title = {t}", *([first] if i == 0 else []), f"primaryColor = {c0}", f"secondaryColor = {c1}",
                *_block("TEXTURE", [f"texture = {URL}/alr50_{slug}_DIFF", f"currentTexture = {DIFF_DEFAULT}",
@@ -297,7 +299,7 @@ def cfg_text() -> str:
               for i, (n, t, slug, c0, c1) in enumerate(FINISHES)]
     lines = [
         f"name = {PART}", "module = Part", "author = OOPS Aerospace", "", *_block("MODEL", [f"model = {URL}/{PART}"]), "",
-        "rescaleFactor = 1", "", *nodes, "", "TechRequired = heavyLanding", "entryCost = 48000", "cost = 9800",
+        "rescaleFactor = 1", "", *nodes, "", "TechRequired = heavyLanding", "entryCost = 48000", "cost = 14500",
         "category = Ground", "subcategory = 0", "title = ALR-50 'Altair' 5m Reusable Booster Aft Tank & Landing Legs",
         "manufacturer = OOPS Aerospace",
         f"description = A 5 m booster aft tank with its landing legs built in. Four wide blade legs plant "
@@ -312,10 +314,12 @@ def cfg_text() -> str:
                            "endEventGUIName = Deploy Legs", "actionGUIName = Toggle Landing Legs", "defaultActionGroup = Gear",
                            "allowManualControl = true", "allowAnimationWhileShielded = false", "allowDeployLimit = true",
                            "revClampDirection = false", "revClampSpeed = true", "revClampPercent = true"]), "",
-        *_switch("legCountSwitch", "Leg Count", legs), "",
-        *_switch("fuelSwitch", "Fuel Type", fuel, (f"baseVolume = {K.FUEL_UNITS}",)), "",
-        *_switch("engineMountSwitch", "Engine Mount", mounts), "",
-        *_switch("finishSwitch", "Finish", finish), "", *_block("VABORGANIZER", ["organizerSubcategory = legs"]),
+        *_switch("legCount", "Leg Count", legs), "",
+        *_switch("fuelType", "Propellant", fuel, (f"baseVolume = {K.FUEL_UNITS}",)), "",
+        *_block("MODULE", ["name = ModuleCryoTank", "CoolingEnabled = False", *_block("BOILOFFCONFIG", [
+            "FuelName = LqdHydrogen", "BoiloffRate = 0.05", "CoolingCost = 0.09"])]), "",
+        *_switch("engineMount", "Engine Mount", mounts), "",
+        *_switch("finish", "Finish", finish), "", *_block("VABORGANIZER", ["organizerSubcategory = legs"]),
     ]
     return "\n".join(_block("PART", lines)) + "\n"
 
@@ -355,22 +359,23 @@ def stage_verify() -> None:
 
     walk(model.root, "")
     tags = [f"{a:03d}" for a in K.LEG_AZIMUTHS]
-    want = {"ALR50_Model": "ALR50_Root", "EngineBulkhead": "ALR50_Model",
+    want = {"ALR50_Model": "ALR50_Root", "AftBulkhead": "ALR50_Model",
             **{f"TankShell_{n}x": "ALR50_Model" for n in K.LEG_SETS}, **{f"MountPlate_{p}": "ALR50_Model" for p in K.ENGINE_MOUNTS},
             **{f"Leg_{t}": "ALR50_Model" for t in tags},
             **{f"{b}_{t}": f"Leg_{t}" for b in ("BladeBeam", "ActuatorFrame", "HingePins") for t in tags},
             **{f"{b}_{t}": f"ActuatorFrame_{t}" for b in ("PusherSleeve", "PusherRod") for t in tags},
-            **{f"COL_{b}_{t}": f"BladeBeam_{t}" for b in ("Blade", "Sole") for t in tags},
+            **{f"Col_{b}_{t}": f"BladeBeam_{t}" for b in ("Leg", "Foot") for t in tags},
+            **{f"Col_Act_{t}": f"ActuatorFrame_{t}" for t in tags},
             **{f"COL_Tank_{i:02d}": "ALR50_Model" for i in range(TANK_SLABS)}}
     need(model.root.name == "ALR50_Root" and {k: parent.get(k) for k in want} == want
          and len(nodes) == len(want) + 1, f"hierarchy: {len(nodes)} transforms, every parent as specified")
     tris = {n: sum(len(s) for s in o.mesh.submeshes) // 3 for n, o in nodes.items() if o.mesh}
     leg = sum(tris[f"{b}_000"] for b in ("BladeBeam", "ActuatorFrame", "PusherSleeve", "PusherRod", "HingePins"))
-    base = tris["TankShell_4x"] + tris["EngineBulkhead"] + 4 * leg
+    base = tris["TankShell_4x"] + tris["AftBulkhead"] + 4 * leg
     active = {p: base + tris[f"MountPlate_{p}"] for p in K.ENGINE_MOUNTS}
     size = MU.stat().st_size / 1048576
-    need(max(active.values()) <= 16000 and sum(tris.values()) <= 65000 and size <= 4.5,
-         f"budget: 4-leg {active['1x']} (1x) to {active['13x']} (13x) tris, serialized {sum(tris.values())}, {size:.2f} MB")
+    need(max(active.values()) <= 23500 and sum(tris.values()) <= 65000 and size <= 4.5,
+         f"budget: 4-leg {active['1x']} (1x) to {active['9x']} (9x) tris, serialized {sum(tris.values())}, {size:.2f} MB")
     shared = sum(len(nodes[n].mesh.verts) // 3 for n in tris) / (3 * sum(tris.values()))
     need(shared < 0.70, f"welded vertices: {shared:.2f} per triangle corner (1.00 = shattered)")
     need(len(model.materials) == 1 and all(n.material_indices == [0] for n in nodes.values() if n.has_renderer),
@@ -421,7 +426,7 @@ def stage_verify() -> None:
     need(min(p[1] for p in up) >= K.Z_AFT, f"stowed: lowest leg point Y {min(p[1] for p in up):.3f}, aft rim {K.Z_AFT:.3f}")
     flush = max(math.hypot(p[0], p[2]) for t in tags for p in points(f"ActuatorFrame_{t}", 2.2))
     need(flush <= K.R_TANK, f"u = 0.55: bay doors flush at radius {flush:.4f}")
-    m = pose("COL_Sole_000", 0.0)
+    m = pose("Col_Foot_000", 0.0)
     bottom = m[1][3] - SOLE_BOX_H / 2
     need(abs(bottom - K.Z_SOLE_DEPLOYED) < 1e-3 and abs(m[1][1] - 1.0) < 1e-6,
          f"sole collider: level, bottom {abs(bottom - K.Z_SOLE_DEPLOYED) * 1e3:.3f} mm off the thermal sole")
@@ -433,7 +438,7 @@ def stage_verify() -> None:
          f"{len(used)} cfg transforms match the .mu one to one")
     defined = set(re.findall(r"^\s*node_stack_(\S+) =", text, re.M))
     switched = re.findall(r"^\s*node = (\S+)", text, re.M)
-    need(set(switched) | {"top", "bottom"} == defined and len(switched) == len(set(switched)) == 39, f"{len(defined)} attach nodes, each engine node switched once")
+    need(set(switched) | {"top", "bottom"} == defined and len(switched) == len(set(switched)) == 26 and "_" not in "".join(switched), f"{len(defined)} attach nodes, each engine node switched once")
     tex = set(re.findall(r"^\s*texture = (\S+)", text, re.M))
     need(all((STAGE / f"{t.rsplit('/', 1)[1]}.png").is_file() for t in tex) and len(tex) == 4 and (STAGE / f"{NRM}.png").is_file(),
          "4 finish textures and the normal map sit beside the model")

@@ -32,13 +32,24 @@ NOTCH_HW = 0.122
 NOTCH_BACK = 1.135
 
 R_BULKHEAD = 1.150
-BULKHEAD_Z = (-0.975, -0.930)
-MOUNTS = {                # count -> (node radius, first azimuth deg, max non-overlapping bell dia)
+Z_MATE = -0.994                        # engine attach plane = lowest face of every cup
+FLOOR_Z = (-0.940, -0.920)             # flat tiled bulkhead under the leg bays: visible face, back
+MOUNTS = {                # count -> (node radius, first azimuth deg, max bell dia)
     1: (0.000, 0.0, 2.200),
-    2: (0.565, 0.0, 1.120),
-    3: (0.605, 90.0, 1.040),
-    4: (0.665, 45.0, 0.936),
+    2: (0.580, 0.0, 1.100),
+    3: (0.640, 90.0, 1.080),
+    4: (0.700, 45.0, 0.970),
 }
+COLLAR_1X = (0.470, 0.620)             # inner, outer radius
+CUP_R = {1: 0.620, 2: 0.360, 3: 0.340, 4: 0.310}
+HUB_R = {2: 0.150, 3: 0.186, 4: 0.186}
+# live engine bells measured from their .mu: (depth below the top node, largest radius down to that depth); last = nozzle exit
+ENGINES = {
+    "Hecate": ((0.306, 0.430), (0.706, 0.500), (1.121, 0.529)), "Cheetah": ((0.740, 0.490), (1.140, 0.370), (1.340, 0.420), (1.540, 0.510), (1.960, 0.528)),
+    "Sphinx": ((1.037, 0.330), (1.237, 0.410), (1.437, 0.440), (1.784, 0.480)), "Terrier": ((0.807, 0.298),), "Swivel": ((0.700, 0.410), (1.627, 0.320)),
+    "Pug": ((0.503, 0.147),), "Spark": ((0.324, 0.177),),
+}
+FITS = {2: ("Hecate", "Cheetah", "Sphinx", "Terrier", "Swivel"), 3: ("Hecate", "Cheetah", "Terrier", "Sphinx"), 4: ("Terrier", "Pug", "Sphinx", "Spark", "Swivel")}
 
 LEG_AZIMUTHS = (0, 60, 90, 120, 180, 240, 270, 300)
 LEG_SETS = {3: (0, 120, 240), 4: (0, 90, 180, 270), 6: (0, 60, 120, 180, 240, 300)}
@@ -456,3 +467,8 @@ def mount_nodes(count):
     n = 1 if count == 1 else count
     return [(r * math.cos(math.radians(a0 + 360.0 * i / n)), r * math.sin(math.radians(a0 + 360.0 * i / n)))
             for i in range(n)]
+
+
+def node_id(count, index):
+    """B9PartSwitch-safe stack node id without underscores: eng1a, eng2a, eng2b ..."""
+    return f"eng{count}{'abcd'[index]}"

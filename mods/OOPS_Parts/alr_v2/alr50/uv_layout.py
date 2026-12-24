@@ -10,6 +10,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 import heapq
 import math
+from pathlib import Path
 from typing import Callable, Iterable
 
 import bmesh
@@ -22,12 +23,14 @@ import collar
 import detail_maps
 import footpad
 import kinematics as K
-from mesh_utils import DARK, EDGE_SPLIT_DEG, finish, GUNMETAL
+from mesh_utils import DARK, EDGE_SPLIT_DEG, finish, FRAME, GUNMETAL
+import mounts
 import primary_leg
 import uv_pack
 
 TEX = 2048
 UV = "UVMap"
+SCALE_HINT = Path(__file__).resolve().parent / "out" / "p3" / "pack_scale.txt"
 SHARP = math.radians(EDGE_SPLIT_DEG)
 PLAIN_A, PLAIN_B, BAND_TEXT = 60, 150, int(detail_maps.DESIGNATION_AZ)
 SERVICE_AZ = tuple(int(a) for a in detail_maps.TEXT_AZ)
@@ -35,7 +38,6 @@ BAND_Z = (collar.SEAM_Z + 0.012, K.Z_TOP - 0.020)
 BEND = math.radians(12.0)
 SLIVER = 0.032  # metres; narrower strips stay attached to a neighbour
 GUTTER_PX = 6.0  # guaranteed clear space between islands
-RING_ARC = 3  # lathe segments of one unwrapped ring arc (60 deg)
 WEDGE_SEGS = 3  # bulkhead lathe segments per 30 deg wedge
 Part = tuple[bpy.types.Mesh, Matrix, bool]  # mesh, placement, canonical (owns its texels)
 
@@ -43,7 +45,6 @@ Part = tuple[bpy.types.Mesh, Matrix, bool]  # mesh, placement, canonical (owns i
 @dataclass
 class Pieces:
     mesh: dict[str, bpy.types.Mesh]
-    rings: dict[str, bpy.types.Mesh]
 
 
 def _turn(deg: float) -> Matrix:
@@ -92,11 +93,11 @@ def make_pieces() -> Pieces:
         def keep(f: bmesh.types.BMFace) -> bool:
             c = f.calc_center_median()
             in_band = BAND_Z[0] < c.z < BAND_Z[1]
-            return not _is_cap(f) and _delta(_azimuth(c), az) < 15.0 and in_band == band
+            return not _is_cap(f) and _delta(_azimuth(c), az) < 14.99 and in_band == band
         return keep
 
     def bay(f: bmesh.types.BMFace) -> bool:
-        return not _is_cap(f) and _delta(_azimuth(f.calc_center_median()), 0) < 15.0
+        return not _is_cap(f) and _delta(_azimuth(f.calc_center_median()), 0) < 15.01
 
     def blade(bm: bmesh.types.BMesh) -> None:
         primary_leg.add_blade(bm)
@@ -118,14 +119,11 @@ def make_pieces() -> Pieces:
                               ("rod", actuator.build_rod(), "neutral"), ("pins", collar.build_hinge_pins(), "neutral")):
         detail_maps.assign_uv(built, kind)
         mesh[name] = built
-    plate = collar.build_bulkhead()
-    detail_maps.assign_uv(plate, "bulkhead")
-    mesh["wedge"] = _subset(plate, "wedge", lambda f: 0.0 < _azimuth(f.calc_center_median()) < 30.0)
-    rings = {p: collar.build_mount_rings(p) for p in K.ENGINE_MOUNTS}
-    for r in rings.values():
-        detail_maps.assign_uv(r, "neutral")
-    mesh["ring"] = rings["7x"]
-    return Pieces(mesh, rings)
+    mesh["wedge"] = _subset(mounts.build_bulkhead(), "wedge", lambda f: 0.0 < _azimuth(f.calc_center_median()) < 30.0)
+    for name, (solid, width) in mounts.solids().items():
+        mesh[name] = solid if width == 360.0 else _subset(
+            solid, name, lambda f, w=width: _azimuth(f.calc_center_median()) % 360.0 < w)
+    return Pieces(mesh)
 
 
 # --- Unwrap ---------------------------------------------------------------------------------------
@@ -147,8 +145,14 @@ def _weight(piece: str, f: bmesh.types.BMFace) -> float:
             return 0.35
     if piece == "sleeve" and m == DARK:
         return 0.12
-    if piece == "wedge":
-        return 0.15 if n.z > 0.5 else 0.85
+    if piece == "wedge" or piece in mounts.OWNER or piece in K.HUBS:
+        if n.z > 0.15 or (piece.startswith("web") and abs(n.x) > 0.9):
+            return 0.08  # buried in the deck or the hub
+        if piece.startswith("cup") and m == FRAME and n.x * c.x + n.y * c.y > 0.0:
+            return 0.35  # back of the cup body, behind its rim
+        return 1.25
+    if m == DARK and c.z < K.Z_SHELL_CAP and c.xy.length < K.R_RECESS + 0.01 and piece in ("bay", "plain_a", "plain_b"):
+        return 0.30
     if piece == "blade" and (c.z < 0.34 or (m == DARK and n.x > -0.2)):
         return 0.60
     return 1.0
@@ -275,11 +279,6 @@ def _cut_tube(comp: list[bmesh.types.BMFace]) -> None:
                 heapq.heappush(heap, (nd, w.index, w))
 
 
-def _ring_canon(index: int, faces: int) -> bool:
-    """First arc of the first ring only (lathe face order: strip by strip, SEGS faces each)."""
-    return index < 2 * collar.RING_SEGS and index % collar.RING_SEGS < RING_ARC
-
-
 def unwrap(pieces: Pieces, gap: float = GUTTER_PX / TEX) -> bpy.types.Object:
     """Unwrap and pack all canonical faces together, then write UVMap back to every piece."""
     bm = bmesh.new()
@@ -300,10 +299,6 @@ def unwrap(pieces: Pieces, gap: float = GUTTER_PX / TEX) -> bpy.types.Object:
     for i, (name, _) in enumerate(owner):
         start.setdefault(name, i)
     owner = [(name, i - start[name]) for i, (name, _) in enumerate(owner)]
-    ring0 = start["ring"]
-    drop = [f for f in bm.faces if owner[f.loops[0][corner]][0] == "ring"
-            and not _ring_canon((f.loops[0][corner] - ring0) // 4, 0)]
-    bmesh.ops.delete(bm, geom=drop, context="FACES")
     for layer in [u for u in bm.loops.layers.uv]:
         bm.loops.layers.uv.remove(layer)
     corner, weight = bm.loops.layers.int["corner"], bm.faces.layers.float["weight"]
@@ -329,7 +324,6 @@ def unwrap(pieces: Pieces, gap: float = GUTTER_PX / TEX) -> bpy.types.Object:
     for cid, co in zip(ids, uv.reshape(-1, 2)):
         name, loop = owner[cid]
         layers[name][loop].uv = co
-    _spread_ring(pieces)
     return obj
 
 
@@ -433,7 +427,9 @@ def _pack(mesh: bpy.types.Mesh, gap: float) -> None:
         t = uv_pack.rotate(t * k, angle)
         frames.append((k, angle))
         islands.append(uv_pack.Island(t, flat * k * k))
-    scale, spots = uv_pack.pack(islands, gap)
+    hint = SCALE_HINT.read_text() if SCALE_HINT.exists() else 0.0
+    scale, spots = uv_pack.pack(islands, gap, float(hint))
+    SCALE_HINT.write_text(f"{scale:.9f}")
     for comp, (k, angle), island, (q, x, y) in zip(comps, frames, islands, spots):
         base = uv_pack.rotate(island.tris * scale, q * math.pi / 2).reshape(-1, 2).min(0)
         for f in comp:
@@ -443,19 +439,6 @@ def _pack(mesh: bpy.types.Mesh, gap: float) -> None:
                 loop[lay].uv = (p[0] + x, p[1] + y)
     bm.to_mesh(mesh)
     bm.free()
-
-
-def _spread_ring(pieces: Pieces) -> None:
-    """Every arc of every mount ring reuses the one baked arc."""
-    n = collar.RING_SEGS
-    src = [tuple(d.uv) for d in pieces.mesh["ring"].uv_layers[UV].data]
-    for ring in pieces.rings.values():
-        layer = ring.uv_layers.get(UV) or ring.uv_layers.new(name=UV)
-        for p in ring.polygons:
-            local = p.index % (2 * n)
-            base = (local // n) * n + (local % n) % RING_ARC
-            for k, li in enumerate(p.loop_indices):
-                layer.data[li].uv = src[base * 4 + k]
 
 
 # --- Assembly -------------------------------------------------------------------------------------
@@ -544,7 +527,24 @@ def tank_shell(p: Pieces, leg_count: int) -> bpy.types.Mesh:
 
 
 def bulkhead(p: Pieces, bake: bool = False) -> bpy.types.Mesh:
-    return assemble("EngineBulkhead", [(p.mesh["wedge"], _turn(30 * k), k == 0) for k in range(12)], True, bake)
+    return assemble("AftBulkhead", [(p.mesh["wedge"], _turn(30 * k), k == 0) for k in range(12)], True, bake)
+
+
+def mount(p: Pieces, pattern: str, bake: bool = False) -> bpy.types.Mesh:
+    """One MountPlate from its repeating pieces; the owner pattern bakes the first copy of each."""
+    parts: list[Part] = []
+    owned: set[str] = set()
+    for name, place, width in mounts.layout(pattern):
+        for k in range(round(360.0 / width)):
+            parts.append((p.mesh[name], place @ _turn(k * width), mounts.OWNER.get(name) == pattern and name not in owned))
+            owned.add(name)
+    return assemble(f"MountPlate_{pattern}", parts, True, bake)
+
+
+def hub(p: Pieces, name: str) -> bpy.types.Mesh:
+    """One complete hub on its own, first arc canonical (bake only)."""
+    h = K.HUBS[name]
+    return assemble(name, [(p.mesh[name], _turn(k * 360.0 * h.arc / h.segs), k == 0) for k in range(h.segs // h.arc)], True, True)
 
 
 def single(mesh: bpy.types.Mesh, name: str) -> bpy.types.Mesh:

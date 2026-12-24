@@ -82,6 +82,8 @@ def _grow(img, have, n):
 
 def alpha_band(slot, fin, target):
     """Smoothness limits per surface class (brief section 2 / ground_truth 2.3)."""
+    if slot.startswith("bay_"):
+        return {"bay_tps": (30, 48), "bay_cup_s": (28, 48), "bay_cup_l": (28, 48), "bay_cap": (30, 48), "bay_dome": (38, 48), "bay_gun": (95, 135), "bay_line": (75, 115)}.get(slot, (115, 155))
     if slot in ("skin", "beam", "beam_web"):
         return {"Restock White": (44, 54), "Slate Gunmetal": (95, 130), "Matte Thermal": (28, 42), "Satin Titanium": (105, 135)}[fin]
     if slot in ("sole", "wiper"):
@@ -93,7 +95,8 @@ def alpha_band(slot, fin, target):
     return max(60, target - 18), 155 if target >= 95 else target + 25
 
 
-def stage_compose():
+def stage_compose(*only):
+    """only = finish indices, for look tuning; the stats file is written by a full run."""
     import materials_pbr as P
     import numpy as np
     ids, names, pack, overlap, mirrored = _regions(_open())
@@ -116,6 +119,8 @@ def stage_compose():
              "nrm": {"r": [int(rg[:, 0].min()), int(rg[:, 0].max())], "g": [int(rg[:, 1].min()), int(rg[:, 1].max())],
                      "non_neutral_pct": round(float((np.abs(rg - 128).max(1) > 3).mean() * 100), 1)}, "finishes": {}}
     for i, stem in enumerate(X.STEMS):
+        if only and str(i) not in only:
+            continue
         fin = P.FINISHES[i]
         lin = np.load(X.WORK / f"albedo_{i}.npy")
         sm = np.load(X.WORK / f"smooth_{i}.npy")[..., 0] * 255.0
@@ -130,7 +135,8 @@ def stage_compose():
             base = "skin" if s == "skin_mark" else s
             tgt, alpha, _ = P.SPEC[fin].get(base) or P.COMMON[base]
             ref = m | ((ids == names.index("skin")) & good) if s == "skin_mark" else m
-            gain = np.clip(np.array(tgt) / np.maximum(np.median(rgb[ref], 0), 1), 1 - RGB_TRIM, 1 + RGB_TRIM)
+            trim = 0.30 if base.startswith("bay_") else RGB_TRIM        # bay medians carry deep crevice AO
+            gain = np.clip(np.array(tgt) / np.maximum(np.median(rgb[ref], 0), 1), 1 - trim, 1 + trim)
             med = float(np.median(sm[ref]))
             reg[base] = (m | reg[base][0], None) if base in reg else (m, None)
             rgb[m] *= gain
@@ -145,7 +151,8 @@ def stage_compose():
             for s, (m, _) in reg.items()}
         stats["finishes"][fin]["_all"] = {"rgb": np.median(out[good][:, :3], 0).astype(int).tolist(),
                                           "a": int(np.median(out[good][:, 3])), "a_p90": int(np.percentile(out[good][:, 3], 90))}
-    (X.HERE / "out" / "phase3_stats.json").write_text(json.dumps(stats, indent=1))
+    if not only:
+        (X.HERE / "out" / "phase3_stats.json").write_text(json.dumps(stats, indent=1))
     print("STATS", json.dumps({k: v for k, v in stats.items() if k != "finishes"}))
     for fin, r in stats["finishes"].items():
         print("STATS", fin, {s: (q["rgb"], q["a"], q.get("a_p10"), q["a_p90"]) for s, q in r.items()})
@@ -180,15 +187,16 @@ def _material():
         c = mp.color.properties.add()
         c.name, c.value = name, val
     f = mp.float3.properties.add()
-    f.name, f.value = "_Shininess", 0.28
+    f.name, f.value = "_Shininess", 0.30
     for name, tex, bump in (("_MainTex", X.STEMS[0], False), ("_BumpMap", X.NRM, True)):
         t = mp.texture.properties.add()
         t.name, t.tex, t.type, t.scale, t.offset = name, tex, bump, (1.0, 1.0), (0.0, 0.0)
     return mat
 
 
-def _join(name, parts, mat):
-    """One export mesh from (mesh, matrix) parts: single material, atlas UV only."""
+def _join(name, parts, mat, weld=False):
+    """One export mesh from (mesh, matrix) parts: single material, atlas UV only. weld closes sector
+    joints so round solids shade as one surface, then splits the hard edges again."""
     import bmesh
     import bpy
     bm = bmesh.new()
@@ -197,6 +205,10 @@ def _join(name, parts, mat):
         m.transform(mtx)
         bm.from_mesh(m)
         bpy.data.meshes.remove(m)
+    if weld:
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-5)
+        assert all(len(e.link_faces) == 2 for e in bm.edges), f"{name} is not closed"
+        bmesh.ops.split_edges(bm, edges=[e for e in bm.edges if e.calc_face_angle(0) > math.radians(34)])
     for f in bm.faces:
         f.smooth, f.material_index = True, 0
     out = bpy.data.meshes.new(name)
@@ -272,6 +284,7 @@ def stage_export():
     import addon_utils
     import bpy
     import collar
+    import mounts
     from mathutils import Matrix, Quaternion
     src = {n: o.data for n, o in _open().items()}
     addon_utils.enable("io_object_mu", default_set=False, persistent=False)
@@ -296,15 +309,15 @@ def stage_export():
         coll.objects.link(o)
         o.parent = parent
         return o
-    aft = node("AftBulkhead", _join("AftBulkhead", [(src[n], rot(90 * i)) for n in ("h_bulk", "h_bulkrib") for i in range(4)], mat), model)
+    aft = node("AftBulkhead", _join("AftBulkhead", [(src[f"b_{n}"], down @ m) for n, m in mounts.assemble("aft")], mat, True), model)
     for n in K.LEG_LAYOUTS:
         parts = [(src[f"shell_{n}"], down), (src[f"collar_{n}"], down)] + [(src["h_top"], rot(90 * i)) for i in range(4)]
         parts += [(src["h_rib"], rot(a - 45)) for a in collar.rib_angles(n)]
         node(f"TankShell_{n}x", _join(f"TankShell_{n}x", parts, mat), model)
     for n in X.MOUNTS:
-        parts = ([(src["h_ring1"], rot(90 * i)) for i in range(4)] if n == "1x" else
-                 [(src["h_ring"], down @ Matrix.Translation((x, y, 0))) for x, y in K.ENGINE_MOUNTS[n]["nodes"]])
-        node(f"MountPlate_{n}", _join(f"MountPlate_{n}", parts, mat), model)
+        node(f"MountPlate_{n}", _join(f"MountPlate_{n}", [(src[f"b_{p}"], down @ m) for p, m in mounts.assemble(n)], mat, True), model)
+    for o in [aft] + [bpy.data.objects[f"MountPlate_{n}"] for n in X.MOUNTS]:
+        print("DOWN", o.name, mounts.assert_down(o.data, o.name), "bottom faces, all -Z")
 
     ap = 1.862                                              # 12-gon just inside the skin; the engine recess stays open
     for i in range(12):
@@ -353,7 +366,9 @@ def stage_export():
     six = tris["AftBulkhead"] + tris["TankShell_6x"] + tris["MountPlate_7x"] + 6 * leg
     print("MU", path.stat().st_size, "bytes", round(path.stat().st_size / 1048576, 2), "MiB; total tris", sum(tris.values()), "leg", leg,
           "active 4-leg by mount", active, "worst case 6-leg 7x", six)
-    assert max(active.values()) <= 16000 and path.stat().st_size <= 4.5e6
+    bay = {n: tris["AftBulkhead"] + tris[f"MountPlate_{n}"] for n in X.MOUNTS}
+    print("MU aft bay tris (bulkhead + mount)", bay)
+    assert max(bay.values()) <= 4000 and max(active.values()) <= 18500 and path.stat().st_size <= 4.5e6
 
 
 # ================================================================== .cfg
@@ -363,12 +378,13 @@ def _block(name, lines, depth):
 
 
 def write_cfg():
-    y_eng = K.Z_BULKHEAD - 0.025 - X.Z_MID
+    y_eng = K.Z_ENGINE - X.Z_MID
+    ids = {m: [f"eng{m[0]}{c}" for c in "abcdefg"[:int(m[0])]] for m in X.MOUNTS}      # B9PartSwitch: no underscores
     nodes = [f"node_stack_top = 0.0, {X.Z_MID:.3f}, 0.0, 0.0, 1.0, 0.0, 3", f"node_stack_bottom = 0.0, -{X.Z_MID:.3f}, 0.0, 0.0, -1.0, 0.0, 3"]
     for m in X.MOUNTS:
-        for i, (x, y) in enumerate(K.ENGINE_MOUNTS[m]["nodes"], 1):
+        for nid, (x, y) in zip(ids[m], K.ENGINE_MOUNTS[m]["nodes"]):
             ux, _, uz = K.blender_to_unity((x, y, 0.0))
-            nodes.append(f"node_stack_eng{m[0]}_{i} = {ux + 0.0:.4f}, {y_eng:.4f}, {uz + 0.0:.4f}, 0.0, -1.0, 0.0, {3 if m == '1x' else 1}")
+            nodes.append(f"node_stack_{nid} = {round(ux, 4) + 0.0:.4f}, {y_eng:.4f}, {round(uz, 4) + 0.0:.4f}, 0.0, -1.0, 0.0, {K.NODE_SIZE[m]}")
 
     def switch(mid, one, many, subs, extra=()):
         body = ["name = ModuleB9PartSwitch", f"moduleID = {mid}", f"switcherDescription = {one}", f"switcherDescriptionPlural = {many}",
@@ -390,8 +406,8 @@ def write_cfg():
     sym = {"1x": 0, "3x": 2, "4x": 3, "5x": 3, "7x": 5}
     mount = switch("engineMount", "Engine Mount", "Engine Mounts", [
         [f"name = {m}", f"title = {m} Engine Mount", *([dflt] if m == "1x" else []), f"transform = MountPlate_{m}",
-         *(f"node = eng{m[0]}_{i + 1}" for i in range(int(m[0]))), f"stackSymmetry = {sym[m]}"] for m in X.MOUNTS])
-    look = [("RestockWhite", "Restock White", "#c0c1bf", "#5a5e64"), ("SlateGunmetal", "Slate Gunmetal", "#6b6d70", "#90938f"),
+         *(f"node = {nid}" for nid in ids[m]), f"stackSymmetry = {sym[m]}"] for m in X.MOUNTS])
+    look = [("RestockWhite", "ReStock White", "#c0c1bf", "#5a5e64"), ("SlateGunmetal", "Slate Gunmetal", "#6b6d70", "#90938f"),
             ("MatteThermal", "Matte Thermal", "#333538", "#707276"), ("SatinTitanium", "Satin Titanium", "#9c9c9d", "#4b4d51")]
     fin = switch("finish", "Finish", "Finishes", [
         [f"name = {n}", f"title = {t}", *([dflt] if i == 0 else []), f"primaryColor = {a}", f"secondaryColor = {b}",
@@ -405,7 +421,7 @@ def write_cfg():
     head = ["name = oops-alr-375", "module = Part", "author = OOPS Aerospace", ""]
     out = ["PART", "{", *(f"\t{q}" if q else "" for q in head), *_block("MODEL", [f"model = {X.URL}/oops-alr-375"], 1), "",
            "\trescaleFactor = 1", "", *(f"\t{q}" for q in nodes), "", *(f"\t{q}" for q in (
-               "TechRequired = heavyLanding", "entryCost = 32000", "cost = 7800", "category = Ground", "subcategory = 0",
+               "TechRequired = heavyLanding", "entryCost = 28000", "cost = 7800", "category = Ground", "subcategory = 0",
                "title = ALR-37 'Intrepid' Integrated Landing Tank (3.75m)", "manufacturer = OOPS Aerospace",
                "description = A 3.75 m aft booster tank on four box-beam legs. Two-stage hydraulic pushers fold them flat against the hull, "
                f"skid-shoes and all. Deployed, it stands on a {d:.1f} m footprint and keeps {K.nozzle_ground_clearance() * 100:.0f} cm of air under a five-Vector cluster. "

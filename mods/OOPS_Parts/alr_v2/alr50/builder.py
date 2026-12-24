@@ -10,14 +10,10 @@ import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
-import actuator
-import collar
-import detail_maps
-import footpad
 import kinematics as K
 from mesh_utils import (CHARCOAL, DARK, GUNMETAL, MATERIAL_NAMES, STEEL, WHITE, add_object, finish, lathe,
                         tri_count)
-import primary_leg
+import uv_layout
 
 # name -> (sRGB 0-255, metallic, roughness)
 BLOCKOUT = {
@@ -30,6 +26,9 @@ BLOCKOUT = {
     "ALR50_DryFilmPin": ((92, 94, 98), 0.6, 0.45),
     "ALR50_ThermalSole": ((49, 52, 57), 0.0, 0.85),
     "ALR50_ThermalBulkhead": ((40, 42, 46), 0.0, 0.85),
+    "ALR50_BrushedTitanium": ((160, 160, 158), 0.6, 0.45),
+    "ALR50_SkirtFrame": ((88, 90, 94), 0.4, 0.55),
+    "ALR50_CupLiner": ((43, 44, 47), 0.0, 0.85),
 }
 
 
@@ -75,23 +74,11 @@ def build_assembly() -> Assembly:
     make_materials()
     root = add_object("ALR50_Root", None, None)
     model = add_object("ALR50_Model", None, root)
-    shells = {n: add_object(f"TankShell_{n}x", collar.build_tank_shell(n), model) for n in K.LEG_SETS}
-    bulkhead = add_object("EngineBulkhead", collar.build_bulkhead(), model)
-    rings = {p: add_object(f"MountPlate_{p}", collar.build_mount_rings(p), model) for p in K.ENGINE_MOUNTS}
-
-    bm = bmesh.new()
-    primary_leg.add_blade(bm)
-    footpad.add_sole(bm)
-    blade_mesh = finish(bm, "BladeBeam")  # one rigid mesh: beam, yoke, saddle and sole
-    frame_mesh, sleeve_mesh, rod_mesh = actuator.build_frame(), actuator.build_sleeve(), actuator.build_rod()
-    pin_mesh = collar.build_hinge_pins()
-    for n, shell in shells.items():
-        detail_maps.assign_uv(shell.data, "shell", K.LEG_SETS[n])
-    detail_maps.assign_uv(blade_mesh, "blade")
-    detail_maps.assign_uv(frame_mesh, "door")
-    detail_maps.assign_uv(bulkhead.data, "bulkhead")
-    for mesh in (sleeve_mesh, rod_mesh, pin_mesh, *(r.data for r in rings.values())):
-        detail_maps.assign_uv(mesh, "neutral")
+    p = uv_layout.make_pieces()
+    shells = {n: add_object(f"TankShell_{n}x", uv_layout.tank_shell(p, n), model) for n in K.LEG_SETS}
+    bulkhead = add_object("AftBulkhead", uv_layout.bulkhead(p), model)
+    rings = {n: add_object(f"MountPlate_{n}", uv_layout.mount(p, n), model) for n in K.ENGINE_MOUNTS}
+    blade_mesh, frame_mesh, sleeve_mesh, rod_mesh, pin_mesh = (p.mesh[n] for n in ("blade", "frame", "sleeve", "rod", "pins"))
 
     legs = {}
     for az in K.LEG_AZIMUTHS:
@@ -149,12 +136,12 @@ def triangle_report(asm: Assembly) -> dict[str, int]:
         "leg": leg,
         "active_4leg_1x": active + rings["1x"],
         "active_4leg_7x": active + rings["7x"],
-        "active_4leg_13x": active + rings["13x"],
+        "active_4leg_9x": active + rings["9x"],
         "serialized": sum(tri_count(s.data) for s in asm.shells.values()) + tri_count(asm.bulkhead.data)
         + sum(rings.values()) + leg * len(asm.legs),
         **{p.name.rsplit("_", 1)[0]: tri_count(p.data) for p in asm.legs[0].parts},
         **{s.name: tri_count(s.data) for s in asm.shells.values()},
-        "EngineBulkhead": tri_count(asm.bulkhead.data),
+        "AftBulkhead": tri_count(asm.bulkhead.data),
     }
 
 
@@ -173,6 +160,9 @@ def mesh_collisions(asm: Assembly, t: float) -> list[str]:
     pairs = [("blade", "frame"), ("blade", "sleeve"), ("blade", "rod"), ("frame", "sleeve"), ("frame", "rod"),
              ("sleeve", "rod")]
     hits = [f"t={t:.2f} shell/{n}: {len(h)}" for n, tree in trees.items() if (h := shell.overlap(tree))]
+    for name, obj in {"AftBulkhead": asm.bulkhead, **asm.rings}.items():
+        bay = _bvh(obj)
+        hits += [f"t={t:.2f} {name}/{n}: {len(h)}" for n, tree in trees.items() if (h := bay.overlap(tree))]
     return hits + [f"t={t:.2f} {a}/{b}: {len(h)}" for a, b in pairs if (h := trees[a].overlap(trees[b]))]
 
 

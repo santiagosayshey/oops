@@ -8,6 +8,10 @@ export/**/*.png
 *.npy
 *.npz
 alr*/ref/*.png
+ref/mounts/*-rgb.png
+ref/mounts/*-smoothness.png
+ref/mounts/*-n-rgb.png
+ref/mounts/*-specmap.png
 __pycache__/
 *.py[cod]
 _qa_*

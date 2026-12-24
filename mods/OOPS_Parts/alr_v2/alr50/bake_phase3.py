@@ -2,6 +2,8 @@
 
 blender -t 3 --background --python-exit-code 1 --python bake_phase3.py -- layout
 blender ... -- bake normal ao "Restock White" ...
+blender ... -- bake --bay normal ...      refresh hull and engine bay only; legs keep the texels of the last full bake
+blender ... -- atlas                      repaint tex/alr50_detail.png without touching the UV layout
 blender ... -- compose
 """
 
@@ -9,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from pathlib import Path
 import struct
 import sys
@@ -46,7 +49,8 @@ BANDS: dict[str, dict[str, tuple[int, int]]] = {  # material -> allowed smoothne
     "metal": {"Restock White": (95, 130), "Slate Gunmetal": (95, 130), "Matte Thermal": (90, 120),
               "Satin Titanium": (95, 130)},
 }
-FIXED_BANDS = {"ALR50_CharcoalTPS": (28, 42), "ALR50_ThermalSole": (28, 42), "ALR50_ThermalBulkhead": (28, 42),
+FIXED_BANDS = {"ALR50_CharcoalTPS": (28, 42), "ALR50_ThermalSole": (28, 42), "ALR50_ThermalBulkhead": (32, 44), "ALR50_CupLiner": (32, 44),
+               "ALR50_BrushedTitanium": (115, 155), "ALR50_SkirtFrame": (85, 115),
                "ALR50_SatinSteel": (115, 145), "ALR50_PolishedChrome": (175, 205), "ALR50_DarkRecess": (62, 92),
                "ALR50_DryFilmPin": (90, 118)}
 
@@ -79,22 +83,15 @@ def stage_layout() -> None:
     np.save(WORK / "ids.npy", ids)
     STATS.write_text(json.dumps({"layout": audit}, indent=1))
     LOG.info("layout %s", audit)
-    for prefix, meshes in (("piece", pieces.mesh), ("ring", pieces.rings)):
-        for name, mesh in meshes.items():
-            mesh.name = f"{prefix}:{name}"
-            mesh.use_fake_user = True
+    for name, mesh in pieces.mesh.items():
+        mesh.name = f"piece:{name}"
+        mesh.use_fake_user = True
     bpy.ops.wm.save_as_mainfile(filepath=str(LAYOUT))
 
 
 def load_pieces() -> U.Pieces:
     bpy.ops.wm.open_mainfile(filepath=str(LAYOUT))
-    found: dict[str, dict[str, bpy.types.Mesh]] = {"piece": {}, "ring": {}}
-    for mesh in bpy.data.meshes:
-        prefix, _, name = mesh.name.partition(":")
-        if name:
-            found[prefix][name] = mesh
-    found["piece"].setdefault("ring", found["ring"]["7x"])
-    return U.Pieces(found["piece"], found["ring"])
+    return U.Pieces({m.name.removeprefix("piece:"): m for m in bpy.data.meshes if m.name.startswith("piece:")})
 
 
 # --- Bake -----------------------------------------------------------------------------------------
@@ -114,14 +111,16 @@ def _groups(p: U.Pieces) -> dict[str, list[bpy.types.Object]]:
     st = K.evaluate_state(1.0)
     blade = Matrix.Translation((K.R_HINGE, 0, K.Z_HINGE)) @ Matrix.Rotation(st.phi, 4, "Y")
     frame = Matrix.Translation((K.R_FRAME_HINGE, 0, K.Z_FRAME_HINGE)) @ Matrix.Rotation(-st.alpha, 4, "Y")
-    one = {n: U.single(p.mesh[n], n) for n in ("blade", "frame", "sleeve", "rod", "pins", "conduit", "latch", "ring")}
+    one = {n: U.single(p.mesh[n], n) for n in ("blade", "frame", "sleeve", "rod", "pins", "conduit", "latch")}
     return {
         "shell": [add("hull", U.assemble("hull", hull, True, True)), add("hardware", U.assemble("hw", loose, False, True))],
         "leg": [add("blade", one["blade"], blade), add("frame", one["frame"], frame),
                 add("sleeve", one["sleeve"], frame @ Matrix.Translation((0, 0, -st.sleeve_ext))),
                 add("rod", one["rod"], frame @ Matrix.Translation((0, 0, -st.rod_ext))), add("pins", one["pins"])],
         "conduit": [add("conduit", one["conduit"])], "latch": [add("latch", one["latch"])],
-        "bulkhead": [add("bulkhead", U.bulkhead(p, True))], "ring": [add("ring", one["ring"])],
+        "bulkhead": [add("bulkhead", U.bulkhead(p, True))],
+        **{f"mount_{n}": [add(f"mount_{n}", U.mount(p, n, True))] for n in K.ENGINE_MOUNTS},
+        **{f"mount_{n}": [add(f"mount_{n}", U.hub(p, n))] for n in K.HUBS},
     }
 
 
@@ -152,16 +151,22 @@ def _retarget(img: bpy.types.Image, mode: str) -> None:
 
 
 def stage_bake(jobs: list[str]) -> None:
+    bay = "--bay" in jobs
+    jobs = [j for j in jobs if j != "--bay"]
     groups = _groups(load_pieces())
+    if bay:
+        groups = {n: g for n, g in groups.items() if n not in ("leg", "conduit", "latch")}
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.render.threads_mode, scene.render.threads = "FIXED", 3
+    scene.render.threads_mode, scene.render.threads = "FIXED", int(os.environ.get("ALR_THREADS", 3))
     scene.cycles.use_denoising = False
     scene.cycles.use_adaptive_sampling = False
     scene.render.bake.normal_space = "TANGENT"
     img = bpy.data.images.new("bake_target", TEX, TEX, alpha=False, float_buffer=True, is_data=True)
     objs = [o for g in groups.values() for o in g]
+    for o in bpy.data.objects:
+        o.hide_render = True
     for o in objs:
         o.data.uv_layers.active = o.data.uv_layers[U.UV]
         o.data.uv_layers[U.UV].active_render = True
@@ -171,10 +176,13 @@ def stage_bake(jobs: list[str]) -> None:
         M.build_materials(finish)
         _retarget(img, mode)
         scene.cycles.samples = SPP.get(mode, 24)
-        img.pixels.foreach_set(np.full(TEX * TEX * 4, -1.0, np.float32))
+        start = np.full((TEX, TEX, 4), -1.0, np.float32)
+        if bay:
+            start[..., :3] = np.load(WORK / f"{stem}.npy")
+        img.pixels.foreach_set(start.ravel())
         for members in groups.values():
             for o in objs:
-                o.hide_render = o not in members
+                o.hide_render = o not in members and not (o in groups["bulkhead"] and members[0].name.startswith("mount_"))
                 o.select_set(o in members)
             bpy.context.view_layer.objects.active = members[0]
             bpy.ops.object.bake(type="NORMAL" if mode == "normal" else "EMIT", margin=0, use_clear=False)
@@ -275,7 +283,7 @@ def stage_compose() -> None:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="ALR50 %(message)s", stream=sys.stdout)
     stage, *rest = sys.argv[sys.argv.index("--") + 1:]
-    {"layout": stage_layout, "bake": lambda: stage_bake(rest), "compose": stage_compose}[stage]()
+    {"layout": stage_layout, "bake": lambda: stage_bake(rest), "compose": stage_compose, "atlas": detail_maps.paint_atlas}[stage]()
 
 
 if __name__ == "__main__":

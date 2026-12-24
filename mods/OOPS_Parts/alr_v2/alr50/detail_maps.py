@@ -30,6 +30,8 @@ TEXT_AZ = (150.0, 210.0, 330.0)  # sectors with the lower service hatch
 DESIGNATION_AZ = 330.0  # the single "ALR-50" on the whole part sits in this sector's upper band
 SECTOR_W = K.R_TANK * math.radians(30.0)
 HALF = SECTOR_W / 2
+JOINT, JOINT_DEPTH = 0.016, 0.28  # carbon tile joints of the bay floor and ledge
+WEB_MID = 0.21  # atlas column of every spoke centreline
 
 
 @dataclass(frozen=True)
@@ -56,14 +58,26 @@ REGIONS = {
     "bay": Region(0, 0, -HALF, K.Z_AFT, SECTOR_W, K.H_TANK, 500.0),
     "text": Region(666, 0, -HALF, K.Z_AFT, SECTOR_W, K.H_TANK, 500.0),
     "plain": Region(1332, 0, -HALF, K.Z_AFT, SECTOR_W, K.H_TANK, 500.0),
-    "outer": Region(2000, 0, -0.54, 0.0, 1.08, 4.30, 500.0),
-    "side_p": Region(2550, 0, -0.74, 0.0, 0.88, 4.30, 500.0),
+    "outer": Region(2000, 0, -0.54, 0.0, 1.08, 5.60, 500.0),
+    "side_p": Region(2550, 0, -0.74, 0.0, 0.88, 5.60, 500.0),
     # side_p stores u = -n so both cheeks read un-mirrored from outside
-    "side_n": Region(3000, 0, -0.14, 0.0, 0.88, 4.30, 500.0),
-    "inner": Region(3450, 0, -0.54, -4.30, 1.08, 4.30, 500.0),
+    "side_n": Region(3000, 0, -0.14, 0.0, 0.88, 5.60, 500.0),
+    "inner": Region(3450, 0, -0.54, -5.60, 1.08, 5.60, 500.0),
     "bulkhead": Region(0, 2490, -2.46, -2.46, 4.92, 4.92, 300.0),
     "door": Region(1500, 2490, -0.34, K.POCKET_Z0 - 0.02, 0.68, K.POCKET_Z1 - K.POCKET_Z0 + 0.04, 500.0),
-    "neutral": Region(2100, 2300, 0.0, 0.0, 3.8, 3.4, 500.0),
+    "neutral": Region(3800, 3700, 0.0, 0.0, 4.4, 4.4, 50.0),
+    # engine bay: u = developed length across the cut, v = along it
+    "cup4": Region(1860, 2830, 0.0, 0.0, 1.10, 1.00, 500.0),
+    "cup5": Region(2430, 2830, 0.0, 0.0, 0.90, 0.80, 500.0),
+    "cup7": Region(2700, 3420, 0.0, 0.0, 0.80, 0.72, 500.0),
+    "cup9": Region(2900, 2830, 0.0, 0.0, 0.80, 0.72, 500.0),
+    "ring1": Region(1860, 3360, 0.0, 0.0, 0.52, 0.58, 500.0),
+    "hub4": Region(2130, 3360, 0.0, 0.0, 0.63, 0.54, 500.0),
+    "hub": Region(2460, 3360, 0.0, 0.0, 0.42, 0.46, 500.0),
+    "beam": Region(3320, 2830, 0.0, 0.0, 0.42, 1.96, 500.0),
+    "beam1": Region(3770, 2830, 0.0, 0.0, 0.42, 1.25, 500.0),
+    "rim": Region(3560, 3430, 2.15, -0.68, 0.38, 1.33, 500.0),
+    "skirt": Region(1860, 3660, -0.67, K.Z_AFT, 1.34, 0.20, 500.0),
 }
 
 
@@ -92,6 +106,11 @@ def assign_uv(mesh: bpy.types.Mesh, kind: str, legs: tuple[int, ...] = ()) -> No
                 radial = (nrm.x * c.x + nrm.y * c.y) / max(1e-6, math.hypot(c.x, c.y))
                 if radial > 0.5 and not proud:
                     uv = _hull_uv(co, nrm, math.degrees(math.atan2(c.y, c.x)), legs)
+                elif c.z < K.Z_BULKHEAD + K.DECK_H and (nrm.z < -0.7 or radial < -0.7):
+                    az = math.degrees(math.atan2(c.y, c.x))
+                    rel = (math.degrees(math.atan2(co.y, co.x)) - round(az / 30.0) * 30 + 180.0) % 360.0 - 180.0
+                    arc = K.R_TANK * math.radians(rel)
+                    uv = REGIONS["rim"].uv(math.hypot(co.x, co.y), arc) if nrm.z < -0.7 else REGIONS["skirt"].uv(arc, co.z)
             elif kind == "blade" and poly.material_index != 7:
                 if nrm.x > 0.80:
                     uv = REGIONS["outer"].uv(co.y, co.z)
@@ -101,8 +120,6 @@ def assign_uv(mesh: bpy.types.Mesh, kind: str, legs: tuple[int, ...] = ()) -> No
                     uv = REGIONS["inner"].uv(co.y, -co.z)
             elif kind == "door" and nrm.x > 0.5 and poly.material_index in (0, 1):
                 uv = REGIONS["door"].uv(co.y, K.Z_FRAME_HINGE + co.z)
-            elif kind == "bulkhead":
-                uv = REGIONS["bulkhead"].uv(co.x, co.y)
             layer.data[li].uv = uv
 
 
@@ -183,6 +200,22 @@ class Atlas:
             dome = 0.5 + 0.05 * np.sqrt(np.clip(1.0 - d * d, 0.0, 1.0))
             ring = 0.5 - 0.20 * np.clip(1.0 - np.abs(d - 1.15) / 0.35, 0.0, 1.0)
             self.height[sl] = np.where(d < 1.0, dome, np.minimum(self.height[sl], ring))
+
+    def bolt(self, name: str, u: float, v: float, r: float) -> None:
+        """Low-contrast bolt head: the relief does the work, the tone barely moves."""
+        win = self._window(REGIONS[name], u - 1.9 * r, v - 1.9 * r, u + 1.9 * r, v + 1.9 * r)
+        if win:
+            sl, (gu, gv) = win
+            d = np.hypot(gu - u, gv - v) / r
+            ring = np.clip(1.0 - np.abs(d - 1.22) / 0.42, 0.0, 1.0)
+            self.height[sl] = np.where(d < 1.0, 0.5 + 0.16 * np.clip((1.0 - d) / 0.35, 0.0, 1.0), self.height[sl] - 0.27 * ring)
+            self.tone[sl] = np.where(d < 1.0, 0.66, self.tone[sl] - 0.14 * ring)
+
+    def bolts(self, name: str, u: float, v0: float, v1: float, pitch: float, r: float) -> None:
+        """Evenly spaced row, half a pitch in from both ends so repeated arcs join up."""
+        n = max(1, round((v1 - v0) / pitch))
+        for k in range(n):
+            self.bolt(name, u, v0 + (v1 - v0) * (k + 0.5) / n, r)
 
     def rivets(self, name: str, pts: list[K.Vec2], pitch: float = 0.075, r: float = 0.008, closed: bool = False) -> None:
         path = pts + (pts[:1] if closed else [])
@@ -271,6 +304,10 @@ def _hull(a: Atlas, rng: np.random.Generator) -> None:
         for u in (-HALF + 0.032, HALF - 0.032):
             a.rivets(name, [(u, zs + 0.06), (u, upper - 0.06)], 0.105)
         for v in (zs + 0.038, mid - 0.032, mid + 0.032, upper - 0.045, upper + 0.045, zt - 0.048):
+            if name == "bay" and v == upper - 0.045:  # the taller actuator bay reaches up to this row
+                for sgn in (-1, 1):
+                    a.rivets(name, [(sgn * 0.250, v), (sgn * (HALF - 0.090), v)], 0.094)
+                continue
             a.rivets(name, [(-HALF + 0.090, v), (HALF - 0.090, v)], 0.094)
         a.paint(name, -HALF, 2.135, HALF, 2.215)
         a.paint(name, -HALF, 2.245, HALF, 2.265)
@@ -294,10 +331,10 @@ def _w(s: float) -> float:
 
 
 def _blade(a: Atlas, rng: np.random.Generator) -> None:
-    ss = [0.76 + (4.10 - 0.76) * k / 40 for k in range(41)]
+    ss = [0.76 + (5.38 - 0.76) * k / 55 for k in range(56)]
     s0, s1 = K.T_SPINE[1][0], K.T_SPINE[2][0]
     # outer skin: carbon-TPS spine tiles between riveted ceramic borders
-    vs = [s0 + (s1 - s0) * k / 10 for k in range(11)]
+    vs = [s0 + (s1 - s0) * k / 15 for k in range(16)]  # same 0.2 m tile pitch as the shorter blade
     for i, (v0, v1) in enumerate(zip(vs, vs[1:])):
         us = [-0.34, -0.115, 0.115, 0.34] if i % 2 else [-0.34, 0.0, 0.34]
         for u0, u1 in zip(us, us[1:]):
@@ -309,7 +346,8 @@ def _blade(a: Atlas, rng: np.random.Generator) -> None:
         a.seam("outer", [(-w, v), (w, v)], 0.008, 0.34)
     for sgn in (-1, 1):
         a.rivets("outer", [(sgn * (K.interp(K.T_SPINE_W, s) + 0.036), s) for s in ss if s0 <= s <= s1], 0.085, 0.008)
-    for s in (0.80, 1.61, 1.69, 3.07, 3.41, 3.49):
+    edges = [c + d for c in K.SEAMS for d in (-0.04, 0.04)]
+    for s in (0.80, *edges, s1 + 0.12):
         w = 0.70 * _w(s) - 0.035
         lo = K.interp(K.T_SPINE_W, s) + 0.036 if s0 < s < s1 else 0.0
         for sgn in (-1, 1) if lo else (1,):
@@ -317,28 +355,29 @@ def _blade(a: Atlas, rng: np.random.Generator) -> None:
     # cheeks: long-seam fasteners, hatch, main marking, double pinstripe
     for name, m in (("side_p", -1.0), ("side_n", 1.0)):
         brk = [(K.interp(K.T_N_OUT, s) - 0.38 * (K.interp(K.T_N_OUT, s) - 0.075), s) for s in ss]
-        for v0, v1 in ((0.74, 1.65), (1.65, 3.45), (3.45, 4.30)):
+        for v0, v1 in zip((0.74, *K.SEAMS), (*K.SEAMS, 5.60)):
             a.tint(name, -0.74, v0, 0.74, v1, 0.5 + float(rng.uniform(-0.07, 0.07)))
         a.rivets(name, [(m * (n - 0.030), s) for n, s in brk], 0.095, 0.008)
         a.rivets(name, [(m * 0.145, s) for s in ss], 0.095, 0.008)
         a.rivets(name, [(m * (n + 0.034), s) for n, s in brk], 0.095, 0.008)
-        for s in (1.61, 1.69, 3.41, 3.49):
+        for s in edges:
             a.rivets(name, [(m * 0.17, s), (m * (K.interp(brk_table(brk), s) - 0.055), s)], 0.075, 0.008)
         for v0, v1 in ((1.040, 1.115), (1.140, 1.158)):
             a.paint(name, -0.74, v0, 0.74, v1)
-        a.hatch(name, min(m * 0.185, m * 0.385), 1.78, max(m * 0.185, m * 0.385), 2.08)
+        for v0, v1 in ((1.78, 2.08), (3.62, 3.88)):
+            a.hatch(name, min(m * 0.185, m * 0.365), v0, max(m * 0.185, m * 0.365), v1)
     for v0, v1 in ((1.040, 1.115), (1.140, 1.158)):
         for sgn in (-1, 1):
             edge = K.interp(K.T_SPINE_W, v0) + 0.016
             a.paint("outer", *(sorted((sgn * edge, sgn * 0.54))[0], v0, sorted((sgn * edge, sgn * 0.54))[1], v1))
     # trough side (v = -s, upright for someone looking at the deployed blade from outside)
     for k in range(1, 8):
-        s = 0.98 + (2.40 - 0.98) * k / 8
+        s = 0.98 + (2.55 - 0.98) * k / 8
         a.seam("inner", [(-0.40, -s), (0.40, -s)], 0.007, 0.32)
         a.tint("inner", -0.40, -s - 0.17, 0.40, -s, 0.5 + float(rng.uniform(-0.10, 0.10)))
     for sgn in (-1, 1):
         a.rivets("inner", [(sgn * (_w(s) - 0.052), -s) for s in ss], 0.095, 0.008)
-    for s in (0.85, 3.075, 3.41, 3.49):
+    for s in (0.85, 3.215, *edges[3:]):
         a.rivets("inner", [(-_w(s) + 0.10, -s), (_w(s) - 0.10, -s)], 0.075, 0.008)
 
 
@@ -350,30 +389,72 @@ def _door(a: Atlas) -> None:
     edge = K.offset_polygon(K.pocket_outline(), K.DOOR_GAP)
     a.rivets("door", K.offset_polygon(edge, 0.032), 0.080, 0.008, closed=True)
     a.seam("door", K.offset_polygon(edge, 0.064), 0.008, 0.36, closed=True)
-    for z in (0.92, -0.20):
+    for z in (1.06, -0.20):
         w = K.pocket_half(z) - 0.074
         a.seam("door", [(-w, z), (w, z)], 0.008)
         for dz in (-0.028, 0.028):
             a.rivets("door", [(-w + 0.03, z + dz), (w - 0.03, z + dz)], 0.070, 0.008)
-    a.tint("door", -0.34, -0.20, 0.34, 0.92, 0.53)
-    a.tint("door", -0.34, 0.92, 0.34, 1.67, 0.47)
+    a.tint("door", -0.34, -0.20, 0.34, 1.06, 0.53)
+    a.tint("door", -0.34, 1.06, 0.34, 1.87, 0.47)
     a.hatch("door", -0.130, 0.22, 0.130, 0.60)
 
 
-def _bulkhead(a: Atlas) -> None:
-    def circle(r: float, x: float = 0.0, y: float = 0.0, n: int = 72) -> list[K.Vec2]:
-        return [(x + r * math.cos(2 * math.pi * k / n), y + r * math.sin(2 * math.pi * k / n)) for k in range(n)]
-
-    for r in (0.98, 1.30, 1.62, 2.16, 2.36):
-        a.seam("bulkhead", circle(r), 0.018, 0.40, closed=True)
-    for r, count in ((0.86, 36), (1.76, 72), (2.04, 72), (2.27, 96)):
-        a.rivets("bulkhead", circle(r), 2 * math.pi * r / count, 0.018, closed=True)
-    for k in range(24):
-        ang = math.radians(7.5 + 15 * k)
-        a.seam("bulkhead", [(r * math.cos(ang), r * math.sin(ang)) for r in (0.98, 2.36)], 0.012, 0.30)
-    # plume temper: a soft radial band, neutral to whichever mount pattern is fitted
+def _bulkhead(a: Atlas, rng: np.random.Generator) -> None:
+    """Matte carbon floor: broad staggered polar tiles with faint joints (ALR-37 pattern, repeats every 30 deg)."""
+    rows = ((0.0, 0.56, 1), (0.56, 1.07, 1), (1.07, 1.55, 2), (1.55, 1.96, 2), (1.96, 2.20, 3))
     sl, (u, v) = a._window(REGIONS["bulkhead"], -2.46, -2.46, 2.46, 2.46)
-    a.tone[sl] = 0.55 - 0.26 * np.exp(-((np.hypot(u, v) - 1.45) / 0.55) ** 2)
+    rad, ang = np.hypot(u, v), np.degrees(np.arctan2(v, u)) % 30.0
+    tone = np.full(rad.shape, 0.5, np.float32)
+    pitch = 0.026
+    twill = (np.floor(u / pitch) + np.floor(v / pitch)) % 4 < 2
+    for i, (r0, r1, n) in enumerate(rows):
+        shift = 15.0 / n * (i % 2)
+        if r0:
+            cell = np.floor(((ang + shift) % 30.0) / (30.0 / n)).astype(int)
+            shades = rng.uniform(0.42, 0.58, n)
+            tone = np.where((rad >= r0) & (rad < r1), shades[np.clip(cell, 0, n - 1)], tone)
+        circle = [(r1 * math.cos(math.radians(3 * k)), r1 * math.sin(math.radians(3 * k))) for k in range(120)]
+        a.seam("bulkhead", circle, JOINT, JOINT_DEPTH, closed=True)
+        for k in range(12 * n if r0 else 0):
+            t = math.radians(30.0 / n * k - shift)
+            a.seam("bulkhead", [(r0 * math.cos(t), r0 * math.sin(t)), (r1 * math.cos(t), r1 * math.sin(t))], JOINT, JOINT_DEPTH)
+    a.tone[sl] = tone + np.where(twill, 0.02, -0.02)
+
+
+def _throat(a: Atlas, name: str, reach: float) -> None:
+    """Cup liner tone: soft charcoal at the lip, falling smoothly to a near-black throat."""
+    sl, (u, _) = a._window(REGIONS[name], 0.0, 0.0, reach, REGIONS[name].h)
+    q = np.clip((u / reach - 0.12) / 0.88, 0.0, 1.0)
+    a.tone[sl] = 0.02 + 0.62 * q * q * (3.0 - 2.0 * q)
+
+
+def _mounts(a: Atlas) -> None:
+    """One quiet bolt circle per ring, rivet rows on the spokes, plain ribs in the skirt shadow."""
+    for name, cup in K.CUPS.items():
+        s = K.lengths(K.cup_profile(cup))
+        lip = len(K.BOWL) + 1  # profile index where the liner meets the rim
+        v1 = cup.r * 2 * math.pi * cup.arc / cup.segs
+        _throat(a, name, s[lip])
+        for q in (0.34, 0.58, 0.80):
+            a.seam(name, [(q * s[lip], 0.0), (q * s[lip], v1)], 0.010, 0.13)
+        a.bolts(name, (s[lip + 1] + s[lip + 2]) / 2, 0.0, v1, 0.200, 0.0180)
+    for name, hub in K.HUBS.items():
+        s = K.lengths(list(hub.prof), hub.ring)
+        v1 = hub.prof[hub.land][0] * 2 * math.pi * hub.arc / hub.segs
+        a.bolts(name, (s[hub.land] + s[hub.land + 1]) / 2, 0.0, v1, 0.150, 0.0190)
+        if not hub.ring:
+            a.seam(name, [(0.62 * s[3], 0.0), (0.62 * s[3], v1)], 0.012, 0.18)
+    for name, row, length in (("beam", 0.029, 1.96), ("beam1", 0.060, 1.25)):
+        for du in (-row, row):
+            a.bolts(name, WEB_MID + du, 0.0, length, 0.140, 0.0125)
+    a.bolts("rim", (K.R_SKIRT_INNER + 0.008 + K.R_TANK - 0.018) / 2, -HALF, HALF, SECTOR_W / 6, 0.0210)
+    for v in (-HALF, 0.0, HALF):  # ledge: same tile joints as the floor
+        a.seam("rim", [(2.150, v), (K.R_SKIRT_INNER, v)], JOINT, JOINT_DEPTH)
+    for k in range(4):  # skirt wall: low vertical ribs, one per hull facet
+        u = -HALF + SECTOR_W * (k + 0.5) / 4
+        a.tint("skirt", u - 0.016, K.Z_AFT, u + 0.016, K.Z_AFT + 0.20, 0.54)
+        for du in (-0.018, 0.018):
+            a.seam("skirt", [(u + du, K.Z_AFT), (u + du, K.Z_AFT + 0.20)], 0.012, 0.22)
 
 
 def paint_atlas() -> Path:
@@ -383,7 +464,8 @@ def paint_atlas() -> Path:
     _hull(a, rng)
     _blade(a, rng)
     _door(a)
-    _bulkhead(a)
+    _bulkhead(a, rng)
+    _mounts(a)
     a.save()
     (TEX / "_label.txt").unlink()
     return ATLAS

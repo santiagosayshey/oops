@@ -18,7 +18,11 @@ FOOT = {"foot": ((90, 94, 100), 104, 0.45), "foot_pocket": ((60, 63, 68), 80, 0.
 COMMON = {
     "rubber": ((41, 42, 45), 22, 0.0), "sole": ((41, 42, 45), 22, 0.0), "chrome": ((177, 179, 183), 190, 0.95), "rail": ((150, 153, 157), 138, 0.80),
     "pin": ((138, 141, 145), 150, 0.75), "hose": ((62, 64, 68), 95, 0.60), **FOOT,
+    # aft engine bay, identical in every finish; medians set so open faces bake to the ALR-37 levels (titanium ~151, liner ~91)
+    "titan": ((142, 144, 148), 132, 0.70), "stringer": ((81, 83, 87), 114, 0.45), "carbon": ((47, 49, 52), 40, 0.0), "cup": ((43, 44, 47), 38, 0.0),
 }
+TILE_R, TILE_PITCH = (0.28, 0.533, 0.773, 0.960), (90, 30, 15, 15, 10)      # pitches divide every mount sector
+MOUNT = ("titan", "stringer", "carbon", "cup")
 # finish -> material: (sRGB, smoothness alpha, metallic)
 SPEC = {
     "Restock White": {"skin": ((193, 194, 192), 50, 0.0), "rim": ((56, 58, 62), 55, 0.0), "gunmetal": SLATE,
@@ -31,8 +35,8 @@ SPEC = {
                        "pocket": ((50, 52, 56), 80, 0.30), "dark": ((50, 52, 56), 52, 0.0), "band": ((138, 139, 142), 110, 0.55)},
 }
 STENCIL = {"Restock White": (52, 55, 60), "Slate Gunmetal": (176, 179, 180), "Matte Thermal": (128, 131, 134), "Satin Titanium": (46, 48, 53)}
-BRUSHED = {"gunmetal": 0.60, "foot": 0.60, "rail": 0.6, "band": 0.3, "chrome": 0.15}
-WEAR = {"gunmetal": 0.90, "foot": 0.95, "rail": 0.25, "band": 0.35, "pocket": 0.0, "skin": 0.10, "door": 0.14, "rim": 0.22}
+BRUSHED = {"gunmetal": 0.60, "foot": 0.60, "rail": 0.6, "band": 0.3, "chrome": 0.15, "titan": 0.85, "stringer": 0.40}
+WEAR = {"gunmetal": 0.90, "foot": 0.95, "rail": 0.25, "band": 0.35, "pocket": 0.0, "skin": 0.10, "door": 0.14, "rim": 0.22, "titan": 0.55, "stringer": 0.25}
 
 
 BAKE = {"mode": None, "image": None}
@@ -105,7 +109,8 @@ def _build(name, finish):
     titanium = finish == "Satin Titanium" and key == "skin"
     if name in BRUSHED or titanium:
         stretch = g.n("ShaderNodeMapping", {"Vector": co, "Scale": (380.0, 380.0, 9.0)})
-        streak = g.n("ShaderNodeTexNoise", {"Vector": stretch.outputs[0], "Scale": 1.0, "Detail": 2.0}).outputs["Fac"]
+        along = g.n("ShaderNodeAttribute", attribute_name="brush").outputs["Vector"] if name in MOUNT else stretch.outputs[0]
+        streak = g.n("ShaderNodeTexNoise", {"Vector": along, "Scale": 1.0, "Detail": 2.0}).outputs["Fac"]
         k = BRUSHED.get(name, 0.55)
         tone = g.math("MULTIPLY", tone, g.math("ADD", 1.0 - 0.16 * k, g.math("MULTIPLY", streak, 0.32 * k)))
         rgh = g.math("ADD", rgh, g.math("MULTIPLY", g.math("SUBTRACT", streak, 0.5), 0.28 * k))
@@ -138,6 +143,31 @@ def _build(name, finish):
         hx = g.n("ShaderNodeTexImage", {"Vector": m.outputs[0]}, image=_image("hex.png"), projection="BOX", projection_blend=0.1)
         height, bump_d = hx.outputs[0], 0.0025
         col = g.mix(g.math("MULTIPLY", g.ramp(hx.outputs[0], 0.5, 0.2), 0.35), col, lin([c * 1.5 for c in rgb]))
+    elif name == "carbon":                             # ALR-37 floor: faint tile joints, barely-there weave
+        x, y, _ = g.n("ShaderNodeSeparateXYZ", {0: co}).outputs
+        r = g.math("SQRT", g.math("ADD", g.math("MULTIPLY", x, x), g.math("MULTIPLY", y, y)))
+        th = g.math("MULTIPLY_ADD", g.math("ARCTAN2", y, x), 57.29578, 720.0)
+        seam = tone_t = g.math("MULTIPLY", r, 0.0)
+        for q in TILE_R:
+            seam = g.math("MAXIMUM", seam, g.ramp(g.math("ABSOLUTE", g.math("SUBTRACT", r, q)), 0.0040, 0.0020))
+        for i, p in enumerate(TILE_PITCH):
+            lo, hi = (0.0, *TILE_R)[i], (*TILE_R, 9.0)[i]
+            inside = g.math("MULTIPLY", g.math("GREATER_THAN", r, lo), g.math("LESS_THAN", r, hi))
+            d = g.math("MULTIPLY", g.math("MULTIPLY", g.math("PINGPONG", th, p / 2), 0.01745329), r)
+            seam = g.math("MAXIMUM", seam, g.math("MULTIPLY", inside, g.ramp(d, 0.0040, 0.0020)))
+            cell = g.math("ADD", g.math("FLOOR", g.math("DIVIDE", th, float(p))), 13.7 * i)
+            tone_t = g.math("ADD", tone_t, g.math("MULTIPLY", inside, g.n("ShaderNodeTexWhiteNoise", {"W": cell}, noise_dimensions="1D").outputs["Value"]))
+        tile = g.n("ShaderNodeAttribute", attribute_name="tile").outputs["Fac"]
+        seam = g.math("MULTIPLY", seam, tile)
+        k = g.math("MULTIPLY_ADD", g.math("MULTIPLY", tone_t, tile), 0.16, 0.92)
+        col = g.mix(1.0, col, g.n("ShaderNodeCombineColor", {0: k, 1: k, 2: k}).outputs[0], "MULTIPLY")
+        col = g.mix(g.math("MULTIPLY", seam, 0.60), col, lin([c * 0.40 for c in rgb]))
+        warp = g.math("SINE", g.math("MULTIPLY", g.math("ADD", x, y), 241.7))
+        height, bump_d = g.math("ADD", g.math("MULTIPLY", warp, 0.03), g.math("SUBTRACT", 1.0, seam)), 0.0025
+    elif name == "cup":                                # smooth dish fading to a dark throat (r = brush x / 380 runs along the profile)
+        s = g.math("DIVIDE", g.n("ShaderNodeSeparateXYZ", {0: g.n("ShaderNodeAttribute", attribute_name="brush").outputs["Vector"]}).outputs[0], 380.0)
+        k = g.math("MULTIPLY_ADD", g.ramp(s, 0.03, 0.27), 1.05, 0.38)
+        col = g.mix(1.0, col, g.n("ShaderNodeCombineColor", {0: k, 1: k, 2: k}).outputs[0], "MULTIPLY")
     elif name == "sole":                               # waffle grooves between the modelled tread bars
         sx = g.n("ShaderNodeSeparateXYZ", {0: co})
         cells = [g.math("PINGPONG", g.math("ADD", sx.outputs[i], 1.0), p) for i, p in ((0, 0.0137), (1, 0.0200))]
@@ -151,19 +181,20 @@ def _build(name, finish):
 
     # crevice AO: soft grime; darker MoS2 dry-film around tight joints on bare metal
     if name not in ("chrome",):
-        ao = g.n("ShaderNodeAmbientOcclusion", {"Distance": 0.10 if name in ("skin", "door") else 0.045}, samples=3, only_local=bool(BAKE["mode"])).outputs["AO"]
+        ao = g.n("ShaderNodeAmbientOcclusion", {"Distance": 0.13 if name in MOUNT else 0.10 if name in ("skin", "door") else 0.045}, samples=3,
+                 only_local=bool(BAKE["mode"]) and name not in MOUNT).outputs["AO"]
         dirt = g.math("MULTIPLY", g.math("SUBTRACT", 1.0, ao), 0.70 if key == "skin" else 0.85, clamp=True)
         col = g.mix(dirt, col, lin([c * (0.62 if key == "skin" else 0.42) for c in rgb]))
         rgh = g.math("ADD", rgh, g.math("MULTIPLY", dirt, 0.12), clamp=True)
 
-    normal = g.n("ShaderNodeBevel", {"Radius": 0.0032}, samples=3).outputs[0]
+    normal = g.n("ShaderNodeBevel", {"Radius": 0.0050 if name in MOUNT else 0.0032}, samples=3).outputs[0]
     if WEAR.get(name):                                 # burnished chamfers only where the bevel normal diverges
         geo = g.n("ShaderNodeNewGeometry").outputs["Normal"]
         dot = g.n("ShaderNodeVectorMath", {0: normal, 1: geo}, operation="DOT_PRODUCT").outputs["Value"]
         brk = g.n("ShaderNodeTexNoise", {"Vector": co, "Scale": 28.0, "Detail": 3.0}).outputs["Fac"]
         edge = g.math("MULTIPLY", g.ramp(dot, 0.995, 0.90), g.ramp(brk, 0.30, 0.55))
         wear = g.math("MULTIPLY", edge, WEAR[name])
-        col = g.mix(wear, col, lin((168, 171, 175)))
+        col = g.mix(wear, col, lin((186, 189, 193) if name == "titan" else (168, 171, 175)))
         rgh = g.math("SUBTRACT", rgh, g.math("MULTIPLY", wear, 0.22), clamp=True)
     bump = g.n("ShaderNodeBump", {"Height": height, "Distance": bump_d, "Strength": 1.0, "Normal": normal})
     for sock, val in (("Base Color", col), ("Roughness", rgh), ("Metallic", metal), ("Normal", bump.outputs[0]),
