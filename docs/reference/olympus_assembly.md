@@ -1,6 +1,6 @@
 # `Olympus` Orbital Station — Master Modular Assembly Plan
 
-Authoritative **13-flight** orbital construction plan for the expanded 4-arm **`Olympus Station`** (`SPH/Olympus Station.craft`, `280` parts, `812.15 t` wet / `249.53 t` dry, `99` base seats / `113` deployed, `17` self-docking modules from `15` saved subassemblies, `$998,320` hardware) using **`6× Helios 2` + `2× Kronos 2` (recoverable `ALR-37` upper stage) + `5× Titan 2`** (`M03+M02` + `M04–M07` power/thermal spine already **5/13 complete in `150 km` LKO**).
+Authoritative **13-flight** orbital construction plan for the expanded 4-arm **`Olympus Station`** (`SPH/Olympus Station.craft`, `280` parts, `812.15 t` wet / `249.53 t` dry, `99` base seats / `113` deployed, `17` self-docking modules from `15` saved subassemblies, `$998,320` hardware) using **`6× Helios 2` + `2× Kronos 2` (recoverable `ALR-37` upper stage) + `5× Titan 2`** (`M03+M02`, `M04–M07` power/thermal spine, `M08` Lab, and `M11` Airlock/Comms already **7/13 complete in `150 km` LKO**).
 
 ---
 
@@ -26,7 +26,7 @@ Authoritative **13-flight** orbital construction plan for the expanded 4-arm **`
 
 ## 3. Target Orbit & Power-First Assembly Order
 
-- **Target Orbit:** `150.0 km × 150.0 km`, `0.0°` equatorial LKO (matches `Hestia 1` altitude for crew/fuel transfer, clears atmosphere cleanly, easy `120 km` phasing orbit below).
+- **Target Orbit:** `150.0 km × 150.0 km`, `0.0°` equatorial LKO (matches `Hestia 1` altitude for crew/fuel transfer, clears atmosphere cleanly, `115 km` rocket / `100 km` `Helios 2` phasing orbit below to stay `> 30 km` clear of MechJeb's `SMA/25` threshold).
 - **Power-First Invariant:** Only **`M05`** (Port Solar Truss) and **`M07`** (Stbd Solar Truss) carry solar panels (`4× OKEB-45` each, **non-retractable** — keep stowed until docked and clear). Launching `M03+M02` -> `M04` -> `M05` first makes `Olympus` **permanently power-positive on Flight 3** before adding the lab, airlock, or active-cooling cryo arms (`M15`–`M17`).
 - **Zero-Shuffle Docking Order:** Every stacked pair below docks directly to permanent ports already in orbit — zero temporary parking required. *(Alternative: swapping `M01` and `M17` to fly `M12+M17` at `149.4 t` and `M16+M01` at `141.1 t` raises total propellant from `97.2%` to `99.8%` wet if you are fine temporarily parking `M17` on `M12` Aft `G` until `M13` arrives.)*
 
@@ -37,24 +37,26 @@ flowchart TD
     F3["F3: M05 Port Solar Truss — POWER POSITIVE (Helios 2)"]
     F4["F4: M06 Stbd CMG Truss (Helios 2)"]
     F5["F5: M07 Stbd Solar Truss — FULL POWER (Helios 2)"]
-    F6["F6: M08 Delphi Lab + M11 Airlock/Comms (Kronos 1, 37.4 t)"]
-    F7["F7: M09 Port 30k Snack Pantry (Helios 2)"]
-    F8["F8: M10 Stbd 30k Snack Pantry (Helios 2)"]
-    F9["F9: M12 Depot Spine Fore + M01 Centrifuge (Titan 2, 125.8 t)"]
-    F10["F10: M13 Depot 4-Arm Hub + M15 LH2 Arm (Titan 2, 137.6 t)"]
-    F11["F11: M14 LFO Arm (Titan 2, 131.7 t)"]
-    F12["F12: M16 Methalox Arm (82.5%) + M17 LH2/Ox Arm (Titan 2, 150.0 t)"]
-    F13["F13: Crew Commissioning + Mercury Deploy (Helios 1)"]
+    F6["F6: M08 Delphi Lab — DONE (Kronos 2, 21.7 t)"]
+    F7["F7: M11 Airlock/Comms — DONE (Kronos 2, 15.8 t)"]
+    F8["F8: M09 Port 30k Snack Pantry (Helios 2)"]
+    F9["F9: M10 Stbd 30k Snack Pantry (Helios 2)"]
+    F10["F10: M12 Depot Spine Fore + M01 Centrifuge (Titan 2, 125.8 t)"]
+    F11["F11: M13 Depot 4-Arm Hub + M15 LH2 Arm (Titan 2, 137.6 t)"]
+    F12["F12: M14 LFO Arm (Titan 2, 131.7 t)"]
+    F13["F13: M16 Methalox Arm (82.5%) + M17 LH2/Ox Arm (Titan 2, 150.0 t)"]
+    F14["F14: Crew Commissioning + Mercury Deploy (Helios 1)"]
 
     F1 --> F2 --> F3
     F1 --> F4 --> F5
     F3 --> F6
-    F5 --> F7
+    F3 --> F7
     F5 --> F8
-    F5 --> F9 --> F10 --> F11
-    F10 --> F12
-    F6 --> F13
-    F9 --> F13
+    F5 --> F9
+    F5 --> F10 --> F11 --> F12
+    F11 --> F13
+    F6 --> F14
+    F10 --> F14
 ```
 
 ---
@@ -68,8 +70,8 @@ flowchart TD
 | **3** | **`M05`** *(DONE)* | Port Solar Truss (`4× OKEB-45`) | **`11.05 t`** (`5.05 t` dry) | `Helios 2` Bay (`10.9 m` L) | `M05` `octo` -> `M04` Outbd `octo` | Complete — **station permanently power-positive** (`+$279.7k` recovery) | `$10.3k` |
 | **4** | **`M06`** *(DONE)* | Stbd Thermal / CMG Truss (`M04` sub) | **`13.28 t`** (`7.28 t` dry) | `Helios 2` Bay (`12.2 m` L) | `M06` `O25` -> `M03` Stbd `Sr.` | Complete (`+$280.7k` recovery; verified `4.5°` approach & smooth handoff) | `$10.3k` |
 | **5** | **`M07`** *(DONE)* | Stbd Solar Truss (`M05` sub) | **`11.05 t`** (`5.05 t` dry) | `Helios 2` Bay (`10.9 m` L) | `M07` `octo` -> `M06` Outbd `octo` | Complete — **`100%` Power & Thermal Spine assembled** | `$10.3k` |
-| **6** | **`M08`** | Zenith `Delphi` Lab + `Astrolabe` Dome | **`21.67 t`** (`19.48 t` dry) | `Kronos 2` (`AE-FF3`, `6.6 m` W) | `M08` Nadir `Sr.` -> `M03` Zenith `Sr.` | Solo launch on `Kronos 2` (`ALR-37` recoverable upper stage); `M08` self-docks | `~$68k` |
-| **7** | **`M11`** | Nadir Airlock / Comms / Cupola | **`15.76 t`** (`10.79 t` dry) | `Kronos 2` (`AE-FF3`, `6.5 m` W) | `M11` Zenith `Sr.` -> `M03` Nadir `Sr.` | Solo launch on `Kronos 2` (`ALR-37` recoverable upper stage); `M11` self-docks | `~$68k` |
+| **6** | **`M08`** *(DONE)* | Zenith `Delphi` Lab + `Astrolabe` Dome | **`21.67 t`** (`19.48 t` dry) | `Kronos 2` (`AE-FF3`, `6.6 m` W) | `M08` Nadir `Sr.` -> `M03` Zenith `Sr.` | Complete (`M08` docked; `Kronos 2` S2 recovered `14.6 km` E of KSC) | `~$68k` |
+| **7** | **`M11`** *(DONE)* | Nadir Airlock / Comms / Cupola | **`15.76 t`** (`10.79 t` dry) | `Kronos 2` (`AE-FF3`, `6.5 m` W) | `M11` Zenith `Sr.` -> `M03` Nadir `Sr.` | Complete (`M11` docked; `Kronos 2` S2 landed `1.39 km` NW of KSC, `+$53.6k` recovery) | `~$68k` |
 | **8** | **`M09`** | Port `30k` Snack Pantry | **`39.56 t`** (`9.16 t` dry) | `Helios 2` Aft Bay (`8.66 m` L) | `M09` `Sr.` -> `M03` Port-Lower `Sr.` | Mount on aft bay port (`0.44 t` margin under `40 t`; optional `-1 t` Snacks trim) | `$10.3k` |
 | **9** | **`M10`** | Stbd `30k` Snack Pantry | **`39.56 t`** (`9.16 t` dry) | `Helios 2` Aft Bay (`8.66 m` L) | `M10` `Sr.` -> `M03` Stbd-Lower `Sr.` | `79.2k` Snacks onboard — **Core Hab/Science Station `100%` operational** | `$10.3k` |
 | **10** | **`M12 + M01`** | Depot Spine Fore + Fore Berth/`Mercury` Centrifuge | **`125.82 t`** (`38.82 t` dry) | `Titan 2` (`AE-FF4`, `27.9 m` stack) | `M12` Fore `G` -> `M03` Aft `G`; `M01` Aft `G` -> `M02` Fore `G` | `100%` wet (`72 t` LFO + `3,150 MP`); keep `Mercury` centrifuge stowed until `3` Engineers arrive | `$152.7k` |
