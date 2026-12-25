@@ -3179,6 +3179,123 @@ class TestAscent(unittest.TestCase):
         ):
             self.assertTrue(ascent.launch_to_orbit(ctx_min, cfg1, auto_yes=True))
 
+    def test_suborbital_unspent_s1_drop_before_circularization(self) -> None:
+        def _run_case(
+            *,
+            start_stage: int,
+            stop_stage: int,
+            post_pe_m: float,
+            drop_unspent_s1: bool = True,
+        ) -> tuple[bool, list[str], list[str], int]:
+            coast_tick = {
+                "alt_m": 69_000.0,
+                "ap_m": 115_000.0,
+                "pe_m": post_pe_m,
+                "status": "Coasting to edge of atmosphere",
+                "pitch": 1.0,
+                "roll": 0.0,
+                "heading": 90.0,
+                "speed": 2150.0,
+                "mach": 6.0,
+                "q_pa": 0.0,
+                "throttle": 0.0,
+                "thrust": 0.0,
+                "stage": start_stage,
+                "sit": "sub_orbital",
+                "rails_warp": 3,
+            }
+            ctx, _ = self._setup_ascent_run(
+                [coast_tick],
+                post_alt_m=71_000.0,
+                post_ap_m=115_000.0,
+                post_pe_m=post_pe_m,
+            )
+            v = ctx.vessel
+            v.control.current_stage = start_stage
+            v.control.nodes = []
+            ctx.sc.rails_warp_factor = 3
+            ctx.sc.physics_warp_factor = 1
+            call_order: list[str] = []
+            recorded_events: list[str] = []
+
+            def _stage_next() -> None:
+                v.control.current_stage -= 1
+                call_order.append(f"stage:{v.control.current_stage}")
+
+            v.control.activate_next_stage.side_effect = _stage_next
+
+            def _fake_sleep(_dt: float) -> None:
+                if ctx.mj.ascent_guidance.enabled:
+                    ctx.mj.ascent_guidance.enabled = False
+                    v.flight.side_effect = lambda _rf=None: SimpleNamespace(
+                        mean_altitude=71_000.0,
+                        speed=2150.0,
+                        mach=0.0,
+                        dynamic_pressure=0.0,
+                        pitch=0.0,
+                        roll=0.0,
+                        heading=90.0,
+                    )
+
+            def _fake_circ(_ctx, **_kw):
+                call_order.append(f"circularize:stage={v.control.current_stage}")
+                v.control.nodes = [SimpleNamespace(prograde=120.0, delta_v=120.0)]
+
+            def _fake_exec(_ctx, **_kw):
+                call_order.append("execute_node")
+                v.orbit.periapsis_altitude = 114_500.0
+                return Ok("circ")
+
+            cfg = ascent.AscentConfig(
+                alt_km=115.0,
+                stop_stage=stop_stage,
+                les_alt_km=None,
+                countdown_s=0,
+                deploy_panels=False,
+                deploy_antennas=False,
+                drop_unspent_s1=drop_unspent_s1,
+            )
+            with (
+                patch("fsw.ascent.time.sleep", side_effect=_fake_sleep),
+                patch("fsw.ascent.circularize", side_effect=_fake_circ),
+                patch("fsw.ascent.execute_next_node", side_effect=_fake_exec),
+                patch("fsw.ascent.play_jingle"),
+                patch("fsw.ascent.record_sample"),
+                patch("fsw.ascent.record_event", side_effect=lambda _c, _ph, lbl, **_kw: recorded_events.append(lbl)),
+            ):
+                ok = ascent.launch_to_orbit(ctx, cfg, auto_yes=True)
+            return ok, call_order, recorded_events, int(v.control.current_stage)
+
+        # 1. Suborbital coast with unspent S1 (7 > 5) drops S1 before circularization.
+        ok, order, events, final_stg = _run_case(start_stage=7, stop_stage=5, post_pe_m=-20_000.0)
+        self.assertTrue(ok)
+        self.assertEqual(final_stg, 5)
+        self.assertEqual(order, ["stage:6", "stage:5", "circularize:stage=5", "execute_node"])
+        self.assertIn("Suborbital Stage Drop (7 -> 5)", events)
+
+        # 2. Already at stop_stage (5 == 5) does not stage during coast.
+        ok_at, order_at, events_at, final_at = _run_case(start_stage=5, stop_stage=5, post_pe_m=-20_000.0)
+        self.assertTrue(ok_at)
+        self.assertEqual(final_at, 5)
+        self.assertEqual(order_at, ["circularize:stage=5", "execute_node"])
+        self.assertFalse(any("Suborbital Stage Drop" in e for e in events_at))
+
+        # 3. Already orbital (Pe >= atm_alt) never drops S1 as orbital debris.
+        ok_orb, order_orb, events_orb, final_orb = _run_case(start_stage=7, stop_stage=5, post_pe_m=80_000.0)
+        self.assertTrue(ok_orb)
+        self.assertEqual(final_orb, 7)
+        self.assertEqual(order_orb, [])
+        self.assertFalse(any("Suborbital Stage Drop" in e for e in events_orb))
+
+        # 4. Explicit opt-out (drop_unspent_s1=False) preserves unspent S1.
+        ok_opt, order_opt, events_opt, final_opt = _run_case(
+            start_stage=7, stop_stage=5, post_pe_m=-20_000.0, drop_unspent_s1=False
+        )
+        self.assertTrue(ok_opt)
+        self.assertEqual(final_opt, 7)
+        self.assertEqual(order_opt, ["circularize:stage=7", "execute_node"])
+        self.assertFalse(any("Suborbital Stage Drop" in e for e in events_opt))
+
 
 class TestLandingChuteTrigger(unittest.TestCase):
     def test_land_on_body_arms_only_matching_chute_when_alt_speed_vspd_gate_met(self) -> None:

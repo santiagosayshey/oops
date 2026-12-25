@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from fsw import Mission, phases
 from fsw.specs import MissionContract, OLYMPUS_MODULE, TITAN_2_S1, TITAN_2_S2
 
-# Reusable bare-LV contract; live verify_contract() enforces Titan 2's 82-150 t suborbital S1 band on the pad.
+# Reusable bare-LV contract; live verify_contract() enforces Titan 2's 55-150 t suborbital S1 band on the pad.
 CONTRACT = MissionContract(  # lint: ignore s1-suborbital
     craft="VAB/Titan 2",
     stages=(TITAN_2_S1, TITAN_2_S2),

@@ -1924,20 +1924,14 @@ class TestVerifyContract(unittest.TestCase):
                 phases.verify_contract(craft)
         self.assertIn("exceeds Kronos 1 S1 max 57.0 t", str(cm.exception))
 
-    def test_payload_too_light_titan2_caught_and_waived_by_allow_orbital_s1(self) -> None:
-        # Titan 2 min_payload_t = 82.0 t; 16.7 t Athena 3 is underloaded.
-        craft_fail, _ = self._build_titan_athena_pad(payload_mass_t=16.7, allow_orbital_s1=False)
+    def test_light_payload_and_high_s1_dv_pass_pad_and_wire_drop_unspent_s1(self) -> None:
+        # Light payloads and high S1 dV no longer abort on the pad because ascent.py
+        # guarantees suborbital S1 separation before circularization.
+        craft_light, _ = self._build_titan_athena_pad(payload_mass_t=16.7, allow_orbital_s1=False)
         with patch("fsw.craft.stage_dv_ms", side_effect=lambda _ctx, total=False, **_kw: 7000.0 if total else 3900.0):
-            issues = phases.verify_contract(craft_fail, abort_on_fail=False)
-        self.assertTrue(any("below Titan 2 S1 min 82.0 t" in i for i in issues), issues)
-        self.assertTrue(any("Stage 1 dV 3900 m/s exceeds suborbital limit" in i for i in issues), issues)
+            self.assertEqual(phases.verify_contract(craft_light), [])
 
-        # allow_orbital_s1=True waives both light-payload and orbital-S1 dV checks.
-        craft_ok, _ = self._build_titan_athena_pad(payload_mass_t=16.7, allow_orbital_s1=True)
-        with patch("fsw.craft.stage_dv_ms", side_effect=lambda _ctx, total=False, **_kw: 7000.0 if total else 3900.0):
-            self.assertEqual(phases.verify_contract(craft_ok), [])
-
-        # Multi-burn KER S1 (stage 8 SRB + stage 7 core > stop_stage 6) catches orbital S1 even when stage 8 < 3250 m/s.
+        # Multi-burn KER S1 (SRB + core) also passes without brittle S1 pad abort.
         craft_mb, _ = self._build_titan_athena_pad(payload_mass_t=90.0, allow_orbital_s1=False)
         craft_mb.ctx.conn.kerbal_engineer_redux.available = True
         craft_mb.ctx.conn.kerbal_engineer_redux.stages.return_value = [
@@ -1946,8 +1940,23 @@ class TestVerifyContract(unittest.TestCase):
             SimpleNamespace(number=6, delta_v=3074.0, total_delta_v=3074.0),
         ]
         with patch("fsw.craft.stage_dv_ms", side_effect=lambda _ctx, total=False, **_kw: 7067.0 if total else 2253.0):
-            issues_mb = phases.verify_contract(craft_mb, abort_on_fail=False)
-        self.assertTrue(any("Stage 1 dV 3993 m/s exceeds suborbital limit" in i for i in issues_mb), issues_mb)
+            self.assertEqual(phases.verify_contract(craft_mb), [])
+
+        # phases.liftoff forwards drop_unspent_s1=True by default, and False when allow_orbital_s1=True.
+        with (
+            patch("fsw.craft.stage_dv_ms", side_effect=lambda _ctx, total=False, **_kw: 7000.0 if total else 3900.0),
+            patch("fsw.craft._launch_to_orbit", return_value=True) as mock_def,
+        ):
+            phases.liftoff(craft_light, "Kerbin", stages=specs.TITAN_2, alt_km=115.0)
+        self.assertTrue(mock_def.call_args.args[1].drop_unspent_s1)
+
+        craft_opt, _ = self._build_titan_athena_pad(payload_mass_t=16.7, allow_orbital_s1=True)
+        with (
+            patch("fsw.craft.stage_dv_ms", side_effect=lambda _ctx, total=False, **_kw: 7000.0 if total else 3900.0),
+            patch("fsw.craft._launch_to_orbit", return_value=True) as mock_opt,
+        ):
+            phases.liftoff(craft_opt, "Kerbin", stages=specs.TITAN_2, alt_km=115.0)
+        self.assertFalse(mock_opt.call_args.args[1].drop_unspent_s1)
 
     def test_merged_s1_s2_staging_caught(self) -> None:
         # Both S1 and S2 placed in stage 5 (classic subassembly merge bug).
@@ -1969,9 +1978,8 @@ class TestVerifyContract(unittest.TestCase):
             issues = phases.verify_contract(craft, abort_on_fail=False)
         self.assertTrue(any("Total KER dV 3900 m/s below required 4450 m/s" in i for i in issues), issues)
 
-    def test_stock_vacuum_dv_passes_kerbin_pad_sl_ker_and_enforces_vac_floor_and_s1_limit(self) -> None:
-        # 1. Kerbin pad: KER reports sea-level 3148 m/s (vacuum upper stages choked at 1 atm),
-        #    stock kRPC Vessel.vacuum_delta_v reports 6635 m/s >= 4300 m/s required -> PASSES!
+    def test_stock_vacuum_dv_preferred_over_ker_in_atmosphere_and_fallback_in_vacuum(self) -> None:
+        # 1. Kerbin pad: KER reports choked sea-level 3148 m/s, stock vacuum reports 6635 m/s >= 4300 -> PASSES.
         craft_go, _ = self._build_kronos_orion_pad(
             include_phoebe=True,
             payload_mass_t=38.0,
@@ -1982,15 +1990,11 @@ class TestVerifyContract(unittest.TestCase):
         )
         craft_go.vessel.orbit.body.has_atmosphere = True
         craft_go.vessel.vacuum_delta_v = 6635.0
-        craft_go.vessel.stages = [
-            SimpleNamespace(number=5, vacuum_delta_v=2360.0),
-            SimpleNamespace(number=4, vacuum_delta_v=2200.0),
-            SimpleNamespace(number=3, vacuum_delta_v=2075.0),
-        ]
         with patch("fsw.craft.stage_dv_ms", side_effect=lambda _ctx, total=False, **_kw: 3148.0 if total else 2050.0):
             self.assertEqual(phases.verify_contract(craft_go), [])
 
-        # 2. Both KER (3148 m/s) AND stock vacuum (3950 m/s) below required 4300 m/s -> FAILS!
+        # 2. Kerbin pad: KER inflates parallel SRB+liquid to 5400 m/s (>= 4300), but stock vacuum is 3950 m/s (< 4300).
+        #    Must prefer stock_vac_dv over inflated ker_rem_dv and FAIL!
         craft_short, _ = self._build_kronos_orion_pad(
             include_phoebe=True,
             payload_mass_t=38.0,
@@ -2001,23 +2005,24 @@ class TestVerifyContract(unittest.TestCase):
         )
         craft_short.vessel.orbit.body.has_atmosphere = True
         craft_short.vessel.vacuum_delta_v = 3950.0
-        craft_short.vessel.stages = [SimpleNamespace(number=5, vacuum_delta_v=2360.0)]
-        with patch("fsw.craft.stage_dv_ms", side_effect=lambda _ctx, total=False, **_kw: 3148.0 if total else 2050.0):
+        with patch("fsw.craft.stage_dv_ms", side_effect=lambda _ctx, total=False, **_kw: 5400.0 if total else 3400.0):
             issues_short = phases.verify_contract(craft_short, abort_on_fail=False)
         self.assertTrue(any("Total Vac dV 3950 m/s below required 4300 m/s" in i for i in issues_short), issues_short)
 
-        # 3. Stock S1 vacuum dV (3450 m/s) catches orbital S1 even when KER sea-level S1 reports 2850 m/s!
-        craft_s1, _ = self._build_titan_athena_pad(payload_mass_t=90.0, allow_orbital_s1=False)
-        craft_s1.vessel.orbit.body.has_atmosphere = True
-        craft_s1.vessel.vacuum_delta_v = 6800.0
-        craft_s1.vessel.stages = [
-            SimpleNamespace(number=8, vacuum_delta_v=2050.0),
-            SimpleNamespace(number=7, vacuum_delta_v=1400.0),
-            SimpleNamespace(number=6, vacuum_delta_v=3350.0),
-        ]
-        with patch("fsw.craft.stage_dv_ms", side_effect=lambda _ctx, total=False, **_kw: 5200.0 if total else 2850.0):
-            issues_s1 = phases.verify_contract(craft_s1, abort_on_fail=False)
-        self.assertTrue(any("Stage 1 dV 3450 m/s exceeds suborbital limit" in i for i in issues_s1), issues_s1)
+        # 3. Vacuum body: ignores stock_vac_dv and uses KER directly.
+        craft_vac, _ = self._build_kronos_orion_pad(
+            include_phoebe=True,
+            payload_mass_t=38.0,
+            crew_count=0,
+            cm_crew=(),
+            crew_range=(0, 0),
+            extra_lv_dv_ms=650.0,
+        )
+        craft_vac.vessel.orbit.body.has_atmosphere = False
+        craft_vac.vessel.vacuum_delta_v = 6600.0
+        with patch("fsw.craft.stage_dv_ms", side_effect=lambda _ctx, total=False, **_kw: 3900.0 if total else 2050.0):
+            issues_vac = phases.verify_contract(craft_vac, abort_on_fail=False)
+        self.assertTrue(any("Total KER dV 3900 m/s below required 4300 m/s" in i for i in issues_vac), issues_vac)
 
     def test_wrong_crew_count_and_passenger_pod_seating_caught(self) -> None:
         # Total crew = 2 when contract requires (4, 4).

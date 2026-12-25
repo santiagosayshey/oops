@@ -530,35 +530,12 @@ def _finite_positive(val: object) -> float:
     return 0.0
 
 
-def _stock_vacuum_dv(vessel, *, stop_stage: int | None = None) -> tuple[float, float]:
-    """Return stock kRPC (total_vac_dv_ms, s1_vac_dv_ms) from `Vessel.vacuum_delta_v` and `Vessel.stages`."""
-    total_vac = 0.0
+def _stock_vacuum_dv(vessel) -> float:
+    """Return stock kRPC total vacuum delta-v (m/s) from `Vessel.vacuum_delta_v`."""
     try:
-        total_vac = _finite_positive(getattr(vessel, "vacuum_delta_v", None))
+        return _finite_positive(getattr(vessel, "vacuum_delta_v", None))
     except Exception:
-        total_vac = 0.0
-
-    s1_vac = 0.0
-    try:
-        raw_stages = getattr(vessel, "stages", None)
-        stages = list(raw_stages) if raw_stages is not None else []
-        valid_rows: list[tuple[int, float]] = []
-        for st in stages:
-            raw_num = getattr(st, "number", None)
-            if not (isinstance(raw_num, int) and not isinstance(raw_num, bool)):
-                continue
-            dv = _finite_positive(getattr(st, "vacuum_delta_v", None))
-            if dv > 0.0:
-                valid_rows.append((raw_num, dv))
-        if valid_rows:
-            if stop_stage is not None:
-                s1_vac = sum(dv for num, dv in valid_rows if num > stop_stage)
-            else:
-                s1_vac = max(valid_rows, key=lambda row: row[0])[1]
-    except Exception:
-        s1_vac = 0.0
-
-    return total_vac, s1_vac
+        return 0.0
 
 
 def resolve_stop_stage(craft: Craft, upper_stage: StageSpec) -> int:
@@ -647,16 +624,6 @@ def verify_contract(
                 issues.append(
                     f"Payload mass {est_payload_t:.1f} t exceeds {lv.name} max {lv.launch.max_payload_t:.1f} t"
                 )
-            if (
-                contract.require_suborbital_s1
-                and not contract.allow_orbital_s1
-                and lv.launch.min_payload_t > 0.0
-                and est_payload_t < lv.launch.min_payload_t - 0.5
-            ):
-                issues.append(
-                    f"Payload mass {est_payload_t:.1f} t below {lv.name} min {lv.launch.min_payload_t:.1f} t "
-                    "— S1 may reach orbit without staging"
-                )
 
     # 3. Live staging order (catches merged S1/S2 subassemblies).
     stop_stage: int | None = None
@@ -705,7 +672,7 @@ def verify_contract(
                     f"Staging order invalid: {upper_stage.name} stop_stage ({stop_stage}) <= 0 with staged payload above it"
                 )
 
-    # 4. Live KER / stock vacuum delta-v closure (non-SSTO rockets).
+    # 4. Live stock vacuum / KER delta-v closure (non-SSTO rockets).
     rem_dv = 0.0
     if lv is not None and lv.launch is not None and not is_ssto:
         try:
@@ -718,41 +685,19 @@ def verify_contract(
         else:
             cur_bspec = body_spec(craft.body_name)
             in_atmosphere = bool(cur_bspec.has_atmosphere) if cur_bspec is not None else False
-        stock_vac_dv, stock_s1_vac_dv = (
-            _stock_vacuum_dv(v, stop_stage=stop_stage) if in_atmosphere else (0.0, 0.0)
-        )
-        rem_dv = max(ker_rem_dv, stock_vac_dv)
+        stock_vac_dv = _stock_vacuum_dv(v) if in_atmosphere else 0.0
+        if in_atmosphere and stock_vac_dv > 0.0:
+            rem_dv = stock_vac_dv
+            dv_src = "Vac"
+        else:
+            rem_dv = ker_rem_dv
+            dv_src = "KER"
         req_dv = lv.launch.min_lko_dv_ms + contract.extra_lv_dv_ms
         if rem_dv > 0.0 and rem_dv < req_dv:
-            dv_src = "Vac" if stock_vac_dv > ker_rem_dv else "KER"
             issues.append(
                 f"Total {dv_src} dV {rem_dv:.0f} m/s below required {req_dv:.0f} m/s "
                 f"({lv.launch.min_lko_dv_ms:.0f} + {contract.extra_lv_dv_ms:.0f} extra)"
             )
-        if len(lv_stages) >= 2 and contract.require_suborbital_s1 and not contract.allow_orbital_s1:
-            try:
-                s1_dv = float(craft.stage_dv_ms)
-            except Exception:
-                s1_dv = 0.0
-            if stop_stage is not None:
-                try:
-                    ker = getattr(craft.ctx.conn, "kerbal_engineer_redux", None)
-                    if ker is not None and ker.available:
-                        ker_s1_dv = sum(
-                            float(r.delta_v)
-                            for r in list(ker.stages(v))
-                            if int(r.number) > stop_stage
-                            and math.isfinite(float(r.delta_v))
-                            and float(r.delta_v) > 0.0
-                        )
-                        s1_dv = max(s1_dv, ker_s1_dv)
-                except Exception:
-                    pass
-            s1_dv = max(s1_dv, stock_s1_vac_dv)
-            if s1_dv > lv.launch.max_s1_vac_dv_ms:
-                issues.append(
-                    f"Stage 1 dV {s1_dv:.0f} m/s exceeds suborbital limit {lv.launch.max_s1_vac_dv_ms:.0f} m/s"
-                )
 
     # 5. Crew manifest & passenger pod seating.
     raw_crew_count = getattr(v, "crew_count", None)
@@ -1039,6 +984,9 @@ def liftoff(
         fairing_km = launch_cap.fairing_alt_km if launch_cap.fairing_alt_km is not None else 55.0
         hd_s = launch_cap.hold_down_s if hold_down_s is None else hold_down_s
         tsv = launch_cap.turn_start_vel if turn_start_vel is None else turn_start_vel
+        drop_unspent_s1 = len(stage_list) >= 2 and not first.is_ssto
+        if drop_unspent_s1 and isinstance(mc, MissionContract):
+            drop_unspent_s1 = mc.require_suborbital_s1 and not mc.allow_orbital_s1
 
         craft.require(
             craft.launch_to_orbit(
@@ -1054,6 +1002,7 @@ def liftoff(
                 hold_down_s=hd_s,
                 rendezvous_target=rendezvous_target,
                 turn_start_vel=tsv,
+                drop_unspent_s1=drop_unspent_s1,
             ),
             f"{first.name} ascent to {target_alt_km:.0f} km ({bspec.name})",
         )

@@ -413,6 +413,7 @@ class Craft:
         hold_down_s: int = 2,
         rendezvous_target: str | None = None,
         turn_start_vel: float | None = None,
+        drop_unspent_s1: bool = True,
     ) -> Outcome:
         """Fly MechJeb Classic Ascent (pad upright check, hold-down ramp, 55 km fairing / 60 km LES drop, Maneuver Planner circularize)."""
         stop_stage = self.stage_number(stop_at)
@@ -429,6 +430,7 @@ class Craft:
             countdown_s=countdown_s,
             hold_down_s=hold_down_s,
             rendezvous_target=rendezvous_target,
+            drop_unspent_s1=drop_unspent_s1,
         )
         ok = _launch_to_orbit(self.ctx, cfg, dry_run=self.mission.dry_run, auto_yes=True)
         if not ok:

@@ -1247,12 +1247,9 @@ class TestLint(unittest.TestCase):
         errs_heavy = _run_contract(_build_kronos_athena_craft(payload_extra_lf=10000.0))
         self.assertTrue(any("max_payload_t" in e for e in errs_heavy), errs_heavy)
 
-        # 3. Underloaded orbital S1 (> 3,250 m/s Vac) caught; allow_orbital_s1=True & ignore comment waive it.
+        # 3. High S1 Vac dV (> 3,250 m/s) passes cleanly (ascent.py drops unspent S1 suborbitally).
         orbital_s1_craft = _build_kronos_athena_craft(include_srb=True, s1_lf=18000.0, s1_ox=22000.0)
-        errs_orb = _run_contract(orbital_s1_craft)
-        self.assertTrue(any("exceeds suborbital limit" in e for e in errs_orb), errs_orb)
-        self.assertEqual(_run_contract(orbital_s1_craft, contract_extra=", allow_orbital_s1=True"), [])
-        self.assertEqual(_run_contract(orbital_s1_craft, comment="  # lint: ignore s1-suborbital"), [])
+        self.assertEqual(_run_contract(orbital_s1_craft), [])
 
         # 4. Under-dV LV (< 3,650 m/s).
         errs_lowdv = _run_contract(_build_kronos_athena_craft(s1_lf=4000.0, s1_ox=4889.0, s2_lch4=5000.0, s2_ox=1667.0))

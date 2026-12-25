@@ -51,7 +51,6 @@ _PHASES_BYPASS_IGNORE_MARKER = "lint: ignore phases-bypass"
 _STEP_JARGON_IGNORE_MARKER = "lint: ignore step-jargon"
 _FLEET_PART_IGNORE_MARKER = "lint: ignore fleet-part"
 _REENTRY_OVERRIDE_IGNORE_MARKER = "lint: ignore reentry-override"
-_S1_SUBORBITAL_IGNORE_MARKER = "lint: ignore s1-suborbital"
 _CROSSFEED_IGNORE_MARKER = "lint: ignore docking-crossfeed"
 _PHASING_ORBIT_IGNORE_MARKER = "lint: ignore phasing-orbit"
 _PHASING_ORBIT_IGNORE_RE = re.compile(
@@ -1090,7 +1089,7 @@ def _validate_mission_contract(
                 )
                 reported.add(ident)
 
-    # 3. Launch vehicle payload cap, suborbital S1 limit, and LV total Vac dV.
+    # 3. Launch vehicle payload cap and LV total Vac dV.
     lv = contract.launch_stage
     if lv is not None and lv.launch is not None:
         lv_stages = contract.lv_stages
@@ -1118,24 +1117,9 @@ def _validate_mission_contract(
                 )
 
             if s2_stage_num is not None:
-                s1_dv_vac = snapshot.stage_dv_sum(s2_stage_num + 1)
                 lv_dv_vac = snapshot.stage_dv_sum(s2_stage_num)
             else:
-                s1_dv_vac = float(snapshot.burn_rows[0]["dv_vac"]) if snapshot.burn_rows else 0.0
                 lv_dv_vac = snapshot.total_dv_vac
-
-            has_s1_ignore = _S1_SUBORBITAL_IGNORE_MARKER in call_text
-            if (
-                contract.require_suborbital_s1
-                and not contract.allow_orbital_s1
-                and not has_s1_ignore
-                and s1_dv_vac > lv.launch.max_s1_vac_dv_ms
-            ):
-                errs.append(
-                    f"{rel}:{lineno}: S1 Vac dV ({s1_dv_vac:.0f} m/s) exceeds suborbital limit "
-                    f"({lv.launch.max_s1_vac_dv_ms:.0f} m/s) — booster is underloaded and may carry S1 to orbit; "
-                    "set allow_orbital_s1=True if intentional flight test"
-                )
 
             min_lv_dv = lv.launch.min_lko_dv_ms + contract.extra_lv_dv_ms
             if lv_dv_vac < min_lv_dv:

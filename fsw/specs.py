@@ -430,7 +430,7 @@ TITAN_2_S1 = StageSpec(
     marker_parts=("nflv-cluster-mount-lower-5-4", "nflv-fueltank-5-1", "nflv-fueltank-5-4", "Clydesdale"),
     wet_mass_t=509.091,
     dry_mass_t=94.399,
-    launch=LaunchCapable(max_payload_t=150.0, min_payload_t=82.0, max_s1_vac_dv_ms=3250.0),
+    launch=LaunchCapable(max_payload_t=150.0, min_payload_t=55.0, max_s1_vac_dv_ms=3250.0),
 )
 TITAN_2_S2 = StageSpec(
     name="Titan 2 S2",
@@ -440,7 +440,7 @@ TITAN_2_S2 = StageSpec(
     interstage_decoupler="nflv-decoupler-5-1",
     decoupler_neighbor="nflv-cluster-mount-upper-5-3",
     marker_parts=("nflv-drone-core-5-1", "nflv-cluster-mount-upper-5-3"),
-    deploy_parent_parts=("nflv-cargo-tube-5-1", "RCSTank1-2", "nflv-drone-core-5-1"),
+    deploy_parent_parts=("nflv-cargo-tube-5-1", "RCSTank1-2", "nflv-drone-core-5-1", "nflv-fueltank-5-2"),
     fairing_part="nflv-fairing-5-1",
     wet_mass_t=113.05,
     dry_mass_t=37.79,

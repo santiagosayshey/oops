@@ -13,6 +13,7 @@ from .outcomes import BurnedOut, Failed, Ok, Outcome
 from .payload import deploy_solar_and_antennas
 from .recorder import record_event, record_sample
 from .rendezvous import find_vessel_in_soi
+from .warp import stop as stop_warp
 
 log = get_logger("ascent")
 
@@ -58,6 +59,7 @@ class AscentConfig:
     countdown_s: int = 10
     hold_down_s: int = 2
     rendezvous_target: str | None = None
+    drop_unspent_s1: bool = True
 
 
 def _hold_down_countdown(vessel, seconds: int, hold_down_s: int, label: str) -> bool:
@@ -485,6 +487,55 @@ def launch_to_orbit(
                     return False
                 record_sample(ctx, "coast", kind="rocket", srf_frame=srf_frame)
                 time.sleep(0.5)
+
+        if (
+            not is_airless
+            and cfg.drop_unspent_s1
+            and cfg.stop_stage > 0
+            and ctx.vessel.orbit.periapsis_altitude < atm_alt
+        ):
+            cur_stg = _safe_int(ctx.vessel.control, "current_stage")
+            if cur_stg is not None and cur_stg > cfg.stop_stage:
+                start_stg = cur_stg
+                log.info(
+                    "Suborbital coast above atmosphere with unspent lower stage "
+                    "(stage %d > stop_stage %d, Pe %.1f km) — staging to %d before circularization.",
+                    cur_stg,
+                    cfg.stop_stage,
+                    ctx.vessel.orbit.periapsis_altitude / 1000.0,
+                    cfg.stop_stage,
+                )
+                stop_warp(ctx)
+                ctx.vessel.control.throttle = 0.0
+                time.sleep(0.5)
+                max_steps = max(1, cur_stg - cfg.stop_stage)
+                for _ in range(max_steps):
+                    cur_stg = _safe_int(ctx.vessel.control, "current_stage")
+                    if cur_stg is None or cur_stg <= cfg.stop_stage:
+                        break
+                    prev_stg = cur_stg
+                    ctx.vessel.control.activate_next_stage()
+                    time.sleep(1.0)
+                    new_stg = _safe_int(ctx.vessel.control, "current_stage")
+                    if new_stg is not None and new_stg >= prev_stg:
+                        log.warning(
+                            "Stage did not decrement during suborbital drop (remained at %d); stopping.",
+                            new_stg,
+                        )
+                        break
+                end_stg = _safe_int(ctx.vessel.control, "current_stage")
+                log.info(
+                    "Suborbital stage drop complete (stage %d -> %s).",
+                    start_stg,
+                    end_stg if end_stg is not None else "?",
+                )
+                record_event(
+                    ctx,
+                    "coast",
+                    f"Suborbital Stage Drop ({start_stg} -> {end_stg if end_stg is not None else '?'})",
+                    kind="rocket",
+                    srf_frame=srf_frame,
+                )
 
         if not fairings_popped:
             for f in ctx.vessel.parts.fairings:
