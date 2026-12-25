@@ -93,7 +93,7 @@ def rendezvous_with_target(
 
     phasing_cap = _auto_phasing_orbits(ctx.vessel) if max_phasing_orbits is None else max_phasing_orbits
     standoff_limit_m = (
-        max(desired_distance * 2.5, 500.0)
+        max(desired_distance * 2.5, 250.0)
         if early_standoff_m is None
         else float(early_standoff_m)
     )

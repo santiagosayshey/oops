@@ -2074,7 +2074,7 @@ class TestRendezvous(unittest.TestCase):
         mission_obj.dry_run = False
         craft = Craft(mission_obj)
 
-        # Call 0: dist0 log; Call 1: 560 m (> 500 m default, stays active); Call 2: Olympus F6 state (107.2 m, 0.0 m/s).
+        # Call 0: dist0 log; Call 1: 560 m (> 250 m default, stays active); Call 2: Olympus F6 state (107.2 m, 0.0 m/s).
         seq = [(1500.0, 12.0), (560.0, 0.4), (107.2, 0.0), (99.0, 0.1)]
         state = {"i": 0, "extra_burns": 0}
 
@@ -2100,10 +2100,10 @@ class TestRendezvous(unittest.TestCase):
         mission_obj.wait_for_player.assert_not_called()
 
     @patch("fsw.rendezvous.time.sleep", return_value=None)
-    def test_phases_rendezvous_default_early_standoff_stops_olympus_f8_fine_approach(
+    def test_phases_rendezvous_default_early_standoff_allows_412m_close_in_and_stops_within_250m(
         self, _mock_sleep: MagicMock
     ) -> None:
-        """Cross-layer Olympus F8 replay (412.7 m, 0.1 m/s): phases.rendezvous -> Craft.rendezvous -> rendezvous_with_target."""
+        """Cross-layer Olympus F8 replay: 412.7 m (> 250 m) closes in; 210 m (<= 250 m, 0.1 m/s) stops early."""
         ctx = _make_ctx()
         ctx.vessel.orbit.body.name = "Kerbin"
         target = MagicMock()
@@ -2124,8 +2124,8 @@ class TestRendezvous(unittest.TestCase):
         mission_obj.dry_run = False
         craft = Craft(mission_obj)
 
-        # Call 0: dist0 log; Call 1: 560 m (> 500 m default, stays active); Call 2: Olympus F8 state (412.7 m, 0.1 m/s).
-        seq = [(1800.0, 14.0), (560.0, 0.3), (412.7, 0.1), (105.0, 0.1)]
+        # Call 0: dist0 log; Call 1: Olympus F8 412.7 m (> 250 m default, closes in); Call 2: 210 m (<= 250 m, stops).
+        seq = [(1800.0, 14.0), (412.7, 0.1), (210.0, 0.1), (105.0, 0.1)]
         state = {"i": 0, "extra_burns": 0}
 
         def _rel(_v, _t):
@@ -2200,19 +2200,18 @@ class TestRendezvous(unittest.TestCase):
         ctx.mj.target_controller.normal_target_exists = True
 
         # Call 0: dist0 log.
-        # Calls 1-2: active match burn inside 500 m (420 m & 180 m) at 1.2 m/s -> must NOT abort.
-        # Calls 3-4: active executing burn inside 500 m (415 m & 170 m) at 0.3 m/s -> must NOT abort.
-        # Calls 5-6: generic non-hop status inside 500 m at 1.2 m/s (> 0.5 m/s limit) -> must NOT abort.
-        # Call 7: match complete, MechJeb transitions to "Close to target: plotting intercept" at 412.7 m, 0.1 m/s -> exits cleanly.
+        # Calls 1-2: active match burn inside 250 m at 1.2 m/s -> must NOT abort.
+        # Call 3: active executing burn inside 250 m at 0.3 m/s -> must NOT abort.
+        # Calls 4-5: generic non-hop status inside 250 m at 1.2 m/s (> 0.5 m/s limit) -> must NOT abort.
+        # Call 6: match complete, MechJeb transitions to "Close to target: plotting intercept" at 107.2 m, 0.0 m/s -> exits cleanly.
         timeline = [
             (1200.0, 10.0, "Matching velocities with target"),
-            (420.0, 1.2, "Matching velocities with target"),
             (180.0, 1.2, "Matching velocities with target"),
-            (415.0, 0.3, "Executing match velocities burn"),
+            (175.0, 1.2, "Matching velocities with target"),
             (170.0, 0.3, "Executing match velocities burn"),
-            (413.0, 1.2, "Getting closer"),
+            (165.0, 1.2, "Getting closer"),
             (162.0, 1.2, "Getting closer"),
-            (412.7, 0.1, "Close to target: plotting intercept"),
+            (107.2, 0.0, "Close to target: plotting intercept"),
         ]
         state = {"i": 0}
 
@@ -2234,7 +2233,7 @@ class TestRendezvous(unittest.TestCase):
         self.assertIsInstance(res, Ok)
         assert isinstance(res, Ok)
         self.assertEqual(state["i"], len(timeline))
-        self.assertEqual(res.detail, "early standoff 412.7 m, 0.10 m/s")
+        self.assertEqual(res.detail, "early standoff 107.2 m, 0.00 m/s")
         self.assertFalse(ctx.mj.rendezvous_autopilot.enabled)
         ctx.mj.maneuver_planner.abort_node_execution.assert_called_once()
 
