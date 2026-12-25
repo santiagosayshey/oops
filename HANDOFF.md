@@ -1,14 +1,15 @@
 # OOPS Session Handoff
 
 ## Recent Sessions
-- **Olympus F7 & FSW:** Shipped phasing/bypass lint, default early standoff, and closed-loop `Trajectories` reentry; docked `M11`, landed `Kronos 2` `1.39 km` from KSC.
+- **Olympus F7–F9 & FSW:** Shipped phasing/bypass lint, `500 m` standoff, closed-loop reentry (`1.39 km` KSC), Methalox `Kronos 2`; docked `M11/M09/M10` (`9/13` core done).
 - **Kronos 2 & Olympus F6:** Built `Kronos 2` (`ALR-37` + `4x Poodle` + `4M+2D PRS-R2`), added full B9 fuel switches to `ALR-25/37/50`, docked `M08`, and flew `olympus_kronos.py`.
 - **Olympus F1–F5 & MC V6:** Docked `M03+M02` and `M04–M07` (100% power/thermal spine), shipped MC V6 Broadcast Mode, fixed spaceplane mountain handoff & `4.5°` approach.
 - **MC V6 & Olympus prep:** Shipped MC V6 (Broadcast, 3D Ground↔Orbital, 20 Hz, `photo_ops`), added `ALR-50` to `Titan 2`, synced `olympus_assembly.md`, drafted `f22_raptor.json`.
 
 ## Up Next
-- Fly `Olympus` Flights 8–9 (`M09` & `M10` Snack Pantries on `Helios 2` aft bay port via `missions/olympus_helios/olympus_helios.py`) to finish Core Hab/Science station.
-- Stagger drogue-before-main chute arming in `fsw/reentry.py` before crewed `Athena 3` flights (avoid simultaneous `22 G` semi-deploy shock).
+- Fly `Olympus` Flights 10–13 (`M12+M01`, `M13+M15`, `M14`, `M16+M17` depot modules on `Titan 2` via a reusable `olympus_titan.py` script).
+- Build and launch `3×` `Olympus CRV-6` lifeboats (`docs/blueprints/olympus_lifeboat.json`, `4` crew each = `12` crew) to staff `Olympus` and park redundant escape pods.
+- Stagger drogue-before-main chute arming in `fsw/reentry.py` before crewed `Athena 3` / `CRV-6` flights (avoid simultaneous `22 G` semi-deploy shock).
 - Return `Hestia 1` crew (Leested, Munbro, Jouki, Lagergee) and transmit remaining lab science toward `Specialized Fuel Storage`.
 - Fly `Ares 5` Duna rover + coaxial drone mission to complete the `Land a rover on Duna` contract.
 - Redesign `Odysseus 1` as a `3.75 m` crewed Duna transfer architecture (`Athena 4` + orbital lab).

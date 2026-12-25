@@ -693,7 +693,7 @@ OLYMPUS_M03_M02 = StageSpec(
 
 OLYMPUS_MODULE = StageSpec(
     name="Olympus Module",
-    marker_parts=("probeStackLarge", "dockingPortLarge"),
+    marker_parts=("probeStackLarge", "dockingPortLarge", "restock-docking-375-1"),
 )
 
 HELIOS_1 = StageSpec(

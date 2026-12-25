@@ -1,6 +1,6 @@
 # `Olympus` Orbital Station — Master Modular Assembly Plan
 
-Authoritative **13-flight** orbital construction plan for the expanded 4-arm **`Olympus Station`** (`SPH/Olympus Station.craft`, `280` parts, `812.15 t` wet / `249.53 t` dry, `99` base seats / `113` deployed, `17` self-docking modules from `15` saved subassemblies, `$998,320` hardware) using **`6× Helios 2` + `2× Kronos 2` (recoverable `ALR-37` upper stage) + `5× Titan 2`** (`M03+M02`, `M04–M07` power/thermal spine, `M08` Lab, and `M11` Airlock/Comms already **7/13 complete in `150 km` LKO**).
+Authoritative **13-flight** orbital construction plan for the expanded 4-arm **`Olympus Station`** (`SPH/Olympus Station.craft`, `280` parts, `812.15 t` wet / `249.53 t` dry, `99` base seats / `113` deployed, `17` self-docking modules from `15` saved subassemblies, `$998,320` hardware) using **`6× Helios 2` + `2× Kronos 2` (recoverable `ALR-37` upper stage) + `5× Titan 2`** (`M03+M02`, `M04–M07` power/thermal spine, `M08` Lab, `M11` Airlock/Comms, and `M09–M10` Snack Pantries already **9/13 complete — Core Hab/Science Station `100%` assembled in `150 km` LKO**).
 
 ---
 
@@ -39,8 +39,8 @@ flowchart TD
     F5["F5: M07 Stbd Solar Truss — FULL POWER (Helios 2)"]
     F6["F6: M08 Delphi Lab — DONE (Kronos 2, 21.7 t)"]
     F7["F7: M11 Airlock/Comms — DONE (Kronos 2, 15.8 t)"]
-    F8["F8: M09 Port 30k Snack Pantry (Helios 2)"]
-    F9["F9: M10 Stbd 30k Snack Pantry (Helios 2)"]
+    F8["F8: M09 Port 30k Snack Pantry — DONE (Helios 2)"]
+    F9["F9: M10 Stbd 30k Snack Pantry — DONE (Helios 2)"]
     F10["F10: M12 Depot Spine Fore + M01 Centrifuge (Titan 2, 125.8 t)"]
     F11["F11: M13 Depot 4-Arm Hub + M15 LH2 Arm (Titan 2, 137.6 t)"]
     F12["F12: M14 LFO Arm (Titan 2, 131.7 t)"]
@@ -72,8 +72,8 @@ flowchart TD
 | **5** | **`M07`** *(DONE)* | Stbd Solar Truss (`M05` sub) | **`11.05 t`** (`5.05 t` dry) | `Helios 2` Bay (`10.9 m` L) | `M07` `octo` -> `M06` Outbd `octo` | Complete — **`100%` Power & Thermal Spine assembled** | `$10.3k` |
 | **6** | **`M08`** *(DONE)* | Zenith `Delphi` Lab + `Astrolabe` Dome | **`21.67 t`** (`19.48 t` dry) | `Kronos 2` (`AE-FF3`, `6.6 m` W) | `M08` Nadir `Sr.` -> `M03` Zenith `Sr.` | Complete (`M08` docked; `Kronos 2` S2 recovered `14.6 km` E of KSC) | `~$68k` |
 | **7** | **`M11`** *(DONE)* | Nadir Airlock / Comms / Cupola | **`15.76 t`** (`10.79 t` dry) | `Kronos 2` (`AE-FF3`, `6.5 m` W) | `M11` Zenith `Sr.` -> `M03` Nadir `Sr.` | Complete (`M11` docked; `Kronos 2` S2 landed `1.39 km` NW of KSC, `+$53.6k` recovery) | `~$68k` |
-| **8** | **`M09`** | Port `30k` Snack Pantry | **`39.56 t`** (`9.16 t` dry) | `Helios 2` Aft Bay (`8.66 m` L) | `M09` `Sr.` -> `M03` Port-Lower `Sr.` | Mount on aft bay port (`0.44 t` margin under `40 t`; optional `-1 t` Snacks trim) | `$10.3k` |
-| **9** | **`M10`** | Stbd `30k` Snack Pantry | **`39.56 t`** (`9.16 t` dry) | `Helios 2` Aft Bay (`8.66 m` L) | `M10` `Sr.` -> `M03` Stbd-Lower `Sr.` | `79.2k` Snacks onboard — **Core Hab/Science Station `100%` operational** | `$10.3k` |
+| **8** | **`M09`** *(DONE)* | Port `30k` Snack Pantry | **`39.56 t`** (`9.16 t` dry) | `Helios 2` Aft Bay (`8.66 m` L) | `M09` `Sr.` -> `M03` Port-Lower `Sr.` | Complete (`M09` docked; `+$278.1k` `Helios 2` runway recovery) | `$10.3k` |
+| **9** | **`M10`** *(DONE)* | Stbd `30k` Snack Pantry | **`39.56 t`** (`9.16 t` dry) | `Helios 2` Aft Bay (`8.66 m` L) | `M10` `Sr.` -> `M03` Stbd-Lower `Sr.` | Complete (`+$278.4k` recovery) — **Core Hab/Science Station `100%` operational** | `$10.3k` |
 | **10** | **`M12 + M01`** | Depot Spine Fore + Fore Berth/`Mercury` Centrifuge | **`125.82 t`** (`38.82 t` dry) | `Titan 2` (`AE-FF4`, `27.9 m` stack) | `M12` Fore `G` -> `M03` Aft `G`; `M01` Aft `G` -> `M02` Fore `G` | `100%` wet (`72 t` LFO + `3,150 MP`); keep `Mercury` centrifuge stowed until `3` Engineers arrive | `$152.7k` |
 | **11** | **`M13 + M15`** | Depot 4-Arm Hub + Pure `LH2` Arm (`-X`) | **`137.56 t`** (`33.09 t` dry) | `Titan 2` (`AE-FF4`, `26.3 m` stack) | `M13` Fore `G` -> `M12` Aft `G`; `M15` Root `G` -> `M13` `-X` `G` | `100%` wet (`72 t` LFO + `162k LH2`); dock `M13` first, then `M15`; enable CryoTanks ZBO immediately | `$152.7k` |
 | **12** | **`M14`** | Depot Arm `+Y` (`LFO`) | **`131.67 t`** (`17.07 t` dry) | `Titan 2` (`AE-FF4`, `13.7 m` solo) | `M14` Root `G` -> `M13` `+Y` `G` | `100%` wet (`108 t` LFO + `1,650 MP`) | `$152.7k` |

@@ -1,0 +1,913 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "olympus_lifeboat",
+  "name": "Olympus CRV-6 — Dragon-2 Monolithic 6-Seat Crew Ferry & Station Lifeboat",
+  "designation": "OOPS-OLYMPUS-CRV-01",
+  "subtitle": "Mk4-1 'Amalthea' (375mHoles Fuelled Shroud, 1,080 MP) + 4× 96-8S 'Hummingbird' (480 kN / 415 kN Axial) • 12.19 t Uncrewed (12.75 t 6-Crew) • 806 m/s Axial (853 Uncrewed) • 3.17 g Crewed Pad Abort • 100% Recoverable • Atlas 2 LV",
+  "program": "Olympus",
+  "facility": "VAB",
+  "gravity_ms2": 9.80665,
+  "dimensions": {
+    "length_m": 4.16,
+    "standing_height_m": 4.16,
+    "orbital_length_m": 4.16,
+    "core_diameter_m": 3.75,
+    "stowed_diameter_m": 4.5,
+    "cm_reentry_wet_mass_uncrewed_t": 12.189,
+    "cm_reentry_wet_mass_crewed_t": 12.752,
+    "solar_output_kerbin_ec_s": 1.4,
+    "total_ec": 2500,
+    "docking_port_size_m": 1.25
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "Touchdown — Main Parachutes (1× PRS-I12 + 2× PRS-R1 Mains @ 0.04 atm / 1,000 m)",
+      "engine": "3× PRS Mains (A·Cd = 5,600) — ~6.8 m/s Post-Ops Touchdown (~7.2 m/s Full-Tank Worst Case vs 25 m/s Pod Limit)",
+      "propellant": "100% Capsule Recovery (Zero Expended SM or LES)",
+      "wet_mass_t": 12.189,
+      "wet_mass_crewed_t": 12.752,
+      "dry_mass_t": 7.339,
+      "vac_dv_ms": 0,
+      "vac_twr": 0.0
+    },
+    {
+      "stage": 1,
+      "name": "Deceleration — Staggered Drogue Chutes (2× PRS-R1 Kevlar Drogues @ 0.02 atm / 2,500 m)",
+      "engine": "2× PRS-R1 'Levante' Drogues (1,600 K Kevlar) — Slows Capsule to ~45 m/s Before Stage 0 Mains (<5 G Crew Load)",
+      "propellant": "None (Staggered Recovery Stage)",
+      "wet_mass_t": 12.189,
+      "wet_mass_crewed_t": 12.752,
+      "dry_mass_t": 7.339,
+      "vac_dv_ms": 0,
+      "vac_twr": 0.0
+    },
+    {
+      "stage": 2,
+      "name": "Orbital & Pad-Abort Propulsion — 4× 96-8S 'Hummingbird' MonoPropellant Packs (jet1..jet4)",
+      "engine": "4× 96-8S 'Hummingbird' (480 kN Nom / 414.9 kN Vac & 396.9 kN SL Axial @ 30.18° Cant; 230/220 s -> 198.8/190.2 s Eff) + Built-in 20-Nozzle 6-DOF RCS",
+      "propellant": "1,080 MP (4.320 t, 100% Fuelled Shroud) + 180 Ablator (0.180 t) + 350 Snacks (0.350 t = 19 days for 6 crew)",
+      "wet_mass_t": 12.189,
+      "wet_mass_crewed_t": 12.752,
+      "burnout_mass_t": 7.869,
+      "burnout_mass_crewed_t": 8.432,
+      "dry_mass_t": 7.339,
+      "vac_dv_ms": 853,
+      "vac_dv_crewed_ms": 806,
+      "vac_dv_nominal_ms": 987,
+      "pad_abort_sl_twr_axial": 3.32,
+      "pad_abort_sl_twr_axial_crewed": 3.17,
+      "pad_abort_sl_twr_nominal": 3.84,
+      "vac_twr": 3.47,
+      "vac_twr_crewed": 3.32
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "OLYMPUS CRV-6 — DRAGON-2 MONOLITHIC CREW FERRY & ESCAPE POD (VERTICAL ELEVATION)",
+      "subtitle": "17 Parts • 4.16 m Tall • 12.19 t Uncrewed (12.75 t 6-Crew) • 1,080 MP / 806 m/s Axial Δv • 3.17 g Crewed Pad Abort • Atlas 2 LV (+14.25 t Margin)",
+      "y_min": -3.0,
+      "y_max": 3.0,
+      "z_min": -0.3,
+      "z_max": 4.7
+    }
+  },
+  "parts": [
+    {
+      "id": "nose_docking_port",
+      "callout": 1,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "Specialized Construction",
+      "symmetry": "1× (Top Axial 1.25 m Nose Port — No LES Tower Needed)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 4.018,
+      "resources": {},
+      "fuel_config": "1.25 m Axial Port • Crossfeed DISABLED • Mates w/ Olympus M11 Airlock (±X) & M01 Fore",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        3.877,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "b9_subtypes": {
+        "lookSwitch": "White"
+      },
+      "variant_name": "White",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -0.62,
+                3.877
+              ],
+              [
+                -0.56,
+                4.16
+              ],
+              [
+                0.56,
+                4.16
+              ],
+              [
+                0.62,
+                3.877
+              ]
+            ],
+            "fill": "url(#vab-titanium)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.2
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "CRITICAL: Set Fuel Crossfeed = DISABLED so lifeboat MonoPropellant stays isolated from Olympus Station during multi-year dock",
+        "B9 Look: White (flush atop PRS-I12 with zero LES tower blocking the nose — pad escape is handled by the 4× side Hummingbirds)",
+        "Docks natively to Olympus M11's 2× open 1.25 m airlock ports (>2.4 m clearance) plus M01 nose & depot arms"
+      ],
+      "why": "Flush 1.25 m Clamp-O-Tron nose interface matching Olympus M11's twin airlock berths with zero adapters or jettisoned hardware."
+    },
+    {
+      "id": "prs_inline_main",
+      "callout": 2,
+      "part_name": "oops-prs-inline-125",
+      "title": "PRS-I12 'Alize' Inline Parachute (1.25m)",
+      "category": "Utility",
+      "tech_node": "Landing",
+      "symmetry": "1× (Inline 1.25 m Main Wafer — FreeIVA Tunnel)",
+      "count": 1,
+      "dry_mass_t": 0.34,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 980,
+      "z_com_m": 3.777,
+      "resources": {},
+      "fuel_config": "Role: Main (0.04 atm / 1,000 m, Stage 0) • Paired w/ 2× PRS-R1 Mains -> ~6.8 m/s Touchdown",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        3.777,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "b9_subtypes": {
+        "parachuteRole": "Main"
+      },
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 3.677,
+            "w": 1.25,
+            "h": 0.2,
+            "fill": "#f97316",
+            "stroke": "#fed7aa",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 Role: Main | Min Pressure: 0.04 atm | Deploy Altitude: 1,000 m | Stage 0 (opens AFTER Stage 1 drogues)",
+        "Preserves a 0.66 m central FreeIVA crew transfer tunnel between Amalthea and the 1.25 m Clamp-O-Tron"
+      ],
+      "why": "Flush 0.20 m inline main parachute wafer delivering half the total landing canopy area with an unobstructed docking tunnel."
+    },
+    {
+      "id": "cm_probe_core",
+      "callout": 3,
+      "part_name": "probeStackSmall",
+      "title": "RC-001S Remote Guidance Unit",
+      "category": "Pods",
+      "tech_node": "Unmanned Tech",
+      "symmetry": "1× (Inline 1.25 m Autonomous Backup Core)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2250,
+      "z_com_m": 3.577,
+      "resources": {
+        "ElectricCharge": 1000.0
+      },
+      "fuel_config": "1,000 EC | Full SAS Probe Core (Uncrewed Delivery & Non-Pilot Evacuation Redundancy)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        3.577,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 3.477,
+            "w": 1.25,
+            "h": 0.2,
+            "fill": "url(#vab-gold)",
+            "stroke": "#fef3c7",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Flush 1.25 m inline stack directly between Amalthea top node and PRS-I12 (zero overhang; lifts total EC to 2,500 EC)",
+        "Enables fully autonomous uncrewed lifeboat delivery to Olympus and full SAS/MechJeb control even if evacuating non-Pilots"
+      ],
+      "why": "0.10 t flush 1.25 m full-SAS avionics ring bringing capsule battery reserve to 2,500 EC (~8 LKO eclipse orbits) with zero external clutter."
+    },
+    {
+      "id": "amalthea_cm",
+      "callout": 4,
+      "part_name": "command-mk4-1",
+      "title": "Mk4-1 'Amalthea' Specialized Command Module",
+      "category": "Pods",
+      "tech_node": "Heavy Landers",
+      "symmetry": "1× (ROOT — Monolithic 7-Seat Dragon-2 Capsule, B9: 375mHoles / Lander)",
+      "count": 1,
+      "dry_mass_t": 5.694,
+      "fuel_mass_t": 4.85,
+      "thrust_kn": 0.0,
+      "cost": 10386,
+      "z_com_m": 1.212,
+      "resources": {
+        "ElectricCharge": 1500.0,
+        "MonoPropellant": 1080.0,
+        "Ablator": 180.0,
+        "Snacks": 350.0
+      },
+      "fuel_config": "7 Seats | B9: 375mHoles ('Lander') Fuelled Shroud (1,080 MP = 4.32 t, 180 Ablator, 2,400 K Shield, jet1..jet4) | Built-in 20-Nozzle 6-DOF RCS (4.3 kN lat, 1.7 kN fwd, 6.9 kN aft) | 350 Snacks | 1,500 EC | 30 kNm RW",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        1.212,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "b9_subtypes": {
+        "meshSwitch": "375mHoles"
+      },
+      "variant_name": "375mHoles",
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -1.84,
+                0.0
+              ],
+              [
+                -2.24,
+                0.41
+              ],
+              [
+                -1.87,
+                1.212
+              ],
+              [
+                -0.63,
+                3.477
+              ],
+              [
+                0.63,
+                3.477
+              ],
+              [
+                1.87,
+                1.212
+              ],
+              [
+                2.24,
+                0.41
+              ],
+              [
+                1.84,
+                0.0
+              ]
+            ],
+            "fill": "url(#vab-mk2-top)",
+            "stroke": "#e2e8f0",
+            "stroke_width": 1.4
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Set as ROOT part so vessel focus stays on the capsule across Atlas 2 / Kronos 2 separation",
+        "CRITICAL: Switch B9 Shroud (meshSwitch) -> 'Lander' (375mHoles / Mk4CapsuleFuelledShroud) — adds 1,080 MP, 180 Ablator, 2,400 K lower shield, bottom02 node, and 4× recessed jet1..jet4 engine sockets",
+        "Leave MonoPropellant at 100% (1,080 MP -> 806 m/s crewed / 853 m/s uncrewed real cant-adjusted Δv, arrives at Olympus with ~600+ m/s still onboard); optional 50% (540 MP) boosts crewed pad-abort axial TWR from 3.17 g to 3.82 g",
+        "Built-in 20-nozzle ModuleRCSFX (4× side + 4× top clusters, completely above ShroudC) provides full 6-DOF docking translation (4.28 kN ±X/±Z, 1.69 kN +Y, 6.93 kN -Y) — zero extra RV-105 blocks required"
+      ],
+      "why": "Monolithic Dragon-2 capsule integrating 7 crew seats, 2,400 K ablative shield, 1,080 MP storable tankage, full 6-DOF RCS, and 4× recessed Hummingbird engine wells in one 100% recoverable hull."
+    },
+    {
+      "id": "hummingbird_fwd",
+      "callout": 5,
+      "part_name": "engine-rocket-pack-2",
+      "title": "96-8S 'Hummingbird' Landing Engine",
+      "category": "Engine",
+      "tech_node": "Precision Propulsion",
+      "symmetry": "2× of 4× Mirror (±X, +Z jet1 & jet4 Sockets — 30.18° Cant)",
+      "count": 2,
+      "dry_mass_t": 0.15,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 120.0,
+      "cost": 375,
+      "z_com_m": 0.916,
+      "resources": {},
+      "fuel_config": "2 of 4× 120 kN MonoPropellant Packs (230 s Vac / 220 s SL; 30.18° Cant -> 103.7 kN Vac / 99.2 kN SL Axial Each; Plumes Clear ShroudC by 2.6–60 cm)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.3562,
+        0.916,
+        1.3562
+      ],
+      "rot3d_deg": [
+        30.18,
+        45.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        30.18,
+        -45.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -1.56,
+                0.83
+              ],
+              [
+                -1.08,
+                0.83
+              ],
+              [
+                -1.16,
+                1.16
+              ],
+              [
+                -1.48,
+                1.16
+              ]
+            ],
+            "fill": "#475569",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.0
+          },
+          {
+            "type": "polygon",
+            "points": [
+              [
+                1.08,
+                0.83
+              ],
+              [
+                1.56,
+                0.83
+              ],
+              [
+                1.48,
+                1.16
+              ],
+              [
+                1.16,
+                1.16
+              ]
+            ],
+            "fill": "#475569",
+            "stroke": "#cbd5e1",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap 4× in 4-fold radial symmetry directly onto Amalthea's jet1..jet4 stack nodes (automatic 30.18° outward cant; exhaust clears lower heat-shield rim cleanly)",
+        "CRITICAL: Place in Stage 2 (orbital ops) AND bind Activate Engine to Abort AG (paired with booster decoupler + booster engine shutdown) for instant 3.17 g crewed / 3.32 g uncrewed axial pad abort",
+        "No gimbal on Hummingbirds — Amalthea's 30 kNm RW + built-in 20-nozzle RCS provide rock-solid thrust-vector attitude hold during burns and aborts"
+      ],
+      "why": "Purpose-built Dragon-2 SuperDraco-style radial MonoPropellant rocket packs giving both built-in pad/ascent abort and 806–853 m/s orbital/deorbit propulsion with 100% reuse."
+    },
+    {
+      "id": "hummingbird_aft",
+      "callout": 5,
+      "part_name": "engine-rocket-pack-2",
+      "title": "96-8S 'Hummingbird' Landing Engine",
+      "category": "Engine",
+      "tech_node": "Precision Propulsion",
+      "symmetry": "2× of 4× Mirror (±X, -Z jet2 & jet3 Sockets — 30.18° Cant)",
+      "count": 2,
+      "dry_mass_t": 0.15,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 120.0,
+      "cost": 375,
+      "z_com_m": 0.916,
+      "resources": {},
+      "fuel_config": "2 of 4× 120 kN MonoPropellant Packs (Completes 4-Fold 480 kN Nom / 414.9 kN Axial Ring)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.3562,
+        0.916,
+        -1.3562
+      ],
+      "rot3d_deg": [
+        30.18,
+        135.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        30.18,
+        -135.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "polygon",
+            "points": [
+              [
+                -1.56,
+                0.83
+              ],
+              [
+                -1.08,
+                0.83
+              ],
+              [
+                -1.16,
+                1.16
+              ],
+              [
+                -1.48,
+                1.16
+              ]
+            ],
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.8,
+            "opacity": 0.55
+          },
+          {
+            "type": "polygon",
+            "points": [
+              [
+                1.08,
+                0.83
+              ],
+              [
+                1.56,
+                0.83
+              ],
+              [
+                1.48,
+                1.16
+              ],
+              [
+                1.16,
+                1.16
+              ]
+            ],
+            "fill": "#334155",
+            "stroke": "#94a3b8",
+            "stroke_width": 0.8,
+            "opacity": 0.55
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Completes exact 4-fold jet1..jet4 symmetry around Amalthea's ShroudC for zero thrust torque and zero lateral CoM offset"
+      ],
+      "why": "Completes symmetric 4-engine SuperDraco-style abort & orbital propulsion ring."
+    },
+    {
+      "id": "prs_drogue_pair",
+      "callout": 6,
+      "part_name": "oops-prs-radial-1",
+      "title": "PRS-R1 'Levante' Compact Radial Parachute",
+      "category": "Utility",
+      "tech_node": "Survivability",
+      "symmetry": "2× Mirror (±X Amalthea Upper Cone — Staggered Drogues)",
+      "count": 2,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 340,
+      "z_com_m": 2.862,
+      "resources": {},
+      "fuel_config": "2× Role: Drogue (1,600 K Kevlar, 0.02 atm / 2,500 m, Stage 1) • Gentle <5 G Deceleration Before Mains",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -0.96,
+        2.862,
+        0.0
+      ],
+      "rot3d_deg": [
+        33.0,
+        90.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        33.0,
+        -90.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "b9_subtypes": {
+        "parachuteRole": "Drogue"
+      },
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.11,
+            "y": 2.67,
+            "w": 0.18,
+            "h": 0.38,
+            "fill": "#ea580c",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.9
+          },
+          {
+            "type": "rect",
+            "x": 0.93,
+            "y": 2.67,
+            "w": 0.18,
+            "h": 0.38,
+            "fill": "#ea580c",
+            "stroke": "#fed7aa",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 Role: Drogue (-0.06 t -> 0.10 t each) | Min Pressure: 0.02 atm | Deploy Altitude: 2,500 m",
+        "Place in Stage 1 (ONE stage before Stage 0 Mains) so drogues bleed speed down to ~45 m/s before main canopy inflation (avoids 22 G simultaneous shock)"
+      ],
+      "why": "Staggered 1,600 K Kevlar drogues stabilize and slow the 11–12.7 t capsule before main deployment, keeping crew G-loads gentle."
+    },
+    {
+      "id": "prs_main_fwd",
+      "callout": 7,
+      "part_name": "oops-prs-radial-1",
+      "title": "PRS-R1 'Levante' Compact Radial Parachute",
+      "category": "Utility",
+      "tech_node": "Survivability",
+      "symmetry": "1× of 2× (+Z Amalthea Upper Cone — Radial Main)",
+      "count": 1,
+      "dry_mass_t": 0.16,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 520,
+      "z_com_m": 2.862,
+      "resources": {},
+      "fuel_config": "1 of 2× Role: Main (0.04 atm / 1,000 m, Stage 0) • Completes 3-Main Suite (~6.8 m/s Touchdown)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.862,
+        0.96
+      ],
+      "rot3d_deg": [
+        33.0,
+        0.0,
+        0.0
+      ],
+      "b9_subtypes": {
+        "parachuteRole": "Main"
+      },
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.12,
+            "y": 2.67,
+            "w": 0.24,
+            "h": 0.38,
+            "fill": "#3b82f6",
+            "stroke": "#bfdbfe",
+            "stroke_width": 0.9
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 2× symmetrically on ±Z upper cone (90° offset from ±X drogues, well above the +Z crew hatches and below top RCS)",
+        "B9 Role: Main | Min Pressure: 0.04 atm | Deploy Altitude: 1,000 m | Stage 0 (grouped with PRS-I12 Inline Main)"
+      ],
+      "why": "Paired with PRS-I12 Inline Main, delivers 3× main canopies for ~6.8 m/s post-ops touchdown (~7.2 m/s even full-tank, >3.4× under Amalthea's 25 m/s limit)."
+    },
+    {
+      "id": "prs_main_aft",
+      "callout": 7,
+      "part_name": "oops-prs-radial-1",
+      "title": "PRS-R1 'Levante' Compact Radial Parachute",
+      "category": "Utility",
+      "tech_node": "Survivability",
+      "symmetry": "2× of 2× (-Z Amalthea Upper Cone — Radial Main)",
+      "count": 1,
+      "dry_mass_t": 0.16,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 520,
+      "z_com_m": 2.862,
+      "resources": {},
+      "fuel_config": "2 of 2× Role: Main (0.04 atm / 1,000 m, Stage 0)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        2.862,
+        -0.96
+      ],
+      "rot3d_deg": [
+        33.0,
+        180.0,
+        0.0
+      ],
+      "b9_subtypes": {
+        "parachuteRole": "Main"
+      },
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.12,
+            "y": 2.67,
+            "w": 0.24,
+            "h": 0.38,
+            "fill": "#3b82f6",
+            "stroke": "#bfdbfe",
+            "stroke_width": 0.8,
+            "opacity": 0.6
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Paired opposite +Z PRS-R1 Main for exact zero lateral CoM offset and symmetric canopy pull"
+      ],
+      "why": "Completes balanced ±Z radial main parachute pair."
+    },
+    {
+      "id": "cm_oxstat_fwd",
+      "callout": 8,
+      "part_name": "solarPanels5",
+      "title": "OX-STAT Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Survivability",
+      "symmetry": "2× of 4× Mirror (±45° +Z Mid Cone — Flush Reentry-Proof Solar)",
+      "count": 2,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 1.962,
+      "resources": {},
+      "fuel_config": "2 of 4× 0.35 EC/s Flush Keep-Alive Solar (1.40 EC/s Peak / ~0.70 EC/s Any-Attitude vs 0.05 EC/s Probe Draw)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.054,
+        1.962,
+        1.054
+      ],
+      "rot3d_deg": [
+        -25.0,
+        -135.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        -25.0,
+        135.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 1.76,
+            "w": 0.14,
+            "h": 0.4,
+            "fill": "#1d4ed8",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.8
+          },
+          {
+            "type": "rect",
+            "x": 1.11,
+            "y": 1.76,
+            "w": 0.14,
+            "h": 0.4,
+            "fill": "#1d4ed8",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount 4× in 4-fold symmetry at ±45°/±135° on mid cone (above side RCS clusters, clear of +Z crew hatches and upper chutes)",
+        "Zero deployable booms — survives unfaired ascent, multi-year M11 airlock berthing, and Kerbin reentry in the lee of the 3.75 m shield"
+      ],
+      "why": "0.02 t total indestructible 4-quadrant solar keeping the 2,500 EC capsule topped up in any attitude with zero docking clearance hazard."
+    },
+    {
+      "id": "cm_oxstat_aft",
+      "callout": 8,
+      "part_name": "solarPanels5",
+      "title": "OX-STAT Photovoltaic Panels",
+      "category": "Electrical",
+      "tech_node": "Survivability",
+      "symmetry": "2× of 4× Mirror (±135° -Z Mid Cone — Flush Reentry-Proof Solar)",
+      "count": 2,
+      "dry_mass_t": 0.005,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 1.962,
+      "resources": {},
+      "fuel_config": "2 of 4× 0.35 EC/s Flush Keep-Alive Solar (Completes 4-Quadrant Sun Coverage)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.054,
+        1.962,
+        -1.054
+      ],
+      "rot3d_deg": [
+        -25.0,
+        -45.0,
+        0.0
+      ],
+      "rot3d_deg_r": [
+        -25.0,
+        45.0,
+        0.0
+      ],
+      "mirror_x": true,
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 1.76,
+            "w": 0.14,
+            "h": 0.4,
+            "fill": "#1e40af",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.7,
+            "opacity": 0.55
+          },
+          {
+            "type": "rect",
+            "x": 1.11,
+            "y": 1.76,
+            "w": 0.14,
+            "h": 0.4,
+            "fill": "#1e40af",
+            "stroke": "#93c5fd",
+            "stroke_width": 0.7,
+            "opacity": 0.55
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Completes 4-fold ±45°/±135° symmetry around Amalthea mid cone for zero lateral CoM offset and full 360° sun coverage"
+      ],
+      "why": "Completes 4-quadrant flush solar ring."
+    },
+    {
+      "id": "comms_16s",
+      "callout": 9,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "Start",
+      "symmetry": "1× (Upper Cone +X/-Z @ -45° — Fixed Aero-Proof LKO Omni)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 2.912,
+      "resources": {},
+      "fuel_config": "500k Fixed Omni (Full LKO Link to KSC L3 & Iris Relay Ring; Never Snaps on Ascent/Reentry)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.658,
+        2.912,
+        -0.658
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        -57.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.58,
+            "y": 2.86,
+            "w": 0.28,
+            "h": 0.1,
+            "fill": "#94a3b8",
+            "stroke": "#475569",
+            "stroke_width": 0.8
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount along the upper-cone slant on the -Z/+X quadrant (clear of +Z crew hatches, upper chutes, and lower OX-STAT panels)",
+        "Fixed surface-mounted omni — stays active from launch through 150 km LKO rendezvous and reentry (until plasma blackout)"
+      ],
+      "why": "Zero-drag, zero-failure 0.015 t LKO telemetry link keeping uncrewed ferry flights and remote checkouts connected to KSC L3."
+    }
+  ],
+  "build_order": [
+    {
+      "id": "cm_core",
+      "title": "Start w/ Mk4-1 'Amalthea' (ROOT, Lander / 375mHoles Shroud) & Flush 1.25 m Nose Stack",
+      "detail": "Place Mk4-1 'Amalthea' as ROOT and switch B9 Shroud (meshSwitch) -> 'Lander' (375mHoles / Mk4CapsuleFuelledShroud: 1,080 MP, 180 Ablator, 2,400 K shield, bottom02 + jet1..jet4 nodes). Leave MonoPropellant at 100% (1,080 MP). Stack flush onto its 1.25 m top node: RC-001S Remote Guidance Unit -> PRS-I12 'Alize' Inline Parachute (Role: Main, 0.04 atm / 1,000 m, Stage 0) -> Clamp-O-Tron Docking Port (White, CRITICAL: Crossfeed = DISABLED). No LES tower needed."
+    },
+    {
+      "id": "hummingbird_ring",
+      "title": "Snap 4× 96-8S 'Hummingbird' MonoProp Packs Into jet1..jet4 Sockets",
+      "detail": "Enable 4-fold radial symmetry and snap 4× 96-8S 'Hummingbird' Landing Engines directly onto Amalthea's recessed jet1..jet4 nodes (automatic 30.18° outward cant; exhaust clears the lower heat-shield rim cleanly). Assign all 4× packs to Stage 2 (orbital ops) and verify Amalthea's built-in 20-nozzle 6-DOF RCS is enabled (no extra RV-105 blocks needed)."
+    },
+    {
+      "id": "recovery_solar_comms",
+      "title": "Mount Staggered Radial Chutes, 4× Flush OX-STAT Solar & Fixed Omni",
+      "detail": "Attach 2× Mirror PRS-R1 'Levante' on ±X upper cone (Role: Drogue, 0.02 atm / 2,500 m, Stage 1 — fires BEFORE Stage 0 Mains for <5 G deceleration). Attach 2× Mirror PRS-R1 'Levante' on ±Z upper cone (Role: Main, 0.04 atm / 1,000 m, Stage 0 — grouped with PRS-I12 for ~6.8 m/s touchdown). Mount 4× OX-STAT panels flush in 4-fold symmetry at ±45°/±135° on the mid cone (clear of +Z hatches and side RCS) and 1× Communotron 16-S along the upper cone slant."
+    },
+    {
+      "id": "abort_and_lv",
+      "title": "Wire Dragon-2 Abort Action Group & Mate to Atlas 2 / Kronos 2 Booster",
+      "detail": "Bind Abort AG: 4× Hummingbird Activate Engine + Booster Separation Decoupler Decouple + Booster Engine Shutdown (delivers 3.17 g crewed / 3.32 g uncrewed real axial SL pad-abort TWR with 100% capsule recovery). Save as 'Olympus CRV-6' subassembly (17 parts, 4.16 m tall, 12.19 t uncrewed / 12.75 t 6-crew wet, 7.34 t dry, $18,036). Mount atop Atlas 2 Booster (27.0 t max LKO, +14.25 t margin) via a 2.5 m -> 3.75 m interstage adapter + TD-37 (crossfeed OFF) — or directly atop Kronos 2's native 3.75 m recoverable S2 (+35.25 t margin)."
+    }
+  ]
+}
