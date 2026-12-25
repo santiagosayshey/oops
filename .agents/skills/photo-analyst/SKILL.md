@@ -30,7 +30,7 @@ Inspect the following image file(s) using `read_file` (in parallel if multiple):
 - <absolute path 2>
 
 Resolution guidance (`ImageOptions.MediaResolution`):
-- Use `"medium"` for general framing, attitude, runway/terrain alignment, chute/gear/airbrake state, and gross geometry checks.
+- Use `"high"` for general framing, attitude, runway/terrain alignment, chute/gear/airbrake state, and gross geometry checks.
 - Use `"high"` only when reading small KSP UI/telemetry text (navball, PAW, MechJeb/KER windows, altimeter, warning banners) or inspecting fine part seams/clipping.
 
 Visual questions to verify:
