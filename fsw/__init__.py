@@ -48,7 +48,7 @@ from .maneuver import (
 )
 from .mission import Mission, MissionAbort
 from .outcomes import BurnedOut, Failed, Ok, Outcome, ScienceResult, Tipped
-from . import booster, pdg, phases, specs
+from . import booster, pdg, phases, reentry_guidance, specs
 from .payload import deploy_solar_and_antennas, start_fuel_cells, start_scansat_scanners, stow_solar_and_antennas
 from .phases import (
     approach,
@@ -77,6 +77,17 @@ from .reentry import (
     deorbit_to_ksc,
     lock_sas_retrograde,
     reenter_and_land,
+)
+from .reentry_guidance import (
+    ReentryCommand,
+    ReentryGuidanceConfig,
+    ReentryGuidanceController,
+    ReentryTelemetry,
+    compute_aero_offsets,
+    filter_impact_error,
+    retrograde_surface_attitude,
+    select_chute_physics_warp,
+    should_deploy_airbrakes,
 )
 from .rendezvous import dock_with_target, find_vessel_in_soi, relative_state, rendezvous_with_target, undock
 from .science import (
@@ -229,6 +240,10 @@ __all__ = [
     "RUNWAY_GATES",
     "RecoverableCapable",
     "ReentryCapable",
+    "ReentryCommand",
+    "ReentryGuidanceConfig",
+    "ReentryGuidanceController",
+    "ReentryTelemetry",
     "RunwayGate",
     "SAFE",
     "SEISMOMETER",
@@ -264,6 +279,7 @@ __all__ = [
     "clear_guidance_status",
     "clear_nodes",
     "collect_all_science",
+    "compute_aero_offsets",
     "compute_sm_sep_bias_deg",
     "connect",
     "countdown",
@@ -277,6 +293,7 @@ __all__ = [
     "disarm_aircraft",
     "dock_with_target",
     "execute_next_node",
+    "filter_impact_error",
     "find_vessel_in_soi",
     "fleet_part_literals",
     "flyby",
@@ -308,20 +325,24 @@ __all__ = [
     "record_sample",
     "reenter",
     "reenter_and_land",
+    "reentry_guidance",
     "relative_state",
     "rendezvous_with_target",
     "resolve_landing_pad",
     "resolve_stop_stage",
     "resonant_orbit",
+    "retrograde_surface_attitude",
     "run_science",
     "safe_stages",
     "safe_warp_altitude_km",
+    "select_chute_physics_warp",
     "select_landing_engines",
     "separate",
     "set_flaps",
     "set_multimodal_engine_mode",
     "set_smart_ass",
     "setup_logging",
+    "should_deploy_airbrakes",
     "specs",
     "ssto_to_orbit",
     "stage_dv_ms",

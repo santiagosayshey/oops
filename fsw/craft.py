@@ -1164,16 +1164,28 @@ class Craft:
     def reenter_and_land(
         self,
         collect_science: bool = True,
-        arm_chutes_alt_km: float = 15.0,
+        arm_chutes_alt_km: float = 5.0,
         *,
         deploy_legs: bool = False,
+        target_lat: float = -0.05,
+        target_lon: float | None = None,
+        airbrake_part: str | None = "airbrake1",
+        propulsive_trim_max_dv_ms: float = 0.0,
+        lift_sign: float = 1.0,
+        arm_chutes_max_speed_ms: float | None = None,
     ) -> Outcome:
-        """Monitor atmospheric reentry, arm stock/OOPS parachutes (< 450 m/s), optionally deploy legs under chutes, and wait for touchdown."""
+        """Monitor atmospheric reentry (optional closed-loop Trajectories guidance), arm chutes, deploy legs, and land."""
         _reenter_and_land(
             self.ctx,
             collect_science=collect_science,
             arm_chutes_alt_km=arm_chutes_alt_km,
             deploy_legs=deploy_legs,
+            target_lat=target_lat,
+            target_lon=target_lon,
+            airbrake_part=airbrake_part,
+            propulsive_trim_max_dv_ms=propulsive_trim_max_dv_ms,
+            lift_sign=lift_sign,
+            arm_chutes_max_speed_ms=arm_chutes_max_speed_ms,
         )
         return Ok(detail=self.ctx.vessel.situation.name)
 

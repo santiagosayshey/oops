@@ -721,6 +721,558 @@ class TestReentry(unittest.TestCase):
             reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=15.0, deploy_legs=False)
         self.assertEqual(deploy_triggered_at, [])
 
+    @patch("fsw.reentry.time.sleep", return_value=None)
+    @patch("fsw.reentry.execute_next_node")
+    @patch("fsw.reentry.warp.warp_to")
+    def test_deorbit_to_ksc_tightened_025_deg_exo_atmo_trim_threshold(
+        self,
+        _mock_warp: MagicMock,
+        mock_exec: MagicMock,
+        _mock_sleep: MagicMock,
+    ) -> None:
+        mock_exec.return_value = Ok(detail="burned")
+
+        def _run_with_post_err(post_err_deg: float) -> int:
+            mock_exec.reset_mock()
+            ctx = _make_ctx()
+            ctx.autowarp = False
+            ctx.sc.ut = 50_000.0
+
+            body = MagicMock()
+            body.name = "Kerbin"
+            body.equatorial_radius = 600_000.0
+            body.gravitational_parameter = 3.5316e12
+            body.atmosphere_depth = 70_000.0
+            body.rotational_period = 21_549.425
+            body.orbit.period = 9_203_545.0
+            body.reference_frame = "srf"
+            body.non_rotating_reference_frame = "non_rot"
+            body.longitude_at_position.side_effect = lambda pos, _rf: float(pos[0])
+            body.latitude_at_position.side_effect = lambda pos, _rf: float(pos[1])
+            body.surface_position.side_effect = lambda lat, lon, _rf: (lon, lat, 0.0)
+
+            sun = MagicMock()
+            sun.position.return_value = (-74.6, 0.0, 0.0)
+            ctx.sc.bodies = {"Sun": sun}
+
+            orbit = MagicMock()
+            orbit.body = body
+            orbit.eccentricity = 0.001
+            orbit.periapsis_altitude = 150_000.0
+            orbit.inclination = math.radians(0.05)
+            orbit.period = 2160.0
+            orbit.semi_major_axis = 750_000.0
+            orbit.position_at.return_value = (-170.0, 0.0, 0.0)
+            orbit.velocity_at.return_value = (0.0, 2170.0, 0.0)
+
+            ctx.vessel.orbit = orbit
+            ctx.vessel.flight.return_value.longitude = 135.0
+            ctx.vessel.flight.return_value.mean_altitude = 149_000.0
+
+            main_node = MagicMock()
+            main_node.ut = 50_200.0
+            main_node.orbit.periapsis_altitude = 35_000.0
+            trim_node = MagicMock()
+            trim_node.ut = 50_250.0
+            trim_node.orbit.periapsis_altitude = 35_000.0
+            trim_node.time_to = 50.0
+            created_nodes = [main_node, trim_node]
+            node_idx = {"k": 0}
+
+            def _add_node(ut_val, **_kw):
+                n = created_nodes[min(node_idx["k"], len(created_nodes) - 1)]
+                node_idx["k"] += 1
+                n.ut = float(ut_val)
+                return n
+
+            ctx.vessel.control.add_node.side_effect = _add_node
+
+            tr = MagicMock()
+            tr.available = True
+            tr.impact_position.side_effect = [
+                (-74.6, -0.05, 0.0),
+                (-74.6 + post_err_deg, -0.05, 0.0),
+                (-74.62, -0.05, 0.0),
+                (-74.60, -0.05, 0.0),
+            ]
+
+            def _dyn_patch():
+                p = MagicMock()
+                p.body.name = "Kerbin"
+                p.end_ut = max(float(main_node.ut), float(ctx.sc.ut)) + 1200.0
+                return p
+
+            tr.impact_patch.side_effect = _dyn_patch
+            ctx.conn.trajectories = tr
+
+            def _do_exec(_ctx, **_kw):
+                ctx.sc.ut = float(main_node.ut)
+                return Ok(detail="burned")
+
+            mock_exec.side_effect = _do_exec
+            with patch("fsw.reentry._retrograde_dv_for_pe", return_value=92.0):
+                res = reentry.deorbit_to_ksc(
+                    ctx, pe_km=35.0, target_lon=-74.6, autowarp=False, wait_comms=False
+                )
+            self.assertIsInstance(res, Ok)
+            return mock_exec.call_count
+
+        # Kronos 2 F6 +0.43 deg error (> 0.25 deg) triggers exo-atmo trim burn.
+        self.assertEqual(_run_with_post_err(0.43), 2)
+        # +0.20 deg error (<= 0.25 deg) skips trim burn.
+        self.assertEqual(_run_with_post_err(0.20), 1)
+
+    @patch("fsw.reentry.play_jingle", return_value=None)
+    def test_reenter_and_land_closed_loop_guidance_airbrakes_trim_and_late_chutes(
+        self,
+        _mock_jingle: MagicMock,
+    ) -> None:
+        # Step sequence for Kronos 2 S2 booster:
+        # 0: 50 km aero guided (Mach 6.0, skin 700 K, err +1.0 deg E) -> SmartASS +pitch, brakes stowed, warp 2x (physics=1)
+        # 1: 16 km subsonic/transonic aero (Mach 1.5, skin 600 K, err +0.8 deg E) -> airbrake1 deployed!
+        # 2: 11 km propulsive trim window (Mach 1.1, skin 450 K, err +0.5 deg E) -> engines activated, throttle > 0, warp 1x
+        # 3: 9.8 km propulsive trim continues -> burns remaining dV cap (50 m/s)
+        # 4: 8.5 km trim dV cap reached -> throttle 0, engines shut down strictly before chutes!
+        # 5: 5.5 km high-speed (270 m/s > 250 m/s) -> chutes NOT armed yet
+        # 6: 4.8 km (< 5.0 km, 235 m/s < 250 m/s) -> chutes armed late & airbrakes stowed!
+        # 7: 0 km landed
+        samples = [
+            (50_000.0, 1900.0, 6.0, 700.0, -73.6, "flying", "stowed"),
+            (16_000.0, 470.0, 1.5, 600.0, -73.8, "flying", "stowed"),
+            (11_000.0, 350.0, 1.1, 450.0, -74.1, "flying", "stowed"),
+            (9_800.0, 310.0, 0.98, 430.0, -74.35, "flying", "stowed"),
+            (8_500.0, 290.0, 0.92, 410.0, -74.55, "flying", "stowed"),
+            (5_500.0, 270.0, 0.85, 380.0, -74.58, "flying", "stowed"),
+            (4_800.0, 235.0, 0.74, 350.0, -74.59, "flying", "stowed"),
+            (0.0, 0.0, 0.0, 300.0, -74.60, "landed", "deployed"),
+        ]
+        ctx = _make_ctx()
+        ctx.vessel.orbit.body.name = "Kerbin"
+        ctx.vessel.orbit.body.has_atmosphere = True
+        ctx.vessel.orbit.body.atmosphere_depth = 70_000.0
+        ctx.vessel.orbit.body.reference_frame = "srf"
+        ctx.vessel.orbit.body.latitude_at_position.side_effect = lambda pos, _rf: float(pos[1])
+        ctx.vessel.orbit.body.longitude_at_position.side_effect = lambda pos, _rf: float(pos[0])
+        ctx.vessel.orbit.body.surface_position.side_effect = lambda lat, lon, _rf: (lon, lat, 0.0)
+        ctx.vessel.crew_count = 0
+        ctx.vessel.comms.can_communicate = True
+        ctx.vessel.control.state = SimpleNamespace(name="full")
+        ctx.vessel.mass = 23_000.0
+        ctx.vessel.thrust = 350_000.0
+        ctx.vessel.available_thrust = 350_000.0
+        # Equator at 0E (+X=Up, +Y=North, +Z=East), descending eastward -> retrograde is (+Up, 0, -East).
+        ctx.vessel.position.return_value = (620_000.0, 0.0, 0.0)
+        ctx.vessel.direction.return_value = (0.5, 0.0, -0.866)
+        ctx.sc.ut = 10_000.0
+        ctx.sc.ParachuteState.semi_deployed = "semi_deployed"
+        ctx.sc.ParachuteState.deployed = "deployed"
+
+        idx = {"i": 0}
+        clock = {"t": 100.0}
+
+        airbrake_cs = SimpleNamespace(deployed=False, part=SimpleNamespace(name="airbrake1"))
+        skin_part = SimpleNamespace(name="Size3SmallTank", skin_temperature=700.0)
+        airbrake_part = SimpleNamespace(name="airbrake1", control_surface=airbrake_cs, skin_temperature=700.0)
+        eng = SimpleNamespace(active=False, can_restart=True, has_fuel=True, propellant_names=["LiquidFuel", "Oxidizer"])
+        ctx.vessel.parts.all = [skin_part, airbrake_part]
+        ctx.vessel.parts.control_surfaces = [airbrake_cs]
+        ctx.vessel.parts.with_name.side_effect = lambda n: [airbrake_part] if n == "airbrake1" else []
+        ctx.vessel.parts.engines = [eng]
+
+        chute = MagicMock(armed=False, deployed=False, deploy_altitude=500.0)
+        chute.part = SimpleNamespace(name="oops-prs-radial-2")
+        armed_at_idx: list[int] = []
+
+        def _do_arm() -> None:
+            armed_at_idx.append(idx["i"])
+            chute.armed = True
+
+        chute.arm.side_effect = _do_arm
+
+        class _ChuteState:
+            @property
+            def name(self) -> str:
+                return samples[min(idx["i"], len(samples) - 1)][6]
+
+            def __eq__(self, other: object) -> bool:
+                return self.name == other
+
+        chute.state = _ChuteState()
+        ctx.vessel.parts.parachutes = [chute]
+
+        class _Sit:
+            @property
+            def name(self) -> str:
+                return samples[min(idx["i"], len(samples) - 1)][5]
+
+        ctx.vessel.situation = _Sit()
+
+        def _flight(_rf=None):
+            alt_m, spd, mach, skin, _lon, _sit, _cs = samples[min(idx["i"], len(samples) - 1)]
+            skin_part.skin_temperature = skin
+            airbrake_part.skin_temperature = skin
+            vspd = -spd * 0.5
+            hspd = math.sqrt(max(0.0, spd * spd - vspd * vspd))
+            return SimpleNamespace(
+                mean_altitude=alt_m,
+                surface_altitude=alt_m,
+                speed=spd,
+                vertical_speed=vspd,
+                mach=mach,
+                velocity=(vspd, 0.0, hspd),
+            )
+
+        ctx.vessel.flight.side_effect = _flight
+
+        tr = MagicMock()
+        tr.available = True
+        tr.always_update = False
+        patch_obj = MagicMock()
+        patch_obj.body.name = "Kerbin"
+        tr.impact_patch.return_value = patch_obj
+        tr.impact_position.side_effect = lambda _rf: (samples[min(idx["i"], len(samples) - 1)][4], -0.05, 0.0)
+        ctx.conn.trajectories = tr
+
+        airbrake_trace: list[bool] = []
+        eng_trace: list[bool] = []
+        thr_trace: list[float] = []
+        pitch_trace: list[float] = []
+        hdg_trace: list[float] = []
+        mode_trace: list[object] = []
+        warp_trace: list[tuple[int, int]] = []
+
+        def _fake_hold(_ctx, rails: int = 0, physics: int = 0) -> None:
+            warp_trace.append((rails, physics))
+
+        def _advance(_dt: float) -> None:
+            airbrake_trace.append(airbrake_cs.deployed)
+            eng_trace.append(eng.active)
+            thr_trace.append(float(ctx.vessel.control.throttle))
+            pitch_trace.append(float(ctx.mj.smart_ass.surface_pitch))
+            hdg_trace.append(float(ctx.mj.smart_ass.surface_heading))
+            mode_trace.append(ctx.mj.smart_ass.autopilot_mode)
+            idx["i"] += 1
+            clock["t"] += 2.5
+            ctx.sc.ut += 2.5
+
+        with (
+            patch("fsw.reentry.warp.hold", side_effect=_fake_hold),
+            patch("fsw.reentry.warp.stop"),
+            patch("fsw.reentry.time.sleep", side_effect=_advance),
+            patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
+        ):
+            reentry.reenter_and_land(
+                ctx,
+                collect_science=False,
+                arm_chutes_alt_km=5.0,
+                target_lat=-0.05,
+                target_lon=-74.6,
+                airbrake_part="airbrake1",
+                propulsive_trim_max_dv_ms=50.0,
+                lift_sign=1.0,
+            )
+
+        # Trajectories always_update restored to False in finally.
+        self.assertFalse(tr.always_update)
+        # Explicit Smart A.S.S. surface mode commanded (base retro pitch 30 deg + positive offset <= 15 deg -> 30..45 deg).
+        self.assertEqual(mode_trace[0], ctx.mj.SmartASSAutopilotMode.surface)
+        self.assertAlmostEqual(hdg_trace[0], 270.0, places=2)
+        self.assertGreater(pitch_trace[0], 30.0)
+        self.assertLessEqual(pitch_trace[0], 45.0)
+        self.assertGreater(pitch_trace[1], 30.0)
+        self.assertLessEqual(pitch_trace[1], 45.0)
+        # During propulsive trim (tick 2), offset is 0 deg -> pure retrograde pitch 30 deg.
+        self.assertAlmostEqual(pitch_trace[2], 30.0, places=2)
+        # Airbrakes stayed stowed at Mach 6.0 (tick 0), deployed at Mach 1.5 (tick 1), stowed at chute arm.
+        self.assertFalse(airbrake_trace[0])
+        self.assertTrue(airbrake_trace[1])
+        self.assertFalse(airbrake_cs.deployed)
+        # Propulsive trim activated engine at 11 km (tick 2) and shut it down at 8.5 km (tick 4) before chutes!
+        self.assertTrue(eng_trace[2])
+        self.assertGreater(thr_trace[2], 0.0)
+        self.assertFalse(eng_trace[4])
+        self.assertEqual(thr_trace[4], 0.0)
+        # Guided warp stayed <= 2x (physics=1) in 55->6 km band (never 4x).
+        self.assertTrue(all(p <= 1 for _r, p in warp_trace))
+        # Chutes armed strictly late at tick 6 (4.8 km, 235 m/s < 250 m/s), NOT at 5.5 km / 270 m/s.
+        self.assertEqual(armed_at_idx, [6])
+
+    @patch("fsw.reentry.play_jingle", return_value=None)
+    def test_reenter_and_land_mixed_drogue_main_chute_warp_fix(
+        self,
+        _mock_jingle: MagicMock,
+    ) -> None:
+        # Replays Kronos 2 F6 chute descent:
+        # 0: drogues deployed (1200 m), mains semi_deployed (500 m) @ 1050 m -> 1x settle on first full transition
+        # 1: same mixed state @ 950 m (5 s later) -> 3x (physics=2), NEVER 4x (physics=3)!
+        # 2: approaching main opening @ 700 m (<= 500 + 250) -> drops to 1x!
+        # 3: all chutes deployed @ 420 m -> 1x settle on full transition
+        # 4: all chutes deployed @ 320 m (5 s later, > 150 m) -> safe 4x (physics=3)
+        # 5: all chutes deployed @ 120 m (<= 150 m) -> drops cleanly to 1x before touchdown!
+        # 6: landed @ 0 m
+        steps = [
+            (1050.0, -13.0, "deployed", "semi_deployed", "flying"),
+            (950.0, -13.0, "deployed", "semi_deployed", "flying"),
+            (700.0, -13.0, "deployed", "semi_deployed", "flying"),
+            (420.0, -5.5, "deployed", "deployed", "flying"),
+            (320.0, -5.2, "deployed", "deployed", "flying"),
+            (120.0, -5.0, "deployed", "deployed", "flying"),
+            (0.0, 0.0, "cut", "cut", "landed"),
+        ]
+        ctx = _make_ctx()
+        ctx.vessel.orbit.body.name = "Kerbin"
+        ctx.vessel.orbit.body.has_atmosphere = True
+        ctx.vessel.orbit.body.atmosphere_depth = 70_000.0
+        ctx.vessel.orbit.body.reference_frame = "srf"
+        ctx.sc.ParachuteState.semi_deployed = "semi_deployed"
+        ctx.sc.ParachuteState.deployed = "deployed"
+
+        idx = {"i": 0}
+        clock = {"t": 100.0}
+
+        def _make_chute(col: int, dep_alt: float) -> MagicMock:
+            c = MagicMock(armed=True, deployed=True, deploy_altitude=dep_alt)
+            c.part = SimpleNamespace(name="oops-prs-radial-2")
+
+            class _St:
+                @property
+                def name(self) -> str:
+                    return steps[min(idx["i"], len(steps) - 1)][col]
+
+                def __eq__(self, other: object) -> bool:
+                    return self.name == other
+
+            c.state = _St()
+            return c
+
+        ctx.vessel.parts.parachutes = [_make_chute(2, 1200.0), _make_chute(3, 500.0)]
+
+        class _Sit:
+            @property
+            def name(self) -> str:
+                return steps[min(idx["i"], len(steps) - 1)][4]
+
+        ctx.vessel.situation = _Sit()
+        ctx.vessel.flight.side_effect = lambda _rf=None: SimpleNamespace(
+            mean_altitude=steps[min(idx["i"], len(steps) - 1)][0],
+            surface_altitude=steps[min(idx["i"], len(steps) - 1)][0],
+            speed=abs(steps[min(idx["i"], len(steps) - 1)][1]),
+            vertical_speed=steps[min(idx["i"], len(steps) - 1)][1],
+        )
+
+        tick_warp: list[int] = []
+        cur_w = {"p": 0}
+
+        def _hold(_ctx, rails: int = 0, physics: int = 0) -> None:
+            cur_w["p"] = physics
+
+        def _stop(_ctx) -> None:
+            cur_w["p"] = 0
+
+        def _sleep(_dt: float) -> None:
+            tick_warp.append(cur_w["p"])
+            idx["i"] += 1
+            clock["t"] += 5.0
+
+        with (
+            patch("fsw.reentry.warp.hold", side_effect=_hold),
+            patch("fsw.reentry.warp.stop", side_effect=_stop),
+            patch("fsw.reentry.time.sleep", side_effect=_sleep),
+            patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
+        ):
+            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
+
+        # Tick 0 (drogue open settle)=0, Tick 1 (mixed @ 950m)=2 (3x, NOT 4x!),
+        # Tick 2 (approaching main @ 700m)=0 (1x!), Tick 3 (main open settle)=0 (1x!),
+        # Tick 4 (all full @ 320m)=3 (4x!), Tick 5 (final @ 120m)=0 (1x!).
+        self.assertEqual(tick_warp, [0, 2, 0, 0, 3, 0])
+
+    @patch("fsw.reentry.play_jingle", return_value=None)
+    def test_reenter_and_land_trim_tick1_alignment_ut_dv_and_secondary_semi_deploy(
+        self,
+        _mock_jingle: MagicMock,
+    ) -> None:
+        # Part A: Tick-1 alignment gate + UT-delta dV integration (frozen UT must NOT burn dV budget).
+        # Tick 0: 11.0 km, err +0.5 deg, misaligned 30 deg off retrograde -> throttle MUST stay 0.0 on tick 1!
+        # Tick 1: 10.6 km, aligned with retrograde, UT frozen (+0.0 s) while monotonic +10 s -> throttle > 0, dV still 0!
+        # Tick 2: 10.2 km, aligned, UT still frozen -> still burning (would have hit 50 m/s cap if monotonic were used!)
+        # Tick 3: 9.8 km, aligned, UT advances +5.0 s (76 m/s > 50 m/s cap) -> cutoff & engine shutdown!
+        # Tick 4: landed
+        rows = [
+            (11_000.0, 350.0, (0.866, 0.0, -0.5), 0.0, "flying"),   # misaligned (30 deg off retro (0.5, 0, -0.866))
+            (10_600.0, 340.0, (0.5, 0.0, -0.866), 0.0, "flying"),   # aligned, UT frozen
+            (10_200.0, 330.0, (0.5, 0.0, -0.866), 0.0, "flying"),   # aligned, UT still frozen
+            (9_800.0, 320.0, (0.5, 0.0, -0.866), 5.0, "flying"),    # UT advances +5.0 s -> > 50 m/s -> cutoff!
+            (0.0, 0.0, (1.0, 0.0, 0.0), 1.0, "landed"),
+        ]
+        ctx = _make_ctx()
+        ctx.vessel.orbit.body.name = "Kerbin"
+        ctx.vessel.orbit.body.has_atmosphere = True
+        ctx.vessel.orbit.body.atmosphere_depth = 70_000.0
+        ctx.vessel.orbit.body.reference_frame = "srf"
+        ctx.vessel.orbit.body.latitude_at_position.side_effect = lambda pos, _rf: float(pos[1])
+        ctx.vessel.orbit.body.longitude_at_position.side_effect = lambda pos, _rf: float(pos[0])
+        ctx.vessel.orbit.body.surface_position.side_effect = lambda lat, lon, _rf: (lon, lat, 0.0)
+        ctx.vessel.crew_count = 0
+        ctx.vessel.comms.can_communicate = True
+        ctx.vessel.comms.signal_strength = 0.95
+        ctx.vessel.control.state = SimpleNamespace(name="full")
+        ctx.vessel.mass = 23_000.0
+        ctx.vessel.thrust = 350_000.0
+        ctx.vessel.available_thrust = 350_000.0
+        ctx.vessel.position.return_value = (620_000.0, 0.0, 0.0)
+        ctx.sc.ut = 10_000.0
+        ctx.sc.ParachuteState.semi_deployed = "semi_deployed"
+        ctx.sc.ParachuteState.deployed = "deployed"
+
+        eng = SimpleNamespace(active=False, can_restart=True, has_fuel=True, propellant_names=["LiquidFuel", "Oxidizer"])
+        ctx.vessel.parts.engines = [eng]
+        ctx.vessel.parts.parachutes = []
+        ctx.vessel.parts.all = []
+
+        idx = {"i": 0}
+        clock = {"t": 100.0}
+        ctx.vessel.direction.side_effect = lambda _rf=None: rows[min(idx["i"], len(rows) - 1)][2]
+
+        class _Sit:
+            @property
+            def name(self) -> str:
+                return rows[min(idx["i"], len(rows) - 1)][4]
+
+        ctx.vessel.situation = _Sit()
+
+        def _fl(_rf=None):
+            alt_m, spd, _d, _dut, _s = rows[min(idx["i"], len(rows) - 1)]
+            vspd = -spd * 0.5
+            hspd = math.sqrt(max(0.0, spd * spd - vspd * vspd))
+            return SimpleNamespace(
+                mean_altitude=alt_m,
+                surface_altitude=alt_m,
+                speed=spd,
+                vertical_speed=vspd,
+                mach=spd / 320.0,
+                velocity=(vspd, 0.0, hspd),
+            )
+
+        ctx.vessel.flight.side_effect = _fl
+
+        tr = MagicMock()
+        tr.available = True
+        tr.always_update = False
+        patch_obj = MagicMock()
+        patch_obj.body.name = "Kerbin"
+        tr.impact_patch.return_value = patch_obj
+        tr.impact_position.return_value = (-74.1, -0.05, 0.0)
+        ctx.conn.trajectories = tr
+
+        thr_hist: list[float] = []
+        eng_hist: list[bool] = []
+
+        def _sleep(_dt: float) -> None:
+            thr_hist.append(float(ctx.vessel.control.throttle))
+            eng_hist.append(bool(eng.active))
+            idx["i"] += 1
+            clock["t"] += 10.0  # Big wall-clock jump, must NOT affect UT dV!
+            ctx.sc.ut += rows[min(idx["i"], len(rows) - 1)][3]
+
+        with (
+            patch("fsw.reentry.warp.hold"),
+            patch("fsw.reentry.warp.stop"),
+            patch("fsw.reentry.time.sleep", side_effect=_sleep),
+            patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
+        ):
+            reentry.reenter_and_land(
+                ctx,
+                collect_science=False,
+                arm_chutes_alt_km=5.0,
+                target_lat=-0.05,
+                target_lon=-74.6,
+                propulsive_trim_max_dv_ms=50.0,
+                lift_sign=1.0,
+            )
+
+        # Tick 0 (misaligned): throttle strictly 0.0!
+        self.assertEqual(thr_hist[0], 0.0)
+        # Tick 1 & 2 (aligned, UT frozen despite +10 s wall jumps): still burning!
+        self.assertGreater(thr_hist[1], 0.0)
+        self.assertGreater(thr_hist[2], 0.0)
+        self.assertTrue(eng_hist[2])
+        # Tick 3 (UT jumped +5.0 s -> > 50 m/s dV): cutoff & engines shut down!
+        self.assertEqual(thr_hist[3], 0.0)
+        self.assertFalse(eng_hist[3])
+
+        # Part B: Secondary chute semi-deployment resets semi_seen_at and pauses physics warp to 1x.
+        semi_steps = [
+            (3500.0, -30.0, "semi_deployed", "stowed", "flying"),         # tick 0: drogue semi-deploys (1/2) -> 1x
+            (3200.0, -25.0, "semi_deployed", "stowed", "flying"),         # tick 1: 5 s later -> 3x (physics=2)
+            (2900.0, -20.0, "semi_deployed", "semi_deployed", "flying"),  # tick 2: main semi-deploys (2/2) -> MUST drop to 1x!
+            (2600.0, -18.0, "semi_deployed", "semi_deployed", "flying"),  # tick 3: 5 s later -> resumes 3x (physics=2)
+            (0.0, 0.0, "cut", "cut", "landed"),
+        ]
+        ctx2 = _make_ctx()
+        ctx2.vessel.orbit.body.name = "Kerbin"
+        ctx2.vessel.orbit.body.has_atmosphere = True
+        ctx2.vessel.orbit.body.atmosphere_depth = 70_000.0
+        ctx2.vessel.orbit.body.reference_frame = "srf"
+        ctx2.sc.ParachuteState.semi_deployed = "semi_deployed"
+        ctx2.sc.ParachuteState.deployed = "deployed"
+        idx2 = {"i": 0}
+        clock2 = {"t": 100.0}
+
+        def _mk_c(col: int, alt_m: float) -> MagicMock:
+            c = MagicMock(armed=True, deployed=False, deploy_altitude=alt_m)
+            c.part = SimpleNamespace(name="oops-prs-radial-2")
+
+            class _St:
+                @property
+                def name(self) -> str:
+                    return semi_steps[min(idx2["i"], len(semi_steps) - 1)][col]
+
+                def __eq__(self, other: object) -> bool:
+                    return self.name == other
+
+            c.state = _St()
+            return c
+
+        ctx2.vessel.parts.parachutes = [_mk_c(2, 1200.0), _mk_c(3, 500.0)]
+
+        class _Sit2:
+            @property
+            def name(self) -> str:
+                return semi_steps[min(idx2["i"], len(semi_steps) - 1)][4]
+
+        ctx2.vessel.situation = _Sit2()
+        ctx2.vessel.flight.side_effect = lambda _rf=None: SimpleNamespace(
+            mean_altitude=semi_steps[min(idx2["i"], len(semi_steps) - 1)][0],
+            surface_altitude=semi_steps[min(idx2["i"], len(semi_steps) - 1)][0],
+            speed=abs(semi_steps[min(idx2["i"], len(semi_steps) - 1)][1]),
+            vertical_speed=semi_steps[min(idx2["i"], len(semi_steps) - 1)][1],
+        )
+
+        w2_hist: list[int] = []
+        w2_cur = {"p": 0}
+
+        def _hold2(_ctx, rails: int = 0, physics: int = 0) -> None:
+            w2_cur["p"] = physics
+
+        def _stop2(_ctx) -> None:
+            w2_cur["p"] = 0
+
+        def _sleep2(_dt: float) -> None:
+            w2_hist.append(w2_cur["p"])
+            idx2["i"] += 1
+            clock2["t"] += 5.0
+
+        with (
+            patch("fsw.reentry.warp.hold", side_effect=_hold2),
+            patch("fsw.reentry.warp.stop", side_effect=_stop2),
+            patch("fsw.reentry.time.sleep", side_effect=_sleep2),
+            patch("fsw.reentry.time.monotonic", side_effect=lambda: clock2["t"]),
+        ):
+            reentry.reenter_and_land(ctx2, collect_science=False, arm_chutes_alt_km=5.0)
+
+        self.assertEqual(w2_hist, [0, 2, 0, 2])
+
 
 class TestManeuver(unittest.TestCase):
     @patch("fsw.maneuver.play_jingle", return_value=None)

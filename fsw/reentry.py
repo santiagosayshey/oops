@@ -12,7 +12,14 @@ from .log import get_logger, play_jingle
 from .maneuver import clear_nodes, execute_next_node, set_smart_ass
 from .outcomes import Failed, Ok, Outcome
 from .payload import stow_solar_and_antennas
-from .recorder import record_event, record_sample
+from .recorder import clear_guidance_status, publish_guidance_status, record_event, record_sample
+from .reentry_guidance import (
+    ReentryGuidanceConfig,
+    ReentryGuidanceController,
+    ReentryTelemetry,
+    retrograde_surface_attitude,
+    select_chute_physics_warp,
+)
 from .science import collect_all_science
 from . import warp
 
@@ -31,10 +38,11 @@ _DEFAULT_SPACEPLANE_TARGET_LON = SPACEPLANE_RIDGE_LON_DEG
 _DEFAULT_SPACEPLANE_TARGET_ALT_KM = SPACEPLANE_GATE_ALT_KM
 _TRIM_MIN_ALT_KM = 90.0
 _TRIM_MAX_DV_MS = 20.0
+_TRIM_MIN_DV_MS = 0.15
 _TRIM_PE_MIN_KM = 25.0
 _TRIM_PE_MAX_KM = 44.0
-_TRIM_ERR_THRESHOLD_DEG = 1.5
-_NODE_CONVERGE_DEG = 0.5
+_TRIM_ERR_THRESHOLD_DEG = 0.25
+_NODE_CONVERGE_DEG = 0.25
 _PRE_NODE_WARP_LEAD_S = 360.0
 _MIN_BURN_LEAD_S = 120.0
 
@@ -738,8 +746,8 @@ def deorbit_to_ksc(
                     trim_pe_min = max(15.0, min(_TRIM_PE_MIN_KM, effective_pe_km - 5.0))
                     trim_pe_max = min(48.0, max(_TRIM_PE_MAX_KM, effective_pe_km + 5.0))
                     trim_ut = float(ctx.sc.ut) + 50.0
-                    # Estimate conservative trim (~0.5 m/s per deg); negative = retrograde (shifts west).
-                    trim_dv = max(-_TRIM_MAX_DV_MS, min(_TRIM_MAX_DV_MS, -err_east * 0.5))
+                    # Estimate conservative trim (~0.6 m/s per deg); negative = retrograde (shifts west).
+                    trim_dv = max(-_TRIM_MAX_DV_MS, min(_TRIM_MAX_DV_MS, -err_east * 0.6))
                     trim_node = v.control.add_node(trim_ut, prograde=trim_dv, normal=0.0, radial=0.0)
 
                     # Clamp trim dV so post-trim periapsis stays safely within [trim_pe_min, trim_pe_max] km.
@@ -791,7 +799,7 @@ def deorbit_to_ksc(
                         time.sleep(0.2)
 
                     final_pe_km = float(trim_node.orbit.periapsis_altitude) / 1000.0
-                    if abs(trim_dv) >= 0.5 and trim_pe_min <= final_pe_km <= trim_pe_max:
+                    if abs(trim_dv) >= _TRIM_MIN_DV_MS and trim_pe_min <= final_pe_km <= trim_pe_max:
                         if float(trim_node.time_to) < 30.0:
                             trim_node.ut = float(ctx.sc.ut) + 45.0
                         log.info(
@@ -933,14 +941,299 @@ def arm_parachutes(
     return armed
 
 
+def _is_finite_number(val: object) -> bool:
+    return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val))
+
+
+def _has_control_link(vessel) -> bool:
+    """Return True if the active vessel has local crew control or an active CommNet full-control link."""
+    try:
+        ctrl_state = getattr(getattr(vessel, "control", None), "state", None)
+        state_name = getattr(ctrl_state, "name", None)
+        raw_crew = getattr(vessel, "crew_count", 0)
+        crew_n = int(raw_crew) if _is_finite_number(raw_crew) else 0
+        if crew_n > 0 and state_name == "full":
+            return True
+        comms = getattr(vessel, "comms", None)
+        can_comm = getattr(comms, "can_communicate", True) if comms is not None else True
+        if isinstance(can_comm, bool) and not can_comm:
+            return False
+        if isinstance(state_name, str) and state_name != "full":
+            return False
+    except Exception:
+        return True
+    return True
+
+
+def _peak_skin_temp_k(vessel) -> float:
+    """Return peak part skin temperature (K) across the active vessel."""
+    peak = 0.0
+    try:
+        parts = list(getattr(getattr(vessel, "parts", None), "all", ()) or ())
+    except Exception:
+        return 0.0
+    for part in parts:
+        raw = getattr(part, "skin_temperature", None)
+        if _is_finite_number(raw):
+            val = float(raw)
+            if val > peak:
+                peak = val
+    return peak
+
+
+def _set_reentry_airbrakes(vessel, deployed: bool, *, part_name: str | None = "airbrake1") -> int:
+    """Deploy or retract declared reentry airbrake control surfaces without touching wheel brakes."""
+    if not part_name:
+        return 0
+    changed = 0
+    seen_ids: set[int] = set()
+    target = bool(deployed)
+    parts_obj = getattr(vessel, "parts", None)
+    if parts_obj is None:
+        return 0
+
+    candidates: list = []
+    try:
+        for cs in list(getattr(parts_obj, "control_surfaces", ()) or ()):
+            p = getattr(cs, "part", None)
+            if str(getattr(p, "name", "") or "") == part_name:
+                candidates.append(cs)
+                seen_ids.add(id(cs))
+    except Exception:
+        pass
+    try:
+        for part in list(parts_obj.with_name(part_name) or ()):
+            cs = getattr(part, "control_surface", None)
+            if cs is not None and id(cs) not in seen_ids:
+                candidates.append(cs)
+                seen_ids.add(id(cs))
+    except Exception:
+        pass
+
+    for cs in candidates:
+        try:
+            cur = getattr(cs, "deployed", None)
+            if not isinstance(cur, bool) or cur != target:
+                cs.deployed = target
+                changed += 1
+        except Exception:
+            continue
+    return changed
+
+
+def _read_signal_strength(vessel) -> float | None:
+    """Return CommNet signal strength in `[0, 1]`, or None when unavailable."""
+    raw = getattr(getattr(vessel, "comms", None), "signal_strength", None)
+    return float(raw) if _is_finite_number(raw) else None
+
+
+def _set_smart_ass_surface(
+    ctx: FlightContext,
+    heading_deg: float,
+    pitch_deg: float,
+    roll_deg: float = 0.0,
+) -> bool:
+    """Command MechJeb Smart A.S.S. explicit `surface` attitude `(heading_deg, pitch_deg, roll_deg)`."""
+    mj = getattr(ctx, "mj", None)
+    if mj is None:
+        return False
+    try:
+        ctx.vessel.control.sas = False
+        sa = mj.smart_ass
+        sa.interface_mode = mj.SmartASSInterfaceMode.surface
+        sa.surface_heading = float(heading_deg) % 360.0
+        sa.surface_pitch = float(pitch_deg)
+        sa.surface_roll = float(roll_deg)
+        sa.force_pitch = True
+        sa.force_yaw = True
+        sa.force_roll = True
+        sa.autopilot_mode = mj.SmartASSAutopilotMode.surface
+        sa.update(False)
+        return True
+    except Exception as exc:
+        log.debug("Smart A.S.S. surface attitude command failed: %s", exc)
+        return False
+
+
+def _compute_guided_surface_attitude(
+    vessel,
+    fl_body,
+    srf_frame,
+    pitch_offset_deg: float,
+    yaw_offset_deg: float,
+) -> tuple[float, float]:
+    """Compute explicit `(surface_heading_deg, surface_pitch_deg)` from body-frame velocity plus clamped offsets."""
+    try:
+        r_raw = vessel.position(srf_frame)
+        v_raw = getattr(fl_body, "velocity", None)
+        if (
+            isinstance(r_raw, (list, tuple))
+            and len(r_raw) == 3
+            and isinstance(v_raw, (list, tuple))
+            and len(v_raw) == 3
+            and all(_is_finite_number(x) for x in (*r_raw, *v_raw))
+        ):
+            r_bf = (float(r_raw[0]), float(r_raw[1]), float(r_raw[2]))
+            v_bf = (float(v_raw[0]), float(v_raw[1]), float(v_raw[2]))
+            return retrograde_surface_attitude(r_bf, v_bf, pitch_offset_deg, yaw_offset_deg)
+    except Exception:
+        pass
+    spd = float(getattr(fl_body, "speed", 0.0) or 0.0)
+    vspd = float(getattr(fl_body, "vertical_speed", 0.0) or 0.0)
+    hspd = math.sqrt(max(0.0, spd * spd - vspd * vspd))
+    # Fallback equator reference (pos=+X -> up=+X, north=+Y, east=+Z; eastward flight -> v_bf=(vspd, 0, hspd)).
+    return retrograde_surface_attitude(
+        (600_000.0, 0.0, 0.0),
+        (vspd, 0.0, max(1.0, hspd)),
+        pitch_offset_deg,
+        yaw_offset_deg,
+    )
+
+
+def _engage_sas_retrograde(ctx: FlightContext) -> None:
+    """Disarm MechJeb Smart A.S.S. and lock stock onboard SAS Retrograde (survives plasma blackout)."""
+    set_smart_ass(ctx, "off")
+    v = ctx.vessel
+    try:
+        v.control.sas = True
+        v.control.sas_mode = ctx.sc.SASMode.retrograde
+    except Exception:
+        pass
+
+
+def _query_live_surface_impact(tr, body, srf_frame) -> tuple[float, float] | None:
+    """Read live Trajectories surface impact `(lat_deg, lon_deg)` without blocking."""
+    try:
+        patch = tr.impact_patch()
+        if patch is None or patch.body.name != body.name:
+            return None
+        pos = tr.impact_position(srf_frame)
+        if pos is None:
+            return None
+        lat = float(body.latitude_at_position(pos, srf_frame))
+        lon = float(body.longitude_at_position(pos, srf_frame))
+        if math.isfinite(lat) and math.isfinite(lon):
+            return (lat, lon)
+    except Exception as exc:
+        log.debug("Trajectories live surface impact query failed: %s", exc)
+    return None
+
+
+def _has_restartable_engines_and_fuel(vessel) -> bool:
+    """Return True when the vessel has at least one restartable engine with propellant available."""
+    try:
+        engines = list(getattr(getattr(vessel, "parts", None), "engines", ()) or ())
+    except Exception:
+        return False
+    if not engines:
+        return False
+    res = getattr(vessel, "resources", None)
+    for eng in engines:
+        can_restart = getattr(eng, "can_restart", True)
+        if can_restart is False:
+            continue
+        has_fuel = getattr(eng, "has_fuel", None)
+        if has_fuel is True:
+            return True
+        if res is not None:
+            prop_names = getattr(eng, "propellant_names", None)
+            if isinstance(prop_names, (list, tuple)) and prop_names:
+                try:
+                    if all(
+                        _is_finite_number(amt := res.amount(str(p))) and float(amt) > 0.5
+                        for p in prop_names
+                    ):
+                        return True
+                except Exception:
+                    pass
+            else:
+                for pair in (("LiquidFuel", "Oxidizer"), ("LqdHydrogen", "Oxidizer")):
+                    try:
+                        a0 = res.amount(pair[0])
+                        a1 = res.amount(pair[1])
+                        if _is_finite_number(a0) and _is_finite_number(a1) and float(a0) > 0.5 and float(a1) > 0.5:
+                            return True
+                    except Exception:
+                        continue
+    return False
+
+
+def _activate_trim_engines(vessel) -> int:
+    """Activate restartable engines on the active vessel for terminal propulsive trim."""
+    activated = 0
+    try:
+        engines = list(getattr(getattr(vessel, "parts", None), "engines", ()) or ())
+    except Exception:
+        return 0
+    for eng in engines:
+        if getattr(eng, "can_restart", True) is False:
+            continue
+        try:
+            if not getattr(eng, "active", False):
+                eng.active = True
+                activated += 1
+        except Exception:
+            continue
+    return activated
+
+
+def _shutdown_trim_engines(vessel) -> int:
+    """Cut throttle and shut down active engines after terminal propulsive trim."""
+    try:
+        vessel.control.throttle = 0.0
+    except Exception:
+        pass
+    shut = 0
+    try:
+        engines = list(getattr(getattr(vessel, "parts", None), "engines", ()) or ())
+    except Exception:
+        return 0
+    for eng in engines:
+        try:
+            if getattr(eng, "active", False):
+                eng.active = False
+                shut += 1
+        except Exception:
+            continue
+    return shut
+
+
+def _trim_attitude_aligned(vessel, srf_frame, *, max_angle_deg: float = 12.0) -> bool:
+    """Return True only if vessel nose is aligned within `max_angle_deg` of surface retrograde."""
+    try:
+        vel = vessel.flight(srf_frame).velocity
+        v_dir = vessel.direction(srf_frame)
+        if (
+            isinstance(vel, (list, tuple))
+            and len(vel) == 3
+            and isinstance(v_dir, (list, tuple))
+            and len(v_dir) == 3
+            and all(_is_finite_number(x) for x in (*vel, *v_dir))
+        ):
+            vn = math.sqrt(vel[0] ** 2 + vel[1] ** 2 + vel[2] ** 2)
+            dn = math.sqrt(v_dir[0] ** 2 + v_dir[1] ** 2 + v_dir[2] ** 2)
+            if vn > 1.0 and dn > 1e-6:
+                dot_retro = -(vel[0] * v_dir[0] + vel[1] * v_dir[1] + vel[2] * v_dir[2]) / (vn * dn)
+                return dot_retro >= math.cos(math.radians(float(max_angle_deg)))
+    except Exception:
+        pass
+    return False
+
+
 def reenter_and_land(
     ctx: FlightContext,
     collect_science: bool = True,
-    arm_chutes_alt_km: float = 15.0,
+    arm_chutes_alt_km: float = 5.0,
     *,
     deploy_legs: bool = False,
+    target_lat: float = -0.05,
+    target_lon: float | None = None,
+    airbrake_part: str | None = "airbrake1",
+    propulsive_trim_max_dv_ms: float = 0.0,
+    lift_sign: float = 1.0,
+    arm_chutes_max_speed_ms: float | None = None,
 ) -> None:
-    """Collect science, arm stock/OOPS parachutes at safe speed, optionally deploy legs under chutes, and wait for touchdown."""
+    """Fly optional closed-loop Trajectories reentry guidance, arm chutes safely, deploy legs, and wait for touchdown."""
     ctx.require_flight(require_mechjeb=False)
 
     if collect_science:
@@ -956,6 +1249,53 @@ def reenter_and_land(
     rails_warp_floor_km = atmo_km + 2.0
     phys3_warp_floor_km = atmo_km * 0.68
 
+    guided_requested = target_lon is not None
+    eff_arm_alt_km = min(float(arm_chutes_alt_km), 5.0) if guided_requested else float(arm_chutes_alt_km)
+    eff_arm_speed_ms = (
+        (250.0 if guided_requested else 450.0)
+        if arm_chutes_max_speed_ms is None
+        else float(arm_chutes_max_speed_ms)
+    )
+
+    srf_ref = body.reference_frame
+    tr = getattr(getattr(ctx, "conn", None), "trajectories", None) if guided_requested else None
+    use_traj = bool(tr is not None and getattr(tr, "available", False) is True)
+    prev_always_update = False
+    guidance: ReentryGuidanceController | None = None
+
+    if use_traj:
+        try:
+            prev_always_update = bool(getattr(tr, "always_update", False))
+        except Exception:
+            prev_always_update = False
+        _configure_trajectories(
+            tr,
+            body,
+            float(target_lat),
+            float(target_lon),
+            srf_ref,
+            angles=_CAPSULE_DESCENT_ANGLES,
+        )
+        guidance = ReentryGuidanceController(
+            ReentryGuidanceConfig(
+                target_lat_deg=float(target_lat),
+                target_lon_deg=float(target_lon),
+                lift_sign=float(lift_sign),
+                propulsive_trim_max_dv_ms=max(0.0, float(propulsive_trim_max_dv_ms)),
+                chute_arm_alt_km=eff_arm_alt_km,
+                chute_arm_max_speed_ms=eff_arm_speed_ms,
+            )
+        )
+        log.info(
+            "Closed-loop Trajectories reentry guidance enabled: target (%+.2f, %+.2f), lift_sign %+.0f, trim cap %.0f m/s, chutes <= %.1f km (< %.0f m/s).",
+            target_lat,
+            target_lon,
+            float(lift_sign),
+            max(0.0, float(propulsive_trim_max_dv_ms)),
+            eff_arm_alt_km,
+            eff_arm_speed_ms,
+        )
+
     chutes_init = [c for c in ctx.vessel.parts.parachutes if not _is_chute_cut(c)]
     chutes_armed = bool(chutes_init) and all(c.armed or c.deployed for c in chutes_init)
     if chutes_armed:
@@ -969,13 +1309,30 @@ def reenter_and_land(
         deploy_legs_fn = deploy_landing_legs
         legs_deployed_fn = _are_legs_deployed
         legs_deployed = bool(legs_deployed_fn(ctx.vessel))
+
     last_arm_try = 0.0
     last_leg_try = 0.0
+    legs_deployed_at: float | None = None
     semi_seen_at: float | None = None
     full_seen_at: float | None = None
+    prev_semi_count = 0
+    prev_full_count = 0
     last_debug = 0.0
     last_info = 0.0
-    srf_ref = body.reference_frame
+    prev_t: float | None = None
+    prev_ut: float | None = None
+
+    last_mode: str | None = None
+    last_att_mode: str | None = None
+    last_hdg_sent: float | None = None
+    last_pitch_sent: float | None = None
+    smart_ass_used = False
+    airbrakes_on = False
+    trim_engines_on = False
+    engines_ever_activated = False
+    last_throttle = 0.0
+    last_cmd = None
+
     record_sample(ctx, "reentry", force=True, srf_frame=srf_ref)
 
     try:
@@ -989,14 +1346,214 @@ def reenter_and_land(
             spd = fl_body.speed
             vspd = fl_body.vertical_speed
             now = time.monotonic()
+            wall_dt_s = 0.25 if prev_t is None else max(0.05, min(2.0, now - prev_t))
+            prev_t = now
+            raw_ut = getattr(ctx.sc, "ut", None)
+            ut_now = float(raw_ut) if _is_finite_number(raw_ut) else None
+            ut_dt_s = max(0.0, ut_now - prev_ut) if (ut_now is not None and prev_ut is not None) else 0.0
+            prev_ut = ut_now
+            sim_dt_s = ut_dt_s if ut_dt_s > 0.0 else wall_dt_s
 
             record_sample(ctx, "reentry", srf_frame=srf_ref)
 
-            if not chutes_armed and alt_km <= arm_chutes_alt_km and spd < 450.0 and (now - last_arm_try) >= 2.0:
+            chutes = list(v.parts.parachutes)
+            active_chutes = [c for c in chutes if not _is_chute_cut(c)]
+            semi_chutes = [c for c in active_chutes if c.state == ctx.sc.ParachuteState.semi_deployed]
+            full_chutes = [c for c in active_chutes if c.state == ctx.sc.ParachuteState.deployed]
+            any_semi = bool(semi_chutes)
+            any_full = bool(full_chutes)
+            all_full = bool(active_chutes) and len(full_chutes) == len(active_chutes)
+            next_semi_deploy_alt = max(
+                (_deploy_altitude_m(c, body_name=body_name) for c in semi_chutes),
+                default=0.0,
+            )
+
+            # Closed-loop Trajectories reentry guidance (55 -> 6 km aero lift + airbrakes + 12 -> 8 km booster trim).
+            if guidance is not None and not any_semi and not any_full and sit not in ("landed", "splashed"):
+                raw_mach = getattr(fl_body, "mach", None)
+                mach = float(raw_mach) if _is_finite_number(raw_mach) else (spd / 320.0)
+                peak_skin = _peak_skin_temp_k(v)
+                has_link = _has_control_link(v)
+                sig_strength = _read_signal_strength(v)
+                raw_crew = getattr(v, "crew_count", 0)
+                crew_n = int(raw_crew) if _is_finite_number(raw_crew) else 0
+
+                live_imp = _query_live_surface_impact(tr, body, srf_ref) if alt_km <= 60.0 else None
+                imp_lat = live_imp[0] if live_imp is not None else None
+                imp_lon = live_imp[1] if live_imp is not None else None
+
+                # Integrate burned dV strictly against simulation UT delta (never wall-clock monotonic).
+                trim_dv_delta = 0.0
+                if guidance.trim_active and last_throttle > 0.0 and ut_dt_s > 0.0:
+                    raw_mass = getattr(v, "mass", None)
+                    raw_thrust = getattr(v, "thrust", None)
+                    raw_avail = getattr(v, "available_thrust", None)
+                    if _is_finite_number(raw_mass) and float(raw_mass) > 1.0:
+                        if _is_finite_number(raw_thrust) and float(raw_thrust) > 1.0:
+                            trim_dv_delta = (float(raw_thrust) / float(raw_mass)) * ut_dt_s
+                        elif _is_finite_number(raw_avail) and float(raw_avail) > 1.0:
+                            trim_dv_delta = (float(raw_avail) * last_throttle / float(raw_mass)) * ut_dt_s
+
+                check_eng = (
+                    guidance.config.propulsive_trim_max_dv_ms > 0.0
+                    and alt_km <= (guidance.config.propulsive_trim_max_alt_km + 0.5)
+                )
+                has_eng_fuel = _has_restartable_engines_and_fuel(v) if check_eng else False
+                # Verify retrograde alignment on EVERY trim-window tick (including tick 1 ignition).
+                aligned = _trim_attitude_aligned(v, srf_ref) if (check_eng or guidance.trim_active) else False
+
+                cmd = guidance.step(
+                    ReentryTelemetry(
+                        alt_km=alt_km,
+                        speed_ms=spd,
+                        mach=mach,
+                        max_skin_temp_k=peak_skin,
+                        impact_lat_deg=imp_lat,
+                        impact_lon_deg=imp_lon,
+                        has_control_link=has_link,
+                        signal_strength=sig_strength,
+                        crew_count=crew_n,
+                        has_engines_and_fuel=has_eng_fuel,
+                        dt_s=sim_dt_s,
+                        trim_dv_delta_ms=trim_dv_delta,
+                        attitude_aligned=aligned,
+                    )
+                )
+                last_cmd = cmd
+
+                if cmd.mode != last_mode:
+                    err_str = f"errE={cmd.err_east_deg:+.2f} deg" if cmd.err_east_deg is not None else "errE=n/a"
+                    log.info(
+                        "Reentry guidance -> %s (Alt %.1f km, %.0f m/s, M%.2f, Skin %.0f K, %s).",
+                        cmd.mode,
+                        alt_km,
+                        spd,
+                        mach,
+                        peak_skin,
+                        err_str,
+                    )
+                    if cmd.mode == "blackout_hold":
+                        record_event(ctx, "reentry", "Blackout SAS Hold", srf_frame=srf_ref)
+                    elif last_mode == "blackout_hold" and cmd.mode == "aero_guided":
+                        record_event(ctx, "reentry", "Aero Guidance Resumed", srf_frame=srf_ref)
+                    last_mode = cmd.mode
+
+                if cmd.shutdown_engines:
+                    _shutdown_trim_engines(v)
+                    trim_engines_on = False
+                    last_throttle = 0.0
+                    log.info(
+                        "Booster propulsive trim cutoff (dV %.1f m/s, Alt %.1f km, errE=%s).",
+                        cmd.trim_dv_used_ms,
+                        alt_km,
+                        f"{cmd.err_east_deg:+.2f} deg" if cmd.err_east_deg is not None else "n/a",
+                    )
+                    record_event(ctx, "reentry", "Propulsive Trim Complete", srf_frame=srf_ref)
+
+                if cmd.activate_engines and not trim_engines_on:
+                    warp.stop(ctx)
+                    _activate_trim_engines(v)
+                    trim_engines_on = True
+                    engines_ever_activated = True
+                    log.info(
+                        "Booster propulsive trim armed (Alt %.1f km, errE=%+.2f deg, cap %.0f m/s).",
+                        alt_km,
+                        cmd.err_east_deg if cmd.err_east_deg is not None else 0.0,
+                        guidance.config.propulsive_trim_max_dv_ms,
+                    )
+                    record_event(ctx, "reentry", "Propulsive Trim Start", srf_frame=srf_ref)
+
+                if cmd.attitude_mode == "sas_retrograde":
+                    if last_att_mode != "sas_retrograde":
+                        _engage_sas_retrograde(ctx)
+                        last_att_mode = "sas_retrograde"
+                        last_hdg_sent = None
+                        last_pitch_sent = None
+                elif cmd.attitude_mode == "smart_ass_retrograde":
+                    cmd_hdg, cmd_pitch = _compute_guided_surface_attitude(
+                        v,
+                        fl_body,
+                        srf_ref,
+                        cmd.pitch_offset_deg,
+                        cmd.yaw_offset_deg,
+                    )
+                    need_att = (
+                        last_att_mode != "smart_ass_retrograde"
+                        or last_hdg_sent is None
+                        or last_pitch_sent is None
+                        or abs(_wrap_deg(cmd_hdg - last_hdg_sent)) >= 0.25
+                        or abs(cmd_pitch - last_pitch_sent) >= 0.25
+                    )
+                    if need_att and _set_smart_ass_surface(ctx, cmd_hdg, cmd_pitch, 0.0):
+                        smart_ass_used = True
+                        last_att_mode = "smart_ass_retrograde"
+                        last_hdg_sent = cmd_hdg
+                        last_pitch_sent = cmd_pitch
+                elif cmd.attitude_mode == "off" and last_att_mode != "off":
+                    set_smart_ass(ctx, "off")
+                    v.control.sas = False
+                    last_att_mode = "off"
+                    last_hdg_sent = None
+                    last_pitch_sent = None
+
+                if cmd.mode == "propulsive_trim":
+                    v.control.throttle = float(cmd.throttle)
+                    last_throttle = float(cmd.throttle)
+                elif last_throttle > 0.0:
+                    v.control.throttle = 0.0
+                    last_throttle = 0.0
+
+                if airbrake_part and cmd.deploy_airbrakes != airbrakes_on:
+                    _set_reentry_airbrakes(v, cmd.deploy_airbrakes, part_name=airbrake_part)
+                    airbrakes_on = cmd.deploy_airbrakes
+                    log.info(
+                        "Reentry airbrakes %s (Alt %.1f km, M%.2f, Skin %.0f K, errE=%s).",
+                        "DEPLOYED" if airbrakes_on else "STOWED",
+                        alt_km,
+                        mach,
+                        peak_skin,
+                        f"{cmd.err_east_deg:+.2f} deg" if cmd.err_east_deg is not None else "n/a",
+                    )
+
+                phase_label = {
+                    "exo_coast": "Reentry (Exo Coast)",
+                    "aero_guided": f"Reentry (Aero {cmd.pitch_offset_deg:+.0f}°/{cmd.yaw_offset_deg:+.0f}°)",
+                    "blackout_hold": "Reentry (Blackout SAS)",
+                    "propulsive_trim": f"Reentry (Trim {cmd.throttle * 100.0:.0f}%)",
+                    "terminal_chute": "Reentry (Chute Gate)",
+                }.get(cmd.mode, "Reentry")
+                publish_guidance_status(
+                    phase_label,
+                    warp_ok=cmd.max_physics_warp > 0,
+                    warp_reason=cmd.mode,
+                    max_warp=cmd.max_physics_warp + 1,
+                )
+            elif (any_semi or any_full) and (smart_ass_used or airbrakes_on or trim_engines_on):
+                if trim_engines_on:
+                    _shutdown_trim_engines(v)
+                    trim_engines_on = False
+                    last_throttle = 0.0
+                if airbrakes_on and airbrake_part:
+                    _set_reentry_airbrakes(v, False, part_name=airbrake_part)
+                    airbrakes_on = False
+                if smart_ass_used:
+                    set_smart_ass(ctx, "off")
+                    v.control.sas = False
+                    smart_ass_used = False
+
+            if not chutes_armed and alt_km <= eff_arm_alt_km and spd < eff_arm_speed_ms and (now - last_arm_try) >= 2.0:
                 last_arm_try = now
                 warp.stop(ctx)
+                if trim_engines_on:
+                    _shutdown_trim_engines(v)
+                    trim_engines_on = False
+                    last_throttle = 0.0
+                if airbrakes_on and airbrake_part:
+                    _set_reentry_airbrakes(v, False, part_name=airbrake_part)
+                    airbrakes_on = False
                 log.info("Arming parachutes at %.1f km (%.0f m/s).", alt_km, spd)
                 set_smart_ass(ctx, "off")
+                smart_ass_used = False
                 v.control.sas = False
                 try:
                     v.control.rcs = False
@@ -1016,30 +1573,37 @@ def reenter_and_land(
                         alt_km,
                     )
 
-            chutes = list(v.parts.parachutes)
-            active_chutes = [c for c in chutes if not _is_chute_cut(c)]
-            any_semi = any(c.state == ctx.sc.ParachuteState.semi_deployed for c in active_chutes)
-            any_full = any(c.state == ctx.sc.ParachuteState.deployed for c in active_chutes)
-            max_deploy_alt = max(
-                (_deploy_altitude_m(c, body_name=body_name) for c in active_chutes),
-                default=1000.0,
-            )
-
-            if any_semi and semi_seen_at is None:
+            semi_count = len(semi_chutes)
+            if semi_count > prev_semi_count:
                 semi_seen_at = now
                 warp.stop(ctx)
-                log.info("Parachutes semi-deployed at %.0f m radar (%.0f m/s).", radar_m, spd)
+                log.info(
+                    "Parachutes semi-deployed (%d/%d) at %.0f m radar (%.0f m/s).",
+                    semi_count,
+                    len(active_chutes),
+                    radar_m,
+                    spd,
+                )
                 record_event(ctx, "reentry", "Chutes Semi-Deployed", srf_frame=srf_ref)
             elif not any_semi:
                 semi_seen_at = None
+            prev_semi_count = semi_count
 
-            if any_full and full_seen_at is None:
+            full_count = len(full_chutes)
+            if full_count > prev_full_count:
                 full_seen_at = now
                 warp.stop(ctx)
-                log.info("Parachutes fully deployed at %.0f m radar (%.0f m/s).", radar_m, spd)
+                log.info(
+                    "Parachutes fully deployed (%d/%d) at %.0f m radar (%.0f m/s).",
+                    full_count,
+                    len(active_chutes),
+                    radar_m,
+                    spd,
+                )
                 record_event(ctx, "reentry", "Chutes Deployed", srf_frame=srf_ref)
             elif not any_full:
                 full_seen_at = None
+            prev_full_count = full_count
 
             under_chutes_for_legs = (
                 ((any_full or (any_semi and radar_m <= 1500.0)) and spd < 100.0 and radar_m <= 2600.0)
@@ -1059,6 +1623,7 @@ def reenter_and_land(
                 changed = deploy_legs_fn(v, True)
                 if changed > 0 or legs_deployed_fn(v):
                     legs_deployed = True
+                    legs_deployed_at = now
                     record_event(ctx, "reentry", "Landing Legs Deployed", srf_frame=srf_ref)
 
             eta_ground = radar_m / max(0.5, -vspd) if vspd < -0.5 else 999.0
@@ -1072,24 +1637,32 @@ def reenter_and_land(
                 break
             elif alt_km > rails_warp_floor_km:
                 warp.hold(ctx, rails=2)
+            elif any_semi or any_full:
+                chute_pw = select_chute_physics_warp(
+                    any_semi=any_semi,
+                    all_full=all_full,
+                    vspd_ms=vspd,
+                    radar_m=radar_m,
+                    eta_ground_s=eta_ground,
+                    next_semi_deploy_alt_m=next_semi_deploy_alt,
+                    time_since_semi_s=(now - semi_seen_at) if semi_seen_at is not None else 999.0,
+                    time_since_full_s=(now - full_seen_at) if full_seen_at is not None else 999.0,
+                    legs_pending=bool(deploy_legs and not legs_deployed),
+                    time_since_legs_s=(now - legs_deployed_at) if legs_deployed_at is not None else 999.0,
+                )
+                if chute_pw > 0:
+                    warp.hold(ctx, physics=chute_pw)
+                else:
+                    warp.stop(ctx)
+            elif last_cmd is not None and last_cmd.mode != "exo_coast":
+                if last_cmd.max_physics_warp > 0:
+                    warp.hold(ctx, physics=last_cmd.max_physics_warp)
+                else:
+                    warp.stop(ctx)
             elif alt_km > phys3_warp_floor_km:
                 warp.hold(ctx, physics=3)
             elif spd > 600.0:
                 warp.hold(ctx, physics=1)
-            elif (
-                any_full
-                and -vspd < 15.0
-                and (now - (full_seen_at or now)) >= 4.0
-                and eta_ground > 6.5
-                and radar_m > 45.0
-            ):
-                warp.hold(ctx, physics=3)
-            elif (
-                (any_semi or (any_full and -vspd >= 15.0))
-                and (now - ((semi_seen_at if any_semi else full_seen_at) or now)) >= 3.0
-                and radar_m > (max_deploy_alt + 250.0)
-            ):
-                warp.hold(ctx, physics=2)
             else:
                 warp.stop(ctx)
 
@@ -1109,6 +1682,29 @@ def reenter_and_land(
                 log.info("Reentry: Alt %.2f km | Speed %.0f m/s | Vspd %+.1f m/s | %s", alt_km, spd, vspd, sit)
                 last_info = now
 
-            time.sleep(0.5)
+            sleep_s = (
+                0.25
+                if (last_cmd is not None and not any_semi and not any_full and last_cmd.mode in ("aero_guided", "propulsive_trim", "blackout_hold"))
+                else 0.5
+            )
+            time.sleep(sleep_s)
     finally:
         warp.stop(ctx)
+        if engines_ever_activated or trim_engines_on or last_throttle > 0.0:
+            try:
+                _shutdown_trim_engines(ctx.vessel)
+            except Exception:
+                pass
+        if airbrakes_on and airbrake_part:
+            try:
+                _set_reentry_airbrakes(ctx.vessel, False, part_name=airbrake_part)
+            except Exception:
+                pass
+        if smart_ass_used:
+            set_smart_ass(ctx, "off")
+        if use_traj:
+            try:
+                tr.always_update = prev_always_update
+            except Exception:
+                pass
+        clear_guidance_status()

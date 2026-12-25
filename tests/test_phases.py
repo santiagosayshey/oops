@@ -1323,7 +1323,15 @@ class TestPhaseOperations(unittest.TestCase):
         m_sas.assert_called_once_with(settle_s=4.0, retract_antennas=True)
         self.assertLess(order.index("control:command-25-1"), order.index("decouple:Decoupler.2:HeatShield2"))
         self.assertFalse(sm_eng.active)
-        m_land.assert_called_once_with(collect_science=False, arm_chutes_alt_km=15.0)
+        m_land.assert_called_once_with(
+            collect_science=False,
+            arm_chutes_alt_km=5.0,
+            target_lat=-0.05,
+            target_lon=-66.0,
+            airbrake_part=None,
+            propulsive_trim_max_dv_ms=0.0,
+            lift_sign=-1.0,
+        )
 
         # Orbital Pe >= 70 km aborts before reentry.
         craft_orb, _, _ = _make_craft(pe_m=90_000.0, parts=[pod])
@@ -1379,7 +1387,15 @@ class TestPhaseOperations(unittest.TestCase):
             ["control:probeStackSmall", "arm:parachuteSingle", "decouple:Decoupler.1:HeatShield1"],
         )
         self.assertFalse(a_eng.active)
-        m_a3_land.assert_called_once_with(collect_science=True, arm_chutes_alt_km=15.0)
+        m_a3_land.assert_called_once_with(
+            collect_science=True,
+            arm_chutes_alt_km=5.0,
+            target_lat=-0.05,
+            target_lon=None,
+            airbrake_part=None,
+            propulsive_trim_max_dv_ms=0.0,
+            lift_sign=-1.0,
+        )
         self.assertAlmostEqual(specs.ARES_3_DESCENT.wet_mass_t, 5.795, places=3)
         self.assertAlmostEqual(specs.ARES_3_ASCENT.wet_mass_t, 2.702, places=3)
         assert specs.ARES_3_ASCENT.lander is not None
@@ -1406,7 +1422,15 @@ class TestPhaseOperations(unittest.TestCase):
             phases.reenter(craft, "Kerbin", actor=specs.M1_PAYLOAD_2_CAPSULE, drop=specs.M1_PAYLOAD_2_SM)
         m_arm.assert_called_once_with(part_name="oops-prs-inline-125")
         self.assertEqual(order, ["arm:oops-prs-inline-125", "decouple"])
-        m_land.assert_called_once_with(collect_science=False, arm_chutes_alt_km=15.0)
+        m_land.assert_called_once_with(
+            collect_science=False,
+            arm_chutes_alt_km=5.0,
+            target_lat=-0.05,
+            target_lon=None,
+            airbrake_part=None,
+            propulsive_trim_max_dv_ms=0.0,
+            lift_sign=-1.0,
+        )
 
     def test_separate_and_handover_revalidating_loops(self) -> None:
         s2_marker = _make_part("nflv-drone-core-5-1")
@@ -2341,7 +2365,7 @@ class TestVerifyContract(unittest.TestCase):
         self.assertEqual(m_inc.call_args_list[1].kwargs["at"], "eq_nearest_ad")
         m_deo.assert_called_once_with(
             pe_km=35.0,
-            target_lon=-74.2,
+            target_lon=-74.6,
             sm_sep_bias_deg=0.0,
             profile="capsule",
             daylight=True,
@@ -2484,7 +2508,45 @@ class TestVerifyContract(unittest.TestCase):
         m_stow.assert_called_once_with(retract_panels=True, retract_antennas=True, close_bays=True)
         self.assertEqual(m_sas.call_count, 2)
         m_warp.assert_called_once_with(75.0, falling=True)
-        m_land.assert_called_once_with(collect_science=False, arm_chutes_alt_km=15.0, deploy_legs=True)
+        m_land.assert_called_once_with(
+            collect_science=False,
+            arm_chutes_alt_km=5.0,
+            deploy_legs=True,
+            target_lat=-0.05,
+            target_lon=-74.6,
+            airbrake_part="airbrake1",
+            propulsive_trim_max_dv_ms=50.0,
+            lift_sign=1.0,
+        )
+
+        # Kronos 2 S2 also wires propulsive_trim_max_dv_ms=50.0 and target_lon=-74.6.
+        k2_core = _make_part("restock-drone-core-375-1")
+        k2_alr = _make_part("oops-alr-375")
+        k2_tank = _make_part("Size3SmallTank")
+        k2_eng = _make_engine("liquidEngine2-2.v2", parent_name="EnginePlate3", active=True)
+        craft_k2, _, _ = _make_craft(
+            pe_m=35_000.0,
+            ap_m=150_000.0,
+            parts=[k2_core, k2_alr, k2_tank],
+            engines=[k2_eng],
+        )
+        with (
+            patch.object(craft_k2, "stow_payload"),
+            patch.object(craft_k2, "lock_sas_retrograde"),
+            patch.object(craft_k2, "warp_to_altitude"),
+            patch.object(craft_k2, "reenter_and_land", return_value=Ok("landed")) as m_k2_land,
+        ):
+            phases.reenter(craft_k2, "Kerbin", actor=specs.KRONOS_2_S2)
+        m_k2_land.assert_called_once_with(
+            collect_science=False,
+            arm_chutes_alt_km=5.0,
+            deploy_legs=True,
+            target_lat=-0.05,
+            target_lon=-74.6,
+            airbrake_part="airbrake1",
+            propulsive_trim_max_dv_ms=50.0,
+            lift_sign=1.0,
+        )
 
         # Reenter aborts if still orbital or if Olympus M03+M02 is attached.
         craft_orb_re, _, _ = _make_craft(pe_m=150_000.0, parts=[s2_core, s2_mount, s2_alr])

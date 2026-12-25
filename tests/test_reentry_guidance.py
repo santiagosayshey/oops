@@ -1,0 +1,574 @@
+"""Unit tests and flight-log replays for `fsw/reentry_guidance.py`."""
+
+from __future__ import annotations
+
+import math
+import unittest
+
+from fsw.booster import compute_tail_first_aero_direction
+from fsw.reentry_guidance import (
+    ReentryGuidanceConfig,
+    ReentryGuidanceController,
+    ReentryTelemetry,
+    compute_aero_offsets,
+    filter_impact_error,
+    retrograde_surface_attitude,
+    select_chute_physics_warp,
+    should_deploy_airbrakes,
+)
+
+
+class TestReentryGuidancePrimitives(unittest.TestCase):
+    def test_filter_impact_error_smoothing_and_longitude_wraparound(self) -> None:
+        # First sample initializes directly to raw error.
+        e0, n0 = filter_impact_error(None, None, -0.05, -73.6, -0.05, -74.6, alpha=0.25)
+        self.assertAlmostEqual(e0, 1.0, places=6)
+        self.assertAlmostEqual(n0, 0.0, places=6)
+
+        # Second sample smooths by alpha = 0.25.
+        e1, n1 = filter_impact_error(e0, n0, 0.35, -72.6, -0.05, -74.6, alpha=0.25)
+        self.assertAlmostEqual(e1, 1.25, places=6)
+        self.assertAlmostEqual(n1, 0.10, places=6)
+
+        # Antimeridian wraparound (+179.9 deg vs target -179.9 deg = -0.2 deg west).
+        ew0, _ = filter_impact_error(None, None, 0.0, 179.9, 0.0, -179.9, alpha=0.25)
+        self.assertAlmostEqual(ew0, -0.2, places=6)
+        # Moving across 180 deg to -179.7 deg (+0.2 deg east) smooths smoothly across 0, not +-360.
+        ew1, _ = filter_impact_error(ew0, 0.0, 0.0, -179.7, 0.0, -179.9, alpha=0.25)
+        self.assertAlmostEqual(ew1, -0.1, places=6)
+
+    def test_compute_aero_offsets_signs_deadband_and_3d_cone_clamp(self) -> None:
+        # Overshoot east (+0.5 deg) -> positive nose-up pitch (shortens range).
+        p_over, y_zero = compute_aero_offsets(0.5, 0.0)
+        self.assertGreater(p_over, 0.0)
+        self.assertEqual(y_zero, 0.0)
+
+        # Undershoot west (-0.5 deg) -> negative nose-down pitch (extends range).
+        p_under, _ = compute_aero_offsets(-0.5, 0.0)
+        self.assertLess(p_under, 0.0)
+        self.assertAlmostEqual(p_over, -p_under, places=6)
+
+        # North/south crossrange signs match symmetry.
+        _, y_north = compute_aero_offsets(0.0, 0.4)
+        _, y_south = compute_aero_offsets(0.0, -0.4)
+        self.assertGreater(y_north, 0.0)
+        self.assertLess(y_south, 0.0)
+
+        # Large combined pitch + yaw clamps 3D cone angle hypot(pitch, yaw) <= 15.0 deg.
+        p_max, y_max = compute_aero_offsets(3.0, 3.0, max_offset_deg=15.0)
+        self.assertLessEqual(math.hypot(p_max, y_max), 15.0 + 1e-6)
+        self.assertAlmostEqual(math.hypot(p_max, y_max), 15.0, places=5)
+        self.assertAlmostEqual(p_max, y_max, places=5)
+
+        # Deadband suppresses tiny jitter.
+        self.assertEqual(compute_aero_offsets(0.015, -0.01, deadband_deg=0.02), (0.0, 0.0))
+
+        # Untargeted interplanetary direct return (> 30 deg away) holds pure 0 deg ballistic retrograde.
+        self.assertEqual(compute_aero_offsets(120.0, 2.0, max_guidance_err_deg=30.0), (0.0, 0.0))
+
+    def test_booster_vs_capsule_lift_sign_and_surface_attitude_match_booster_ground_truth(self) -> None:
+        # Equator at 0E (+X=Up, +Y=North, +Z=East); descending eastward (v_up=-300, v_east=+400 -> retro hdg 270, pitch +36.87 deg,
+        # cleanly above compute_tail_first_aero_direction's 0.35 (20.5 deg) vertical floor).
+        r_bf = (620_000.0, 0.0, 0.0)
+        v_bf = (-300.0, 0.0, 400.0)
+        base_hdg, base_pitch = retrograde_surface_attitude(r_bf, v_bf, 0.0, 0.0)
+        self.assertAlmostEqual(base_hdg, 270.0, places=4)
+        self.assertAlmostEqual(base_pitch, math.degrees(math.atan2(300.0, 400.0)), places=4)
+
+        def _dir_to_hdg_pitch(d: tuple[float, float, float]) -> tuple[float, float]:
+            pitch = math.degrees(math.atan2(d[0], math.hypot(d[1], d[2])))
+            hdg = math.degrees(math.atan2(d[2], d[1])) % 360.0
+            return (hdg, pitch)
+
+        # Cross-check all 4 error quadrants for booster (lift_sign=+1.0) directly against fsw.booster.compute_tail_first_aero_direction.
+        r_pad = (600_000.0, 0.0, 0.0)
+        cases = [
+            # (err_east, err_north, r_imp_bf, pitch_cmp, hdg_cmp)
+            (+0.5, 0.0, (600_000.0, 0.0, +500.0), "higher", "same"),   # East overshoot -> pitch UP
+            (-0.5, 0.0, (600_000.0, 0.0, -500.0), "lower", "same"),    # West undershoot -> pitch DOWN
+            (0.0, +0.5, (600_000.0, +500.0, 0.0), "same", "north"),    # North error -> heading toward North (> 270)
+            (0.0, -0.5, (600_000.0, -500.0, 0.0), "same", "south"),    # South error -> heading toward South (< 270)
+        ]
+        for err_e, err_n, r_imp, p_cmp, h_cmp in cases:
+            # Booster ground truth from fsw/booster.py
+            gt_dir = compute_tail_first_aero_direction(r_bf, v_bf, r_pad, r_imp, max_aoa_deg=12.0)
+            gt_hdg, gt_pitch = _dir_to_hdg_pitch(gt_dir)
+
+            # Booster guidance (lift_sign=+1.0)
+            bp, by = compute_aero_offsets(err_e, err_n, lift_sign=+1.0)
+            b_hdg, b_pitch = retrograde_surface_attitude(r_bf, v_bf, bp, by)
+
+            # Capsule guidance (lift_sign=-1.0): exact opposite pitch/yaw deflections
+            cp, cy = compute_aero_offsets(err_e, err_n, lift_sign=-1.0)
+            c_hdg, c_pitch = retrograde_surface_attitude(r_bf, v_bf, cp, cy)
+            self.assertAlmostEqual(cp, -bp, places=6)
+            self.assertAlmostEqual(cy, -by, places=6)
+
+            if p_cmp == "higher":
+                self.assertGreater(gt_pitch, base_pitch)
+                self.assertGreater(b_pitch, base_pitch)
+                self.assertLess(c_pitch, base_pitch)
+            elif p_cmp == "lower":
+                self.assertLess(gt_pitch, base_pitch)
+                self.assertLess(b_pitch, base_pitch)
+                self.assertGreater(c_pitch, base_pitch)
+            if h_cmp == "north":
+                self.assertGreater(gt_hdg, base_hdg)
+                self.assertGreater(b_hdg, base_hdg)
+                self.assertLess(c_hdg, base_hdg)
+            elif h_cmp == "south":
+                self.assertLess(gt_hdg, base_hdg)
+                self.assertLess(b_hdg, base_hdg)
+                self.assertGreater(c_hdg, base_hdg)
+
+    def test_should_deploy_airbrakes_thermal_mach_and_undershoot_gates(self) -> None:
+        # Nominal overshoot below Mach 2.0 & skin < 1050 K -> deploy.
+        self.assertTrue(should_deploy_airbrakes(0.10, mach=1.5, max_skin_temp_k=850.0))
+
+        # Below 0.05 deg threshold when currently stowed -> stay stowed.
+        self.assertFalse(should_deploy_airbrakes(0.04, mach=1.5, max_skin_temp_k=850.0, currently_deployed=False))
+        # Hysteresis holds deployed between 0.0 and 0.05 deg, then stows at <= 0.0 deg.
+        self.assertTrue(should_deploy_airbrakes(0.03, mach=1.5, max_skin_temp_k=850.0, currently_deployed=True))
+        self.assertFalse(should_deploy_airbrakes(0.0, mach=1.5, max_skin_temp_k=850.0, currently_deployed=True))
+        self.assertFalse(should_deploy_airbrakes(-0.15, mach=1.5, max_skin_temp_k=850.0, currently_deployed=True))
+
+        # Above Mach 2.0 gate -> stow even with big overshoot.
+        self.assertFalse(should_deploy_airbrakes(1.5, mach=2.0, max_skin_temp_k=700.0, currently_deployed=True))
+        self.assertFalse(should_deploy_airbrakes(1.5, mach=2.5, max_skin_temp_k=700.0, currently_deployed=False))
+
+        # Above 1050 K skin temp gate -> stow even subsonic.
+        self.assertFalse(should_deploy_airbrakes(1.5, mach=1.2, max_skin_temp_k=1050.0, currently_deployed=True))
+        self.assertFalse(should_deploy_airbrakes(1.5, mach=1.2, max_skin_temp_k=1120.0, currently_deployed=False))
+
+        # Missing Trajectories error -> safe stow.
+        self.assertFalse(should_deploy_airbrakes(None, mach=1.2, max_skin_temp_k=500.0, currently_deployed=True))
+
+    def test_select_chute_physics_warp_fixes_mixed_drogue_main_and_touchdown_drop(self) -> None:
+        # Mixed drogue deployed + main semi-deployed (Kronos 2 F6 bug): NEVER 4x!
+        # High above main deploy alt (500 m + 250 m = 750 m): safe 3x (physics=2), not stalled at 1x (Titan 2 F1 bug).
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=True,
+                all_full=False,
+                vspd_ms=-13.0,
+                radar_m=1050.0,
+                eta_ground_s=80.0,
+                next_semi_deploy_alt_m=500.0,
+                time_since_semi_s=20.0,
+                time_since_full_s=5.0,
+                legs_pending=False,
+            ),
+            2,
+        )
+        # Approaching main opening (radar <= 500 + 250 = 750 m): drops to 1x (physics=0) BEFORE opening!
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=True,
+                all_full=False,
+                vspd_ms=-13.0,
+                radar_m=720.0,
+                eta_ground_s=55.0,
+                next_semi_deploy_alt_m=500.0,
+                time_since_semi_s=30.0,
+                time_since_full_s=15.0,
+                legs_pending=False,
+            ),
+            0,
+        )
+        # All chutes fully deployed, settled >= 4 s, > 150 m radar & > 15 s ETA -> safe 4x (physics=3).
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=False,
+                all_full=True,
+                vspd_ms=-5.5,
+                radar_m=320.0,
+                eta_ground_s=58.0,
+                next_semi_deploy_alt_m=0.0,
+                time_since_semi_s=999.0,
+                time_since_full_s=6.0,
+                legs_pending=False,
+            ),
+            3,
+        )
+        # Below 150 m radar -> drops cleanly to 1x before touchdown.
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=False,
+                all_full=True,
+                vspd_ms=-5.2,
+                radar_m=140.0,
+                eta_ground_s=27.0,
+                next_semi_deploy_alt_m=0.0,
+                time_since_semi_s=999.0,
+                time_since_full_s=20.0,
+                legs_pending=False,
+            ),
+            0,
+        )
+        # Legs pending below 1800 m -> drops cleanly to 1x for leg deployment.
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=True,
+                all_full=False,
+                vspd_ms=-15.0,
+                radar_m=1650.0,
+                eta_ground_s=110.0,
+                next_semi_deploy_alt_m=500.0,
+                time_since_semi_s=15.0,
+                time_since_full_s=999.0,
+                legs_pending=True,
+            ),
+            0,
+        )
+        # Within 3 s after leg deploy -> holds 1x while legs finish animating.
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=False,
+                all_full=True,
+                vspd_ms=-6.0,
+                radar_m=900.0,
+                eta_ground_s=150.0,
+                next_semi_deploy_alt_m=0.0,
+                time_since_semi_s=999.0,
+                time_since_full_s=10.0,
+                legs_pending=False,
+                time_since_legs_s=1.5,
+            ),
+            0,
+        )
+
+
+class TestReentryGuidanceStateMachine(unittest.TestCase):
+    def test_blackout_prearm_on_signal_and_thermal_hold_and_recovery(self) -> None:
+        ctrl = ReentryGuidanceController(
+            ReentryGuidanceConfig(target_lat_deg=-0.05, target_lon_deg=-74.6, max_slew_deg_per_s=100.0)
+        )
+        # Active aero guidance at 52 km with full signal (ref_signal=0.95) and low skin temp.
+        cmd_pre = ctrl.step(
+            ReentryTelemetry(
+                alt_km=52.0, speed_ms=2150.0, mach=6.5, max_skin_temp_k=650.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-73.6, has_control_link=True, signal_strength=0.95, crew_count=0,
+            )
+        )
+        self.assertEqual(cmd_pre.mode, "aero_guided")
+        self.assertEqual(cmd_pre.attitude_mode, "smart_ass_retrograde")
+        self.assertGreater(cmd_pre.pitch_offset_deg, 10.0)
+
+        # Signal drops below 0.5 * ref_signal (0.40 < 0.475) WHILE link is STILL alive -> pre-arms SAS Retrograde!
+        cmd_sig = ctrl.step(
+            ReentryTelemetry(
+                alt_km=46.0, speed_ms=2120.0, mach=6.4, max_skin_temp_k=850.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-73.6, has_control_link=True, signal_strength=0.40, crew_count=0,
+            )
+        )
+        self.assertEqual(cmd_sig.mode, "blackout_hold")
+        self.assertEqual(cmd_sig.attitude_mode, "sas_retrograde")
+        self.assertEqual(cmd_sig.pitch_offset_deg, 0.0)
+        self.assertEqual(cmd_sig.yaw_offset_deg, 0.0)
+        self.assertFalse(cmd_sig.deploy_airbrakes)
+        self.assertEqual(cmd_sig.max_physics_warp, 0)
+
+        # Link restored at 28 km, but skin still hot (950 K >= 900 K) -> holds blackout_hold until thermally clear.
+        cmd_hot = ctrl.step(
+            ReentryTelemetry(
+                alt_km=28.0, speed_ms=1600.0, mach=5.0, max_skin_temp_k=950.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-73.8, has_control_link=True, signal_strength=0.90, crew_count=0,
+            )
+        )
+        self.assertEqual(cmd_hot.mode, "blackout_hold")
+        self.assertEqual(cmd_hot.attitude_mode, "sas_retrograde")
+
+        # Skin cooled below 900 K (820 K) and signal restored -> cleanly resumes closed-loop aero steering.
+        cmd_res = ctrl.step(
+            ReentryTelemetry(
+                alt_km=24.0, speed_ms=1450.0, mach=4.5, max_skin_temp_k=820.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-73.8, has_control_link=True, signal_strength=0.92, crew_count=0,
+            )
+        )
+        self.assertEqual(cmd_res.mode, "aero_guided")
+        self.assertEqual(cmd_res.attitude_mode, "smart_ass_retrograde")
+        self.assertGreater(cmd_res.pitch_offset_deg, 0.0)
+
+        # Thermal pre-arm trigger: skin >= 1100 K below 50 km while link & signal are still healthy.
+        ctrl_th = ReentryGuidanceController(
+            ReentryGuidanceConfig(target_lat_deg=-0.05, target_lon_deg=-74.6, max_slew_deg_per_s=100.0)
+        )
+        cmd_th = ctrl_th.step(
+            ReentryTelemetry(
+                alt_km=44.0, speed_ms=2100.0, mach=6.3, max_skin_temp_k=1120.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-73.6, has_control_link=True, signal_strength=0.95, crew_count=0,
+            )
+        )
+        self.assertEqual(cmd_th.mode, "blackout_hold")
+        self.assertEqual(cmd_th.attitude_mode, "sas_retrograde")
+
+        # Untargeted direct return (err > 30 deg) keeps stock SAS Retrograde without disarming SAS at 55 km.
+        ctrl_dir = ReentryGuidanceController(
+            ReentryGuidanceConfig(target_lat_deg=-0.05, target_lon_deg=-66.0)
+        )
+        cmd_dir = ctrl_dir.step(
+            ReentryTelemetry(
+                alt_km=50.0, speed_ms=2500.0, mach=7.5, max_skin_temp_k=700.0,
+                impact_lat_deg=0.0, impact_lon_deg=45.0, has_control_link=True, crew_count=0,
+            )
+        )
+        self.assertEqual(cmd_dir.attitude_mode, "sas_retrograde")
+        self.assertEqual(cmd_dir.pitch_offset_deg, 0.0)
+
+        # Crewed capsule keeps closed-loop aero steering even if CommNet link drops.
+        ctrl_crew = ReentryGuidanceController(
+            ReentryGuidanceConfig(target_lat_deg=-0.05, target_lon_deg=-66.0, lift_sign=-1.0, max_slew_deg_per_s=100.0)
+        )
+        cmd_crew = ctrl_crew.step(
+            ReentryTelemetry(
+                alt_km=38.0, speed_ms=2000.0, mach=6.0, max_skin_temp_k=1200.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-65.2, has_control_link=False, crew_count=3,
+            )
+        )
+        self.assertEqual(cmd_crew.mode, "aero_guided")
+        self.assertLess(cmd_crew.pitch_offset_deg, 0.0)
+
+    def test_booster_propulsive_trim_overshoot_only_dv_cap_alignment_and_capsule_skip(self) -> None:
+        # 1. Booster overshoot trim starts > +0.20 deg, gates throttle on alignment, burns retrograde, cuts off < +0.10 deg.
+        cfg = ReentryGuidanceConfig(
+            target_lat_deg=-0.05, target_lon_deg=-74.6, filter_alpha=1.0, propulsive_trim_max_dv_ms=50.0
+        )
+        ctrl = ReentryGuidanceController(cfg)
+        c0 = ctrl.step(
+            ReentryTelemetry(
+                alt_km=11.2, speed_ms=370.0, mach=1.15, max_skin_temp_k=460.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-74.15, has_engines_and_fuel=True, attitude_aligned=False,
+            )
+        )
+        self.assertEqual(c0.mode, "propulsive_trim")
+        self.assertEqual(c0.attitude_mode, "smart_ass_retrograde")
+        self.assertEqual(c0.throttle, 0.0)
+
+        c1 = ctrl.step(
+            ReentryTelemetry(
+                alt_km=11.0, speed_ms=360.0, mach=1.1, max_skin_temp_k=450.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-74.15, has_engines_and_fuel=True, attitude_aligned=True,
+            )
+        )
+        self.assertEqual(c1.mode, "propulsive_trim")
+        self.assertEqual(c1.attitude_mode, "smart_ass_retrograde")
+        self.assertTrue(c1.activate_engines)
+        self.assertGreater(c1.throttle, 0.2)
+        self.assertEqual(c1.max_physics_warp, 0)
+
+        # Error drops to +0.08 deg (< 0.10 deg cutoff) -> cuts throttle and shuts down engines.
+        c2 = ctrl.step(
+            ReentryTelemetry(
+                alt_km=10.2, speed_ms=300.0, mach=0.95, max_skin_temp_k=420.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-74.52, has_engines_and_fuel=True, trim_dv_delta_ms=18.0,
+            )
+        )
+        self.assertNotEqual(c2.mode, "propulsive_trim")
+        self.assertEqual(c2.throttle, 0.0)
+        self.assertTrue(c2.shutdown_engines)
+        self.assertAlmostEqual(c2.trim_dv_used_ms, 18.0, places=4)
+
+        # 2. 50 m/s dV cap halts trim burn even if error remains > +0.20 deg.
+        ctrl_cap = ReentryGuidanceController(cfg)
+        ctrl_cap.step(
+            ReentryTelemetry(
+                alt_km=11.5, speed_ms=400.0, mach=1.3, max_skin_temp_k=480.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-73.5, has_engines_and_fuel=True,
+            )
+        )
+        c_cap = ctrl_cap.step(
+            ReentryTelemetry(
+                alt_km=10.5, speed_ms=340.0, mach=1.1, max_skin_temp_k=460.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-73.8, has_engines_and_fuel=True, trim_dv_delta_ms=52.0,
+            )
+        )
+        self.assertNotEqual(c_cap.mode, "propulsive_trim")
+        self.assertEqual(c_cap.throttle, 0.0)
+        self.assertTrue(c_cap.shutdown_engines)
+        # Never re-triggers on next tick even at 9.5 km with residual error.
+        c_after = ctrl_cap.step(
+            ReentryTelemetry(
+                alt_km=9.5, speed_ms=290.0, mach=0.9, max_skin_temp_k=420.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-73.8, has_engines_and_fuel=True,
+            )
+        )
+        self.assertEqual(c_after.mode, "aero_guided")
+        self.assertEqual(c_after.throttle, 0.0)
+
+        # 3. Undershoot (-0.40 deg) NEVER triggers propulsive trim or flips nose-first — stays in aero_guided with 0 throttle.
+        ctrl_u = ReentryGuidanceController(cfg)
+        cu = ctrl_u.step(
+            ReentryTelemetry(
+                alt_km=10.8, speed_ms=330.0, mach=1.0, max_skin_temp_k=430.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-75.0, has_engines_and_fuel=True, attitude_aligned=True,
+            )
+        )
+        self.assertEqual(cu.mode, "aero_guided")
+        self.assertEqual(cu.attitude_mode, "smart_ass_retrograde")
+        self.assertFalse(cu.activate_engines)
+        self.assertFalse(cu.deploy_airbrakes)
+        self.assertEqual(cu.throttle, 0.0)
+        self.assertLess(cu.pitch_offset_deg, 0.0)
+
+        # 4. Capsule (propulsive_trim_max_dv_ms = 0.0) NEVER enters propulsive trim.
+        ctrl_cap0 = ReentryGuidanceController(
+            ReentryGuidanceConfig(
+                target_lat_deg=-0.05, target_lon_deg=-66.0, filter_alpha=1.0, lift_sign=-1.0, propulsive_trim_max_dv_ms=0.0
+            )
+        )
+        cc = ctrl_cap0.step(
+            ReentryTelemetry(
+                alt_km=10.5, speed_ms=320.0, mach=1.0, max_skin_temp_k=430.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-64.5, has_engines_and_fuel=True,
+            )
+        )
+        self.assertEqual(cc.mode, "aero_guided")
+        self.assertEqual(cc.throttle, 0.0)
+        self.assertFalse(cc.activate_engines)
+
+    def test_kronos2_f6_and_titan2_f1_closed_loop_replay_curves(self) -> None:
+        def _run_replay(
+            init_err_east_deg: float,
+            *,
+            aero_authority_deg_per_s_at_15deg: float,
+            airbrake_authority_deg_per_s: float,
+            trim_authority_deg_per_ms: float,
+        ) -> dict:
+            cfg = ReentryGuidanceConfig(
+                target_lat_deg=-0.05,
+                target_lon_deg=-74.6,
+                propulsive_trim_max_dv_ms=50.0,
+                chute_arm_alt_km=4.8,
+                chute_arm_max_speed_ms=250.0,
+            )
+            ctrl = ReentryGuidanceController(cfg)
+            err_east = init_err_east_deg
+            err_north = 0.09
+            dt = 0.5
+            alt_km = 62.0
+            seen_modes: list[str] = []
+            max_cone = 0.0
+            airbrakes_used = False
+            trim_used = False
+            engines_shutdown_alt_km: float | None = None
+            chute_arm_alt_km: float | None = None
+
+            # Simulate descent from 62 km down to 4.2 km (matches Kronos 2 F6 / Titan 2 F1 speed-alt profile).
+            for _ in range(1200):
+                # Approximate Kerbin speed/Mach/skin profile vs altitude.
+                if alt_km > 35.0:
+                    spd = 2180.0 - (62.0 - alt_km) * 5.0
+                    vspd = -140.0
+                elif alt_km > 15.0:
+                    spd = 2045.0 - (35.0 - alt_km) * 65.0
+                    vspd = -230.0
+                elif alt_km > 8.0:
+                    spd = 745.0 - (15.0 - alt_km) * 68.0
+                    vspd = -210.0
+                else:
+                    spd = max(210.0, 269.0 - (8.0 - alt_km) * 14.0)
+                    vspd = -215.0
+
+                mach = spd / 315.0
+                peak_skin = 320.0 + (1150.0 if 26.0 <= alt_km <= 42.0 else (450.0 if alt_km > 15.0 else 160.0))
+                has_link = not (26.0 <= alt_km <= 44.0)
+                trim_dv_step = 0.0
+                if ctrl.trim_active:
+                    trim_dv_step = 4.0 * dt  # ~8 m/s^2 trim decel
+
+                cmd = ctrl.step(
+                    ReentryTelemetry(
+                        alt_km=alt_km,
+                        speed_ms=spd,
+                        mach=mach,
+                        max_skin_temp_k=peak_skin,
+                        impact_lat_deg=cfg.target_lat_deg + err_north,
+                        impact_lon_deg=cfg.target_lon_deg + err_east,
+                        has_control_link=has_link,
+                        crew_count=0,
+                        has_engines_and_fuel=True,
+                        dt_s=dt,
+                        trim_dv_delta_ms=trim_dv_step,
+                    )
+                )
+                if not seen_modes or seen_modes[-1] != cmd.mode:
+                    seen_modes.append(cmd.mode)
+
+                cone = math.hypot(cmd.pitch_offset_deg, cmd.yaw_offset_deg)
+                max_cone = max(max_cone, cone)
+                self.assertLessEqual(cone, 15.0 + 1e-6)
+                if cmd.deploy_airbrakes:
+                    self.assertLess(mach, 2.0)
+                    self.assertLess(peak_skin, 1050.0)
+                    airbrakes_used = True
+
+                # Apply simplified closed-loop aerodynamic + airbrake + propulsive range response.
+                if cmd.mode == "aero_guided" and 8.0 <= alt_km <= 50.0:
+                    density_w = max(0.15, min(1.0, math.exp(-(alt_km - 18.0) / 14.0)))
+                    err_east -= aero_authority_deg_per_s_at_15deg * (cmd.pitch_offset_deg / 15.0) * density_w * dt
+                    err_north -= 0.5 * aero_authority_deg_per_s_at_15deg * (cmd.yaw_offset_deg / 15.0) * density_w * dt
+                if cmd.deploy_airbrakes:
+                    err_east -= airbrake_authority_deg_per_s * dt
+                if cmd.mode == "propulsive_trim":
+                    trim_used = True
+                    sign = 1.0 if cmd.attitude_mode == "smart_ass_retrograde" else -1.0
+                    err_east -= sign * trim_authority_deg_per_ms * (cmd.throttle * 4.0 * dt)
+                if cmd.shutdown_engines:
+                    engines_shutdown_alt_km = alt_km
+                if cmd.arm_chutes:
+                    chute_arm_alt_km = alt_km
+                    break
+
+                alt_km += (vspd * dt) / 1000.0
+                if alt_km < 4.2:
+                    break
+
+            return {
+                "final_err_east_deg": err_east,
+                "final_err_north_deg": err_north,
+                "seen_modes": seen_modes,
+                "max_cone": max_cone,
+                "airbrakes_used": airbrakes_used,
+                "trim_used": trim_used,
+                "trim_dv_used_ms": ctrl.trim_dv_used_ms,
+                "engines_shutdown_alt_km": engines_shutdown_alt_km,
+                "chute_arm_alt_km": chute_arm_alt_km,
+            }
+
+        # Kronos 2 F6 replay (+1.0 deg E overshoot): converges cleanly onto KSC (< 0.10 deg), engines off before chute arm.
+        k2 = _run_replay(
+            1.0,
+            aero_authority_deg_per_s_at_15deg=0.004,
+            airbrake_authority_deg_per_s=0.010,
+            trim_authority_deg_per_ms=0.025,
+        )
+        self.assertIn("blackout_hold", k2["seen_modes"])
+        self.assertIn("aero_guided", k2["seen_modes"])
+        self.assertTrue(k2["airbrakes_used"])
+        self.assertTrue(k2["trim_used"])
+        self.assertLessEqual(k2["trim_dv_used_ms"], 50.0 + 4.0)
+        self.assertLess(abs(k2["final_err_east_deg"]), 0.12)
+        self.assertIsNotNone(k2["engines_shutdown_alt_km"])
+        self.assertIsNotNone(k2["chute_arm_alt_km"])
+        self.assertGreater(k2["engines_shutdown_alt_km"], k2["chute_arm_alt_km"])
+        self.assertLessEqual(k2["chute_arm_alt_km"], 4.8)
+
+        # Titan 2 F1 replay (+5.34 deg E overshoot): sustained 15 deg aero + airbrakes + 50 m/s trim slashes miss dramatically.
+        t2 = _run_replay(
+            5.34,
+            aero_authority_deg_per_s_at_15deg=0.040,
+            airbrake_authority_deg_per_s=0.025,
+            trim_authority_deg_per_ms=0.030,
+        )
+        self.assertIn("blackout_hold", t2["seen_modes"])
+        self.assertTrue(t2["airbrakes_used"])
+        self.assertTrue(t2["trim_used"])
+        self.assertLessEqual(t2["trim_dv_used_ms"], 52.0)
+        self.assertLess(abs(t2["final_err_east_deg"]), 0.25)
+        self.assertIsNotNone(t2["engines_shutdown_alt_km"])
+        self.assertIsNotNone(t2["chute_arm_alt_km"])
+        self.assertGreater(t2["engines_shutdown_alt_km"], t2["chute_arm_alt_km"])
+
+
+if __name__ == "__main__":
+    unittest.main()

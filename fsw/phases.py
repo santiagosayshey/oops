@@ -1906,6 +1906,11 @@ def reenter(
                 collect_science=False,
                 arm_chutes_alt_km=rec_spec.arm_chutes_alt_km,
                 deploy_legs=rec_spec.deploy_legs,
+                target_lat=-0.05,
+                target_lon=rec_spec.target_lon_deg,
+                airbrake_part=rec_spec.airbrake_part,
+                propulsive_trim_max_dv_ms=50.0,
+                lift_sign=1.0,
             ),
             f"{actor.name} booster reentry & landing ({bspec.name})",
         )
@@ -1957,6 +1962,11 @@ def reenter(
         craft.reenter_and_land(
             collect_science=reentry_spec.collect_science,
             arm_chutes_alt_km=reentry_spec.arm_chutes_alt_km,
+            target_lat=-0.05,
+            target_lon=reentry_spec.target_lon_deg,
+            airbrake_part=None,
+            propulsive_trim_max_dv_ms=0.0,
+            lift_sign=-1.0,
         ),
         f"{actor.name} reentry & landing ({bspec.name})",
     )
