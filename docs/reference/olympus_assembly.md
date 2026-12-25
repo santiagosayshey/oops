@@ -80,7 +80,7 @@ flowchart TD
 | **11** | **`M13 + M15`** *(DONE)* | Depot 4-Arm Hub + Pure `LH2` Arm (`-X`) | **`137.56 t`** (`33.09 t` dry) | `Titan 2` (`AE-FF4`, `26.3 m` stack) | `M13` Fore `G` -> `M12` Aft `G`; `M15` Root `G` -> `M13` `-X` `G` | Complete (`M13+M15` docked; `Titan 2` S2 recovered `+$92.7k`; enable `M15` ZBO) | `$152.7k` |
 | **12** | **`M14`** | Depot Arm `+Y` (`LFO`) | **`131.67 t`** (`17.07 t` dry) | `Titan 2` (`AE-FF4`, `13.7 m` solo) | `M14` Root `G` -> `M13` `+Y` `G` | `100%` wet (`108 t` LFO + `1,650 MP`), solo launch | `$152.7k` |
 | **13** | **`M16`** | Depot Arm `+X` (`LCH4/Ox`) | **`106.22 t`** (`12.24 t` dry) | `Titan 2` (`AE-FF4`, solo) | `M16` Root `G` -> `M13` `+X` `G` | `100%` wet solo launch (toggle ZBO off for phasing, back on post-dock) | `$152.7k` |
-| **14** | **`M17`** | Depot Arm `-Y` (`LH2/Ox`) | **`59.80 t`** (`12.23 t` dry) | `Titan 2` (`AE-FF4`, solo) | `M17` Root `G` -> `M13` `-Y` `G` | `100%` wet solo launch (`min_payload_t -> 60 t`, `3,080 m/s` S1 suborbital) — **17/17 Docked** | `$152.7k` |
+| **14** | **`M17`** | Depot Arm `-Y` (`LH2/Ox`) | **`59.80 t`** (`12.23 t` dry) | `Titan 2` (`AE-FF4`, solo) | `M17` Root `G` -> `M13` `-Y` `G` | `100%` wet solo launch (confirm launcher/S1 setup before F14) — **17/17 Docked** | `$152.7k` |
 
 ### Post-Assembly Commissioning (`Flight 13`)
 - **`Helios 1` / `Athena 3` (`~$3k–$15k`):** Bring initial crew (`3` Engineers + `4` Scientists + `2` Pilots, transferring/retiring `Hestia 1` crew):

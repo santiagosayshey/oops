@@ -8,7 +8,6 @@
 
 ## Up Next
 - Fix `fsw/reentry_guidance.py` & `fsw/reentry.py` via Stage 6 (drop `1,100 K` blackout guess -> real link/control flags only; stow panels/bays before `Trajectories` deorbit).
-- Lower `TITAN_2_S1.launch.min_payload_t` from `82` to `60 t` in `fsw/specs.py` for solo `M17` (`3,080 m/s` S1 suborbital).
 - Fly `Olympus` Flights 12–14 solo on `Titan 2` (`M14` LFO, `M16` Methalox `100%`, `M17` LH2/Ox `100%`) via `missions/olympus_titan/olympus_titan.py`.
 - Build and launch `3×` `Olympus CRV-6` lifeboats (`docs/blueprints/olympus_lifeboat.json`, `4` crew each = `12` crew) to staff `Olympus` and park redundant escape pods.
 - Stagger drogue-before-main chute arming in `fsw/reentry.py` before crewed `Athena 3` / `CRV-6` flights (avoid simultaneous `22 G` semi-deploy shock).
