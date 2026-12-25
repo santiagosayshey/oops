@@ -20,6 +20,7 @@ class BodySpec:
     surface_gravity: float = 0.0
     surface_pressure_atm: float = 0.0
     landable: bool = True
+    radius_m: float = 0.0
 
     @property
     def has_atmosphere(self) -> bool:
@@ -50,6 +51,7 @@ BODIES: dict[str, BodySpec] = {
         surface_gravity=9.80665,
         surface_pressure_atm=1.0,
         landable=True,
+        radius_m=600_000.0,
     ),
     "mun": BodySpec(
         name="Mun",
@@ -60,6 +62,7 @@ BODIES: dict[str, BodySpec] = {
         surface_gravity=1.63,
         surface_pressure_atm=0.0,
         landable=True,
+        radius_m=200_000.0,
     ),
     "minmus": BodySpec(
         name="Minmus",
@@ -70,6 +73,7 @@ BODIES: dict[str, BodySpec] = {
         surface_gravity=0.491,
         surface_pressure_atm=0.0,
         landable=True,
+        radius_m=60_000.0,
     ),
     "duna": BodySpec(
         name="Duna",
@@ -83,6 +87,7 @@ BODIES: dict[str, BodySpec] = {
         surface_gravity=2.94,
         surface_pressure_atm=0.067,
         landable=True,
+        radius_m=320_000.0,
     ),
     "ike": BodySpec(
         name="Ike",
@@ -93,6 +98,7 @@ BODIES: dict[str, BodySpec] = {
         surface_gravity=1.10,
         surface_pressure_atm=0.0,
         landable=True,
+        radius_m=130_000.0,
     ),
     "eve": BodySpec(
         name="Eve",
@@ -106,6 +112,7 @@ BODIES: dict[str, BodySpec] = {
         surface_gravity=16.7,
         surface_pressure_atm=5.0,
         landable=True,
+        radius_m=700_000.0,
     ),
     "gilly": BodySpec(
         name="Gilly",
@@ -116,6 +123,7 @@ BODIES: dict[str, BodySpec] = {
         surface_gravity=0.049,
         surface_pressure_atm=0.0,
         landable=True,
+        radius_m=13_000.0,
     ),
     "moho": BodySpec(
         name="Moho",
@@ -126,6 +134,7 @@ BODIES: dict[str, BodySpec] = {
         surface_gravity=2.70,
         surface_pressure_atm=0.0,
         landable=True,
+        radius_m=250_000.0,
     ),
     "dres": BodySpec(
         name="Dres",
@@ -136,6 +145,7 @@ BODIES: dict[str, BodySpec] = {
         surface_gravity=1.13,
         surface_pressure_atm=0.0,
         landable=True,
+        radius_m=138_000.0,
     ),
     "jool": BodySpec(
         name="Jool",
@@ -146,6 +156,7 @@ BODIES: dict[str, BodySpec] = {
         surface_gravity=7.85,
         surface_pressure_atm=15.0,
         landable=False,
+        radius_m=6_000_000.0,
     ),
     "laythe": BodySpec(
         name="Laythe",
@@ -159,6 +170,7 @@ BODIES: dict[str, BodySpec] = {
         surface_gravity=7.85,
         surface_pressure_atm=0.60,
         landable=True,
+        radius_m=500_000.0,
     ),
     "vall": BodySpec(
         name="Vall",
@@ -169,6 +181,7 @@ BODIES: dict[str, BodySpec] = {
         surface_gravity=2.31,
         surface_pressure_atm=0.0,
         landable=True,
+        radius_m=300_000.0,
     ),
     "tylo": BodySpec(
         name="Tylo",
@@ -179,6 +192,7 @@ BODIES: dict[str, BodySpec] = {
         surface_gravity=7.85,
         surface_pressure_atm=0.0,
         landable=True,
+        radius_m=600_000.0,
     ),
     "bop": BodySpec(
         name="Bop",
@@ -189,6 +203,7 @@ BODIES: dict[str, BodySpec] = {
         surface_gravity=0.589,
         surface_pressure_atm=0.0,
         landable=True,
+        radius_m=65_000.0,
     ),
     "pol": BodySpec(
         name="Pol",
@@ -199,6 +214,7 @@ BODIES: dict[str, BodySpec] = {
         surface_gravity=0.373,
         surface_pressure_atm=0.0,
         landable=True,
+        radius_m=44_000.0,
     ),
     "eeloo": BodySpec(
         name="Eeloo",
@@ -209,6 +225,7 @@ BODIES: dict[str, BodySpec] = {
         surface_gravity=1.69,
         surface_pressure_atm=0.0,
         landable=True,
+        radius_m=210_000.0,
     ),
 }
 

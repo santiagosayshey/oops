@@ -17,6 +17,15 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 try:
+    from fsw import bodies as _fsw_bodies
+except ImportError:
+    _bodies_s = importlib.util.spec_from_file_location("_fsw_bodies_standalone", ROOT / "fsw" / "bodies.py")
+    assert _bodies_s is not None and _bodies_s.loader is not None
+    _fsw_bodies = importlib.util.module_from_spec(_bodies_s)
+    sys.modules["_fsw_bodies_standalone"] = _fsw_bodies
+    _bodies_s.loader.exec_module(_fsw_bodies)
+
+try:
     from fsw import specs as _fsw_specs
 except ImportError:
     _specs_s = importlib.util.spec_from_file_location("_fsw_specs_standalone", ROOT / "fsw" / "specs.py")
@@ -43,6 +52,11 @@ _FLEET_PART_IGNORE_MARKER = "lint: ignore fleet-part"
 _REENTRY_OVERRIDE_IGNORE_MARKER = "lint: ignore reentry-override"
 _S1_SUBORBITAL_IGNORE_MARKER = "lint: ignore s1-suborbital"
 _CROSSFEED_IGNORE_MARKER = "lint: ignore docking-crossfeed"
+_PHASING_ORBIT_IGNORE_MARKER = "lint: ignore phasing-orbit"
+_PHASING_ORBIT_IGNORE_RE = re.compile(
+    r"#[^\n]*" + re.escape(_PHASING_ORBIT_IGNORE_MARKER),
+    re.IGNORECASE,
+)
 
 _STEP_JARGON_TOKENS = frozenset({
     "tmi",
@@ -693,9 +707,12 @@ def _extract_mission_contracts(
 
         body = "Kerbin"
         if "body" in bound:
-            ok_b, val_b = _literal_value(bound["body"])
+            body_expr = bound["body"]
+            ok_b, val_b = _literal_value(body_expr)
             if ok_b and isinstance(val_b, str):
                 body = val_b
+            elif isinstance(body_expr, ast.Name) and body_expr.id in str_consts:
+                body = str_consts[body_expr.id]
 
         extra_lv_dv_ms = 0.0
         if "extra_lv_dv_ms" in bound:
@@ -730,6 +747,218 @@ def _extract_mission_contracts(
             )
         )
     return contracts
+
+
+def _extract_module_numeric_consts(tree: ast.Module) -> dict[str, tuple[float, int]]:
+    """Extract top-level numeric literal assignments as `{name: (value, lineno)}`."""
+    consts: dict[str, tuple[float, int]] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            ok, val = _literal_value(node.value)
+            if ok and isinstance(val, (int, float)) and not isinstance(val, bool):
+                consts[node.targets[0].id] = (float(val), node.lineno)
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            ok, val = _literal_value(node.value)
+            if ok and isinstance(val, (int, float)) and not isinstance(val, bool):
+                consts[node.target.id] = (float(val), node.lineno)
+    return consts
+
+
+def _is_phases_liftoff_call(
+    node: ast.Call,
+    imported_fsw: dict[str, tuple[str | None, str]],
+    imported_fsw_mods: dict[str, str],
+) -> bool:
+    """Return True if `node` invokes `phases.liftoff(...)`."""
+    fn = node.func
+    if isinstance(fn, ast.Attribute) and fn.attr == "liftoff":
+        if isinstance(fn.value, ast.Name) and (
+            fn.value.id == "phases" or imported_fsw_mods.get(fn.value.id) == "phases"
+        ):
+            return True
+        if (
+            isinstance(fn.value, ast.Attribute)
+            and isinstance(fn.value.value, ast.Name)
+            and fn.value.value.id == "fsw"
+            and fn.value.attr == "phases"
+        ):
+            return True
+    elif isinstance(fn, ast.Name) and fn.id in imported_fsw:
+        return imported_fsw[fn.id][1] == "liftoff"
+    return False
+
+
+def _is_launch_call(
+    node: ast.Call,
+    imported_fsw: dict[str, tuple[str | None, str]],
+    imported_fsw_mods: dict[str, str],
+) -> bool:
+    """Return True if `node` invokes a launch/liftoff orbit-insertion call."""
+    if _is_phases_liftoff_call(node, imported_fsw, imported_fsw_mods):
+        return True
+    fn = node.func
+    if isinstance(fn, ast.Attribute):
+        return fn.attr in (
+            "to_orbit",
+            "launch_to_orbit",
+            "ssto_to_orbit",
+            "liftoff_to_orbit",
+            "airless_liftoff_to_orbit",
+        )
+    if isinstance(fn, ast.Name) and fn.id in imported_fsw:
+        return imported_fsw[fn.id][1] in (
+            "launch_to_orbit",
+            "ssto_to_orbit",
+            "liftoff_to_orbit",
+            "airless_liftoff_to_orbit",
+        )
+    return False
+
+
+def _launch_call_alt_expr(node: ast.Call) -> ast.expr | None:
+    """Extract the target-altitude AST expression passed to a launch/liftoff call, if any."""
+    for kw in node.keywords:
+        if kw.arg in ("alt_km", "target_alt_km"):
+            return kw.value
+    fn = node.func
+    callee = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else "")
+    if callee in ("launch_to_orbit", "liftoff_to_orbit"):
+        if isinstance(fn, ast.Attribute) and isinstance(fn.value, ast.Name) and fn.value.id == "craft":
+            if node.args:
+                return node.args[0]
+        elif len(node.args) >= 2 and isinstance(node.args[1], ast.Call):
+            for kw in node.args[1].keywords:
+                if kw.arg == "alt_km":
+                    return kw.value
+    elif callee == "airless_liftoff_to_orbit" and len(node.args) >= 2:
+        return node.args[1]
+    return None
+
+
+def _liftoff_body_literal(node: ast.Call) -> str | None:
+    """Extract a string-literal launch body from a `phases.liftoff(craft, '<Body>', ...)` call."""
+    body_expr: ast.expr | None = None
+    for kw in node.keywords:
+        if kw.arg == "body":
+            body_expr = kw.value
+            break
+    if body_expr is None and len(node.args) >= 2:
+        body_expr = node.args[1]
+    if body_expr is None:
+        return None
+    ok, val = _literal_value(body_expr)
+    if ok and isinstance(val, str) and val.strip():
+        return val
+    return None
+
+
+def _is_rendezvous_call(
+    node: ast.Call,
+    imported_fsw: dict[str, tuple[str | None, str]],
+) -> bool:
+    """Return True if `node` invokes a rendezvous call."""
+    fn = node.func
+    if isinstance(fn, ast.Attribute):
+        return fn.attr in ("rendezvous", "rendezvous_with_target")
+    if isinstance(fn, ast.Name):
+        if fn.id == "rendezvous_with_target":
+            return True
+        if fn.id in imported_fsw:
+            return imported_fsw[fn.id][1] in ("rendezvous", "rendezvous_with_target")
+    return False
+
+
+def _check_phasing_orbit(
+    tree: ast.Module,
+    *,
+    src: str,
+    rel: Path,
+    contracts: list[tuple[ast.Call, _fsw_specs.MissionContract]],
+    imported_fsw: dict[str, tuple[str | None, str]],
+    imported_fsw_mods: dict[str, str],
+) -> list[str]:
+    """Enforce MechJeb's SMA/25 phasing-orbit margin on launch+rendezvous missions."""
+    launch_calls: list[ast.Call] = []
+    rdv_lineno: int | None = None
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if _is_launch_call(node, imported_fsw, imported_fsw_mods):
+            launch_calls.append(node)
+        if rdv_lineno is None and _is_rendezvous_call(node, imported_fsw):
+            rdv_lineno = node.lineno
+
+    if not (launch_calls and rdv_lineno is not None):
+        return []
+    if _PHASING_ORBIT_IGNORE_RE.search(src):
+        return []
+
+    num_consts = _extract_module_numeric_consts(tree)
+    missing = [name for name in ("TARGET_ALT_KM", "PHASING_ALT_KM") if name not in num_consts]
+    if missing:
+        names_s = ", ".join(missing)
+        return [
+            f"{rel}:{rdv_lineno}: launch+rendezvous mission missing module-level numeric constant(s) "
+            f"{names_s} — declare both to verify MechJeb SMA/25 phasing-orbit margin "
+            f"(or add '# {_PHASING_ORBIT_IGNORE_MARKER}')"
+        ]
+
+    target_alt_km, _ = num_consts["TARGET_ALT_KM"]
+    phasing_alt_km, phasing_lineno = num_consts["PHASING_ALT_KM"]
+    errs: list[str] = []
+
+    for lcall in launch_calls:
+        alt_expr = _launch_call_alt_expr(lcall)
+        if alt_expr is None:
+            errs.append(
+                f"{rel}:{lcall.lineno}: launch call omits alt_km — pass alt_km=PHASING_ALT_KM "
+                f"({phasing_alt_km:g}) so phasing altitude matches the checked constant "
+                f"(or add '# {_PHASING_ORBIT_IGNORE_MARKER}')"
+            )
+            continue
+        if isinstance(alt_expr, ast.Name) and alt_expr.id == "PHASING_ALT_KM":
+            continue
+        ok_alt, val_alt = _literal_value(alt_expr)
+        if ok_alt and isinstance(val_alt, (int, float)) and not isinstance(val_alt, bool):
+            if abs(float(val_alt) - phasing_alt_km) <= 1e-9:
+                continue
+            errs.append(
+                f"{rel}:{lcall.lineno}: launch call passes alt_km={float(val_alt):g}, which does not "
+                f"match PHASING_ALT_KM={phasing_alt_km:g} (or add '# {_PHASING_ORBIT_IGNORE_MARKER}')"
+            )
+        else:
+            errs.append(
+                f"{rel}:{lcall.lineno}: launch call alt_km ({ast.unparse(alt_expr)}) must pass "
+                f"PHASING_ALT_KM ({phasing_alt_km:g}) or an equal numeric literal "
+                f"(or add '# {_PHASING_ORBIT_IGNORE_MARKER}')"
+            )
+
+    liftoff_body: str | None = None
+    for lcall in launch_calls:
+        if _is_phases_liftoff_call(lcall, imported_fsw, imported_fsw_mods):
+            liftoff_body = _liftoff_body_literal(lcall)
+            if liftoff_body is not None:
+                break
+
+    launch_body = liftoff_body or (contracts[0][1].body if contracts else "Kerbin")
+    spec = _fsw_bodies.body_spec(launch_body)
+    if spec is None or spec.radius_m <= 0.0:
+        errs.append(
+            f"{rel}:{phasing_lineno}: unknown launch body '{launch_body}' for phasing-orbit check"
+        )
+        return errs
+
+    body_radius_km = spec.radius_m / 1000.0
+    threshold_km = (body_radius_km + target_alt_km) / 25.0
+    gap_km = abs(target_alt_km - phasing_alt_km)
+    if gap_km <= threshold_km + 1e-9:
+        errs.append(
+            f"{rel}:{phasing_lineno}: phasing-orbit gap |{target_alt_km:g} - {phasing_alt_km:g}| = "
+            f"{gap_km:.1f} km <= MechJeb SMA/25 false-intercept threshold ({threshold_km:.1f} km at "
+            f"{spec.name} {target_alt_km:g} km orbit) — widen gap beyond {threshold_km:.1f} km "
+            f"(or add '# {_PHASING_ORBIT_IGNORE_MARKER}')"
+        )
+    return errs
 
 
 def _find_stage_burn_num(
@@ -1367,7 +1596,8 @@ def lint_file(
             )
 
         # 2j. Static MissionContract vs .craft validation
-        for mc_node, contract in _extract_mission_contracts(tree):
+        contracts = _extract_mission_contracts(tree)
+        for mc_node, contract in contracts:
             errors.extend(
                 _validate_mission_contract(
                     mc_node,
@@ -1378,6 +1608,18 @@ def lint_file(
                     craft_resolver=craft_resolver,
                 )
             )
+
+        # 2k. MechJeb SMA/25 rendezvous phasing-orbit margin check
+        errors.extend(
+            _check_phasing_orbit(
+                tree,
+                src=src,
+                rel=rel,
+                contracts=contracts,
+                imported_fsw=imported_fsw,
+                imported_fsw_mods=imported_fsw_mods,
+            )
+        )
 
     # 3. Static Craft / Mission / fleet / fsw function signature & kRPC/MechJeb enum checks
     smart_ass_vals = krpc_enums.get("SmartASSAutopilotMode")

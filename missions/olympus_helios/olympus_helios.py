@@ -17,7 +17,8 @@ CONTRACT = MissionContract(
     body="Kerbin",
 )
 
-PHASING_ALT_KM = 120.0
+TARGET_ALT_KM = 150.0
+PHASING_ALT_KM = 100.0
 STATION_TARGET = "Olympus"
 
 with Mission("Olympus Helios", contract=CONTRACT) as mission:
@@ -35,7 +36,7 @@ with Mission("Olympus Helios", contract=CONTRACT) as mission:
             inc_deg=0.0,
         )
         helios.deploy_solar()
-        craft.log_status("Helios 2 120 km phasing orbit arrival")
+        craft.log_status(f"Helios 2 {PHASING_ALT_KM:.0f} km phasing orbit arrival")
         craft.screenshot("helios_2_phasing_orbit")
 
     if mission.step("station_rendezvous"):

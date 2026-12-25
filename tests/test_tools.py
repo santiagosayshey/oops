@@ -1287,6 +1287,184 @@ class TestLint(unittest.TestCase):
         errs_sl, _ = self._lint_mission_source(src_from_sleep)
         self.assertTrue(any("raw time.sleep() call" in e for e in errs_sl), errs_sl)
 
+    def test_phasing_orbit_sma_div_25_rule(self) -> None:
+        # 1. Pass: 115 km phasing vs 150 km Kerbin target (gap 35.0 km > 30.0 km threshold).
+        ok_src = (
+            '"""Kerbin phasing pass."""\n'
+            "from fsw import Mission, phases\n"
+            "from fsw.specs import KRONOS_2_S1, KRONOS_2_S2\n\n"
+            "TARGET_ALT_KM = 150.0\n"
+            "PHASING_ALT_KM = 115.0\n\n"
+            'with Mission("Test") as mission:\n'
+            "    craft = mission.craft()\n"
+            '    phases.liftoff(craft, "Kerbin", stages=(KRONOS_2_S1, KRONOS_2_S2), alt_km=PHASING_ALT_KM)\n'
+            '    phases.rendezvous(craft, "Olympus", actor=KRONOS_2_S2)\n'
+        )
+        errs_ok, _ = self._lint_mission_source(ok_src)
+        self.assertEqual(errs_ok, [])
+
+        # 2. Fail at exact boundary: 120 km vs 150 km on Kerbin (gap 30.0 km <= 30.0 km).
+        boundary_src = ok_src.replace("PHASING_ALT_KM = 115.0", "PHASING_ALT_KM = 120.0")
+        errs_b, _ = self._lint_mission_source(boundary_src)
+        self.assertTrue(
+            any("30.0 km <= MechJeb SMA/25" in e and "30.0 km" in e for e in errs_b),
+            errs_b,
+        )
+
+        # 3. Fail when TARGET_ALT_KM or PHASING_ALT_KM is missing (also covers *.to_orbit + *.rendezvous).
+        missing_target = (
+            '"""Missing TARGET_ALT_KM."""\n'
+            "from fsw import Helios2, Mission\n\n"
+            "PHASING_ALT_KM = 100.0\n\n"
+            'with Mission("Test") as mission:\n'
+            "    craft = mission.craft()\n"
+            "    helios = Helios2(craft)\n"
+            '    craft.require(helios.to_orbit(alt_km=PHASING_ALT_KM), "ascent")\n'
+            '    craft.require(helios.rendezvous("Olympus"), "rdv")\n'
+        )
+        errs_mt, _ = self._lint_mission_source(missing_target)
+        self.assertTrue(any("TARGET_ALT_KM" in e and "missing" in e for e in errs_mt), errs_mt)
+
+        missing_phasing = (
+            '"""Missing PHASING_ALT_KM."""\n'
+            "from fsw import Mission\n"
+            "from fsw.rendezvous import rendezvous_with_target\n\n"
+            "TARGET_ALT_KM = 150.0\n\n"
+            'with Mission("Test") as mission:\n'
+            "    craft = mission.craft()\n"
+            '    craft.require(craft.launch_to_orbit(alt_km=100.0), "ascent")\n'
+            '    craft.require(rendezvous_with_target(None, None), "rdv")\n'
+        )
+        errs_mp, _ = self._lint_mission_source(missing_phasing)
+        self.assertTrue(any("PHASING_ALT_KM" in e and "missing" in e for e in errs_mp), errs_mp)
+
+        # 4. Non-Kerbin body scaling from CONTRACT.body (Mun: R = 200 km, target 50 km -> threshold = 10.0 km).
+        mun_tmpl = (
+            '"""Mun phasing scaling."""\n'
+            "from fsw import Mission\n"
+            "from fsw.specs import MissionContract\n\n"
+            'CONTRACT = MissionContract(craft="VAB/MunLander", stages=(), body="Mun")\n'
+            "TARGET_ALT_KM = 50.0\n"
+            "PHASING_ALT_KM = {phasing}\n\n"
+            'with Mission("Test", contract=CONTRACT) as mission:\n'
+            "    craft = mission.craft()\n"
+            '    craft.require(craft.launch_to_orbit(alt_km=PHASING_ALT_KM), "ascent")\n'
+            '    craft.require(craft.rendezvous("Mun Station"), "rdv")\n'
+        )
+        errs_mun_fail, _ = self._lint_mission_source(
+            mun_tmpl.format(phasing="40.0"),
+            craft_resolver=lambda _: None,
+        )
+        self.assertTrue(
+            any("10.0 km <= MechJeb SMA/25" in e and "Mun" in e for e in errs_mun_fail),
+            errs_mun_fail,
+        )
+        errs_mun_ok, _ = self._lint_mission_source(
+            mun_tmpl.format(phasing="35.0"),
+            craft_resolver=lambda _: None,
+        )
+        self.assertEqual(errs_mun_ok, [])
+
+        # 5. Opt-out via `# lint: ignore phasing-orbit` suppresses both margin & missing-const errors.
+        optout_margin = boundary_src.replace(
+            "PHASING_ALT_KM = 120.0",
+            "PHASING_ALT_KM = 120.0  # lint: ignore phasing-orbit",
+        )
+        errs_opt1, _ = self._lint_mission_source(optout_margin)
+        self.assertEqual(errs_opt1, [])
+
+        optout_missing = missing_target + "# lint: ignore phasing-orbit\n"
+        errs_opt2, _ = self._lint_mission_source(optout_missing)
+        self.assertEqual(errs_opt2, [])
+
+        # 6. Launch-only and rendezvous-only missions do not trigger the rule.
+        launch_only = (
+            '"""Launch only."""\n'
+            "from fsw import Mission\n\n"
+            'with Mission("Test") as mission:\n'
+            "    craft = mission.craft()\n"
+            '    craft.require(craft.ssto_to_orbit(alt_km=100.0), "ascent")\n'
+        )
+        self.assertEqual(self._lint_mission_source(launch_only)[0], [])
+
+        rdv_only = (
+            '"""Rendezvous only."""\n'
+            "from fsw import Mission\n\n"
+            'with Mission("Test") as mission:\n'
+            "    craft = mission.craft()\n"
+            '    craft.require(craft.rendezvous("Olympus"), "rdv")\n'
+        )
+        self.assertEqual(self._lint_mission_source(rdv_only)[0], [])
+
+        # 7. Close unused PHASING_ALT_KM loophole: mismatched or omitted alt_km fails; equal literal passes.
+        mismatch_alt = ok_src.replace("alt_km=PHASING_ALT_KM", "alt_km=120.0")
+        errs_mm, _ = self._lint_mission_source(mismatch_alt)
+        self.assertTrue(
+            any("alt_km=120" in e and "PHASING_ALT_KM=115" in e for e in errs_mm),
+            errs_mm,
+        )
+
+        omitted_alt = ok_src.replace(", alt_km=PHASING_ALT_KM", "")
+        errs_om, _ = self._lint_mission_source(omitted_alt)
+        self.assertTrue(any("omits alt_km" in e for e in errs_om), errs_om)
+
+        equal_literal_alt = ok_src.replace("alt_km=PHASING_ALT_KM", "alt_km=115.0")
+        self.assertEqual(self._lint_mission_source(equal_literal_alt)[0], [])
+
+        # 8. Craft.liftoff_to_orbit triggers the phasing-orbit rule (both kwarg and positional alt_km).
+        liftoff_to_orbit_src = (
+            '"""Airless liftoff_to_orbit phasing check."""\n'
+            "from fsw import Mission\n"
+            "from fsw.specs import MissionContract\n\n"
+            'CONTRACT = MissionContract(craft="VAB/Lander", stages=(), body="Mun")\n'
+            "TARGET_ALT_KM = 50.0\n"
+            "PHASING_ALT_KM = {phasing}\n\n"
+            'with Mission("Test", contract=CONTRACT) as mission:\n'
+            "    craft = mission.craft()\n"
+            '    craft.require(craft.liftoff_to_orbit(PHASING_ALT_KM), "ascent")\n'
+            '    craft.require(craft.rendezvous("Orbiter"), "rdv")\n'
+        )
+        errs_lto_fail, _ = self._lint_mission_source(
+            liftoff_to_orbit_src.format(phasing="40.0"),
+            craft_resolver=lambda _: None,
+        )
+        self.assertTrue(any("10.0 km <= MechJeb SMA/25" in e for e in errs_lto_fail), errs_lto_fail)
+        errs_lto_ok, _ = self._lint_mission_source(
+            liftoff_to_orbit_src.format(phasing="35.0"),
+            craft_resolver=lambda _: None,
+        )
+        self.assertEqual(errs_lto_ok, [])
+
+        # 9. phases.liftoff("<Body>") literal takes precedence over CONTRACT.body (positional and kwarg).
+        liftoff_body_override = (
+            '"""phases.liftoff body overrides CONTRACT.body."""\n'
+            "from fsw import Mission, phases\n"
+            "from fsw.specs import MissionContract, PHOEBE_3_ASCENT\n\n"
+            'CONTRACT = MissionContract(craft="VAB/Lander", stages=(), body="Kerbin")\n'
+            "TARGET_ALT_KM = 50.0\n"
+            "PHASING_ALT_KM = {phasing}\n\n"
+            'with Mission("Test", contract=CONTRACT) as mission:\n'
+            "    craft = mission.craft()\n"
+            '    phases.liftoff(craft, {body_arg}, stages=(PHOEBE_3_ASCENT,), alt_km=PHASING_ALT_KM)\n'
+            '    phases.rendezvous(craft, "Orbiter", actor=PHOEBE_3_ASCENT)\n'
+        )
+        # Gap 15 km fails on Kerbin (threshold 26 km) but passes on Mun (threshold 10 km).
+        for body_arg in ('"Mun"', 'body="Mun"'):
+            with self.subTest(body_arg=body_arg):
+                errs_ov_ok, _ = self._lint_mission_source(
+                    liftoff_body_override.format(phasing="35.0", body_arg=body_arg),
+                    craft_resolver=lambda _: None,
+                )
+                self.assertEqual(errs_ov_ok, [])
+                errs_ov_fail, _ = self._lint_mission_source(
+                    liftoff_body_override.format(phasing="40.0", body_arg=body_arg),
+                    craft_resolver=lambda _: None,
+                )
+                self.assertTrue(
+                    any("10.0 km <= MechJeb SMA/25" in e and "Mun" in e for e in errs_ov_fail),
+                    errs_ov_fail,
+                )
+
 
 class TestTransferWindowPreview(unittest.TestCase):
     def test_fmt_kerbin_ut_and_refuses_existing_nodes(self) -> None:

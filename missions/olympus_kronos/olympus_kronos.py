@@ -17,7 +17,8 @@ CONTRACT = MissionContract(
     body="Kerbin",
 )
 
-PHASING_ALT_KM = 120.0
+TARGET_ALT_KM = 150.0
+PHASING_ALT_KM = 115.0
 STATION_TARGET = "Olympus"
 
 with Mission("Olympus Kronos", contract=CONTRACT) as mission:
@@ -32,7 +33,7 @@ with Mission("Olympus Kronos", contract=CONTRACT) as mission:
             inc_deg=0.0,
             deploy=(KRONOS_2_S2,),
         )
-        craft.log_status("120 km phasing orbit arrival")
+        craft.log_status(f"{PHASING_ALT_KM:.0f} km phasing orbit arrival")
         mission.screenshot("olympus_kronos_orbit")
 
     if mission.step("station_rendezvous"):
