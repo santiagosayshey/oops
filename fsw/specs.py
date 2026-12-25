@@ -384,6 +384,42 @@ KRONOS_1_S2 = StageSpec(
 )
 KRONOS_1: tuple[StageSpec, StageSpec] = (KRONOS_1_S1, KRONOS_1_S2)
 
+KRONOS_2_S1 = StageSpec(
+    name="Kronos 2 S1",
+    engine_part="nflv-engine-ar1c-1",
+    engine_parent="Size3LargeTank",
+    marker_parts=("nflv-engine-ar1c-1", "Size3LargeTank"),
+    wet_mass_t=175.900,
+    dry_mass_t=31.900,
+    launch=LaunchCapable(max_payload_t=48.0, min_payload_t=0.0, max_s1_vac_dv_ms=3250.0),
+)
+KRONOS_2_S2 = StageSpec(
+    name="Kronos 2 S2",
+    control_part="restock-drone-core-375-1",
+    engine_part="liquidEngine2-2.v2",
+    engine_parent="EnginePlate3",
+    interstage_decoupler="EnginePlate3",
+    decoupler_neighbor="oops-alr-375",
+    marker_parts=("oops-alr-375", "Size3SmallTank"),
+    deploy_parent_parts=("Tube3", "RCSTank1-2", "restock-drone-core-375-1"),
+    fairing_part="fairingSize3",
+    wet_mass_t=60.161,
+    dry_mass_t=22.161,
+    recoverable=RecoverableCapable(
+        deorbit_burnoff_dv_ms=220.0,
+        pe_km=35.0,
+        target_lon_deg=-74.6,
+        warp_alt_km=75.0,
+        arm_chutes_alt_km=5.0,
+        chute_parts=("oops-prs-radial-2",),
+        airbrake_part="airbrake1",
+        airbrake_max_temp_k=1200.0,
+        leg_part="oops-alr-375",
+        deploy_legs=True,
+    ),
+)
+KRONOS_2: tuple[StageSpec, StageSpec] = (KRONOS_2_S1, KRONOS_2_S2)
+
 TITAN_2_S1 = StageSpec(
     name="Titan 2 S1",
     engine_part="cryoengine-vesuvius-1",
@@ -653,6 +689,11 @@ OLYMPUS_M03_M02 = StageSpec(
     ),
 )
 
+OLYMPUS_MODULE = StageSpec(
+    name="Olympus Module",
+    marker_parts=("probeStackLarge", "dockingPortLarge"),
+)
+
 HELIOS_1 = StageSpec(
     name="Helios 1",
     control_part="mk2Cockpit.Standard",
@@ -734,6 +775,8 @@ CANONICAL_STAGES: tuple[StageSpec, ...] = (
     ATLAS_2_S2,
     KRONOS_1_S1,
     KRONOS_1_S2,
+    KRONOS_2_S1,
+    KRONOS_2_S2,
     TITAN_2_S1,
     TITAN_2_S2,
     ATHENA_3_SM,

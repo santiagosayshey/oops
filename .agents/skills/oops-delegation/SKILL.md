@@ -26,7 +26,7 @@ when the subagent exits.
 | Stage | Owner & Role | Inputs | Exit Criteria |
 |---|---|---|---|
 | **1. Recon** | `research` — `Mission Recon` | Mission goal, active/offered contracts, target body/orbit, last `1–2` reports in `missions/*/report.md` or `missions/archive/reports/` for same craft/LV | Verified target/SOI geometry, contract terms, unlocked parts & LV cap ([docs/reference/fleet.md](file:///home/schau/code/ksp/docs/reference/fleet.md)), prior craft/LV lessons from debrief reports, `KRPC.MechJeb.json` / `fsw/` API signatures, and matching `_CANONICAL_MISSIONS` reference |
-| **2. Craft Blueprint** | `self` — `Craft Blueprint Author` | Approved design constraints, Recon part/LV findings *(skip when re-flying an unmodified qualified craft)* | `docs/blueprints/<id>.json` with `0` `.mu` fallbacks and clean `tools/studio_server.py --inspect-draft <id>` audit |
+| **2. Craft Blueprint *(opt-in)*** | `self` — `Craft Blueprint Author` | Approved design constraints, Recon part/LV findings *(always ask operator yes/no first; skip when declined or re-flying an unmodified craft)* | `docs/blueprints/<id>.json` with `0` `.mu` fallbacks and clean `tools/studio_server.py --inspect-draft <id>` audit |
 | **3. Mission Author** | `self` — `Mission Author` | Approved flight profile, frozen `.craft` `inspect_craft.py` output, Recon API checks, canonical reference | Thin linear `missions/<slug>/<script>.py` (or flat `missions/<name>.py`, `~100–250` LOC) declaring `CONTRACT = MissionContract(...)` over `fsw/specs.py` + `fsw/phases.py`, plain-English `mission.step(...)` names, compliant with `AGENTS.md` Rules 1–9 and `.venv/bin/python tools/lint.py` at `0` errors / `0` warnings |
 | **4. Pre-Flight Auditor & Hardening** | `research` — `Pre-Flight Auditor` | Finished mission script(s), fresh `tools/inspect_craft.py` from frozen VAB/SPH `.craft`, last `1–2` reports in `missions/*/report.md` or `missions/archive/reports/` for same craft/LV | Adversarial hardware/staging/Δv/API/simplicity audit + prior-report follow-up check returns `GO` (all `BLOCKERS` resolved and re-verified `GO`) |
 | **5. Operator Rollout Briefing** | Main Orchestrator | Verified `.craft` TWR/Δv, `GO` audit verdict, explicit `wait_for_player` checkpoints | Operator signs off on verified TWR/Δv, autonomy vs manual handover list, and rollout `GO` |
@@ -80,7 +80,8 @@ Every subagent starts with a clean window (`self` receives `SessionStart`'s FSW 
   5. Closest canonical Gen-2 reference mission(s) in `_CANONICAL_MISSIONS` and any non-standard MechJeb ops that need explicit pre-execution Δv/UT/SOI guards (implemented in `fsw/`, never duplicated inline).
   6. Return a tight structured recon brief (geometry/Δv table, prior-report findings, verified APIs, risks, recommended profile).
 
-### Stage 2: `Craft Blueprint Author` (`self`)
+### Stage 2: `Craft Blueprint Author` (`self`) — Ask Operator Yes/No First
+- **Opt-in gate:** Before launching `Craft Blueprint Author`, always ask the operator in plain text whether they want a Craft Studio blueprint (`docs/blueprints/<id>.json`). Most builds do not need one — if no, give a concise VAB/SPH parts/settings checklist and skip straight to VAB save + Stage 3.
 - **Pass:** Target vehicle role/constraints (`sph` aircraft/SSTO or `vab` rocket), Recon part/LV findings, unlocked tech/part preferences, and reference draft (`docs/blueprints/daedalus_1.json`, `docs/blueprints/helios_2.json`, or `docs/blueprints/iris_deep_tdrs.json`).
 - **Ask for:**
   1. Verify every part is `UNLOCKED` via `.venv/bin/python tools/parts.py` (exact VAB/SPH titles, wet/dry mass, fuel, real KSP `CoMOffset` from `logs/studio_part_index.json`).

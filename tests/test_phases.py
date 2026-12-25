@@ -267,7 +267,7 @@ class TestSpecs(unittest.TestCase):
             "mod = importlib.util.module_from_spec(spec)\n"
             "sys.modules['fsw_specs_isolated'] = mod\n"
             "spec.loader.exec_module(mod)\n"
-            "assert len(mod.CANONICAL_STAGES) == 17\n"
+            "assert len(mod.CANONICAL_STAGES) == 19\n"
             "assert 'cryoengine-vesuvius-1' in mod.fleet_part_literals()\n"
         )
         res = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
@@ -290,6 +290,7 @@ class TestSpecs(unittest.TestCase):
         self.assertEqual(specs.ATLAS_1, (specs.ATLAS_1_S1, specs.ATLAS_1_S2))
         self.assertEqual(specs.ATLAS_2, (specs.ATLAS_2_S1, specs.ATLAS_2_S2))
         self.assertEqual(specs.KRONOS_1, (specs.KRONOS_1_S1, specs.KRONOS_1_S2))
+        self.assertEqual(specs.KRONOS_2, (specs.KRONOS_2_S1, specs.KRONOS_2_S2))
         self.assertEqual(specs.TITAN_2, (specs.TITAN_2_S1, specs.TITAN_2_S2))
         self.assertEqual(specs.ATHENA_3, (specs.ATHENA_3_SM, specs.ATHENA_3_CM))
         self.assertEqual(specs.PHOEBE_3, (specs.PHOEBE_3_DESCENT, specs.PHOEBE_3_ASCENT))
