@@ -452,6 +452,7 @@ class TestReentryGuidanceStateMachine(unittest.TestCase):
             trim_used = False
             engines_shutdown_alt_km: float | None = None
             chute_arm_alt_km: float | None = None
+            last_trim_thr = 0.0
 
             # Simulate descent from 62 km down to 4.2 km (matches Kronos 2 F6 / Titan 2 F1 speed-alt profile).
             for _ in range(1200):
@@ -472,9 +473,7 @@ class TestReentryGuidanceStateMachine(unittest.TestCase):
                 mach = spd / 315.0
                 peak_skin = 320.0 + (1150.0 if 26.0 <= alt_km <= 42.0 else (450.0 if alt_km > 15.0 else 160.0))
                 has_link = not (26.0 <= alt_km <= 44.0)
-                trim_dv_step = 0.0
-                if ctrl.trim_active:
-                    trim_dv_step = 4.0 * dt  # ~8 m/s^2 trim decel
+                trim_dv_step = last_trim_thr * 4.0 * dt if ctrl.trim_active else 0.0
 
                 cmd = ctrl.step(
                     ReentryTelemetry(
@@ -511,8 +510,11 @@ class TestReentryGuidanceStateMachine(unittest.TestCase):
                     err_east -= airbrake_authority_deg_per_s * dt
                 if cmd.mode == "propulsive_trim":
                     trim_used = True
+                    last_trim_thr = cmd.throttle
                     sign = 1.0 if cmd.attitude_mode == "smart_ass_retrograde" else -1.0
                     err_east -= sign * trim_authority_deg_per_ms * (cmd.throttle * 4.0 * dt)
+                else:
+                    last_trim_thr = 0.0
                 if cmd.shutdown_engines:
                     engines_shutdown_alt_km = alt_km
                 if cmd.arm_chutes:
@@ -568,6 +570,148 @@ class TestReentryGuidanceStateMachine(unittest.TestCase):
         self.assertIsNotNone(t2["engines_shutdown_alt_km"])
         self.assertIsNotNone(t2["chute_arm_alt_km"])
         self.assertGreater(t2["engines_shutdown_alt_km"], t2["chute_arm_alt_km"])
+
+    def test_titan2_f10_propulsive_trim_replay_and_high_twr_cap_taper(self) -> None:
+        # 1. Titan 2 F10 replay (+0.62 deg E at 11.8 km, high-TWR 7x Vesuvius ~250 m/s^2, 200 m/s cap):
+        #    verifies smooth throttle taper as error falls and clean <= 200 m/s cutoff at < 0.10 deg E.
+        cfg = ReentryGuidanceConfig(
+            target_lat_deg=-0.05,
+            target_lon_deg=-74.6,
+            filter_alpha=1.0,
+            propulsive_trim_max_dv_ms=200.0,
+        )
+        ctrl = ReentryGuidanceController(cfg)
+        alt_km = 11.8
+        err_east = 0.62
+        dt = 0.15
+        max_accel_ms2 = 250.0
+        trim_auth_deg_per_ms = 0.0032  # ~163 m/s required to pull +0.62 deg down to < 0.10 deg
+        throttles: list[float] = []
+        last_thr = 0.0
+        shutdown_seen = False
+
+        for _ in range(120):
+            dv_step = last_thr * max_accel_ms2 * dt
+            if dv_step > 0.0:
+                err_east -= trim_auth_deg_per_ms * dv_step
+            cmd = ctrl.step(
+                ReentryTelemetry(
+                    alt_km=alt_km,
+                    speed_ms=340.0,
+                    mach=1.1,
+                    max_skin_temp_k=440.0,
+                    impact_lat_deg=-0.05,
+                    impact_lon_deg=-74.6 + err_east,
+                    has_control_link=True,
+                    crew_count=0,
+                    has_engines_and_fuel=True,
+                    dt_s=dt,
+                    trim_dv_delta_ms=dv_step,
+                    attitude_aligned=True,
+                    max_accel_ms2=max_accel_ms2,
+                )
+            )
+            if cmd.mode == "propulsive_trim":
+                throttles.append(cmd.throttle)
+                last_thr = cmd.throttle
+            else:
+                last_thr = 0.0
+                if cmd.shutdown_engines:
+                    shutdown_seen = True
+                    break
+            alt_km -= 0.03
+
+        self.assertTrue(shutdown_seen)
+        self.assertGreater(len(throttles), 3)
+        # Throttle starts strong and smoothly tapers down near the 0.10 deg cutoff.
+        self.assertGreater(throttles[0], throttles[-1])
+        self.assertLessEqual(throttles[-1], 0.15)
+        self.assertLess(err_east, 0.10)
+        self.assertGreater(err_east, 0.04)
+        self.assertLessEqual(ctrl.trim_dv_used_ms, 200.0)
+
+        # 2. High-TWR cap-limited burn (7x Vesuvius ~250 m/s^2 against 50 m/s cap, persistent overshoot):
+        #    throttle smoothly tapers as remaining dV shrinks so a single tick NEVER overshoots by 50%.
+        cfg_cap = ReentryGuidanceConfig(
+            target_lat_deg=-0.05,
+            target_lon_deg=-74.6,
+            filter_alpha=1.0,
+            propulsive_trim_max_dv_ms=50.0,
+        )
+        ctrl_cap = ReentryGuidanceController(cfg_cap)
+        cap_thrs: list[float] = []
+        last_thr = 0.0
+        for _ in range(120):
+            dv_step = last_thr * max_accel_ms2 * 0.25
+            cmd = ctrl_cap.step(
+                ReentryTelemetry(
+                    alt_km=11.5,
+                    speed_ms=360.0,
+                    mach=1.15,
+                    max_skin_temp_k=450.0,
+                    impact_lat_deg=-0.05,
+                    impact_lon_deg=-73.8,
+                    has_control_link=True,
+                    crew_count=0,
+                    has_engines_and_fuel=True,
+                    dt_s=0.25,
+                    trim_dv_delta_ms=dv_step,
+                    attitude_aligned=True,
+                    max_accel_ms2=max_accel_ms2,
+                )
+            )
+            if cmd.mode == "propulsive_trim":
+                cap_thrs.append(cmd.throttle)
+                last_thr = cmd.throttle
+            else:
+                if cmd.shutdown_engines:
+                    break
+                last_thr = 0.0
+
+        self.assertGreater(len(cap_thrs), 3)
+        self.assertLess(cap_thrs[0], 0.30)  # Never fires full throttle on 250 m/s^2 against 50 m/s cap
+        self.assertGreater(cap_thrs[0], cap_thrs[-1])
+        # Overshoot stays tightly bounded near 50 m/s (< 52 m/s, vs 76.7 m/s on F10).
+        self.assertLessEqual(ctrl_cap.trim_dv_used_ms, 52.0)
+
+        # 3. Budget taper also applies monotonically when max_accel_ms2 is omitted (pure guidance mode).
+        ctrl_no_acc = ReentryGuidanceController(cfg_cap)
+        c_full = ctrl_no_acc.step(
+            ReentryTelemetry(
+                alt_km=11.0, speed_ms=350.0, mach=1.1, max_skin_temp_k=450.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-73.8, has_engines_and_fuel=True, attitude_aligned=True,
+            )
+        )
+        c_low_budget = ctrl_no_acc.step(
+            ReentryTelemetry(
+                alt_km=10.8, speed_ms=340.0, mach=1.05, max_skin_temp_k=440.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-73.8, has_engines_and_fuel=True, attitude_aligned=True,
+                trim_dv_delta_ms=49.5,  # 0.5 m/s remaining out of 50 m/s
+            )
+        )
+        self.assertEqual(c_full.mode, "propulsive_trim")
+        self.assertEqual(c_low_budget.mode, "propulsive_trim")
+        self.assertGreater(c_full.throttle, 0.9)
+        self.assertLess(c_low_budget.throttle, 0.45)
+
+        # 4. _available_trim_accel_ms2 reads restartable engines' max_thrust before tick-1 ignition.
+        from types import SimpleNamespace
+        from fsw.reentry import _available_trim_accel_ms2
+
+        dry_titan = SimpleNamespace(
+            mass=38_000.0,
+            available_thrust=0.0,
+            parts=SimpleNamespace(
+                engines=[
+                    SimpleNamespace(can_restart=True, max_thrust=1_350_000.0, thrust_limit=1.0)
+                    for _ in range(7)
+                ]
+            ),
+        )
+        accel = _available_trim_accel_ms2(dry_titan)
+        self.assertIsNotNone(accel)
+        assert accel is not None
+        self.assertAlmostEqual(accel, (7 * 1_350_000.0) / 38_000.0, places=2)
 
 
 if __name__ == "__main__":

@@ -36,8 +36,10 @@ class ReentryGuidanceConfig:
     propulsive_trim_start_err_deg: float = 0.20
     propulsive_trim_stop_err_deg: float = 0.10
     propulsive_trim_max_dv_ms: float = 0.0
-    propulsive_trim_min_throttle: float = 0.25
+    propulsive_trim_min_throttle: float = 0.05
     propulsive_trim_full_err_deg: float = 0.60
+    propulsive_trim_dv_taper_ms: float = 4.0
+    propulsive_trim_horizon_s: float = 1.0
     blackout_max_alt_km: float = 56.0
     blackout_thermal_max_alt_km: float = 50.0
     blackout_min_alt_km: float = 25.0
@@ -67,6 +69,7 @@ class ReentryTelemetry:
     dt_s: float = 0.25
     trim_dv_delta_ms: float = 0.0
     attitude_aligned: bool = True
+    max_accel_ms2: float | None = None
 
 
 @dataclass(frozen=True)
@@ -329,6 +332,42 @@ def _slew_clamp(current: float, target: float, max_step: float) -> float:
     return current + math.copysign(max_step, delta)
 
 
+def _compute_trim_throttle(
+    err_east_deg: float,
+    remaining_dv_ms: float,
+    *,
+    stop_err_deg: float,
+    full_err_deg: float,
+    min_throttle: float,
+    max_dv_ms: float,
+    dv_taper_ms: float,
+    horizon_s: float,
+    dt_s: float,
+    max_accel_ms2: float | None = None,
+) -> float:
+    """Compute smoothly tapered retrograde trim throttle respecting error, dV budget, and acceleration."""
+    if remaining_dv_ms <= 0.0:
+        return 0.0
+    err_span = max(1e-3, float(full_err_deg) - float(stop_err_deg))
+    err_thr = max(0.0, min(1.0, (float(err_east_deg) - float(stop_err_deg)) / err_span))
+
+    taper_dv = max(1.0, min(float(dv_taper_ms), 0.5 * float(max_dv_ms)))
+    budget_thr = min(1.0, math.sqrt(max(0.0, float(remaining_dv_ms)) / taper_dv))
+
+    thr = min(err_thr, budget_thr)
+    floor = max(0.0, min(1.0, float(min_throttle)))
+
+    if max_accel_ms2 is not None and math.isfinite(float(max_accel_ms2)) and float(max_accel_ms2) > 1e-3:
+        eff_horizon_s = max(float(horizon_s), 2.5 * max(float(dt_s), 0.1))
+        accel_thr = float(remaining_dv_ms) / (float(max_accel_ms2) * eff_horizon_s)
+        thr = min(thr, accel_thr)
+        tick_s = max(float(dt_s), 0.1)
+        tick_cap_thr = float(remaining_dv_ms) / (float(max_accel_ms2) * tick_s)
+        floor = min(floor, max(0.01, tick_cap_thr))
+
+    return max(floor, min(1.0, thr))
+
+
 class ReentryGuidanceController:
     """Stateful closed-loop atmospheric reentry guidance controller for boosters and capsules."""
 
@@ -564,8 +603,19 @@ class ReentryGuidanceController:
                         max_skin_k=cfg.airbrake_max_skin_k,
                     )
                     if telem.attitude_aligned:
-                        raw_thr = err_e / max(1e-3, cfg.propulsive_trim_full_err_deg)
-                        thr = max(cfg.propulsive_trim_min_throttle, min(1.0, raw_thr))
+                        remaining_dv = max(0.0, cfg.propulsive_trim_max_dv_ms - self.trim_dv_used_ms)
+                        thr = _compute_trim_throttle(
+                            err_e,
+                            remaining_dv,
+                            stop_err_deg=cfg.propulsive_trim_stop_err_deg,
+                            full_err_deg=cfg.propulsive_trim_full_err_deg,
+                            min_throttle=cfg.propulsive_trim_min_throttle,
+                            max_dv_ms=cfg.propulsive_trim_max_dv_ms,
+                            dv_taper_ms=cfg.propulsive_trim_dv_taper_ms,
+                            horizon_s=cfg.propulsive_trim_horizon_s,
+                            dt_s=dt_s,
+                            max_accel_ms2=telem.max_accel_ms2,
+                        )
                     else:
                         thr = 0.0
                     self.last_pitch_deg = 0.0

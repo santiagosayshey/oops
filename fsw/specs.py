@@ -39,6 +39,7 @@ class RecoverableCapable:
     """Atmospheric recovery parameters for a reusable booster stage."""
 
     deorbit_burnoff_dv_ms: float = 220.0
+    propulsive_trim_max_dv_ms: float = 50.0
     pe_km: float = 35.0
     target_lon_deg: float = -74.6
     warp_alt_km: float = 75.0
@@ -407,6 +408,7 @@ KRONOS_2_S2 = StageSpec(
     dry_mass_t=25.420,
     recoverable=RecoverableCapable(
         deorbit_burnoff_dv_ms=220.0,
+        propulsive_trim_max_dv_ms=50.0,
         pe_km=35.0,
         target_lon_deg=-74.6,
         warp_alt_km=75.0,
@@ -442,7 +444,8 @@ TITAN_2_S2 = StageSpec(
     wet_mass_t=113.05,
     dry_mass_t=37.79,
     recoverable=RecoverableCapable(
-        deorbit_burnoff_dv_ms=220.0,
+        deorbit_burnoff_dv_ms=400.0,
+        propulsive_trim_max_dv_ms=200.0,
         pe_km=35.0,
         target_lon_deg=-74.6,
         warp_alt_km=75.0,

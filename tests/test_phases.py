@@ -2508,6 +2508,13 @@ class TestVerifyContract(unittest.TestCase):
         m_stow.assert_called_once_with(retract_panels=True, retract_antennas=True, close_bays=True)
         self.assertEqual(m_sas.call_count, 2)
         m_warp.assert_called_once_with(75.0, falling=True)
+        assert specs.TITAN_2_S2.recoverable is not None
+        assert specs.KRONOS_2_S2.recoverable is not None
+        self.assertEqual(specs.TITAN_2_S2.recoverable.deorbit_burnoff_dv_ms, 400.0)
+        self.assertEqual(specs.TITAN_2_S2.recoverable.propulsive_trim_max_dv_ms, 200.0)
+        self.assertEqual(specs.KRONOS_2_S2.recoverable.deorbit_burnoff_dv_ms, 220.0)
+        self.assertEqual(specs.KRONOS_2_S2.recoverable.propulsive_trim_max_dv_ms, 50.0)
+
         m_land.assert_called_once_with(
             collect_science=False,
             arm_chutes_alt_km=5.0,
@@ -2515,11 +2522,11 @@ class TestVerifyContract(unittest.TestCase):
             target_lat=-0.05,
             target_lon=-74.6,
             airbrake_part="airbrake1",
-            propulsive_trim_max_dv_ms=50.0,
+            propulsive_trim_max_dv_ms=200.0,
             lift_sign=1.0,
         )
 
-        # Kronos 2 S2 also wires propulsive_trim_max_dv_ms=50.0 and target_lon=-74.6.
+        # Kronos 2 S2 forwards propulsive_trim_max_dv_ms=50.0 and target_lon=-74.6.
         k2_core = _make_part("restock-drone-core-375-1")
         k2_alr = _make_part("oops-alr-375")
         k2_tank = _make_part("Size3SmallTank")

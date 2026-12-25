@@ -1909,7 +1909,7 @@ def reenter(
                 target_lat=-0.05,
                 target_lon=rec_spec.target_lon_deg,
                 airbrake_part=rec_spec.airbrake_part,
-                propulsive_trim_max_dv_ms=50.0,
+                propulsive_trim_max_dv_ms=rec_spec.propulsive_trim_max_dv_ms,
                 lift_sign=1.0,
             ),
             f"{actor.name} booster reentry & landing ({bspec.name})",

@@ -1198,6 +1198,35 @@ def _shutdown_trim_engines(vessel) -> int:
     return shut
 
 
+def _available_trim_accel_ms2(vessel) -> float | None:
+    """Return available full-throttle trim acceleration (m/s^2), including inactive restartable engines."""
+    raw_mass = getattr(vessel, "mass", None)
+    if not _is_finite_number(raw_mass) or float(raw_mass) <= 1.0:
+        return None
+    mass_kg = float(raw_mass)
+    raw_avail = getattr(vessel, "available_thrust", None)
+    if _is_finite_number(raw_avail) and float(raw_avail) > 1.0:
+        return float(raw_avail) / mass_kg
+    total_thrust_n = 0.0
+    try:
+        engines = list(getattr(getattr(vessel, "parts", None), "engines", ()) or ())
+    except Exception:
+        engines = []
+    for eng in engines:
+        if getattr(eng, "can_restart", True) is False:
+            continue
+        raw_mt = getattr(eng, "max_thrust", None)
+        if not _is_finite_number(raw_mt) or float(raw_mt) <= 0.0:
+            raw_mt = getattr(eng, "max_vacuum_thrust", None)
+        if _is_finite_number(raw_mt) and float(raw_mt) > 0.0:
+            raw_lim = getattr(eng, "thrust_limit", 1.0)
+            lim = float(raw_lim) if _is_finite_number(raw_lim) and 0.0 < float(raw_lim) <= 1.0 else 1.0
+            total_thrust_n += float(raw_mt) * lim
+    if total_thrust_n > 1.0:
+        return total_thrust_n / mass_kg
+    return None
+
+
 def _trim_attitude_aligned(vessel, srf_frame, *, max_angle_deg: float = 12.0) -> bool:
     """Return True only if vessel nose is aligned within `max_angle_deg` of surface retrograde."""
     try:
@@ -1401,6 +1430,7 @@ def reenter_and_land(
                 has_eng_fuel = _has_restartable_engines_and_fuel(v) if check_eng else False
                 # Verify retrograde alignment on EVERY trim-window tick (including tick 1 ignition).
                 aligned = _trim_attitude_aligned(v, srf_ref) if (check_eng or guidance.trim_active) else False
+                max_accel_ms2 = _available_trim_accel_ms2(v) if (check_eng or guidance.trim_active) else None
 
                 cmd = guidance.step(
                     ReentryTelemetry(
@@ -1417,6 +1447,7 @@ def reenter_and_land(
                         dt_s=sim_dt_s,
                         trim_dv_delta_ms=trim_dv_delta,
                         attitude_aligned=aligned,
+                        max_accel_ms2=max_accel_ms2,
                     )
                 )
                 last_cmd = cmd
@@ -1682,11 +1713,12 @@ def reenter_and_land(
                 log.info("Reentry: Alt %.2f km | Speed %.0f m/s | Vspd %+.1f m/s | %s", alt_km, spd, vspd, sit)
                 last_info = now
 
-            sleep_s = (
-                0.25
-                if (last_cmd is not None and not any_semi and not any_full and last_cmd.mode in ("aero_guided", "propulsive_trim", "blackout_hold"))
-                else 0.5
-            )
+            if last_cmd is not None and not any_semi and not any_full and last_cmd.mode == "propulsive_trim":
+                sleep_s = 0.10
+            elif last_cmd is not None and not any_semi and not any_full and last_cmd.mode in ("aero_guided", "blackout_hold"):
+                sleep_s = 0.25
+            else:
+                sleep_s = 0.5
             time.sleep(sleep_s)
     finally:
         warp.stop(ctx)
