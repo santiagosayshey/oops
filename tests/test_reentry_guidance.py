@@ -239,11 +239,11 @@ class TestReentryGuidancePrimitives(unittest.TestCase):
 
 
 class TestReentryGuidanceStateMachine(unittest.TestCase):
-    def test_blackout_prearm_on_signal_and_thermal_hold_and_recovery(self) -> None:
+    def test_binary_real_link_blackout_and_f11_replay(self) -> None:
         ctrl = ReentryGuidanceController(
             ReentryGuidanceConfig(target_lat_deg=-0.05, target_lon_deg=-74.6, max_slew_deg_per_s=100.0)
         )
-        # Active aero guidance at 52 km with full signal (ref_signal=0.95) and low skin temp.
+        # Active aero guidance at 52 km with full signal and low skin temp.
         cmd_pre = ctrl.step(
             ReentryTelemetry(
                 alt_km=52.0, speed_ms=2150.0, mach=6.5, max_skin_temp_k=650.0,
@@ -254,53 +254,52 @@ class TestReentryGuidanceStateMachine(unittest.TestCase):
         self.assertEqual(cmd_pre.attitude_mode, "smart_ass_retrograde")
         self.assertGreater(cmd_pre.pitch_offset_deg, 10.0)
 
-        # Signal drops below 0.5 * ref_signal (0.40 < 0.475) WHILE link is STILL alive -> pre-arms SAS Retrograde!
-        cmd_sig = ctrl.step(
+        # F11 replay: 49.9 km, Skin 1,539 K, partial signal 0.70, real link alive -> MUST stay in aero_guided!
+        cmd_f11 = ctrl.step(
             ReentryTelemetry(
-                alt_km=46.0, speed_ms=2120.0, mach=6.4, max_skin_temp_k=850.0,
-                impact_lat_deg=-0.05, impact_lon_deg=-73.6, has_control_link=True, signal_strength=0.40, crew_count=0,
+                alt_km=49.9, speed_ms=2140.0, mach=6.4, max_skin_temp_k=1539.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-73.6, has_control_link=True, signal_strength=0.70, crew_count=0,
             )
         )
-        self.assertEqual(cmd_sig.mode, "blackout_hold")
-        self.assertEqual(cmd_sig.attitude_mode, "sas_retrograde")
-        self.assertEqual(cmd_sig.pitch_offset_deg, 0.0)
-        self.assertEqual(cmd_sig.yaw_offset_deg, 0.0)
-        self.assertFalse(cmd_sig.deploy_airbrakes)
-        self.assertEqual(cmd_sig.max_physics_warp, 0)
+        self.assertEqual(cmd_f11.mode, "aero_guided")
+        self.assertEqual(cmd_f11.attitude_mode, "smart_ass_retrograde")
+        self.assertGreater(cmd_f11.pitch_offset_deg, 10.0)
 
-        # Link restored at 28 km, but skin still hot (950 K >= 900 K) -> holds blackout_hold until thermally clear.
-        cmd_hot = ctrl.step(
+        # Partial signal drop (0.30) while real link is still alive -> MUST NOT pre-arm blackout_hold!
+        cmd_low_sig = ctrl.step(
             ReentryTelemetry(
-                alt_km=28.0, speed_ms=1600.0, mach=5.0, max_skin_temp_k=950.0,
-                impact_lat_deg=-0.05, impact_lon_deg=-73.8, has_control_link=True, signal_strength=0.90, crew_count=0,
+                alt_km=46.0, speed_ms=2100.0, mach=6.3, max_skin_temp_k=1450.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-73.6, has_control_link=True, signal_strength=0.30, crew_count=0,
             )
         )
-        self.assertEqual(cmd_hot.mode, "blackout_hold")
-        self.assertEqual(cmd_hot.attitude_mode, "sas_retrograde")
+        self.assertEqual(cmd_low_sig.mode, "aero_guided")
+        self.assertEqual(cmd_low_sig.attitude_mode, "smart_ass_retrograde")
+        self.assertGreater(cmd_low_sig.pitch_offset_deg, 10.0)
 
-        # Skin cooled below 900 K (820 K) and signal restored -> cleanly resumes closed-loop aero steering.
+        # Real control-link loss -> enters blackout_hold immediately with stock SAS Retrograde.
+        cmd_lost = ctrl.step(
+            ReentryTelemetry(
+                alt_km=42.0, speed_ms=2020.0, mach=6.1, max_skin_temp_k=1580.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-73.6, has_control_link=False, signal_strength=0.0, crew_count=0,
+            )
+        )
+        self.assertEqual(cmd_lost.mode, "blackout_hold")
+        self.assertEqual(cmd_lost.attitude_mode, "sas_retrograde")
+        self.assertEqual(cmd_lost.pitch_offset_deg, 0.0)
+        self.assertEqual(cmd_lost.yaw_offset_deg, 0.0)
+        self.assertFalse(cmd_lost.deploy_airbrakes)
+        self.assertEqual(cmd_lost.max_physics_warp, 0)
+
+        # Real link returns -> IMMEDIATELY resumes aero_guided even while skin is still hot (> 900 K) and signal partial.
         cmd_res = ctrl.step(
             ReentryTelemetry(
-                alt_km=24.0, speed_ms=1450.0, mach=4.5, max_skin_temp_k=820.0,
-                impact_lat_deg=-0.05, impact_lon_deg=-73.8, has_control_link=True, signal_strength=0.92, crew_count=0,
+                alt_km=32.0, speed_ms=1700.0, mach=5.2, max_skin_temp_k=1250.0,
+                impact_lat_deg=-0.05, impact_lon_deg=-73.8, has_control_link=True, signal_strength=0.40, crew_count=0,
             )
         )
         self.assertEqual(cmd_res.mode, "aero_guided")
         self.assertEqual(cmd_res.attitude_mode, "smart_ass_retrograde")
         self.assertGreater(cmd_res.pitch_offset_deg, 0.0)
-
-        # Thermal pre-arm trigger: skin >= 1100 K below 50 km while link & signal are still healthy.
-        ctrl_th = ReentryGuidanceController(
-            ReentryGuidanceConfig(target_lat_deg=-0.05, target_lon_deg=-74.6, max_slew_deg_per_s=100.0)
-        )
-        cmd_th = ctrl_th.step(
-            ReentryTelemetry(
-                alt_km=44.0, speed_ms=2100.0, mach=6.3, max_skin_temp_k=1120.0,
-                impact_lat_deg=-0.05, impact_lon_deg=-73.6, has_control_link=True, signal_strength=0.95, crew_count=0,
-            )
-        )
-        self.assertEqual(cmd_th.mode, "blackout_hold")
-        self.assertEqual(cmd_th.attitude_mode, "sas_retrograde")
 
         # Untargeted direct return (err > 30 deg) keeps stock SAS Retrograde without disarming SAS at 55 km.
         ctrl_dir = ReentryGuidanceController(

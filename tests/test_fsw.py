@@ -822,6 +822,173 @@ class TestReentry(unittest.TestCase):
         # +0.20 deg error (<= 0.25 deg) skips trim burn.
         self.assertEqual(_run_with_post_err(0.20), 1)
 
+    def test_deorbit_to_ksc_stows_after_daylight_warp_and_before_trajectories_plan(self) -> None:
+        def _make_deorbit_ctx(*, crew_count: int, antennas: list[SimpleNamespace]) -> tuple[MagicMock, SimpleNamespace, SimpleNamespace, SimpleNamespace]:
+            ctx = _make_ctx()
+            ctx.autowarp = True
+            ctx.sc.ut = 50_000.0
+
+            body = MagicMock()
+            body.name = "Kerbin"
+            body.equatorial_radius = 600_000.0
+            body.gravitational_parameter = 3.5316e12
+            body.atmosphere_depth = 70_000.0
+            body.rotational_period = 21_549.425
+            body.orbit.period = 9_203_545.0
+            body.reference_frame = "srf"
+            body.non_rotating_reference_frame = "non_rot"
+            body.longitude_at_position.side_effect = lambda pos, _rf: float(pos[0])
+            body.latitude_at_position.side_effect = lambda pos, _rf: float(pos[1])
+            body.surface_position.side_effect = lambda lat, lon, _rf: (lon, lat, 0.0)
+
+            # Sun on opposite side so daylight=True forces a multi-orbit warp before planning.
+            sun = MagicMock()
+            sun.position.return_value = (105.0, 0.0, 0.0)
+            ctx.sc.bodies = {"Sun": sun}
+
+            orbit = MagicMock()
+            orbit.body = body
+            orbit.eccentricity = 0.001
+            orbit.periapsis_altitude = 150_000.0
+            orbit.inclination = math.radians(0.1)
+            orbit.period = 2160.0
+            orbit.semi_major_axis = 750_000.0
+            orbit.position_at.return_value = (150.0, 0.0, 0.0)
+            orbit.velocity_at.return_value = (0.0, 2170.0, 0.0)
+
+            panel = SimpleNamespace(deployable=True, deployed=True)
+            bay = SimpleNamespace(open=True)
+            v = ctx.vessel
+            v.orbit = orbit
+            v.crew_count = crew_count
+            v.control.state = SimpleNamespace(name="full")
+            v.flight.return_value.longitude = -170.0
+            v.flight.return_value.mean_altitude = 150_000.0
+            v.parts.solar_panels = [panel]
+            v.parts.antennas = list(antennas)
+            v.parts.cargo_bays = [bay]
+
+            created_node = MagicMock()
+            created_node.ut = 55_000.0
+            created_node.orbit.periapsis_altitude = 35_000.0
+            v.control.add_node.return_value = created_node
+
+            tr = MagicMock()
+            tr.available = True
+            tr.impact_position.return_value = (-74.6, -0.05, 0.0)
+            patch_obj = MagicMock()
+            patch_obj.body.name = "Kerbin"
+            patch_obj.end_ut = 56_500.0
+            tr.impact_patch.return_value = patch_obj
+            ctx.conn.trajectories = tr
+            return ctx, panel, bay, tr
+
+        # 1. Uncrewed booster with fixed omni SurfAntenna + deployable commDish:
+        #    daylight warp runs while deployed -> stow retracts panels/commDish/bay -> settle -> Trajectories plan.
+        fixed_omni = SimpleNamespace(
+            deployable=False, deployed=True, can_transmit=True, power=250_000.0, state=SimpleNamespace(name="deployed")
+        )
+        dish = SimpleNamespace(
+            deployable=True, deployed=True, can_transmit=True, power=100_000_000_000.0, state=SimpleNamespace(name="deployed")
+        )
+        ctx1, panel1, bay1, tr1 = _make_deorbit_ctx(crew_count=0, antennas=[fixed_omni, dish])
+        events: list[str] = []
+
+        def _rec_warp(_ctx, target_ut: float, lead_s: float = 0.0, **_kw) -> None:
+            # Panels and dish MUST remain deployed during the multi-orbit daylight wait.
+            self.assertTrue(panel1.deployed)
+            self.assertTrue(dish.deployed)
+            events.append("warp")
+            ctx1.sc.ut = target_ut - lead_s
+            tr1.impact_patch.return_value.end_ut = target_ut + 1500.0
+
+        orig_stow = reentry.stow_solar_and_antennas
+
+        def _rec_stow(*args, **kwargs):
+            events.append(f"stow:ant={kwargs.get('retract_antennas')}")
+            return orig_stow(*args, **kwargs)
+
+        def _rec_sleep(dt: float) -> None:
+            if events and events[-1].startswith("stow:") and "sleep_after_stow" not in events:
+                events.append(f"sleep_after_stow:{dt:.2f}")
+
+        def _rec_traj_update() -> None:
+            events.append("traj_update")
+
+        tr1.update_trajectory.side_effect = _rec_traj_update
+
+        with (
+            patch("fsw.reentry.warp.warp_to", side_effect=_rec_warp),
+            patch("fsw.reentry.stow_solar_and_antennas", side_effect=_rec_stow),
+            patch("fsw.reentry.time.sleep", side_effect=_rec_sleep),
+            patch("fsw.reentry.execute_next_node", return_value=Ok("burned")),
+            patch("fsw.reentry._retrograde_dv_for_pe", return_value=90.0),
+        ):
+            res1 = reentry.deorbit_to_ksc(ctx1, pe_km=35.0, target_lon=-74.6, daylight=True, autowarp=True, wait_comms=False)
+
+        self.assertIsInstance(res1, Ok)
+        self.assertFalse(panel1.deployed)
+        self.assertFalse(bay1.open)
+        self.assertFalse(dish.deployed)
+        self.assertTrue(fixed_omni.deployed)
+        self.assertEqual(events[:4], ["warp", "stow:ant=True", "sleep_after_stow:0.75", "traj_update"])
+
+        # 2. Uncrewed vessel with ONLY probe-core internal 5k antenna + deployable commDish (NO fixed omni):
+        #    retracts solar panels & closes bay, but MUST keep commDish extended so CommNet stays alive for the burn!
+        internal_core = SimpleNamespace(
+            deployable=False, deployed=True, can_transmit=False, power=5_000.0, state=SimpleNamespace(name="deployed")
+        )
+        sole_dish = SimpleNamespace(
+            deployable=True, deployed=True, can_transmit=True, power=500_000.0, state=SimpleNamespace(name="deployed")
+        )
+        ctx2, panel2, bay2, _ = _make_deorbit_ctx(crew_count=0, antennas=[internal_core, sole_dish])
+        with (
+            patch("fsw.reentry.warp.warp_to"),
+            patch("fsw.reentry.time.sleep", return_value=None),
+            patch("fsw.reentry.execute_next_node", return_value=Ok("burned")),
+            patch("fsw.reentry._retrograde_dv_for_pe", return_value=90.0),
+        ):
+            res2 = reentry.deorbit_to_ksc(ctx2, pe_km=35.0, target_lon=-74.6, daylight=False, autowarp=False, wait_comms=False)
+
+        self.assertIsInstance(res2, Ok)
+        self.assertFalse(panel2.deployed)
+        self.assertFalse(bay2.open)
+        self.assertTrue(sole_dish.deployed)
+
+        # 3. Crewed vessel with full pilot control retracts deployable antenna safely even without fixed omni.
+        crew_dish = SimpleNamespace(deployable=True, deployed=True, can_transmit=True, power=500_000.0)
+        ctx3, panel3, bay3, _ = _make_deorbit_ctx(crew_count=3, antennas=[crew_dish])
+        with (
+            patch("fsw.reentry.warp.warp_to"),
+            patch("fsw.reentry.time.sleep", return_value=None),
+            patch("fsw.reentry.execute_next_node", return_value=Ok("burned")),
+            patch("fsw.reentry._retrograde_dv_for_pe", return_value=90.0),
+        ):
+            res3 = reentry.deorbit_to_ksc(ctx3, pe_km=24.0, target_lon=-66.0, daylight=False, autowarp=False, wait_comms=False)
+
+        self.assertIsInstance(res3, Ok)
+        self.assertFalse(panel3.deployed)
+        self.assertFalse(bay3.open)
+        self.assertFalse(crew_dish.deployed)
+
+        # 4. Spaceplane profile leaves pre-deorbit stow untouched (owned by Helios2.prepare_for_reentry).
+        sp_dish = SimpleNamespace(deployable=True, deployed=True, can_transmit=True, power=500_000.0)
+        ctx4, panel4, bay4, _ = _make_deorbit_ctx(crew_count=0, antennas=[fixed_omni, sp_dish])
+        with (
+            patch("fsw.reentry.warp.warp_to"),
+            patch("fsw.reentry.stow_solar_and_antennas") as m_stow_sp,
+            patch("fsw.reentry.time.sleep", return_value=None),
+            patch("fsw.reentry.execute_next_node", return_value=Ok("burned")),
+            patch("fsw.reentry._retrograde_dv_for_pe", return_value=75.0),
+        ):
+            res4 = reentry.deorbit_to_ksc(ctx4, profile="spaceplane", daylight=False, autowarp=False, wait_comms=False)
+
+        self.assertIsInstance(res4, Ok)
+        m_stow_sp.assert_not_called()
+        self.assertTrue(panel4.deployed)
+        self.assertTrue(bay4.open)
+        self.assertTrue(sp_dish.deployed)
+
     @patch("fsw.reentry.play_jingle", return_value=None)
     def test_reenter_and_land_closed_loop_guidance_airbrakes_trim_and_late_chutes(
         self,
@@ -856,6 +1023,7 @@ class TestReentry(unittest.TestCase):
         ctx.vessel.orbit.body.surface_position.side_effect = lambda lat, lon, _rf: (lon, lat, 0.0)
         ctx.vessel.crew_count = 0
         ctx.vessel.comms.can_communicate = True
+        ctx.vessel.comms.signal_strength = 0.85
         ctx.vessel.control.state = SimpleNamespace(name="full")
         ctx.vessel.mass = 23_000.0
         ctx.vessel.thrust = 350_000.0
@@ -956,6 +1124,7 @@ class TestReentry(unittest.TestCase):
             ctx.sc.ut += 2.5
 
         with (
+            self.assertLogs(reentry.log, level="INFO") as captured_logs,
             patch("fsw.reentry.warp.hold", side_effect=_fake_hold),
             patch("fsw.reentry.warp.stop"),
             patch("fsw.reentry.time.sleep", side_effect=_advance),
@@ -971,6 +1140,11 @@ class TestReentry(unittest.TestCase):
                 propulsive_trim_max_dv_ms=50.0,
                 lift_sign=1.0,
             )
+
+        # Guidance mode transition logs include real link= and sig= CommNet state.
+        mode_logs = [m for m in captured_logs.output if "Reentry guidance ->" in m]
+        self.assertTrue(mode_logs)
+        self.assertTrue(all("link=True" in m and "sig=0.85" in m for m in mode_logs))
 
         # Trajectories always_update restored to False in finally.
         self.assertFalse(tr.always_update)

@@ -1128,6 +1128,7 @@ class Craft:
         daylight: bool = True,
         max_sun_angle_deg: float = 65.0,
         max_wait_orbits: int = 18,
+        stow_before_plan: bool | None = None,
     ) -> Outcome:
         """Plan and execute a daylight, KSC-targeted Kerbin deorbit burn via KRPC.Trajectories and MechJeb."""
         return _deorbit_to_ksc(
@@ -1142,6 +1143,7 @@ class Craft:
             daylight=daylight,
             max_sun_angle_deg=max_sun_angle_deg,
             max_wait_orbits=max_wait_orbits,
+            stow_before_plan=stow_before_plan,
             autowarp=getattr(self.ctx, "autowarp", True),
             wait_comms=True,
         )

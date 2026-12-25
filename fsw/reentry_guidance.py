@@ -40,14 +40,6 @@ class ReentryGuidanceConfig:
     propulsive_trim_full_err_deg: float = 0.60
     propulsive_trim_dv_taper_ms: float = 4.0
     propulsive_trim_horizon_s: float = 1.0
-    blackout_max_alt_km: float = 56.0
-    blackout_thermal_max_alt_km: float = 50.0
-    blackout_min_alt_km: float = 25.0
-    blackout_min_speed_ms: float = 1300.0
-    blackout_prearm_skin_k: float = 1100.0
-    blackout_clear_skin_k: float = 900.0
-    blackout_signal_drop_frac: float = 0.5
-    blackout_clear_signal_frac: float = 0.8
     chute_arm_alt_km: float = 4.8
     chute_arm_max_speed_ms: float = 250.0
 
@@ -380,7 +372,6 @@ class ReentryGuidanceController:
         self.last_yaw_deg: float = 0.0
         self.airbrakes_deployed: bool = False
         self.in_blackout: bool = False
-        self.signal_ref: float = 0.0
         self.trim_active: bool = False
         self.trim_completed: bool = False
         self.trim_dv_used_ms: float = 0.0
@@ -402,59 +393,17 @@ class ReentryGuidanceController:
         return was_active
 
     def _should_prearm_blackout(self, telem: ReentryTelemetry) -> bool:
-        """Return True when uncrewed craft should pre-arm or hold stock SAS Retrograde for plasma blackout."""
-        cfg = self.config
-        if telem.crew_count > 0:
-            return False
-        alt_km = float(telem.alt_km)
-        if not telem.has_control_link:
-            return alt_km <= cfg.blackout_max_alt_km
-        if float(telem.speed_ms) <= cfg.blackout_min_speed_ms or alt_km < cfg.blackout_min_alt_km:
-            return False
-        if alt_km > cfg.blackout_max_alt_km:
-            return False
-        if (
-            telem.signal_strength is not None
-            and math.isfinite(float(telem.signal_strength))
-            and self.signal_ref > 0.0
-            and float(telem.signal_strength) < max(0.25, cfg.blackout_signal_drop_frac * self.signal_ref)
-        ):
-            return True
-        return alt_km <= cfg.blackout_thermal_max_alt_km and float(telem.max_skin_temp_k) >= cfg.blackout_prearm_skin_k
+        """Return True when an uncrewed craft has lost its real CommNet control link."""
+        return telem.crew_count <= 0 and not telem.has_control_link
 
     def _blackout_cleared(self, telem: ReentryTelemetry) -> bool:
-        """Return True when uncrewed plasma blackout has thermally and RF-cleared for aero resumption."""
-        cfg = self.config
-        if telem.crew_count > 0:
-            return True
-        if not telem.has_control_link:
-            return False
-        if float(telem.max_skin_temp_k) >= cfg.blackout_clear_skin_k:
-            return False
-        if (
-            telem.signal_strength is not None
-            and math.isfinite(float(telem.signal_strength))
-            and self.signal_ref > 0.0
-            and float(telem.alt_km) >= cfg.blackout_min_alt_km
-        ):
-            return float(telem.signal_strength) >= max(0.5, cfg.blackout_clear_signal_frac * self.signal_ref)
-        return True
+        """Return True when local crew control or the real CommNet control link is available."""
+        return telem.crew_count > 0 or bool(telem.has_control_link)
 
     def step(self, telem: ReentryTelemetry) -> ReentryCommand:
         """Advance guidance one control tick and return the deterministic `ReentryCommand`."""
         cfg = self.config
         dt_s = max(0.0, float(telem.dt_s))
-
-        if (
-            telem.has_control_link
-            and telem.signal_strength is not None
-            and math.isfinite(float(telem.signal_strength))
-            and not self.in_blackout
-            and float(telem.max_skin_temp_k) < cfg.blackout_clear_skin_k
-        ):
-            sig = float(telem.signal_strength)
-            if sig > self.signal_ref:
-                self.signal_ref = sig
 
         if telem.impact_lat_deg is not None and telem.impact_lon_deg is not None:
             self.filt_east_deg, self.filt_north_deg = filter_impact_error(
@@ -537,7 +486,7 @@ class ReentryGuidanceController:
                 trim_dv_used_ms=self.trim_dv_used_ms,
             )
 
-        # 3. Uncrewed plasma-blackout pre-arm & hold (arms stock SAS Retrograde BEFORE CommNet dies).
+        # 3. Uncrewed control-link blackout hold (hands attitude to stock SAS Retrograde on real link loss).
         if not self.in_blackout and self._should_prearm_blackout(telem):
             self.in_blackout = True
         elif self.in_blackout and self._blackout_cleared(telem):

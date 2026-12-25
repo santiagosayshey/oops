@@ -2510,9 +2510,10 @@ class TestVerifyContract(unittest.TestCase):
         m_warp.assert_called_once_with(75.0, falling=True)
         assert specs.TITAN_2_S2.recoverable is not None
         assert specs.KRONOS_2_S2.recoverable is not None
+        self.assertEqual(specs.RecoverableCapable().deorbit_burnoff_dv_ms, 400.0)
         self.assertEqual(specs.TITAN_2_S2.recoverable.deorbit_burnoff_dv_ms, 400.0)
         self.assertEqual(specs.TITAN_2_S2.recoverable.propulsive_trim_max_dv_ms, 200.0)
-        self.assertEqual(specs.KRONOS_2_S2.recoverable.deorbit_burnoff_dv_ms, 220.0)
+        self.assertEqual(specs.KRONOS_2_S2.recoverable.deorbit_burnoff_dv_ms, 400.0)
         self.assertEqual(specs.KRONOS_2_S2.recoverable.propulsive_trim_max_dv_ms, 50.0)
 
         m_land.assert_called_once_with(

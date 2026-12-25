@@ -7,7 +7,6 @@
 - **MC V6 & Olympus prep:** Shipped MC V6 (Broadcast, 3D Ground↔Orbital, 20 Hz, `photo_ops`), added `ALR-50` to `Titan 2`, synced `olympus_assembly.md`, drafted `f22_raptor.json`.
 
 ## Up Next
-- Fix `fsw/reentry_guidance.py` & `fsw/reentry.py` via Stage 6 (drop `1,100 K` blackout guess -> real link/control flags only; stow panels/bays before `Trajectories` deorbit).
 - Fly `Olympus` Flights 12–14 solo on `Titan 2` (`M14` LFO, `M16` Methalox `100%`, `M17` LH2/Ox `100%`) via `missions/olympus_titan/olympus_titan.py`.
 - Build and launch `3×` `Olympus CRV-6` lifeboats (`docs/blueprints/olympus_lifeboat.json`, `4` crew each = `12` crew) to staff `Olympus` and park redundant escape pods.
 - Stagger drogue-before-main chute arming in `fsw/reentry.py` before crewed `Athena 3` / `CRV-6` flights (avoid simultaneous `22 G` semi-deploy shock).

@@ -45,6 +45,7 @@ _TRIM_ERR_THRESHOLD_DEG = 0.25
 _NODE_CONVERGE_DEG = 0.25
 _PRE_NODE_WARP_LEAD_S = 360.0
 _MIN_BURN_LEAD_S = 120.0
+_PRE_DEORBIT_STOW_SETTLE_S = 0.75
 
 
 def _surface_distance_km(
@@ -388,6 +389,38 @@ def _node_retro_dv_at_ut(orbit, non_rot_frame, ut_burn: float, target_pe_radius_
     return _retrograde_dv_for_pe(r_vec, v_vec, target_pe_radius_m, mu)
 
 
+def _has_fixed_omni_antenna(vessel) -> bool:
+    """Return True if the vessel has an intact, non-deployable external antenna (e.g. SurfAntenna)."""
+    try:
+        antennas = list(getattr(getattr(vessel, "parts", None), "antennas", ()) or ())
+    except Exception:
+        return False
+    for ant in antennas:
+        if getattr(ant, "deployable", None) is not False:
+            continue
+        state_name = getattr(getattr(ant, "state", None), "name", None)
+        if state_name == "broken":
+            continue
+        if getattr(ant, "can_transmit", None) is False:
+            continue
+        power = getattr(ant, "power", None)
+        if _is_finite_number(power) and float(power) <= 10_000.0:
+            continue
+        return True
+    return False
+
+
+def _can_retract_antennas_before_deorbit(vessel) -> bool:
+    """Return True when retracting deployable antennas before deorbit will not break CommNet or control."""
+    raw_crew = getattr(vessel, "crew_count", 0)
+    if _is_finite_number(raw_crew) and int(raw_crew) > 0:
+        ctrl_state = getattr(getattr(vessel, "control", None), "state", None)
+        state_name = getattr(ctrl_state, "name", None)
+        if not isinstance(state_name, str) or state_name == "full":
+            return True
+    return _has_fixed_omni_antenna(vessel)
+
+
 def deorbit_to_ksc(
     ctx: FlightContext,
     *,
@@ -401,6 +434,7 @@ def deorbit_to_ksc(
     daylight: bool = True,
     max_sun_angle_deg: float = 65.0,
     max_wait_orbits: int = 18,
+    stow_before_plan: bool | None = None,
     autowarp: bool = True,
     wait_comms: bool = True,
 ) -> Outcome:
@@ -532,8 +566,19 @@ def deorbit_to_ksc(
             label="KSC daylight deorbit window" if daylight else "KSC deorbit window",
         )
 
-    # Re-read live state after warp and refine analytical burn UT using exact Keplerian position.
+    # Re-read live state after warp and stow external panels/bays (and safe deployable antennas)
+    # BEFORE Trajectories solves the deorbit node & trim so AeroForceCache matches entry geometry.
     v = ctx.vessel
+    should_stow = (prof != "spaceplane") if stow_before_plan is None else bool(stow_before_plan)
+    if should_stow:
+        retract_ant = _can_retract_antennas_before_deorbit(v)
+        stow_solar_and_antennas(
+            ctx,
+            retract_panels=True,
+            retract_antennas=retract_ant,
+            close_bays=True,
+        )
+        time.sleep(_PRE_DEORBIT_STOW_SETTLE_S)
     orbit = v.orbit
     ut_now = float(ctx.sc.ut)
     burn_lon_deg = _wrap_deg(aim_lon - surface_arc_deg)
@@ -1454,13 +1499,16 @@ def reenter_and_land(
 
                 if cmd.mode != last_mode:
                     err_str = f"errE={cmd.err_east_deg:+.2f} deg" if cmd.err_east_deg is not None else "errE=n/a"
+                    sig_str = f"{sig_strength:.2f}" if sig_strength is not None else "n/a"
                     log.info(
-                        "Reentry guidance -> %s (Alt %.1f km, %.0f m/s, M%.2f, Skin %.0f K, %s).",
+                        "Reentry guidance -> %s (Alt %.1f km, %.0f m/s, M%.2f, Skin %.0f K, link=%s, sig=%s, %s).",
                         cmd.mode,
                         alt_km,
                         spd,
                         mach,
                         peak_skin,
+                        has_link,
+                        sig_str,
                         err_str,
                     )
                     if cmd.mode == "blackout_hold":
