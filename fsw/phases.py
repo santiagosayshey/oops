@@ -1790,7 +1790,7 @@ def deorbit(
         craft.require(
             craft.deorbit_to_ksc(
                 pe_km=rec_spec.pe_km,
-                target_lon=rec_spec.target_lon_deg,
+                target_lon=round(rec_spec.target_lon_deg + rec_spec.deorbit_east_bias_deg, 6),
                 sm_sep_bias_deg=0.0,
                 profile="capsule",
                 daylight=daylight,
@@ -1886,6 +1886,10 @@ def reenter(
         safe_stages(craft, actor)
         if not craft.mission.dry_run:
             _stow_airbrakes(craft.vessel, rec_spec.airbrake_part)
+            try:
+                craft.vessel.control.rcs = True
+            except Exception:
+                pass
         craft.stow_payload(retract_panels=True, retract_antennas=True, close_bays=True)
         craft.lock_sas_retrograde(settle_s=4.0, retract_antennas=True)
         warp_km = rec_spec.warp_alt_km if rec_spec.warp_alt_km > 0.0 else (bspec.entry_warp_km or (bspec.atmo_depth_km + 5.0))

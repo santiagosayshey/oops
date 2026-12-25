@@ -42,6 +42,7 @@ class RecoverableCapable:
     propulsive_trim_max_dv_ms: float = 50.0
     pe_km: float = 35.0
     target_lon_deg: float = -74.6
+    deorbit_east_bias_deg: float = 0.8
     warp_alt_km: float = 75.0
     arm_chutes_alt_km: float = 5.0
     chute_parts: tuple[str, ...] = ()

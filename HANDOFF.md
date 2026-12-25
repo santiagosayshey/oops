@@ -1,13 +1,13 @@
 # OOPS Session Handoff
 
 ## Recent Sessions
-- **Olympus F7–F11 & FSW:** Shipped phasing/bypass lint, `250 m` standoff, closed-loop reentry, `olympus_titan.py`, `CRV-6` draft; docked `M11/M09/M10/M12/M01/M13/M15` (`11/14`).
+- **Olympus F7–F12 & FSW:** Shipped phasing/bypass lint, `250 m` standoff, closed-loop reentry + east bias/retro gate, `olympus_titan.py`, `CRV-6` draft; docked `F7–F12` (`12/14`).
 - **Kronos 2 & Olympus F6:** Built `Kronos 2` (`ALR-37` + `4x Poodle` + `4M+2D PRS-R2`), added full B9 fuel switches to `ALR-25/37/50`, docked `M08`, and flew `olympus_kronos.py`.
 - **Olympus F1–F5 & MC V6:** Docked `M03+M02` and `M04–M07` (100% power/thermal spine), shipped MC V6 Broadcast Mode, fixed spaceplane mountain handoff & `4.5°` approach.
 - **MC V6 & Olympus prep:** Shipped MC V6 (Broadcast, 3D Ground↔Orbital, 20 Hz, `photo_ops`), added `ALR-50` to `Titan 2`, synced `olympus_assembly.md`, drafted `f22_raptor.json`.
 
 ## Up Next
-- Fly `Olympus` Flights 12–14 solo on `Titan 2` (`M14` LFO, `M16` Methalox `100%`, `M17` LH2/Ox `100%`) via `missions/olympus_titan/olympus_titan.py`.
+- Fly `Olympus` Flights 13–14 solo on `Titan 2` (`M16` Methalox `100%`, `M17` LH2/Ox `100%`) via `missions/olympus_titan/olympus_titan.py`.
 - Build and launch `3×` `Olympus CRV-6` lifeboats (`docs/blueprints/olympus_lifeboat.json`, `4` crew each = `12` crew) to staff `Olympus` and park redundant escape pods.
 - Stagger drogue-before-main chute arming in `fsw/reentry.py` before crewed `Athena 3` / `CRV-6` flights (avoid simultaneous `22 G` semi-deploy shock).
 - Return `Hestia 1` crew (Leested, Munbro, Jouki, Lagergee) and transmit remaining lab science toward `Specialized Fuel Storage`.

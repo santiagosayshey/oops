@@ -46,6 +46,9 @@ _NODE_CONVERGE_DEG = 0.25
 _PRE_NODE_WARP_LEAD_S = 360.0
 _MIN_BURN_LEAD_S = 120.0
 _PRE_DEORBIT_STOW_SETTLE_S = 0.75
+_RETROGRADE_ALIGN_DEG = 5.0
+_RETROGRADE_ALIGN_TIMEOUT_S = 15.0
+_RETROGRADE_ALIGN_POLL_S = 0.25
 
 
 def _surface_distance_km(
@@ -920,10 +923,86 @@ def deorbit_to_ksc(
     return Ok(detail=f"Pe {final_pe_km:.1f} km | target ({target_lat:+.2f}, {effective_target_lon:+.2f}) | sun {sun_ang:.0f} deg")
 
 
+def _clear_active_target(ctx: FlightContext) -> bool:
+    """Clear any active target vessel/port so stock SAS Retrograde never tracks target-relative velocity."""
+    sc = getattr(ctx, "sc", None)
+    if sc is None:
+        return False
+    cleared = False
+    try:
+        prev_tgt = getattr(sc, "target_vessel", None)
+    except Exception:
+        prev_tgt = None
+    clear_fn = getattr(sc, "clear_target", None)
+    if callable(clear_fn):
+        try:
+            clear_fn()
+            if prev_tgt is not None:
+                cleared = True
+        except Exception:
+            pass
+    try:
+        if getattr(sc, "target_vessel", None) is not None:
+            sc.target_vessel = None
+            cleared = True
+    except Exception:
+        pass
+    if cleared:
+        tgt_name = getattr(prev_tgt, "name", None)
+        if isinstance(tgt_name, str) and tgt_name:
+            log.info("Cleared active target '%s' before locking SAS Retrograde.", tgt_name)
+        else:
+            log.info("Cleared active target before locking SAS Retrograde.")
+    return cleared
+
+
+def _retrograde_angle_deg(vessel, ref_frame) -> float | None:
+    """Return angle (deg) between vessel nose and retrograde in `ref_frame`, or None if unavailable."""
+    try:
+        vel = vessel.flight(ref_frame).velocity
+        v_dir = vessel.direction(ref_frame)
+        if (
+            isinstance(vel, (list, tuple))
+            and len(vel) == 3
+            and isinstance(v_dir, (list, tuple))
+            and len(v_dir) == 3
+            and all(_is_finite_number(x) for x in (*vel, *v_dir))
+        ):
+            vn = math.sqrt(vel[0] ** 2 + vel[1] ** 2 + vel[2] ** 2)
+            dn = math.sqrt(v_dir[0] ** 2 + v_dir[1] ** 2 + v_dir[2] ** 2)
+            if vn > 1.0 and dn > 1e-6:
+                dot_retro = -(vel[0] * v_dir[0] + vel[1] * v_dir[1] + vel[2] * v_dir[2]) / (vn * dn)
+                return math.degrees(math.acos(max(-1.0, min(1.0, dot_retro))))
+    except Exception:
+        pass
+    return None
+
+
+def _sas_retrograde_angle_deg(vessel) -> float | None:
+    """Return angle (deg) between vessel nose and active SAS Retrograde (orbital in Orbit mode, else surface)."""
+    body = getattr(getattr(vessel, "orbit", None), "body", None)
+    if body is None:
+        return None
+    speed_mode = getattr(getattr(vessel, "control", None), "speed_mode", None)
+    mode_name = getattr(speed_mode, "name", None)
+    srf_frame = getattr(body, "reference_frame", None)
+    if mode_name == "orbit":
+        non_rot = getattr(body, "non_rotating_reference_frame", None)
+        if non_rot is not None:
+            ang = _retrograde_angle_deg(vessel, non_rot)
+            if ang is not None:
+                return ang
+    if srf_frame is not None:
+        return _retrograde_angle_deg(vessel, srf_frame)
+    return None
+
+
 def lock_sas_retrograde(ctx: FlightContext, settle_s: float = 4.0, retract_antennas: bool = True) -> None:
-    """Lock onboard stock SAS Retrograde (survives plasmaBlackout) and retract deployable antennas."""
-    log.info("Locking onboard SAS Retrograde before separation.")
+    """Clear active target, lock onboard stock SAS Retrograde, wait for <= 5 deg alignment, and retract antennas."""
+    log.info("Locking onboard SAS Retrograde before entry.")
+    warp.stop(ctx)
     set_smart_ass(ctx, "off")
+    _clear_active_target(ctx)
     v = ctx.vessel
     v.control.sas = True
     time.sleep(0.3)
@@ -931,7 +1010,29 @@ def lock_sas_retrograde(ctx: FlightContext, settle_s: float = 4.0, retract_anten
         v.control.sas_mode = ctx.sc.SASMode.retrograde
     except Exception:
         set_smart_ass(ctx, "surface_retrograde")
-    time.sleep(settle_s)
+
+    max_wait_s = max(float(settle_s), _RETROGRADE_ALIGN_TIMEOUT_S)
+    ang = _sas_retrograde_angle_deg(v)
+    if ang is None:
+        if settle_s > 0.0:
+            time.sleep(settle_s)
+    else:
+        t_start = time.monotonic()
+        deadline = t_start + max_wait_s
+        while ang is not None and ang > _RETROGRADE_ALIGN_DEG and time.monotonic() < deadline:
+            rem = deadline - time.monotonic()
+            time.sleep(min(_RETROGRADE_ALIGN_POLL_S, max(0.0, rem)))
+            ang = _sas_retrograde_angle_deg(v)
+        elapsed = time.monotonic() - t_start
+        if ang is not None and ang <= _RETROGRADE_ALIGN_DEG:
+            log.info("SAS Retrograde aligned (%.1f deg off retrograde in %.1f s).", ang, elapsed)
+        elif ang is not None:
+            log.warning(
+                "SAS Retrograde alignment timeout after %.1f s (still %.1f deg > %.1f deg off retrograde).",
+                elapsed,
+                ang,
+                _RETROGRADE_ALIGN_DEG,
+            )
 
     if retract_antennas:
         stow_solar_and_antennas(ctx, retract_panels=False, retract_antennas=True, close_bays=True)
@@ -1136,8 +1237,9 @@ def _compute_guided_surface_attitude(
 
 
 def _engage_sas_retrograde(ctx: FlightContext) -> None:
-    """Disarm MechJeb Smart A.S.S. and lock stock onboard SAS Retrograde (survives plasma blackout)."""
+    """Clear active target, disarm MechJeb Smart A.S.S., and lock stock onboard SAS Retrograde (survives blackout)."""
     set_smart_ass(ctx, "off")
+    _clear_active_target(ctx)
     v = ctx.vessel
     try:
         v.control.sas = True
@@ -1274,24 +1376,8 @@ def _available_trim_accel_ms2(vessel) -> float | None:
 
 def _trim_attitude_aligned(vessel, srf_frame, *, max_angle_deg: float = 12.0) -> bool:
     """Return True only if vessel nose is aligned within `max_angle_deg` of surface retrograde."""
-    try:
-        vel = vessel.flight(srf_frame).velocity
-        v_dir = vessel.direction(srf_frame)
-        if (
-            isinstance(vel, (list, tuple))
-            and len(vel) == 3
-            and isinstance(v_dir, (list, tuple))
-            and len(v_dir) == 3
-            and all(_is_finite_number(x) for x in (*vel, *v_dir))
-        ):
-            vn = math.sqrt(vel[0] ** 2 + vel[1] ** 2 + vel[2] ** 2)
-            dn = math.sqrt(v_dir[0] ** 2 + v_dir[1] ** 2 + v_dir[2] ** 2)
-            if vn > 1.0 and dn > 1e-6:
-                dot_retro = -(vel[0] * v_dir[0] + vel[1] * v_dir[1] + vel[2] * v_dir[2]) / (vn * dn)
-                return dot_retro >= math.cos(math.radians(float(max_angle_deg)))
-    except Exception:
-        pass
-    return False
+    ang = _retrograde_angle_deg(vessel, srf_frame)
+    return ang is not None and ang <= float(max_angle_deg)
 
 
 def reenter_and_land(
@@ -1715,7 +1801,11 @@ def reenter_and_land(
                 record_event(ctx, "surface", f"Touchdown ({sit})", srf_frame=srf_ref)
                 break
             elif alt_km > rails_warp_floor_km:
-                warp.hold(ctx, rails=2)
+                retro_err = _sas_retrograde_angle_deg(v)
+                if retro_err is not None and retro_err > _RETROGRADE_ALIGN_DEG:
+                    warp.stop(ctx)
+                else:
+                    warp.hold(ctx, rails=2)
             elif any_semi or any_full:
                 chute_pw = select_chute_physics_warp(
                     any_semi=any_semi,
@@ -1739,7 +1829,11 @@ def reenter_and_land(
                 else:
                     warp.stop(ctx)
             elif alt_km > phys3_warp_floor_km:
-                warp.hold(ctx, physics=3)
+                retro_err = _sas_retrograde_angle_deg(v)
+                if retro_err is not None and retro_err > _RETROGRADE_ALIGN_DEG:
+                    warp.stop(ctx)
+                else:
+                    warp.hold(ctx, physics=3)
             elif spd > 600.0:
                 warp.hold(ctx, physics=1)
             else:

@@ -2365,7 +2365,7 @@ class TestVerifyContract(unittest.TestCase):
         self.assertEqual(m_inc.call_args_list[1].kwargs["at"], "eq_nearest_ad")
         m_deo.assert_called_once_with(
             pe_km=35.0,
-            target_lon=-74.6,
+            target_lon=-73.8,
             sm_sep_bias_deg=0.0,
             profile="capsule",
             daylight=True,
@@ -2493,9 +2493,14 @@ class TestVerifyContract(unittest.TestCase):
         )
         ctx_re.vessel.control.brakes = True
         ctx_re.vessel.control.rcs = False
+        rcs_at_sas: list[bool] = []
         with (
             patch.object(craft_re, "stow_payload") as m_stow,
-            patch.object(craft_re, "lock_sas_retrograde") as m_sas,
+            patch.object(
+                craft_re,
+                "lock_sas_retrograde",
+                side_effect=lambda **_kw: rcs_at_sas.append(bool(ctx_re.vessel.control.rcs)),
+            ) as m_sas,
             patch.object(craft_re, "warp_to_altitude") as m_warp,
             patch.object(craft_re, "reenter_and_land", return_value=Ok("landed")) as m_land,
         ):
@@ -2505,15 +2510,19 @@ class TestVerifyContract(unittest.TestCase):
         self.assertFalse(ctx_re.vessel.control.brakes)
         self.assertFalse(s2_airbrake.control_surface.deployed)
         self.assertTrue(ctx_re.vessel.control.rcs)
+        self.assertEqual(rcs_at_sas, [True, True])
         m_stow.assert_called_once_with(retract_panels=True, retract_antennas=True, close_bays=True)
         self.assertEqual(m_sas.call_count, 2)
         m_warp.assert_called_once_with(75.0, falling=True)
         assert specs.TITAN_2_S2.recoverable is not None
         assert specs.KRONOS_2_S2.recoverable is not None
         self.assertEqual(specs.RecoverableCapable().deorbit_burnoff_dv_ms, 400.0)
+        self.assertEqual(specs.RecoverableCapable().deorbit_east_bias_deg, 0.8)
         self.assertEqual(specs.TITAN_2_S2.recoverable.deorbit_burnoff_dv_ms, 400.0)
+        self.assertEqual(specs.TITAN_2_S2.recoverable.deorbit_east_bias_deg, 0.8)
         self.assertEqual(specs.TITAN_2_S2.recoverable.propulsive_trim_max_dv_ms, 200.0)
         self.assertEqual(specs.KRONOS_2_S2.recoverable.deorbit_burnoff_dv_ms, 400.0)
+        self.assertEqual(specs.KRONOS_2_S2.recoverable.deorbit_east_bias_deg, 0.8)
         self.assertEqual(specs.KRONOS_2_S2.recoverable.propulsive_trim_max_dv_ms, 50.0)
 
         m_land.assert_called_once_with(
@@ -2527,11 +2536,37 @@ class TestVerifyContract(unittest.TestCase):
             lift_sign=1.0,
         )
 
-        # Kronos 2 S2 forwards propulsive_trim_max_dv_ms=50.0 and target_lon=-74.6.
+        # Kronos 2 S2 deorbit aims +0.8 deg east (-73.8) while reenter targets KSC (-74.6) with 50 m/s trim cap.
         k2_core = _make_part("restock-drone-core-375-1")
         k2_alr = _make_part("oops-alr-375")
         k2_tank = _make_part("Size3SmallTank")
         k2_eng = _make_engine("liquidEngine2-2.v2", parent_name="EnginePlate3", active=True)
+        craft_k2_deo, _, ctx_k2_deo = _make_craft(
+            pe_m=150_000.0,
+            ap_m=150_000.0,
+            parts=[k2_core, k2_alr, k2_tank],
+            engines=[k2_eng],
+        )
+        ctx_k2_deo.vessel.orbit.speed = 2170.0
+
+        def _drop_pe_k2(**_kw):
+            ctx_k2_deo.vessel.orbit.periapsis_altitude = 35_000.0
+            return Ok("deorbited")
+
+        with (
+            patch("fsw.phases.time.sleep", return_value=None),
+            patch("fsw.phases.stage_dv_ms", return_value=300.0),
+            patch.object(craft_k2_deo, "deorbit_to_ksc", side_effect=_drop_pe_k2) as m_k2_deo,
+        ):
+            phases.deorbit(craft_k2_deo, "Kerbin", actor=specs.KRONOS_2_S2)
+        m_k2_deo.assert_called_once_with(
+            pe_km=35.0,
+            target_lon=-73.8,
+            sm_sep_bias_deg=0.0,
+            profile="capsule",
+            daylight=True,
+        )
+
         craft_k2, _, _ = _make_craft(
             pe_m=35_000.0,
             ap_m=150_000.0,

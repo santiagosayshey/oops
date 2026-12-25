@@ -1447,6 +1447,168 @@ class TestReentry(unittest.TestCase):
 
         self.assertEqual(w2_hist, [0, 2, 0, 2])
 
+    def test_lock_sas_retrograde_clears_target_and_polls_until_aligned(self) -> None:
+        # 1. Active target cleared before locking SAS Retrograde, and polls past settle_s=2.0 s
+        #    until facing slews inside <= 5 deg of retrograde (~4.0 s).
+        ctx = _make_ctx()
+        ctx.sc.target_vessel = SimpleNamespace(name="Olympus")
+        ctx.sc.SASMode.retrograde = "sas_retro"
+        ctx.vessel.orbit.body.reference_frame = "srf"
+        ctx.vessel.orbit.body.non_rotating_reference_frame = "orb"
+        ctx.vessel.control.speed_mode = SimpleNamespace(name="orbit")
+        # Retrograde is (-1, 0, 0) for velocity (+1000, 0, 0).
+        ctx.vessel.flight.return_value = SimpleNamespace(velocity=(1000.0, 0.0, 0.0))
+
+        clock = {"t": 100.0}
+        # Start 40 deg off retrograde at t=100.3, slewing at 10 deg/s -> reaches <= 5 deg at t=103.8 (3.5 s).
+        def _dir(_rf=None) -> tuple[float, float, float]:
+            slew_elapsed = max(0.0, clock["t"] - 100.3)
+            err_deg = max(2.0, 40.0 - 10.0 * slew_elapsed)
+            rad = math.radians(err_deg)
+            return (-math.cos(rad), math.sin(rad), 0.0)
+
+        ctx.vessel.direction.side_effect = _dir
+
+        def _sleep(dt: float) -> None:
+            clock["t"] += dt
+
+        with (
+            patch("fsw.reentry.set_smart_ass"),
+            patch("fsw.reentry.warp.stop") as m_warp_stop,
+            patch("fsw.reentry.stow_solar_and_antennas"),
+            patch("fsw.reentry.time.sleep", side_effect=_sleep),
+            patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
+        ):
+            reentry.lock_sas_retrograde(ctx, settle_s=2.0, retract_antennas=False)
+
+        m_warp_stop.assert_called_once_with(ctx)
+        ctx.sc.clear_target.assert_called_once()
+        self.assertIsNone(ctx.sc.target_vessel)
+        self.assertTrue(ctx.vessel.control.sas)
+        self.assertEqual(ctx.vessel.control.sas_mode, "sas_retro")
+        # Must NOT return at 2.0 s while still slewing (~20 deg off); waited until aligned (~3.5-3.75 s)!
+        align_elapsed = clock["t"] - 100.3
+        self.assertGreaterEqual(align_elapsed, 3.5)
+        self.assertLess(align_elapsed, 5.0)
+
+        # 2. Timeout cap (15 s) exits cleanly if vessel stays unaligned (never hangs).
+        ctx_to = _make_ctx()
+        ctx_to.sc.target_vessel = None
+        ctx_to.vessel.orbit.body.reference_frame = "srf"
+        ctx_to.vessel.control.speed_mode = SimpleNamespace(name="surface")
+        ctx_to.vessel.flight.return_value = SimpleNamespace(velocity=(1000.0, 0.0, 0.0))
+        ctx_to.vessel.direction.return_value = (-math.cos(math.radians(30.0)), math.sin(math.radians(30.0)), 0.0)
+        clock_to = {"t": 200.0}
+        with (
+            patch("fsw.reentry.set_smart_ass"),
+            patch("fsw.reentry.warp.stop"),
+            patch("fsw.reentry.time.sleep", side_effect=lambda dt: clock_to.__setitem__("t", clock_to["t"] + dt)),
+            patch("fsw.reentry.time.monotonic", side_effect=lambda: clock_to["t"]),
+        ):
+            reentry.lock_sas_retrograde(ctx_to, settle_s=2.0, retract_antennas=False)
+        self.assertAlmostEqual(clock_to["t"] - 200.3, 15.0, places=2)
+
+        # 3. Minimal mock without numeric velocity/direction falls back cleanly to settle_s sleep.
+        ctx_mock = _make_ctx()
+        ctx_mock.sc.target_vessel = SimpleNamespace(name="Hestia 1")
+        sleeps: list[float] = []
+        with (
+            patch("fsw.reentry.set_smart_ass"),
+            patch("fsw.reentry.warp.stop"),
+            patch("fsw.reentry.time.sleep", side_effect=lambda dt: sleeps.append(dt)),
+        ):
+            reentry.lock_sas_retrograde(ctx_mock, settle_s=2.0, retract_antennas=False)
+        self.assertIsNone(ctx_mock.sc.target_vessel)
+        self.assertEqual(sleeps, [0.3, 2.0])
+
+    @patch("fsw.reentry.play_jingle", return_value=None)
+    def test_reenter_and_land_holds_1x_before_exo_warp_when_misaligned(
+        self,
+        _mock_jingle: MagicMock,
+    ) -> None:
+        # 0: 76 km (> 72 km rails floor), 25 deg off retrograde -> MUST hold 1x (stop), NOT rails=2
+        # 1: 75 km (> 72 km rails floor), 2 deg off retrograde -> rails=2 allowed
+        # 2: 65 km (exo_coast 72->55 km), 15 deg off retrograde -> MUST hold 1x (stop), NOT physics=3
+        # 3: 62 km (exo_coast 72->55 km), 2 deg off retrograde -> physics=3 allowed
+        # 4: 0 km landed
+        steps = [
+            (76_000.0, 2200.0, 25.0, "sub_orbital"),
+            (75_000.0, 2200.0, 2.0, "sub_orbital"),
+            (65_000.0, 2180.0, 15.0, "flying"),
+            (62_000.0, 2150.0, 2.0, "flying"),
+            (0.0, 0.0, 0.0, "landed"),
+        ]
+        ctx = _make_ctx()
+        ctx.sc.target_vessel = SimpleNamespace(name="Olympus")
+        ctx.vessel.orbit.body.name = "Kerbin"
+        ctx.vessel.orbit.body.has_atmosphere = True
+        ctx.vessel.orbit.body.atmosphere_depth = 70_000.0
+        ctx.vessel.orbit.body.reference_frame = "srf"
+        ctx.vessel.orbit.body.non_rotating_reference_frame = "orb"
+        ctx.vessel.control.speed_mode = SimpleNamespace(name="orbit")
+        ctx.sc.ParachuteState.semi_deployed = "semi_deployed"
+        ctx.sc.ParachuteState.deployed = "deployed"
+
+        tr = MagicMock()
+        tr.available = True
+        tr.always_update = False
+        tr.impact_patch.return_value = None
+        ctx.conn.trajectories = tr
+
+        idx = {"i": 0}
+        clock = {"t": 100.0}
+
+        class _Sit:
+            @property
+            def name(self) -> str:
+                return steps[min(idx["i"], len(steps) - 1)][3]
+
+        ctx.vessel.situation = _Sit()
+        ctx.vessel.flight.side_effect = lambda _rf=None: SimpleNamespace(
+            mean_altitude=steps[min(idx["i"], len(steps) - 1)][0],
+            surface_altitude=steps[min(idx["i"], len(steps) - 1)][0],
+            speed=steps[min(idx["i"], len(steps) - 1)][1],
+            vertical_speed=-120.0 if steps[min(idx["i"], len(steps) - 1)][0] > 0 else 0.0,
+            mach=6.5,
+            velocity=(0.0, 0.0, max(10.0, steps[min(idx["i"], len(steps) - 1)][1])),
+        )
+        ctx.vessel.direction.side_effect = lambda _rf=None: (
+            math.sin(math.radians(steps[min(idx["i"], len(steps) - 1)][2])),
+            0.0,
+            -math.cos(math.radians(steps[min(idx["i"], len(steps) - 1)][2])),
+        )
+
+        warp_hist: list[tuple[int, int]] = []
+        cur_w = {"v": (0, 0)}
+
+        def _hold(_ctx, rails: int = 0, physics: int = 0) -> None:
+            cur_w["v"] = (rails, physics)
+
+        def _stop(_ctx) -> None:
+            cur_w["v"] = (0, 0)
+
+        def _sleep(_dt: float) -> None:
+            warp_hist.append(cur_w["v"])
+            idx["i"] += 1
+            clock["t"] += 1.0
+
+        with (
+            patch("fsw.reentry.warp.hold", side_effect=_hold),
+            patch("fsw.reentry.warp.stop", side_effect=_stop),
+            patch("fsw.reentry.time.sleep", side_effect=_sleep),
+            patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
+        ):
+            reentry.reenter_and_land(
+                ctx,
+                collect_science=False,
+                arm_chutes_alt_km=5.0,
+                target_lat=-0.05,
+                target_lon=-74.6,
+            )
+
+        self.assertIsNone(ctx.sc.target_vessel)
+        self.assertEqual(warp_hist, [(0, 0), (2, 0), (0, 0), (0, 3)])
+
 
 class TestManeuver(unittest.TestCase):
     @patch("fsw.maneuver.play_jingle", return_value=None)

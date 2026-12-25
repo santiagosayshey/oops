@@ -1,6 +1,6 @@
 # `Olympus` Orbital Station — Master Modular Assembly Plan
 
-Authoritative **14-flight** orbital construction plan for the expanded 4-arm **`Olympus Station`** (`SPH/Olympus Station.craft`, `280` parts, `812.15 t` wet / `249.53 t` dry, `99` base seats / `113` deployed, `17` self-docking modules from `15` saved subassemblies, `$998,320` hardware) using **`6× Helios 2` + `2× Kronos 2` (recoverable `ALR-37` upper stage) + `6× Titan 2`** (**11/14 complete in `150 km` LKO** — Core Hab/Science Station + `M12/M01/M13/M15` docked).
+Authoritative **14-flight** orbital construction plan for the expanded 4-arm **`Olympus Station`** (`SPH/Olympus Station.craft`, `280` parts, `812.15 t` wet / `249.53 t` dry, `99` base seats / `113` deployed, `17` self-docking modules from `15` saved subassemblies, `$998,320` hardware) using **`6× Helios 2` + `2× Kronos 2` (recoverable `ALR-37` upper stage) + `6× Titan 2`** (**12/14 complete in `150 km` LKO** — Core Hab/Science Station + `M12/M01/M13/M15/M14` docked).
 
 ---
 
@@ -43,7 +43,7 @@ flowchart TD
     F9["F9: M10 Stbd 30k Snack Pantry — DONE (Helios 2)"]
     F10["F10: M12 Depot Spine Fore + M01 Centrifuge — DONE (Titan 2, 125.8 t)"]
     F11["F11: M13 Depot 4-Arm Hub + M15 LH2 Arm — DONE (Titan 2, 137.6 t)"]
-    F12["F12: M14 LFO Arm (Titan 2, 131.7 t)"]
+    F12["F12: M14 LFO Arm — DONE (Titan 2, 131.7 t)"]
     F13["F13: M16 Methalox Arm 100% (Titan 2, 106.2 t)"]
     F14["F14: M17 LH2/Ox Arm 100% (Titan 2, 59.8 t)"]
     F15["F15: Crew Commissioning + CRV-6 Lifeboats (3x4 Crew)"]
@@ -78,7 +78,7 @@ flowchart TD
 | **9** | **`M10`** *(DONE)* | Stbd `30k` Snack Pantry | **`39.56 t`** (`9.16 t` dry) | `Helios 2` Aft Bay (`8.66 m` L) | `M10` `Sr.` -> `M03` Stbd-Lower `Sr.` | Complete (`+$278.4k` recovery) — **Core Hab/Science Station `100%` operational** | `$10.3k` |
 | **10** | **`M12 + M01`** *(DONE)* | Depot Spine Fore + Fore Berth/`Mercury` Centrifuge | **`125.82 t`** (`38.82 t` dry) | `Titan 2` (`AE-FF4`, `27.9 m` stack) | `M12` Fore `G` -> `M03` Aft `G`; `M01` Aft `G` -> `M02` Fore `G` | Complete (`M12+M01` docked; `Titan 2` S2 recovered `~4.6 km` E of KSC, `+$94.7k`) | `$152.7k` |
 | **11** | **`M13 + M15`** *(DONE)* | Depot 4-Arm Hub + Pure `LH2` Arm (`-X`) | **`137.56 t`** (`33.09 t` dry) | `Titan 2` (`AE-FF4`, `26.3 m` stack) | `M13` Fore `G` -> `M12` Aft `G`; `M15` Root `G` -> `M13` `-X` `G` | Complete (`M13+M15` docked; `Titan 2` S2 recovered `+$92.7k`; enable `M15` ZBO) | `$152.7k` |
-| **12** | **`M14`** | Depot Arm `+Y` (`LFO`) | **`131.67 t`** (`17.07 t` dry) | `Titan 2` (`AE-FF4`, `13.7 m` solo) | `M14` Root `G` -> `M13` `+Y` `G` | `100%` wet (`108 t` LFO + `1,650 MP`), solo launch | `$152.7k` |
+| **12** | **`M14`** *(DONE)* | Depot Arm `+Y` (`LFO`) | **`131.67 t`** (`17.07 t` dry) | `Titan 2` (`AE-FF4`, `13.7 m` solo) | `M14` Root `G` -> `M13` `+Y` `G` | Complete (`M14` docked; `Titan 2` S2 landed upright `9.0 km` W of KSC, `+$94.6k`) | `$152.7k` |
 | **13** | **`M16`** | Depot Arm `+X` (`LCH4/Ox`) | **`106.22 t`** (`12.24 t` dry) | `Titan 2` (`AE-FF4`, solo) | `M16` Root `G` -> `M13` `+X` `G` | `100%` wet solo launch (toggle ZBO off for phasing, back on post-dock) | `$152.7k` |
 | **14** | **`M17`** | Depot Arm `-Y` (`LH2/Ox`) | **`59.80 t`** (`12.23 t` dry) | `Titan 2` (`AE-FF4`, solo) | `M17` Root `G` -> `M13` `-Y` `G` | `100%` wet solo launch (confirm launcher/S1 setup before F14) — **17/17 Docked** | `$152.7k` |
 
