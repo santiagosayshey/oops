@@ -1198,8 +1198,22 @@ class TestPhaseOperations(unittest.TestCase):
 
         self.assertFalse(dp.shielded)
         self.assertFalse(asc_eng.active)
-        m_rdv.assert_called_once_with("Orion 3", body=None, distance_m=100.0)
+        m_rdv.assert_called_once_with("Orion 3", body=None, distance_m=100.0, early_standoff_m=180.0)
         m_dock.assert_called_once_with("Orion 3", body=None, speed_limit=0.5, auto_select_port=False)
+
+        # dock=False inherits None (shared 250 m default); dock=True with explicit 0.0 preserves opt-out.
+        craft_nodock, _, _ = _make_craft(body_name="Kerbin", engines=[_make_engine("liquidEngine3.v2", active=True)])
+        with patch.object(craft_nodock, "rendezvous", return_value=Ok("100 m")) as m_rdv_nd:
+            phases.rendezvous(craft_nodock, "Olympus", actor=shielded_actor, dock=False)
+        m_rdv_nd.assert_called_once_with("Olympus", body=None, distance_m=100.0, early_standoff_m=None)
+
+        craft_optout, _, _ = _make_craft(body_name="Kerbin", engines=[_make_engine("liquidEngine3.v2", active=True)])
+        with (
+            patch.object(craft_optout, "rendezvous", return_value=Ok("100 m")) as m_rdv_oo,
+            patch.object(craft_optout, "dock_with", return_value=Ok("docked")),
+        ):
+            phases.rendezvous(craft_optout, "Olympus", actor=shielded_actor, dock=True, early_standoff_m=0.0)
+        m_rdv_oo.assert_called_once_with("Olympus", body=None, distance_m=100.0, early_standoff_m=0.0)
 
         # Zero-RCS docking partner holds passive SASMode.target instead of calling dock_with.
         no_rcs_actor = specs.StageSpec(

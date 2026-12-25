@@ -1011,21 +1011,76 @@ class TestLint(unittest.TestCase):
     def test_standard_rendezvous_distance_rule(self) -> None:
         ok_src = (
             '"""Standard 100 m standoff."""\n'
-            "def f(craft):\n"
-            '    craft.require(craft.rendezvous("Hestia 1"), "rdv1")\n'
-            '    craft.require(craft.rendezvous("Hestia 1", distance_m=100), "rdv2")\n'
-            '    craft.require(craft.rendezvous("Hestia 1", distance_m=50), "rdv3")  # lint: ignore rendezvous-distance\n'
+            "from fsw import phases\n"
+            "from fsw.specs import KRONOS_2_S2\n\n"
+            "def f(craft, ship):\n"
+            '    phases.rendezvous(craft, "Hestia 1", actor=KRONOS_2_S2)\n'
+            '    phases.rendezvous(craft, "Hestia 1", actor=KRONOS_2_S2, distance_m=100)\n'
+            '    phases.rendezvous(craft, "Hestia 1", actor=KRONOS_2_S2, distance_m=50)  # lint: ignore rendezvous-distance\n'
+            '    craft.require(craft.rendezvous("Hestia 1"), "rdv1")  # lint: ignore phases-bypass\n'
+            '    craft.require(craft.rendezvous("Hestia 1", distance_m=100), "rdv2")  # lint: ignore phases-bypass\n'
+            '    craft.require(craft.rendezvous("Hestia 1", distance_m=50), "rdv3")  # lint: ignore rendezvous-distance, phases-bypass\n'
+            '    craft.require(ship.rendezvous("Hestia 1", distance_m=100), "rdv4")  # lint: ignore phases-bypass\n'
         )
         errs_ok, _ = self._lint_mission_source(ok_src)
         self.assertEqual(errs_ok, [])
 
         bad_src = (
-            '"""Non-standard standoff without ignore."""\n'
-            "def f(craft):\n"
-            '    craft.require(craft.rendezvous("Hestia 1", distance_m=50), "rdv")\n'
+            '"""Non-standard standoff across phases, craft, fleet/helper, and raw wrapper."""\n'
+            "from fsw import phases\n"
+            "from fsw.rendezvous import rendezvous_with_target\n"
+            "from fsw.specs import KRONOS_2_S2\n\n"
+            "def f(craft, ship, tgt):\n"
+            '    phases.rendezvous(craft, "Hestia 1", actor=KRONOS_2_S2, distance_m=50)\n'
+            '    craft.require(craft.rendezvous("Hestia 1", distance_m=50), "rdv1")\n'
+            '    craft.require(ship.rendezvous("Hestia 1", distance_m=60), "rdv2")\n'
+            '    craft.require(rendezvous_with_target(craft, tgt, desired_distance=75), "rdv3")\n'
         )
         errs_bad, _ = self._lint_mission_source(bad_src)
-        self.assertTrue(any("standoff must be 100 m" in e for e in errs_bad), errs_bad)
+        self.assertTrue(any("phases.rendezvous() standoff must be 100 m" in e for e in errs_bad), errs_bad)
+        self.assertTrue(any("craft.rendezvous() standoff must be 100 m" in e for e in errs_bad), errs_bad)
+        self.assertTrue(any("ship.rendezvous() standoff must be 100 m" in e for e in errs_bad), errs_bad)
+        self.assertTrue(any("rendezvous_with_target() standoff must be 100 m" in e for e in errs_bad), errs_bad)
+
+    def test_rendezvous_phases_bypass_rule(self) -> None:
+        ok_src = (
+            '"""Active mission using phases.rendezvous and explicit opt-out."""\n'
+            "from fsw import Helios2, phases\n"
+            "from fsw.rendezvous import rendezvous_with_target\n"
+            "from fsw.specs import KRONOS_2_S2\n\n"
+            "def f(craft, tgt):\n"
+            "    helios = Helios2(craft)\n"
+            '    phases.rendezvous(craft, "Olympus", actor=KRONOS_2_S2)\n'
+            '    craft.require(craft.rendezvous("Olympus"), "rdv1")  # lint: ignore phases-bypass\n'
+            '    craft.require(helios.rendezvous("Olympus"), "rdv2")  # lint: ignore phases-bypass\n'
+            '    craft.require(rendezvous_with_target(craft, tgt), "rdv3")  # lint: ignore phases-bypass\n'
+        )
+        errs_ok, _ = self._lint_mission_source(ok_src)
+        self.assertEqual(errs_ok, [])
+
+        bad_src = (
+            '"""Direct rendezvous bypasses in active mission."""\n'
+            "from fsw import Helios2\n"
+            "from fsw.rendezvous import rendezvous_with_target\n\n"
+            "def f(craft, ship, tgt):\n"
+            "    helios = Helios2(craft)\n"
+            '    craft.require(craft.rendezvous("Olympus"), "rdv1")\n'
+            '    craft.require(helios.rendezvous("Olympus"), "rdv2")\n'
+            '    craft.require(ship.rendezvous("Olympus"), "rdv3")\n'
+            '    craft.require(rendezvous_with_target(craft, tgt), "rdv4")\n'
+        )
+        errs_bad, _ = self._lint_mission_source(bad_src)
+        self.assertTrue(any("direct craft.rendezvous() bypasses phases.rendezvous()" in e for e in errs_bad), errs_bad)
+        self.assertTrue(any("direct helios.rendezvous() bypasses phases.rendezvous()" in e for e in errs_bad), errs_bad)
+        self.assertTrue(any("direct ship.rendezvous() bypasses phases.rendezvous()" in e for e in errs_bad), errs_bad)
+        self.assertTrue(
+            any("direct rendezvous_with_target() bypasses phases.rendezvous()" in e for e in errs_bad),
+            errs_bad,
+        )
+
+        # Archived missions are exempt from active-mission bypass rules
+        errs_arch, _ = self._lint_mission_source(bad_src, rel_path=Path("missions/archive/legacy_rdv.py"))
+        self.assertFalse(any("bypasses phases.rendezvous()" in e for e in errs_arch), errs_arch)
 
     def test_recursive_fsw_fleet_and_phases_signatures_and_outcomes(self) -> None:
         self.assertIn("phases", self.fsw_mod_funcs)
@@ -1341,15 +1396,15 @@ class TestLint(unittest.TestCase):
         # 4. Non-Kerbin body scaling from CONTRACT.body (Mun: R = 200 km, target 50 km -> threshold = 10.0 km).
         mun_tmpl = (
             '"""Mun phasing scaling."""\n'
-            "from fsw import Mission\n"
-            "from fsw.specs import MissionContract\n\n"
+            "from fsw import Mission, phases\n"
+            "from fsw.specs import MissionContract, PHOEBE_3_ASCENT\n\n"
             'CONTRACT = MissionContract(craft="VAB/MunLander", stages=(), body="Mun")\n'
             "TARGET_ALT_KM = 50.0\n"
             "PHASING_ALT_KM = {phasing}\n\n"
             'with Mission("Test", contract=CONTRACT) as mission:\n'
             "    craft = mission.craft()\n"
             '    craft.require(craft.launch_to_orbit(alt_km=PHASING_ALT_KM), "ascent")\n'
-            '    craft.require(craft.rendezvous("Mun Station"), "rdv")\n'
+            '    phases.rendezvous(craft, "Mun Station", actor=PHOEBE_3_ASCENT)\n'
         )
         errs_mun_fail, _ = self._lint_mission_source(
             mun_tmpl.format(phasing="40.0"),
@@ -1373,7 +1428,13 @@ class TestLint(unittest.TestCase):
         errs_opt1, _ = self._lint_mission_source(optout_margin)
         self.assertEqual(errs_opt1, [])
 
-        optout_missing = missing_target + "# lint: ignore phasing-orbit\n"
+        optout_missing = (
+            missing_target.replace(
+                'craft.require(helios.rendezvous("Olympus"), "rdv")',
+                'craft.require(helios.rendezvous("Olympus"), "rdv")  # lint: ignore phases-bypass',
+            )
+            + "# lint: ignore phasing-orbit\n"
+        )
         errs_opt2, _ = self._lint_mission_source(optout_missing)
         self.assertEqual(errs_opt2, [])
 
@@ -1389,10 +1450,11 @@ class TestLint(unittest.TestCase):
 
         rdv_only = (
             '"""Rendezvous only."""\n'
-            "from fsw import Mission\n\n"
+            "from fsw import Mission, phases\n"
+            "from fsw.specs import KRONOS_2_S2\n\n"
             'with Mission("Test") as mission:\n'
             "    craft = mission.craft()\n"
-            '    craft.require(craft.rendezvous("Olympus"), "rdv")\n'
+            '    phases.rendezvous(craft, "Olympus", actor=KRONOS_2_S2)\n'
         )
         self.assertEqual(self._lint_mission_source(rdv_only)[0], [])
 
@@ -1414,15 +1476,15 @@ class TestLint(unittest.TestCase):
         # 8. Craft.liftoff_to_orbit triggers the phasing-orbit rule (both kwarg and positional alt_km).
         liftoff_to_orbit_src = (
             '"""Airless liftoff_to_orbit phasing check."""\n'
-            "from fsw import Mission\n"
-            "from fsw.specs import MissionContract\n\n"
+            "from fsw import Mission, phases\n"
+            "from fsw.specs import MissionContract, PHOEBE_3_ASCENT\n\n"
             'CONTRACT = MissionContract(craft="VAB/Lander", stages=(), body="Mun")\n'
             "TARGET_ALT_KM = 50.0\n"
             "PHASING_ALT_KM = {phasing}\n\n"
             'with Mission("Test", contract=CONTRACT) as mission:\n'
             "    craft = mission.craft()\n"
             '    craft.require(craft.liftoff_to_orbit(PHASING_ALT_KM), "ascent")\n'
-            '    craft.require(craft.rendezvous("Orbiter"), "rdv")\n'
+            '    phases.rendezvous(craft, "Orbiter", actor=PHOEBE_3_ASCENT)\n'
         )
         errs_lto_fail, _ = self._lint_mission_source(
             liftoff_to_orbit_src.format(phasing="40.0"),

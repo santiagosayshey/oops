@@ -41,13 +41,15 @@ with Mission("Olympus Helios", contract=CONTRACT) as mission:
 
     if mission.step("station_rendezvous"):
         craft.require_vessel(part_name=HELIOS_2.fallback_probe_part, max_crew=CONTRACT.max_crew)
-        # Preserve internal crossfeed on carried station modules; Helios 2 bay ports stay locked.
-        phases.arm_stage(craft, HELIOS_2, disable_crossfeed=False, rcs=True)
         if not mission.dry_run:
             craft.set_engine_mode("ClosedCycle", auto_switch=False)
-        craft.require(
-            helios.rendezvous(STATION_TARGET, early_standoff_m=500.0),
-            "Helios 2 rendezvous to standoff off Olympus",
+        # Preserve internal crossfeed on carried station modules; Helios 2 bay ports stay locked.
+        phases.rendezvous(
+            craft,
+            STATION_TARGET,
+            actor=HELIOS_2,
+            disable_crossfeed=False,
+            rcs=True,
         )
         craft.log_status("Helios 2 Olympus standoff")
         craft.screenshot("helios_2_olympus_standoff")

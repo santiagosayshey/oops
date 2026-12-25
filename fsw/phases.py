@@ -1583,15 +1583,21 @@ def rendezvous(
     dock: bool = False,
     speed_limit: float = 0.5,
     auto_select_port: bool = False,
+    early_standoff_m: float | None = None,
+    disable_crossfeed: bool = True,
+    rcs: bool = False,
 ) -> None:
     """Arm `actor`, open any shielded port, rendezvous to `distance_m`, and optionally dock or hold SAS Target."""
-    # Keep RCS off during orbital rendezvous phasing; dock_with_target() enables RCS for final docking.
-    arm_stage(craft, actor, passive=passive, disable_crossfeed=True)
+    # Keep RCS off during orbital rendezvous phasing unless requested; dock_with_target() enables RCS for final docking.
+    arm_stage(craft, actor, passive=passive, disable_crossfeed=disable_crossfeed, rcs=rcs)
     if actor.docking is not None and actor.docking.shielded:
         _open_shielded_docking_port(craft.vessel, actor.docking.port_part)
 
+    # Keep dock=True standoff inside KSP's 200 m docking-port targeting range when inheriting default early standoff.
+    resolved_early_standoff_m = 180.0 if (dock and early_standoff_m is None) else early_standoff_m
+
     craft.require(
-        craft.rendezvous(target, body=body, distance_m=distance_m),
+        craft.rendezvous(target, body=body, distance_m=distance_m, early_standoff_m=resolved_early_standoff_m),
         f"{actor.name} rendezvous with '{target}'",
     )
 

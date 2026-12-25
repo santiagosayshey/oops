@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import krpc
 
-from fsw import ascent, bodies, connection, geo, hopper, landing, maneuver, payload, reentry, rendezvous, science
+from fsw import ascent, bodies, connection, geo, hopper, landing, maneuver, payload, phases, reentry, rendezvous, science, specs
 from fsw.craft import Craft
 from fsw.mission import MissionAbort
 from fsw.outcomes import Failed, Ok
@@ -1497,36 +1497,143 @@ class TestRendezvous(unittest.TestCase):
         self.assertIn("early standoff 560.0 m, 0.40 m/s", res2.detail)
         self.assertFalse(ctx2.mj.rendezvous_autopilot.enabled)
 
-        # Default early_standoff_m=None keeps MechJeb running at 560 m until MechJeb finishes at 100 m
-        ctx3 = _make_ctx()
-        target3 = MagicMock()
-        target3.name = "Hestia 1"
-        target3.orbit.body = ctx3.vessel.orbit.body
-        ctx3.mj.target_controller.normal_target_exists = True
-        ctx3.mj.rendezvous_autopilot.enabled = True
-        ctx3.mj.rendezvous_autopilot.status = "Close to target, plotting intercept"
-        seq3 = [(560.0, 0.4), (560.0, 0.4), (98.0, 0.2), (98.0, 0.2)]
-        idx3 = {"i": 0}
+    @patch("fsw.rendezvous.time.sleep", return_value=None)
+    def test_phases_rendezvous_default_early_standoff_stops_olympus_f6_fine_approach(
+        self, _mock_sleep: MagicMock
+    ) -> None:
+        """Cross-layer Olympus F6 replay: phases.rendezvous -> Craft.rendezvous -> rendezvous_with_target."""
+        ctx = _make_ctx()
+        ctx.vessel.orbit.body.name = "Kerbin"
+        target = MagicMock()
+        target.name = "Olympus"
+        target.orbit.body = ctx.vessel.orbit.body
+        target.situation.name = "orbiting"
+        target.orbit.apoapsis_altitude = 150_000.0
+        ctx.sc.vessels = [ctx.vessel, target]
+        ctx.mj.target_controller.normal_target_exists = True
+        ctx.mj.rendezvous_autopilot.status = "Close to target: plotting intercept"
 
-        def _rel3(_v, _t):
-            val = seq3[min(idx3["i"], len(seq3) - 1)]
-            idx3["i"] += 1
-            if idx3["i"] >= 3:
-                ctx3.mj.rendezvous_autopilot.enabled = False
+        stray_node = MagicMock()
+        ctx.vessel.control.nodes = [stray_node]
+        ctx.vessel.control.throttle = 0.25
+
+        mission_obj = MagicMock()
+        mission_obj.ctx = ctx
+        mission_obj.dry_run = False
+        craft = Craft(mission_obj)
+
+        # Call 0: dist0 log; Call 1: 560 m (> 250 m default, stays active); Call 2: Olympus F6 state (107.2 m, 0.0 m/s).
+        seq = [(1500.0, 12.0), (560.0, 0.4), (107.2, 0.0), (99.0, 0.1)]
+        state = {"i": 0, "extra_burns": 0}
+
+        def _rel(_v, _t):
+            idx = state["i"]
+            state["i"] += 1
+            if idx == 2:
+                ctx.vessel.control.throttle = 0.25
+            elif idx >= 3:
+                state["extra_burns"] += 1
+                ctx.mj.rendezvous_autopilot.enabled = False
+            return seq[min(idx, len(seq) - 1)]
+
+        with patch("fsw.rendezvous.relative_state", side_effect=_rel):
+            phases.rendezvous(craft, "Olympus", actor=specs.KRONOS_2_S2)
+
+        self.assertEqual(state["extra_burns"], 0)
+        self.assertEqual(state["i"], 3)
+        self.assertFalse(ctx.mj.rendezvous_autopilot.enabled)
+        ctx.mj.maneuver_planner.abort_node_execution.assert_called_once()
+        self.assertEqual(ctx.vessel.control.throttle, 0.0)
+        stray_node.remove.assert_called_once()
+        mission_obj.wait_for_player.assert_not_called()
+
+    @patch("fsw.rendezvous.time.sleep", return_value=None)
+    def test_phases_rendezvous_early_standoff_zero_opts_out(self, _mock_sleep: MagicMock) -> None:
+        """Explicit early_standoff_m=0.0 opts out of shared early standoff and lets MechJeb finish."""
+        ctx = _make_ctx()
+        ctx.vessel.orbit.body.name = "Kerbin"
+        target = MagicMock()
+        target.name = "Olympus"
+        target.orbit.body = ctx.vessel.orbit.body
+        target.situation.name = "orbiting"
+        target.orbit.apoapsis_altitude = 150_000.0
+        ctx.sc.vessels = [ctx.vessel, target]
+        ctx.mj.target_controller.normal_target_exists = True
+        ctx.mj.rendezvous_autopilot.status = "Close to target: plotting intercept"
+
+        stray_node = MagicMock()
+        ctx.vessel.control.nodes = [stray_node]
+
+        mission_obj = MagicMock()
+        mission_obj.ctx = ctx
+        mission_obj.dry_run = False
+        craft = Craft(mission_obj)
+
+        seq = [(500.0, 4.0), (107.2, 0.0), (107.2, 0.0), (98.0, 0.2), (98.0, 0.2)]
+        idx = {"i": 0}
+
+        def _rel(_v, _t):
+            val = seq[min(idx["i"], len(seq) - 1)]
+            idx["i"] += 1
+            if idx["i"] >= 4:
+                ctx.mj.rendezvous_autopilot.enabled = False
             return val
 
-        with patch("fsw.rendezvous.relative_state", side_effect=_rel3):
-            res3 = rendezvous.rendezvous_with_target(
-                ctx3,
-                target3,
+        with patch("fsw.rendezvous.relative_state", side_effect=_rel):
+            phases.rendezvous(craft, "Olympus", actor=specs.KRONOS_2_S2, early_standoff_m=0.0)
+
+        self.assertGreaterEqual(idx["i"], 4)
+        self.assertFalse(ctx.mj.rendezvous_autopilot.enabled)
+        ctx.mj.maneuver_planner.abort_node_execution.assert_not_called()
+        stray_node.remove.assert_not_called()
+        mission_obj.wait_for_player.assert_not_called()
+
+    @patch("fsw.rendezvous.time.sleep", return_value=None)
+    def test_rendezvous_does_not_abort_active_match_burn_inside_standoff(self, _mock_sleep: MagicMock) -> None:
+        """Never abort while MechJeb is actively matching/executing or above 0.5 m/s generic threshold."""
+        ctx = _make_ctx()
+        target = MagicMock()
+        target.name = "Olympus"
+        target.orbit.body = ctx.vessel.orbit.body
+        ctx.mj.target_controller.normal_target_exists = True
+
+        # Call 0: dist0 log.
+        # Calls 1-2: active match burn inside 250 m at 1.2 m/s -> must NOT abort.
+        # Call 3: active executing burn inside 250 m at 0.3 m/s -> must NOT abort.
+        # Calls 4-5: generic non-hop status at 1.2 m/s (> 0.5 m/s limit) -> must NOT abort.
+        # Call 6: match complete, MechJeb transitions to "Close to target: plotting intercept" at 0.0 m/s -> exits cleanly.
+        timeline = [
+            (1200.0, 10.0, "Matching velocities with target"),
+            (180.0, 1.2, "Matching velocities with target"),
+            (175.0, 1.2, "Matching velocities with target"),
+            (170.0, 0.3, "Executing match velocities burn"),
+            (165.0, 1.2, "Getting closer"),
+            (162.0, 1.2, "Getting closer"),
+            (107.2, 0.0, "Close to target: plotting intercept"),
+        ]
+        state = {"i": 0}
+
+        def _rel(_v, _t):
+            idx = state["i"]
+            state["i"] += 1
+            dist, rspd, status = timeline[min(idx, len(timeline) - 1)]
+            ctx.mj.rendezvous_autopilot.status = status
+            return dist, rspd
+
+        with patch("fsw.rendezvous.relative_state", side_effect=_rel):
+            res = rendezvous.rendezvous_with_target(
+                ctx,
+                target,
                 desired_distance=100.0,
                 wait_comms=False,
             )
 
-        self.assertIsInstance(res3, Ok)
-        assert isinstance(res3, Ok)
-        self.assertEqual(res3.detail, "98.0 m, 0.20 m/s")
-        ctx3.mj.maneuver_planner.abort_node_execution.assert_not_called()
+        self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
+        self.assertEqual(state["i"], len(timeline))
+        self.assertEqual(res.detail, "early standoff 107.2 m, 0.00 m/s")
+        self.assertFalse(ctx.mj.rendezvous_autopilot.enabled)
+        ctx.mj.maneuver_planner.abort_node_execution.assert_called_once()
 
 
 class TestPayload(unittest.TestCase):

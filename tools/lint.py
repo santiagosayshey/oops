@@ -47,6 +47,7 @@ MAX_PROMPT_LINES = 2
 MAX_PROMPT_CHARS = 220
 STANDARD_RENDEZVOUS_DISTANCE_M = 100.0
 _RENDEZVOUS_IGNORE_MARKER = "lint: ignore rendezvous-distance"
+_PHASES_BYPASS_IGNORE_MARKER = "lint: ignore phases-bypass"
 _STEP_JARGON_IGNORE_MARKER = "lint: ignore step-jargon"
 _FLEET_PART_IGNORE_MARKER = "lint: ignore fleet-part"
 _REENTRY_OVERRIDE_IGNORE_MARKER = "lint: ignore reentry-override"
@@ -1183,6 +1184,145 @@ def _validate_mission_contract(
     return errs
 
 
+def _has_lint_ignore(node_text: str, marker: str) -> bool:
+    """Return True if `node_text` suppresses `marker` (exact or comma-separated after `lint: ignore`)."""
+    lower = node_text.lower()
+    if marker in lower:
+        return True
+    rule = marker.removeprefix("lint: ignore").strip()
+    if not rule:
+        return False
+    for match in re.finditer(r"lint:\s*ignore\s+([^\n#]+)", lower):
+        tokens = [tok.strip() for tok in re.split(r"[,\s]+", match.group(1)) if tok.strip()]
+        if rule in tokens:
+            return True
+    return False
+
+
+def _lint_rendezvous_call(
+    node: ast.Call,
+    *,
+    rel: Path,
+    node_text: str,
+    craft_methods: dict[str, FuncSig],
+    fsw_funcs: dict[str, FuncSig],
+    fsw_mod_funcs: dict[str, dict[str, FuncSig]],
+    imported_fsw: dict[str, tuple[str | None, str]],
+    imported_fsw_mods: dict[str, str],
+    fleet_vars: dict[str, str],
+    fleet_class_methods: dict[str, dict[str, FuncSig]],
+) -> list[str]:
+    """Check rule 2f (standard 100 m rendezvous distance) and phases.rendezvous bypasses."""
+    errs: list[str] = []
+    rdv_param: str | None = None
+    rdv_sig: FuncSig | None = None
+    rdv_label: str | None = None
+    is_phases_bypass = False
+
+    if isinstance(node.func, ast.Attribute):
+        attr = node.func.attr
+        if attr == "rendezvous":
+            is_phases_mod = (
+                (
+                    isinstance(node.func.value, ast.Name)
+                    and (
+                        imported_fsw_mods.get(node.func.value.id) == "phases"
+                        or node.func.value.id == "phases"
+                    )
+                )
+                or (
+                    isinstance(node.func.value, ast.Attribute)
+                    and isinstance(node.func.value.value, ast.Name)
+                    and node.func.value.value.id == "fsw"
+                    and node.func.value.attr == "phases"
+                )
+            )
+            if is_phases_mod:
+                rdv_param = "distance_m"
+                rdv_sig = fsw_mod_funcs.get("phases", {}).get("rendezvous")
+                rdv_label = "phases.rendezvous"
+            elif isinstance(node.func.value, ast.Name) and node.func.value.id == "craft":
+                rdv_param = "distance_m"
+                rdv_sig = craft_methods.get("rendezvous")
+                rdv_label = "craft.rendezvous"
+                is_phases_bypass = True
+            else:
+                obj_name = (
+                    node.func.value.id
+                    if isinstance(node.func.value, ast.Name)
+                    else ast.unparse(node.func.value)
+                )
+                rdv_param = "distance_m"
+                cls_name = fleet_vars.get(obj_name) if isinstance(node.func.value, ast.Name) else None
+                rdv_sig = fleet_class_methods.get(cls_name, {}).get("rendezvous") if cls_name else None
+                rdv_label = f"{obj_name}.rendezvous"
+                is_phases_bypass = True
+        elif attr == "rendezvous_with_target":
+            rdv_param = "desired_distance"
+            rdv_sig = fsw_mod_funcs.get("rendezvous", {}).get("rendezvous_with_target") or fsw_funcs.get(
+                "rendezvous_with_target"
+            )
+            rdv_label = "rendezvous_with_target"
+            is_phases_bypass = True
+    elif isinstance(node.func, ast.Name):
+        if node.func.id in imported_fsw:
+            submod, orig = imported_fsw[node.func.id]
+            if orig == "rendezvous" and (
+                submod == "phases" or (submod is None and "rendezvous" in fsw_mod_funcs.get("phases", {}))
+            ):
+                rdv_param = "distance_m"
+                rdv_sig = fsw_mod_funcs.get("phases", {}).get("rendezvous")
+                rdv_label = "phases.rendezvous"
+            elif orig == "rendezvous_with_target":
+                rdv_param = "desired_distance"
+                rdv_sig = fsw_mod_funcs.get("rendezvous", {}).get("rendezvous_with_target") or fsw_funcs.get(
+                    "rendezvous_with_target"
+                )
+                rdv_label = "rendezvous_with_target"
+                is_phases_bypass = True
+        elif node.func.id == "rendezvous_with_target":
+            rdv_param = "desired_distance"
+            rdv_sig = fsw_mod_funcs.get("rendezvous", {}).get("rendezvous_with_target") or fsw_funcs.get(
+                "rendezvous_with_target"
+            )
+            rdv_label = "rendezvous_with_target"
+            is_phases_bypass = True
+
+    if rdv_label is None:
+        return errs
+
+    dist_node: ast.expr | None = None
+    if rdv_param is not None:
+        if rdv_sig is not None:
+            dist_node = _extract_arg_node(node, rdv_sig, rdv_param)
+        if dist_node is None:
+            for kw in node.keywords:
+                if kw.arg in (rdv_param, "distance_m", "desired_distance"):
+                    dist_node = kw.value
+                    rdv_param = kw.arg
+                    break
+    if dist_node is not None:
+        is_standard = (
+            isinstance(dist_node, ast.Constant)
+            and isinstance(dist_node.value, (int, float))
+            and not isinstance(dist_node.value, bool)
+            and abs(float(dist_node.value) - STANDARD_RENDEZVOUS_DISTANCE_M) < 1e-6
+        )
+        if not is_standard and not _has_lint_ignore(node_text, _RENDEZVOUS_IGNORE_MARKER):
+            errs.append(
+                f"{rel}:{node.lineno}: {rdv_label}() standoff must be {STANDARD_RENDEZVOUS_DISTANCE_M:.0f} m "
+                f"(omit {rdv_param} or pass 100, or add '# {_RENDEZVOUS_IGNORE_MARKER}' justified in chat)"
+            )
+
+    if is_phases_bypass and not _has_lint_ignore(node_text, _PHASES_BYPASS_IGNORE_MARKER):
+        errs.append(
+            f"{rel}:{node.lineno}: direct {rdv_label}() bypasses phases.rendezvous() "
+            f"— use phases.rendezvous() (or add '# {_PHASES_BYPASS_IGNORE_MARKER}')"
+        )
+
+    return errs
+
+
 def lint_file(
     path: Path,
     craft_methods: dict[str, FuncSig] | None = None,
@@ -1481,45 +1621,22 @@ def lint_file(
                                     f"({nl_count + 1} line(s), {char_len} chars; limit <= {MAX_PROMPT_LINES} lines, <= {MAX_PROMPT_CHARS} chars)"
                                 )
 
-            # 2f. Standard 100 m rendezvous standoff distance unless explicitly ignored & justified
+            # 2f. Standard 100 m rendezvous standoff distance & phases.rendezvous bypass guard
             if isinstance(node, ast.Call):
-                rdv_param: str | None = None
-                rdv_sig: FuncSig | None = None
-                rdv_label: str | None = None
-                if (
-                    isinstance(node.func, ast.Attribute)
-                    and isinstance(node.func.value, ast.Name)
-                    and node.func.value.id == "craft"
-                    and node.func.attr == "rendezvous"
-                    and "rendezvous" in craft_methods
-                ):
-                    rdv_param, rdv_sig, rdv_label = "distance_m", craft_methods["rendezvous"], "craft.rendezvous"
-                elif (
-                    isinstance(node.func, ast.Name)
-                    and node.func.id in imported_fsw
-                    and imported_fsw[node.func.id][1] == "rendezvous_with_target"
-                    and "rendezvous_with_target" in fsw_funcs
-                ):
-                    rdv_param, rdv_sig, rdv_label = (
-                        "desired_distance",
-                        fsw_funcs["rendezvous_with_target"],
-                        "rendezvous_with_target",
+                errors.extend(
+                    _lint_rendezvous_call(
+                        node,
+                        rel=rel,
+                        node_text=_node_text(node),
+                        craft_methods=craft_methods,
+                        fsw_funcs=fsw_funcs,
+                        fsw_mod_funcs=fsw_mod_funcs,
+                        imported_fsw=imported_fsw,
+                        imported_fsw_mods=imported_fsw_mods,
+                        fleet_vars=fleet_vars,
+                        fleet_class_methods=fleet_class_methods,
                     )
-                if rdv_param is not None and rdv_sig is not None and rdv_label is not None:
-                    dist_node = _extract_arg_node(node, rdv_sig, rdv_param)
-                    if dist_node is not None:
-                        is_standard = (
-                            isinstance(dist_node, ast.Constant)
-                            and isinstance(dist_node.value, (int, float))
-                            and not isinstance(dist_node.value, bool)
-                            and abs(float(dist_node.value) - STANDARD_RENDEZVOUS_DISTANCE_M) < 1e-6
-                        )
-                        has_ignore = _RENDEZVOUS_IGNORE_MARKER in _node_text(node).lower()
-                        if not is_standard and not has_ignore:
-                            errors.append(
-                                f"{rel}:{node.lineno}: {rdv_label}() standoff must be {STANDARD_RENDEZVOUS_DISTANCE_M:.0f} m "
-                                f"(omit {rdv_param} or pass 100, or add '# {_RENDEZVOUS_IGNORE_MARKER}' justified in chat)"
-                            )
+                )
 
             # 2g. Plain-English mission.step("...") acronym check
             if (

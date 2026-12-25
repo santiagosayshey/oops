@@ -421,9 +421,9 @@ class Helios2:
         *,
         body: str | None = None,
         max_phasing_orbits: int | None = None,
-        early_standoff_m: float | None = 600.0,
+        early_standoff_m: float | None = None,
     ) -> Outcome:
-        """Rendezvous Helios 2 with `target_name`, stopping early at `early_standoff_m` to avoid heavy close-in flips."""
+        """Rendezvous Helios 2 with `target_name` (inherits shared FSW early-standoff default when None)."""
         return self.craft.rendezvous(
             target_name,
             body=body,

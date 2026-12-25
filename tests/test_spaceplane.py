@@ -1216,7 +1216,7 @@ class TestSpaceplaneControlsAndFleet(unittest.TestCase):
 
         craft.rendezvous.return_value = Ok()
         ship.rendezvous("Hestia 1")
-        self.assertEqual(craft.rendezvous.call_args.kwargs["early_standoff_m"], 600.0)
+        self.assertIsNone(craft.rendezvous.call_args.kwargs["early_standoff_m"])
 
         ship.cruise_to(-1.5, -71.9)
         self.assertTrue(craft.cruise_to_coords.call_args.kwargs["user_warp"])

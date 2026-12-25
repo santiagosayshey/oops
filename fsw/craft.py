@@ -799,7 +799,7 @@ class Craft:
         max_phasing_orbits: int | None = None,
         early_standoff_m: float | None = None,
     ) -> Outcome:
-        """Rendezvous to `distance_m` (default 100 m) off `target_name` via MechJeb (auto Snacks-aware phasing cap when None)."""
+        """Rendezvous to `distance_m` (default 100 m) off `target_name` via MechJeb (auto phasing cap & early standoff when None)."""
         target = find_vessel_in_soi(self.ctx, target_name, body_name=body or self.body_name)
         return rendezvous_with_target(
             self.ctx,

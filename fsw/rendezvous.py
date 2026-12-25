@@ -92,6 +92,11 @@ def rendezvous_with_target(
         return Failed(reason=f"MechJeb TargetController did not acquire target '{target.name}'.")
 
     phasing_cap = _auto_phasing_orbits(ctx.vessel) if max_phasing_orbits is None else max_phasing_orbits
+    standoff_limit_m = (
+        max(desired_distance * 2.5, 250.0)
+        if early_standoff_m is None
+        else float(early_standoff_m)
+    )
     ra = ctx.mj.rendezvous_autopilot
     ra.enabled = False
     ra.desired_distance = desired_distance
@@ -131,14 +136,22 @@ def rendezvous_with_target(
                 log.debug("Dist %.1f m | RelV %.1f m/s | %s", dist, rspd, ctx.status_line(status))
                 last_debug = now
 
-            if early_standoff_m is not None and dist <= early_standoff_m and rspd <= 1.5:
-                standoff_ticks += 1
-                hop_status = ("close to target" in status_l) or ("plotting intercept" in status_l)
-                if hop_status or standoff_ticks >= 2:
+            actively_burning = ("matching" in status_l) or ("executing" in status_l)
+            hop_status = ("close to target" in status_l) or ("plotting intercept" in status_l)
+            if standoff_limit_m > 0.0 and not actively_burning and dist <= standoff_limit_m:
+                if hop_status and rspd <= 1.5:
+                    trigger_early = True
+                elif rspd <= 0.5:
+                    standoff_ticks += 1
+                    trigger_early = standoff_ticks >= 2
+                else:
+                    standoff_ticks = 0
+                    trigger_early = False
+                if trigger_early:
                     log.info(
                         "Early standoff reached (%.1f m <= %.0f m, RelV %.2f m/s, status='%s') — stopping Rendezvous Autopilot.",
                         dist,
-                        early_standoff_m,
+                        standoff_limit_m,
                         rspd,
                         status,
                     )
