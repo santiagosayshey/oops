@@ -845,10 +845,13 @@ def _check_les_abort(
                 "— bind the capsule decoupler above the booster."
             )
 
-    # 4. Accidental activation/toggle of any non-LES engine on Abort.
+    # 4. Accidental activation/toggle of any booster / non-escape engine on Abort.
+    #    Dragon-2 style abort engines mounted on the escaping pod itself may bind ActivateAction/OnAction.
     bad_eng_by_act: dict[str, list[dict]] = defaultdict(list)
     for p in other_engines:
-        bad_acts = sorted(_engine_abort_actions(p) & {"ActivateAction", "ToggleAction", "OnAction"})
+        on_escaping_pod = bool(abort_decouplers) and p["uid"] in pod_uids
+        disallowed = {"ToggleAction"} if on_escaping_pod else {"ActivateAction", "ToggleAction", "OnAction"}
+        bad_acts = sorted(_engine_abort_actions(p) & disallowed)
         if bad_acts:
             bad_eng_by_act["/".join(bad_acts)].append(p)
     for act_label, bad_parts in bad_eng_by_act.items():
