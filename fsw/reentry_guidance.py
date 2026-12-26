@@ -283,8 +283,8 @@ def should_arm_main_chutes(
     speed_ms: float,
     entry_arm_alt_km: float,
     entry_arm_max_speed_ms: float,
-    main_arm_alt_km: float = 3.0,
-    main_arm_max_speed_ms: float = 120.0,
+    main_arm_alt_km: float = 2.0,
+    main_arm_max_speed_ms: float = 75.0,
     fallback_radar_m: float = 1500.0,
     fallback_max_speed_ms: float | None = None,
 ) -> bool:

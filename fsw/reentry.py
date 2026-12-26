@@ -51,6 +51,9 @@ _PRE_DEORBIT_STOW_SETTLE_S = 0.75
 _RETROGRADE_ALIGN_DEG = 5.0
 _RETROGRADE_ALIGN_TIMEOUT_S = 15.0
 _RETROGRADE_ALIGN_POLL_S = 0.25
+_MAIN_DEPLOY_POLL_TIMEOUT_S = 0.30
+_MAIN_DEPLOY_POLL_S = 0.05
+_MAIN_DEPLOY_POLL_MAX_STEPS = 6
 
 
 def _surface_distance_km(
@@ -1539,8 +1542,8 @@ def reenter_and_land(
     propulsive_trim_max_dv_ms: float = 0.0,
     lift_sign: float = 1.0,
     arm_chutes_max_speed_ms: float | None = None,
-    main_chute_arm_alt_km: float = 3.0,
-    main_chute_arm_max_speed_ms: float = 120.0,
+    main_chute_arm_alt_km: float = 2.0,
+    main_chute_arm_max_speed_ms: float = 75.0,
     main_chute_fallback_radar_m: float = 1500.0,
 ) -> None:
     """Fly optional closed-loop Trajectories reentry guidance, arm chutes (staggering drogues before mains), deploy legs, and wait for touchdown."""
@@ -1992,6 +1995,7 @@ def reenter_and_land(
                     fallback_radar_m=main_chute_fallback_radar_m,
                 )
             )
+            just_armed_mains = False
             if (
                 main_chutes
                 and not mains_armed
@@ -2005,6 +2009,8 @@ def reenter_and_land(
                 else:
                     log.info("Arming parachutes at %.1f km (%.0f m/s).", alt_km, spd)
                 armed_n = sum(1 for chute in main_chutes if _arm_parachute(chute))
+                if armed_n > 0:
+                    just_armed_mains = True
                 if armed_n == len(main_chutes):
                     mains_armed = True
                     ev_label = (
@@ -2021,35 +2027,45 @@ def reenter_and_land(
                         alt_km,
                     )
 
-            if has_drogues and main_chutes and stagger_main_gate:
-                mains_ready_n = sum(
-                    1
-                    for chute in main_chutes
-                    if not _is_chute_cut(chute) and (chute.armed or chute.deployed or _is_chute_deployed(chute))
-                )
-                if mains_ready_n > 0:
-                    deployed_drogues = [
-                        c
-                        for c in drogue_chutes
-                        if _chute_key(c) not in cut_drogue_keys and _is_chute_deployed(c)
-                    ]
-                    if deployed_drogues:
+            awaiting_main_deploy = False
+            if has_drogues and main_chutes and (stagger_main_gate or mains_armed):
+                deployed_drogues = [
+                    c
+                    for c in drogue_chutes
+                    if _chute_key(c) not in cut_drogue_keys and _is_chute_deployed(c)
+                ]
+                if deployed_drogues:
+                    mains_deployed_n = sum(1 for chute in main_chutes if _is_chute_deployed(chute))
+                    if mains_deployed_n == 0 and just_armed_mains:
+                        poll_deadline = time.monotonic() + _MAIN_DEPLOY_POLL_TIMEOUT_S
+                        for _ in range(_MAIN_DEPLOY_POLL_MAX_STEPS):
+                            if time.monotonic() >= poll_deadline:
+                                break
+                            time.sleep(_MAIN_DEPLOY_POLL_S)
+                            mains_deployed_n = sum(1 for chute in main_chutes if _is_chute_deployed(chute))
+                            if mains_deployed_n > 0:
+                                break
+                    if mains_deployed_n > 0:
                         cut_n = 0
                         for chute in deployed_drogues:
                             if _cut_parachute(chute):
                                 cut_drogue_keys.add(_chute_key(chute))
                                 cut_n += 1
                         if cut_n > 0:
+                            warp.stop(ctx)
+                            semi_seen_at = now
                             log.info(
-                                "Cut %d/%d deployed drogue(s) after verifying %d/%d main parachute(s) armed at %.1f km (%.0f m/s).",
+                                "Cut %d/%d deployed drogue(s) as %d/%d main parachute(s) deployed at %.1f km (%.0f m/s).",
                                 cut_n,
                                 len(deployed_drogues),
-                                mains_ready_n,
+                                mains_deployed_n,
                                 len(main_chutes),
                                 alt_km,
                                 spd,
                             )
                             record_event(ctx, "reentry", f"Drogues Cut ({cut_n}/{len(deployed_drogues)})", srf_frame=srf_ref)
+                    else:
+                        awaiting_main_deploy = True
 
             semi_count = len(semi_chutes)
             if semi_count > prev_semi_count:
@@ -2138,7 +2154,10 @@ def reenter_and_land(
                     time_since_full_s=(now - full_seen_at) if full_seen_at is not None else 999.0,
                     legs_pending=bool(deploy_legs and not legs_deployed),
                     time_since_legs_s=(now - legs_deployed_at) if legs_deployed_at is not None else 999.0,
-                    mains_pending=bool(has_drogues and main_chutes and not mains_armed),
+                    mains_pending=bool(
+                        (has_drogues and main_chutes and not mains_armed)
+                        or awaiting_main_deploy
+                    ),
                 )
                 if chute_pw > 0 and peak_skin <= 900.0:
                     warp.hold(ctx, physics=chute_pw)
@@ -2179,6 +2198,8 @@ def reenter_and_land(
                 last_info = now
 
             if last_cmd is not None and not any_semi and not any_full and last_cmd.mode == "propulsive_trim":
+                sleep_s = 0.10
+            elif awaiting_main_deploy:
                 sleep_s = 0.10
             elif last_cmd is not None and not any_semi and not any_full and last_cmd.mode in ("aero_guided", "blackout_hold"):
                 sleep_s = 0.25

@@ -1256,8 +1256,8 @@ class Craft:
         propulsive_trim_max_dv_ms: float = 0.0,
         lift_sign: float = 1.0,
         arm_chutes_max_speed_ms: float | None = None,
-        main_chute_arm_alt_km: float = 3.0,
-        main_chute_arm_max_speed_ms: float = 120.0,
+        main_chute_arm_alt_km: float = 2.0,
+        main_chute_arm_max_speed_ms: float = 75.0,
         main_chute_fallback_radar_m: float = 1500.0,
     ) -> Outcome:
         """Monitor atmospheric reentry (optional closed-loop Trajectories guidance), arm chutes (staggered drogues->mains), deploy legs, and land."""

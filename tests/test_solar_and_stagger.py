@@ -792,26 +792,49 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
                 entry_arm_max_speed_ms=450.0,
             )
         )
-        # Mixed vessel at 2.8 km / 160 m/s: still too fast -> stays gated.
+        # Mixed vessel at 2.8 km / 90 m/s: stays gated so drogues finish full deploy at 2.5 km.
         self.assertFalse(
             reentry_guidance.should_arm_main_chutes(
                 has_drogues=True,
                 drogues_armed=True,
                 alt_km=2.8,
                 radar_m=2800.0,
-                speed_ms=160.0,
+                speed_ms=90.0,
                 entry_arm_alt_km=5.0,
                 entry_arm_max_speed_ms=450.0,
             )
         )
-        # Mixed vessel decelerated by drogues to 105 m/s at 2.5 km: arms mains cleanly!
+        # Mixed vessel at 2.2 km / 60 m/s (above 2.0 km) or 1.9 km / 85 m/s (above 75 m/s): stays gated.
+        self.assertFalse(
+            reentry_guidance.should_arm_main_chutes(
+                has_drogues=True,
+                drogues_armed=True,
+                alt_km=2.2,
+                radar_m=2200.0,
+                speed_ms=60.0,
+                entry_arm_alt_km=5.0,
+                entry_arm_max_speed_ms=450.0,
+            )
+        )
+        self.assertFalse(
+            reentry_guidance.should_arm_main_chutes(
+                has_drogues=True,
+                drogues_armed=True,
+                alt_km=1.9,
+                radar_m=1900.0,
+                speed_ms=85.0,
+                entry_arm_alt_km=5.0,
+                entry_arm_max_speed_ms=450.0,
+            )
+        )
+        # Mixed vessel decelerated by fully-deployed drogues to 50 m/s at 1.9 km: arms mains cleanly!
         self.assertTrue(
             reentry_guidance.should_arm_main_chutes(
                 has_drogues=True,
                 drogues_armed=True,
-                alt_km=2.5,
-                radar_m=2500.0,
-                speed_ms=105.0,
+                alt_km=1.9,
+                radar_m=1900.0,
+                speed_ms=50.0,
                 entry_arm_alt_km=5.0,
                 entry_arm_max_speed_ms=450.0,
             )
@@ -861,15 +884,17 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
         # Replay crewed capsule reentry with 1x PRS Drogue + 1x PRS Main + 1x ground-only PRS Drag:
         # Tick 0: 6.0 km, 360 m/s -> neither armed yet
         # Tick 1: 4.8 km, 310 m/s -> DROGUE arms, MAIN stays stowed, DRAG ignored!
-        # Tick 2: 3.4 km, 185 m/s -> drogue semi_deployed, MAIN still stowed (speed > 120), 1x warp!
-        # Tick 3: 2.3 km, 95 m/s  -> drogue deployed, MAIN arms cleanly (< 120 m/s & <= 3.0 km)!
-        # Tick 4: 0.9 km, 6.5 m/s -> both deployed -> splashed on tick 5!
+        # Tick 2: 3.4 km, 185 m/s -> drogue semi_deployed, MAIN still stowed, 1x warp!
+        # Tick 3: 2.8 km, 90 m/s  -> drogue deployed (full @ 2.5 km), MAIN still stowed (> 2.0 km & > 75 m/s), 1x warp!
+        # Tick 4: 1.9 km, 50 m/s  -> drogue deployed, MAIN arms cleanly (<= 2.0 km & <= 75 m/s)!
+        # Tick 5: 0.9 km, 6.5 m/s -> drogue cut, main deployed -> splashed on tick 6!
         steps = [
             (6000.0, 360.0, -250.0, "stowed", "stowed", "flying"),
             (4800.0, 310.0, -200.0, "stowed", "stowed", "flying"),
             (3400.0, 185.0, -140.0, "semi_deployed", "stowed", "flying"),
-            (2300.0, 95.0, -85.0, "deployed", "stowed", "flying"),
-            (900.0, 6.5, -6.5, "deployed", "deployed", "flying"),
+            (2800.0, 90.0, -85.0, "deployed", "stowed", "flying"),
+            (1900.0, 50.0, -50.0, "deployed", "stowed", "flying"),
+            (900.0, 6.5, -6.5, "cut", "deployed", "flying"),
             (0.0, 0.0, 0.0, "cut", "cut", "splashed"),
         ]
         ctx = _make_ctx()
@@ -930,7 +955,10 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
         def _stop(_ctx) -> None:
             cur_p["p"] = 0
 
-        def _sleep(_dt: float) -> None:
+        def _sleep(dt: float) -> None:
+            if dt <= reentry._MAIN_DEPLOY_POLL_S + 1e-6:
+                clock["t"] += dt
+                return
             warp_log.append((idx["i"], cur_p["p"]))
             idx["i"] += 1
             clock["t"] += 5.0
@@ -943,10 +971,11 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
         ):
             reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
 
-        # Drogue armed at tick 1 (4.8 km, 310 m/s), main staggered until tick 3 (2.3 km, 95 m/s), drag NEVER armed.
-        self.assertEqual(arm_log, [("drogue", 1), ("main", 3)])
-        # Tick 2 (drogue semi, main pending) stayed at 1x physics warp (0).
+        # Drogue armed at tick 1 (4.8 km, 310 m/s), main staggered until tick 4 (1.9 km, 50 m/s), drag NEVER armed.
+        self.assertEqual(arm_log, [("drogue", 1), ("main", 4)])
+        # Ticks 2 & 3 (drogue semi/full while main pending) stayed at 1x physics warp (0).
         self.assertEqual(dict(warp_log)[2], 0)
+        self.assertEqual(dict(warp_log)[3], 0)
 
         # Risk 4 + Risk 7: verify guided reentry (target_lon=-74.6) arms drogues at 310 m/s (> 250 m/s main cap)
         # AND caches classify_parachute_role once per unique chute part across all ticks.
@@ -964,8 +993,8 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
             patch("fsw.reentry.classify_parachute_role", wraps=reentry.classify_parachute_role) as m_cls,
         ):
             reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0, target_lon=-74.6)
-        self.assertEqual(arm_log, [("drogue", 1), ("main", 3)])
-        # 3 unique chute parts -> classify_parachute_role called exactly 3 times across 6 ticks (cached!).
+        self.assertEqual(arm_log, [("drogue", 1), ("main", 4)])
+        # 3 unique chute parts -> classify_parachute_role called exactly 3 times across all ticks (cached!).
         self.assertEqual(m_cls.call_count, 3)
 
     def test_arm_parachutes_role_filter_and_phases_reenter_stagger_prearm(self) -> None:
@@ -1143,13 +1172,15 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
         d_stowed.cut.assert_not_called()
         m_dep.cut.assert_not_called()
 
-        # 2. Nominal staggered descent: arm main FIRST, then cut deployed drogue; log peak reentry & post-chute G!
+        # 2. Nominal staggered descent: stays gated at 2.8 km / 90 m/s so drogues finish full deploy at 2.5 km;
+        #    at 1.9 km / 50 m/s arms main FIRST, short poll sees main reach semi_deployed, then cuts deployed drogue!
+        #    Also verifies peak reentry & post-chute G-load logging.
         # (alt_m, spd, vspd, g_force, drogue_st, main_st, sit)
         steps = [
             (25000.0, 1400.0, -400.0, 4.35, "armed", "stowed", "flying"),
             (6000.0, 360.0, -250.0, 2.10, "armed", "stowed", "flying"),
-            (3200.0, 175.0, -140.0, 2.80, "semi_deployed", "stowed", "flying"),
-            (2300.0, 88.0, -80.0, 3.60, "deployed", "stowed", "flying"),
+            (2800.0, 90.0, -85.0, 2.80, "semi_deployed", "stowed", "flying"),
+            (1900.0, 50.0, -48.0, 3.60, "deployed", "stowed", "flying"),
             (900.0, 6.8, -6.8, 1.05, "cut", "deployed", "flying"),
             (0.0, 0.0, 0.0, 1.00, "cut", "cut", "splashed"),
         ]
@@ -1162,14 +1193,18 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
         idx = {"i": 0}
         clock = {"t": 100.0}
         actions: list[tuple[str, str, int]] = []
+        main_override: dict[str, str | None] = {"state": None}
+        poll_sleeps = {"n": 0}
 
         drogue = self._make_prs_chute("oops-prs-radial-1", role_id="Drogue", armed=True, deploy_altitude=2500.0)
         main = self._make_prs_chute("oops-prs-inline-125", role_id="Main", armed=False, deploy_altitude=1000.0)
 
-        def _bind(chute, col: int, label: str) -> None:
+        def _bind(chute, col: int, label: str, *, use_override: bool = False) -> None:
             class _St:
                 @property
                 def name(self) -> str:
+                    if use_override and main_override["state"] is not None:
+                        return main_override["state"]
                     return steps[min(idx["i"], len(steps) - 1)][col]
 
                 def __eq__(self, other: object) -> bool:
@@ -1180,7 +1215,7 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
             chute.cut.side_effect = lambda: actions.append(("cut", label, idx["i"]))
 
         _bind(drogue, 4, "drogue")
-        _bind(main, 5, "main")
+        _bind(main, 5, "main", use_override=True)
         ctx.vessel.parts.parachutes = [drogue, main]
 
         class _Sit:
@@ -1197,7 +1232,15 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
             g_force=steps[min(idx["i"], len(steps) - 1)][3],
         )
 
-        def _sleep(_dt: float) -> None:
+        def _sleep_with_pop(dt: float) -> None:
+            if dt <= reentry._MAIN_DEPLOY_POLL_S + 1e-6:
+                poll_sleeps["n"] += 1
+                clock["t"] += dt
+                # Simulate main popping out to semi_deployed 1 physics frame (~0.05 s) after arming.
+                if main.armed:
+                    main_override["state"] = "semi_deployed"
+                return
+            main_override["state"] = None
             idx["i"] += 1
             clock["t"] += 5.0
 
@@ -1205,14 +1248,16 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
         with (
             patch("fsw.reentry.warp.hold"),
             patch("fsw.reentry.warp.stop"),
-            patch("fsw.reentry.time.sleep", side_effect=_sleep),
+            patch("fsw.reentry.time.sleep", side_effect=_sleep_with_pop),
             patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
             patch.object(reentry.log, "info", side_effect=lambda fmt, *a: info_msgs.append(fmt % a if a else str(fmt))),
         ):
             reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
 
-        # Main armed BEFORE drogue cut on tick 3!
+        # Main armed on tick 3 (NOT tick 2 @ 2.8 km / 90 m/s), short poll detected semi_deployed in 1 step,
+        # and drogue was cut immediately on tick 3 right after main deployed!
         self.assertEqual(actions, [("arm", "main", 3), ("cut", "drogue", 3)])
+        self.assertEqual(poll_sleeps["n"], 1)
         # Peak G-load summary logged at INFO with both reentry (4.35 g) and post-chute (3.60 g) peaks.
         g_logs = [m for m in info_msgs if "Reentry peak G-load:" in m]
         self.assertEqual(len(g_logs), 1)
@@ -1225,6 +1270,7 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
         idx["i"] = 0
         clock["t"] = 100.0
         actions.clear()
+        main_override["state"] = None
         drogue_fail = self._make_prs_chute("oops-prs-radial-1", role_id="Drogue", armed=True, deploy_altitude=2500.0)
         main_fail = self._make_prs_chute("oops-prs-inline-125", role_id="Main", armed=False, deploy_altitude=1000.0)
         _bind(drogue_fail, 4, "drogue")
@@ -1233,10 +1279,17 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
         main_fail.arm.side_effect = lambda: actions.append(("arm_failed", "main", idx["i"]))
         ctx.vessel.parts.parachutes = [drogue_fail, main_fail]
 
+        def _sleep_basic(dt: float) -> None:
+            if dt <= reentry._MAIN_DEPLOY_POLL_S + 1e-6:
+                clock["t"] += dt
+                return
+            idx["i"] += 1
+            clock["t"] += 5.0
+
         with (
             patch("fsw.reentry.warp.hold"),
             patch("fsw.reentry.warp.stop"),
-            patch("fsw.reentry.time.sleep", side_effect=_sleep),
+            patch("fsw.reentry.time.sleep", side_effect=_sleep_basic),
             patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
         ):
             reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
@@ -1245,25 +1298,131 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
         self.assertNotIn(("cut", "drogue", 3), actions)
         drogue_fail.cut.assert_not_called()
 
-        # 4. Already-armed main at staggered gate: deployed drogue IS cut once gate opens.
-        idx["i"] = 0
-        clock["t"] = 100.0
-        actions.clear()
+        # 4. When Safe / ARMED-only hold: on a fast fallback where main arms at 1.45 km / 210 m/s
+        #    but stays ARMED (held by When Safe) through the short poll AND the next tick (1.25 km / 170 m/s),
+        #    deployed drogues MUST stay open (and warp stays 1x) until a main actually reaches SEMIDEPLOYED!
+        hold_steps = [
+            (2800.0, 220.0, -180.0, 2.0, "deployed", "stowed", "flying"),        # 0: above gate
+            (1450.0, 210.0, -160.0, 2.2, "deployed", "armed", "flying"),         # 1: fallback arms main, stays ARMED -> NO cut!
+            (1250.0, 170.0, -130.0, 2.1, "deployed", "armed", "flying"),         # 2: still ARMED -> STILL NO cut!
+            (1100.0, 130.0, -100.0, 2.5, "deployed", "semi_deployed", "flying"), # 3: main semi-deploys -> CUT drogue now!
+            (700.0, 8.0, -8.0, 1.1, "cut", "deployed", "flying"),                # 4: under main
+            (0.0, 0.0, 0.0, 1.0, "cut", "cut", "splashed"),                      # 5: splashed
+        ]
+        idx_h = {"i": 0}
+        clock_h = {"t": 100.0}
+        actions_h: list[tuple[str, str, int]] = []
+        warp_h: list[tuple[int, int]] = []
+        cur_wh = {"p": 0}
+        drogue_h = self._make_prs_chute("oops-prs-radial-1", role_id="Drogue", armed=True, deploy_altitude=2500.0)
+        main_h = self._make_prs_chute("oops-prs-inline-125", role_id="Main", armed=False, deploy_altitude=1000.0)
+
+        def _bind_h(chute, col: int, label: str) -> None:
+            class _StH:
+                @property
+                def name(self) -> str:
+                    return hold_steps[min(idx_h["i"], len(hold_steps) - 1)][col]
+
+                def __eq__(self, other: object) -> bool:
+                    return self.name == other
+
+            chute.state = _StH()
+            chute.arm.side_effect = lambda: (setattr(chute, "armed", True), actions_h.append(("arm", label, idx_h["i"])))
+            chute.cut.side_effect = lambda: actions_h.append(("cut", label, idx_h["i"]))
+
+        _bind_h(drogue_h, 4, "drogue")
+        _bind_h(main_h, 5, "main")
+        ctx.vessel.parts.parachutes = [drogue_h, main_h]
+
+        class _SitH:
+            @property
+            def name(self) -> str:
+                return hold_steps[min(idx_h["i"], len(hold_steps) - 1)][6]
+
+        ctx.vessel.situation = _SitH()
+        ctx.vessel.flight.side_effect = lambda _rf=None: SimpleNamespace(
+            mean_altitude=hold_steps[min(idx_h["i"], len(hold_steps) - 1)][0],
+            surface_altitude=hold_steps[min(idx_h["i"], len(hold_steps) - 1)][0],
+            speed=hold_steps[min(idx_h["i"], len(hold_steps) - 1)][1],
+            vertical_speed=hold_steps[min(idx_h["i"], len(hold_steps) - 1)][2],
+            g_force=hold_steps[min(idx_h["i"], len(hold_steps) - 1)][3],
+        )
+
+        def _sleep_h(dt: float) -> None:
+            if dt <= reentry._MAIN_DEPLOY_POLL_S + 1e-6:
+                clock_h["t"] += dt
+                return
+            warp_h.append((idx_h["i"], cur_wh["p"]))
+            idx_h["i"] += 1
+            clock_h["t"] += 5.0
+
+        with (
+            patch("fsw.reentry.warp.hold", side_effect=lambda _c, rails=0, physics=0: cur_wh.__setitem__("p", physics)),
+            patch("fsw.reentry.warp.stop", side_effect=lambda _c: cur_wh.__setitem__("p", 0)),
+            patch("fsw.reentry.time.sleep", side_effect=_sleep_h),
+            patch("fsw.reentry.time.monotonic", side_effect=lambda: clock_h["t"]),
+        ):
+            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
+
+        # Main armed on tick 1; drogue stayed open on ticks 1 & 2 while main remained ARMED, then cut on tick 3!
+        self.assertEqual(actions_h, [("arm", "main", 1), ("cut", "drogue", 3)])
+        drogue_h.cut.assert_called_once()
+        # Physics warp stayed 1x while main was ARMED awaiting deploy on ticks 1 & 2.
+        self.assertEqual(dict(warp_h)[1], 0)
+        self.assertEqual(dict(warp_h)[2], 0)
+
+        # 5. Pre-armed main: drogue stays open while main is merely ARMED, and cuts as soon as main reaches DEPLOYED.
+        pre_steps = [
+            (2800.0, 90.0, -85.0, 2.0, "deployed", "armed", "flying"),     # 0: pre-armed main NOT deployed -> NO cut!
+            (1900.0, 50.0, -48.0, 2.2, "deployed", "armed", "flying"),     # 1: gate open, main STILL armed -> NO cut!
+            (1400.0, 35.0, -34.0, 2.4, "deployed", "deployed", "flying"),  # 2: main reaches deployed -> CUT drogue!
+            (0.0, 0.0, 0.0, 1.0, "cut", "cut", "splashed"),                # 3: splashed
+        ]
+        idx_p = {"i": 0}
+        clock_p = {"t": 100.0}
+        actions_p: list[tuple[str, str, int]] = []
         drogue_pre = self._make_prs_chute("oops-prs-radial-1", role_id="Drogue", armed=True, deploy_altitude=2500.0)
         main_pre = self._make_prs_chute("oops-prs-inline-125", role_id="Main", armed=True, deploy_altitude=1000.0)
-        _bind(drogue_pre, 4, "drogue")
-        _bind(main_pre, 5, "main")
+
+        def _bind_p(chute, col: int, label: str) -> None:
+            class _StP:
+                @property
+                def name(self) -> str:
+                    return pre_steps[min(idx_p["i"], len(pre_steps) - 1)][col]
+
+                def __eq__(self, other: object) -> bool:
+                    return self.name == other
+
+            chute.state = _StP()
+            chute.cut.side_effect = lambda: actions_p.append(("cut", label, idx_p["i"]))
+
+        _bind_p(drogue_pre, 4, "drogue")
+        _bind_p(main_pre, 5, "main")
         ctx.vessel.parts.parachutes = [drogue_pre, main_pre]
+
+        class _SitP:
+            @property
+            def name(self) -> str:
+                return pre_steps[min(idx_p["i"], len(pre_steps) - 1)][6]
+
+        ctx.vessel.situation = _SitP()
+        ctx.vessel.flight.side_effect = lambda _rf=None: SimpleNamespace(
+            mean_altitude=pre_steps[min(idx_p["i"], len(pre_steps) - 1)][0],
+            surface_altitude=pre_steps[min(idx_p["i"], len(pre_steps) - 1)][0],
+            speed=pre_steps[min(idx_p["i"], len(pre_steps) - 1)][1],
+            vertical_speed=pre_steps[min(idx_p["i"], len(pre_steps) - 1)][2],
+            g_force=pre_steps[min(idx_p["i"], len(pre_steps) - 1)][3],
+        )
 
         with (
             patch("fsw.reentry.warp.hold"),
             patch("fsw.reentry.warp.stop"),
-            patch("fsw.reentry.time.sleep", side_effect=_sleep),
-            patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
+            patch("fsw.reentry.time.sleep", side_effect=lambda _dt: (idx_p.__setitem__("i", idx_p["i"] + 1), clock_p.__setitem__("t", clock_p["t"] + 5.0))),
+            patch("fsw.reentry.time.monotonic", side_effect=lambda: clock_p["t"]),
         ):
             reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
 
-        self.assertEqual(actions, [("cut", "drogue", 3)])
+        self.assertEqual(actions_p, [("cut", "drogue", 2)])
         drogue_pre.cut.assert_called_once()
 
 
