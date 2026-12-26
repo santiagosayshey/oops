@@ -1396,8 +1396,17 @@ def capture(
         alt_now_km = float(raw_alt) / 1000.0
     else:
         alt_now_km = float(orb.apoapsis_altitude) / 1000.0 if ecc < 1.0 else float("inf")
-    pe_needs_trim = pe_km < bspec.atmo_depth_km + 5.0 or abs(pe_km - target_alt_km) > max(5.0, 0.15 * target_alt_km)
-    if (ecc >= 1.0 or (ecc >= 0.7 and alt_now_km > target_alt_km * 3.0)) and pe_needs_trim:
+    pe_tol = max(5.0, 0.15 * target_alt_km)
+    pe_needs_trim = pe_km < bspec.atmo_depth_km + 5.0 or abs(pe_km - target_alt_km) > pe_tol
+    can_trim_pe = (
+        ecc >= 1.0
+        or (ecc >= 0.7 and alt_now_km > target_alt_km * 3.0)
+        or (
+            alt_now_km > max(target_alt_km * 1.1, target_alt_km + 10.0)
+            and (pe_km < bspec.atmo_depth_km + 5.0 or _is_near_apoapsis(craft, frac=0.8))
+        )
+    )
+    if can_trim_pe and pe_needs_trim:
         craft.require(
             craft.change_periapsis(target_alt_km, at="x_from_now", lead_time=60.0, max_dv_ms=max_dv_ms),
             f"{actor.name} SOI periapsis trim to {target_alt_km:.0f} km ({bspec.name})",
@@ -1429,6 +1438,53 @@ def capture(
         craft.circularize(at="periapsis", max_dv_ms=max_dv_ms),
         f"{actor.name} circularize at {bspec.name} periapsis",
     )
+    orb = craft.vessel.orbit
+    post_pe_km = float(orb.periapsis_altitude) / 1000.0
+    post_ap_km = float(orb.apoapsis_altitude) / 1000.0
+    if post_pe_km < target_alt_km - pe_tol:
+        log.info(
+            "Post-capture %s orbit %.1f x %.1f km below target %.0f km — raising to %.0f km.",
+            bspec.name,
+            post_pe_km,
+            post_ap_km,
+            target_alt_km,
+            target_alt_km,
+        )
+        if abs(post_ap_km - target_alt_km) > pe_tol:
+            craft.require(
+                craft.change_apoapsis(target_alt_km, at="periapsis", max_dv_ms=max_dv_ms),
+                f"{actor.name} raise {bspec.name} apoapsis to {target_alt_km:.0f} km",
+            )
+        craft.require(
+            craft.circularize(at="apoapsis", max_dv_ms=max_dv_ms),
+            f"{actor.name} circularize at {bspec.name} apoapsis",
+        )
+    elif post_pe_km > target_alt_km + pe_tol:
+        log.info(
+            "Post-capture %s orbit %.1f x %.1f km above target %.0f km — lowering to %.0f km.",
+            bspec.name,
+            post_pe_km,
+            post_ap_km,
+            target_alt_km,
+            target_alt_km,
+        )
+        if inc_deg is not None:
+            cur_inc = math.degrees(float(craft.vessel.orbit.inclination))
+            if abs(cur_inc - float(inc_deg)) > 1.0:
+                craft.require(
+                    craft.change_inclination(float(inc_deg), at="eq_highest_ad", max_dv_ms=max_dv_ms),
+                    f"{actor.name} plane change to {inc_deg:.1f} deg ({bspec.name})",
+                )
+        craft.require(
+            craft.change_periapsis(target_alt_km, at="apoapsis", max_dv_ms=max_dv_ms),
+            f"{actor.name} lower {bspec.name} periapsis to {target_alt_km:.0f} km",
+        )
+        craft.require(
+            craft.circularize(at="periapsis", max_dv_ms=max_dv_ms),
+            f"{actor.name} circularize at {bspec.name} periapsis",
+        )
+        return
+
     if inc_deg is not None:
         cur_inc = math.degrees(float(craft.vessel.orbit.inclination))
         if abs(cur_inc - float(inc_deg)) > 1.0:
@@ -1861,10 +1917,28 @@ def deorbit(
         )
         arm_stage(craft, actor, disable_crossfeed=True)
         craft.wait_for_comms()
+        orb = craft.vessel.orbit
+        pe_now_km = float(orb.periapsis_altitude) / 1000.0
+        ap_now_km = float(orb.apoapsis_altitude) / 1000.0
+        ecc_now = float(orb.eccentricity)
+        if (
+            ecc_now >= 1.0
+            or (ap_now_km - pe_now_km) <= max(10.0, 0.05 * ap_now_km)
+            or _is_near_apoapsis(craft, frac=0.95)
+        ):
+            deorbit_at = "x_from_now"
+        else:
+            deorbit_at = "apoapsis"
+            log.info(
+                "Eccentric %s orbit (%.1f x %.1f km) — scheduling deorbit burn at apoapsis.",
+                bspec.name,
+                ap_now_km,
+                pe_now_km,
+            )
         craft.require(
             craft.change_periapsis(
                 target_pe_km,
-                at="x_from_now",
+                at=deorbit_at,
                 lead_time=45.0,
                 max_dv_ms=max_dv_ms,
             ),

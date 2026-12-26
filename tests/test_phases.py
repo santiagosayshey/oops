@@ -953,15 +953,26 @@ class TestPhaseOperations(unittest.TestCase):
             ecc=0.96,
         )
         ctx_ret.vessel.flight.return_value.mean_altitude = 42_000_000.0
+
+        def _trim_ret_pe(alt_km: float, **_kw):
+            ctx_ret.vessel.orbit.periapsis_altitude = alt_km * 1000.0
+            return Ok("pe")
+
+        def _circ_ret(**_kw):
+            ctx_ret.vessel.orbit.apoapsis_altitude = ctx_ret.vessel.orbit.periapsis_altitude
+            ctx_ret.vessel.orbit.eccentricity = 0.001
+            return Ok("circ")
+
         with (
-            patch.object(craft_ret, "change_periapsis", return_value=Ok("pe")) as m_pe_ret,
-            patch.object(craft_ret, "circularize", return_value=Ok("circ")) as m_circ_ret,
+            patch.object(craft_ret, "change_periapsis", side_effect=_trim_ret_pe) as m_pe_ret,
+            patch.object(craft_ret, "circularize", side_effect=_circ_ret) as m_circ_ret,
         ):
             phases.capture(craft_ret, "Kerbin", actor=specs.ATHENA_3_SM, alt_km=122.0, max_dv_ms=950.0)
         m_pe_ret.assert_called_once_with(122.0, at="x_from_now", lead_time=60.0, max_dv_ms=950.0)
         m_circ_ret.assert_called_once_with(at="periapsis", max_dv_ms=950.0)
 
-        # 3. Elliptical orbit already close to Pe (alt_now_km <= 3 * alt_km) skips x_from_now Pe trim.
+        # 3. Elliptical orbit already close to Pe (alt_now_km <= 3 * alt_km) skips x_from_now Pe trim,
+        #    captures at 85 km Pe, then raises Ap to 122 km and circularizes at Ap.
         craft_low, _, ctx_low = _make_craft(
             body_name="Kerbin",
             pe_m=85_000.0,
@@ -969,13 +980,37 @@ class TestPhaseOperations(unittest.TestCase):
             ecc=0.96,
         )
         ctx_low.vessel.flight.return_value.mean_altitude = 180_000.0
+        low_calls: list[tuple] = []
+
+        def _circ_low(*, at="periapsis", max_dv_ms=None, **_kw):
+            low_calls.append(("circ", at, max_dv_ms))
+            if at == "periapsis":
+                ctx_low.vessel.orbit.apoapsis_altitude = ctx_low.vessel.orbit.periapsis_altitude
+            else:
+                ctx_low.vessel.orbit.periapsis_altitude = ctx_low.vessel.orbit.apoapsis_altitude
+            ctx_low.vessel.orbit.eccentricity = 0.001
+            return Ok("circ")
+
+        def _raise_ap_low(alt_km: float, *, at="periapsis", max_dv_ms=None, **_kw):
+            low_calls.append(("ap", alt_km, at, max_dv_ms))
+            ctx_low.vessel.orbit.apoapsis_altitude = alt_km * 1000.0
+            return Ok("ap")
+
         with (
             patch.object(craft_low, "change_periapsis", return_value=Ok("pe")) as m_pe_low,
-            patch.object(craft_low, "circularize", return_value=Ok("circ")) as m_circ_low,
+            patch.object(craft_low, "change_apoapsis", side_effect=_raise_ap_low),
+            patch.object(craft_low, "circularize", side_effect=_circ_low),
         ):
             phases.capture(craft_low, "Kerbin", actor=specs.ATHENA_3_SM, alt_km=122.0, max_dv_ms=950.0)
         m_pe_low.assert_not_called()
-        m_circ_low.assert_called_once_with(at="periapsis", max_dv_ms=950.0)
+        self.assertEqual(
+            low_calls,
+            [
+                ("circ", "periapsis", 950.0),
+                ("ap", 122.0, "periapsis", 950.0),
+                ("circ", "apoapsis", 950.0),
+            ],
+        )
 
     @patch("fsw.phases.time.sleep", return_value=None)
     def test_capture_midcourse_pe_trim_on_existing_encounter(self, _mock_sleep: MagicMock) -> None:
@@ -3231,6 +3266,285 @@ class TestAphroditePromotedPhases(unittest.TestCase):
             propulsive_trim_max_dv_ms=0.0,
             lift_sign=-1.0,
         )
+
+    def test_capture_small_soi_elliptical_arrival_trims_pe_to_polar(self) -> None:
+        # Gilly-like low-energy elliptical arrival near Ap (Alt 113.1 km, Ap 132.2 km, Pe 23.6 km, ecc=0.597).
+        craft, _, ctx = _make_craft(
+            body_name="Gilly",
+            pe_m=23_600.0,
+            ap_m=132_200.0,
+            ecc=0.597,
+            inc_deg=12.0,
+        )
+        ctx.vessel.flight.return_value.mean_altitude = 113_100.0
+        calls: list[tuple] = []
+
+        def _trim_pe(alt_km: float, *, at="apoapsis", lead_time=30.0, max_dv_ms=None, **_kw):
+            calls.append(("pe", alt_km, at, lead_time, max_dv_ms))
+            ctx.vessel.orbit.periapsis_altitude = alt_km * 1000.0
+            return Ok("pe")
+
+        def _circ(*, at="periapsis", max_dv_ms=None, **_kw):
+            calls.append(("circ", at, max_dv_ms))
+            ctx.vessel.orbit.apoapsis_altitude = ctx.vessel.orbit.periapsis_altitude
+            ctx.vessel.orbit.eccentricity = 0.001
+            return Ok("circ")
+
+        def _inc(inc_deg: float, *, at="eq_highest_ad", max_dv_ms=None, **_kw):
+            calls.append(("inc", inc_deg, at, max_dv_ms))
+            ctx.vessel.orbit.inclination = math.radians(inc_deg)
+            return Ok("inc")
+
+        with (
+            patch.object(craft, "change_periapsis", side_effect=_trim_pe),
+            patch.object(craft, "circularize", side_effect=_circ),
+            patch.object(craft, "change_inclination", side_effect=_inc),
+        ):
+            phases.capture(
+                craft,
+                "Gilly",
+                actor=specs.APHRODITE_1_ORBITER,
+                alt_km=90.0,
+                inc_deg=88.0,
+                warp_to_soi=False,
+                max_dv_ms=200.0,
+            )
+
+        self.assertEqual(
+            calls,
+            [
+                ("pe", 90.0, "x_from_now", 60.0, 200.0),
+                ("circ", "periapsis", 200.0),
+                ("inc", 88.0, "eq_highest_ad", 200.0),
+            ],
+        )
+
+        # Sub-atmo / impact Pe (< atmo_depth_km + 5) also trims when above max(1.1x, +10 km) even if not near Ap.
+        craft_imp, _, ctx_imp = _make_craft(
+            body_name="Gilly",
+            pe_m=2_000.0,
+            ap_m=300_000.0,
+            ecc=0.5,
+            inc_deg=88.0,
+        )
+        ctx_imp.vessel.flight.return_value.mean_altitude = 110_000.0
+
+        def _trim_imp(alt_km: float, **_kw):
+            ctx_imp.vessel.orbit.periapsis_altitude = alt_km * 1000.0
+            return Ok("pe")
+
+        with (
+            patch.object(craft_imp, "change_periapsis", side_effect=_trim_imp) as m_imp_pe,
+            patch.object(craft_imp, "circularize", return_value=Ok("circ")) as m_imp_circ,
+        ):
+            phases.capture(
+                craft_imp,
+                "Gilly",
+                actor=specs.APHRODITE_1_ORBITER,
+                alt_km=90.0,
+                inc_deg=88.0,
+                warp_to_soi=False,
+                max_dv_ms=200.0,
+            )
+        m_imp_pe.assert_called_once_with(90.0, at="x_from_now", lead_time=60.0, max_dv_ms=200.0)
+        m_imp_circ.assert_called_once_with(at="periapsis", max_dv_ms=200.0)
+
+        # Low-altitude target (30 km) requires full +10 km buffer (40 km, not 33 km) before firing x_from_now Pe trim.
+        craft_buf, _, ctx_buf = _make_craft(
+            body_name="Gilly",
+            pe_m=15_000.0,
+            ap_m=42_000.0,
+            ecc=0.35,
+            inc_deg=0.0,
+        )
+        ctx_buf.vessel.flight.return_value.mean_altitude = 36_000.0
+
+        def _buf_circ(*, at="periapsis", **_kw):
+            if at == "periapsis":
+                ctx_buf.vessel.orbit.apoapsis_altitude = ctx_buf.vessel.orbit.periapsis_altitude
+            else:
+                ctx_buf.vessel.orbit.periapsis_altitude = ctx_buf.vessel.orbit.apoapsis_altitude
+            ctx_buf.vessel.orbit.eccentricity = 0.001
+            return Ok("circ")
+
+        def _buf_ap(alt_km: float, **_kw):
+            ctx_buf.vessel.orbit.apoapsis_altitude = alt_km * 1000.0
+            return Ok("ap")
+
+        with (
+            patch.object(craft_buf, "change_periapsis") as m_buf_pe,
+            patch.object(craft_buf, "change_apoapsis", side_effect=_buf_ap) as m_buf_ap,
+            patch.object(craft_buf, "circularize", side_effect=_buf_circ),
+        ):
+            phases.capture(
+                craft_buf,
+                "Gilly",
+                actor=specs.APHRODITE_1_ORBITER,
+                alt_km=30.0,
+                warp_to_soi=False,
+                max_dv_ms=200.0,
+            )
+        m_buf_pe.assert_not_called()
+        m_buf_ap.assert_called_once_with(30.0, at="periapsis", max_dv_ms=200.0)
+
+    def test_capture_post_circularization_altitude_raise_and_lower(self) -> None:
+        # 1. Post-circularization altitude raise (23.6 x 23.5 km -> raise Ap to 90 km, circularize at Ap,
+        #    then change inclination at eq_highest_ad) works for both polar (88 deg) and equatorial (0 deg) targets.
+        for target_inc in (88.0, 0.0):
+            with self.subTest(raise_inc_deg=target_inc):
+                craft_up, _, ctx_up = _make_craft(
+                    body_name="Gilly",
+                    pe_m=23_500.0,
+                    ap_m=23_600.0,
+                    ecc=0.001,
+                    inc_deg=12.0,
+                )
+                ctx_up.vessel.flight.return_value.mean_altitude = 23_550.0
+                up_calls: list[tuple] = []
+
+                def _up_circ(*, at="periapsis", max_dv_ms=None, _c=ctx_up, _buf=up_calls, **_kw):
+                    _buf.append(("circ", at, max_dv_ms))
+                    if at == "apoapsis":
+                        _c.vessel.orbit.periapsis_altitude = _c.vessel.orbit.apoapsis_altitude
+                    return Ok("circ")
+
+                def _up_ap(alt_km: float, *, at="periapsis", max_dv_ms=None, _c=ctx_up, _buf=up_calls, **_kw):
+                    _buf.append(("ap", alt_km, at, max_dv_ms))
+                    _c.vessel.orbit.apoapsis_altitude = alt_km * 1000.0
+                    return Ok("ap")
+
+                def _up_inc(inc_deg: float, *, at="eq_highest_ad", max_dv_ms=None, _c=ctx_up, _buf=up_calls, **_kw):
+                    _buf.append(("inc", inc_deg, at, max_dv_ms))
+                    _c.vessel.orbit.inclination = math.radians(inc_deg)
+                    return Ok("inc")
+
+                with (
+                    patch.object(craft_up, "change_periapsis") as m_up_pe,
+                    patch.object(craft_up, "change_apoapsis", side_effect=_up_ap),
+                    patch.object(craft_up, "change_inclination", side_effect=_up_inc),
+                    patch.object(craft_up, "circularize", side_effect=_up_circ),
+                ):
+                    phases.capture(
+                        craft_up,
+                        "Gilly",
+                        actor=specs.APHRODITE_1_ORBITER,
+                        alt_km=90.0,
+                        inc_deg=target_inc,
+                        warp_to_soi=False,
+                        max_dv_ms=250.0,
+                    )
+
+                m_up_pe.assert_not_called()
+                self.assertEqual(
+                    up_calls,
+                    [
+                        ("circ", "periapsis", 250.0),
+                        ("ap", 90.0, "periapsis", 250.0),
+                        ("circ", "apoapsis", 250.0),
+                        ("inc", target_inc, "eq_highest_ad", 250.0),
+                    ],
+                )
+
+        # 2. Post-circularization altitude lower (circularizes at 180 x 180 km -> inc flip at 180 km,
+        #    drops Pe to 90 km at Ap, circularizes at Pe).
+        craft_dn, _, ctx_dn = _make_craft(
+            body_name="Gilly",
+            pe_m=180_000.0,
+            ap_m=400_000.0,
+            ecc=0.35,
+            inc_deg=12.0,
+        )
+        ctx_dn.vessel.flight.return_value.mean_altitude = 190_000.0
+        dn_calls: list[tuple] = []
+
+        def _dn_circ(*, at="periapsis", max_dv_ms=None, **_kw):
+            dn_calls.append(("circ", at, max_dv_ms))
+            ctx_dn.vessel.orbit.apoapsis_altitude = ctx_dn.vessel.orbit.periapsis_altitude
+            ctx_dn.vessel.orbit.eccentricity = 0.001
+            return Ok("circ")
+
+        def _dn_inc(inc_deg: float, *, at="eq_highest_ad", max_dv_ms=None, **_kw):
+            dn_calls.append(("inc", inc_deg, at, max_dv_ms))
+            ctx_dn.vessel.orbit.inclination = math.radians(inc_deg)
+            return Ok("inc")
+
+        def _dn_pe(alt_km: float, *, at="apoapsis", max_dv_ms=None, **_kw):
+            dn_calls.append(("pe", alt_km, at, max_dv_ms))
+            ctx_dn.vessel.orbit.periapsis_altitude = alt_km * 1000.0
+            return Ok("pe")
+
+        with (
+            patch.object(craft_dn, "change_periapsis", side_effect=_dn_pe),
+            patch.object(craft_dn, "change_inclination", side_effect=_dn_inc),
+            patch.object(craft_dn, "circularize", side_effect=_dn_circ),
+        ):
+            phases.capture(
+                craft_dn,
+                "Gilly",
+                actor=specs.APHRODITE_1_ORBITER,
+                alt_km=90.0,
+                inc_deg=88.0,
+                warp_to_soi=False,
+                max_dv_ms=250.0,
+            )
+
+        self.assertEqual(
+            dn_calls,
+            [
+                ("circ", "periapsis", 250.0),
+                ("inc", 88.0, "eq_highest_ad", 250.0),
+                ("pe", 90.0, "apoapsis", 250.0),
+                ("circ", "periapsis", 250.0),
+            ],
+        )
+
+    def test_non_kerbin_deorbit_eccentric_vs_circular_and_near_ap(self) -> None:
+        probe_parts = [
+            _make_part("probeStackSmall"),
+            _make_part("HeatShield1"),
+            _make_part("ServiceBay.125.v2"),
+            _make_part("Decoupler.1"),
+            _make_part("microEngine.v2"),
+            _make_part("externalTankToroid"),
+        ]
+
+        cases = [
+            # Eccentric Eve orbit away from Ap -> burns at apoapsis.
+            ("eccentric_mid", 369_600.0, 510_700.0, 0.062, 392_100.0, "apoapsis"),
+            # Circular Eve orbit -> immediate burn (x_from_now).
+            ("circular", 370_000.0, 370_000.0, 0.001, 370_000.0, "x_from_now"),
+            # Eccentric Eve orbit already near Ap (Alt 505 km > 0.95 * 510.7 km) -> immediate burn (x_from_now).
+            ("eccentric_near_ap", 369_600.0, 510_700.0, 0.062, 505_000.0, "x_from_now"),
+            # Hyperbolic Eve approach -> immediate burn (x_from_now).
+            ("hyperbolic", 369_600.0, -500_000.0, 1.2, 600_000.0, "x_from_now"),
+        ]
+        for label, pe_m, ap_m, ecc, alt_m, expected_at in cases:
+            with self.subTest(case=label):
+                deorbit_eng = _make_engine("microEngine.v2", active=False)
+                craft, _, ctx = _make_craft(
+                    body_name="Eve",
+                    pe_m=pe_m,
+                    ap_m=ap_m,
+                    ecc=ecc,
+                    parts=list(probe_parts),
+                    engines=[deorbit_eng],
+                )
+                ctx.vessel.flight.return_value.mean_altitude = alt_m
+
+                def _drop_pe(alt_km: float, _ctx=ctx, **_kw):
+                    _ctx.vessel.orbit.periapsis_altitude = alt_km * 1000.0
+                    return Ok("deorbited")
+
+                with patch.object(craft, "change_periapsis", side_effect=_drop_pe) as m_pe:
+                    phases.deorbit(
+                        craft,
+                        "Eve",
+                        actor=specs.APHRODITE_1_DEORBIT,
+                        capsule=specs.APHRODITE_1_LANDER,
+                        forbid=(specs.APHRODITE_1_ORBITER,),
+                        max_dv_ms=300.0,
+                    )
+                m_pe.assert_called_once_with(65.0, at=expected_at, lead_time=45.0, max_dv_ms=300.0)
 
 
 if __name__ == "__main__":
