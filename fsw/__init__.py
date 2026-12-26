@@ -26,7 +26,7 @@ from .booster import (
     select_landing_engines,
     set_flaps,
 )
-from .connection import FlightContext, connect, reachable_stage_dv_ms, stage_dv_ms
+from .connection import FlightContext, connect, dv_provider, stage_dv_map, stage_dv_ms, stage_dv_snapshot
 from .craft import Craft
 from .fleet import HELIOS2_AUTH, HELIOS2_PID, Helios2, Spaceplane
 from .landing import airless_liftoff_to_orbit, land_on_body, pick_flat_site, wait_until_settled
@@ -333,6 +333,7 @@ __all__ = [
     "deploy_stages",
     "disarm_aircraft",
     "dock_with_target",
+    "dv_provider",
     "execute_next_node",
     "filter_impact_error",
     "find_vessel_in_soi",
@@ -365,7 +366,6 @@ __all__ = [
     "plan_solar_return_phasing",
     "play_jingle",
     "publish_guidance_status",
-    "reachable_stage_dv_ms",
     "record_event",
     "record_sample",
     "reenter",
@@ -399,7 +399,9 @@ __all__ = [
     "solar_return_phasing",
     "specs",
     "ssto_to_orbit",
+    "stage_dv_map",
     "stage_dv_ms",
+    "stage_dv_snapshot",
     "start_fuel_cells",
     "start_scansat_scanners",
     "stop_warp",

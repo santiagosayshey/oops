@@ -11,7 +11,7 @@ import re
 import time
 from typing import Callable, TextIO
 
-from .connection import FlightContext, stage_dv_ms
+from .connection import FlightContext, stage_dv_snapshot
 from .log import ARCHIVE_MISSION_DIR, LOGS_DIR, ROOT_DIR, get_logger, resolve_mission_dir
 
 log = get_logger("recorder")
@@ -141,11 +141,13 @@ def _warp_multiplier(sc) -> int:
     return 1
 
 
-def _read_dv_ms(ctx: FlightContext, v, current_stage: int) -> float:
-    """Return active-stage (or remaining total) vacuum delta-v in m/s via KER, or 0.0."""
-    dv = stage_dv_ms(ctx, total=False, vessel=v, current_stage=current_stage)
-    if dv <= 0.0:
-        dv = stage_dv_ms(ctx, total=True, vessel=v)
+def _read_dv_ms(ctx: FlightContext, v, current_stage: int, *, atmo: bool = False) -> float:
+    """Return active-stage (or remaining total) delta-v in m/s from a single stage_dv_snapshot call."""
+    snap = stage_dv_snapshot(ctx, atmo=atmo, vessel=v, current_stage=current_stage)
+    if snap is None:
+        return 0.0
+    active_dv, total_dv = snap
+    dv = active_dv if active_dv > 0.0 else total_dv
     return round(dv, 1) if dv > 0.0 else 0.0
 
 
@@ -477,7 +479,8 @@ class FlightRecorder:
         hspd = _safe_float(lambda: float(fl.horizontal_speed), 0.0, 1) if fl is not None else 0.0
         stage = _safe_int(lambda: int(v.control.current_stage), 0)
         lf_amt, fuel_pct, ec_pct = _read_fuel_and_ec(v)
-        dv = _read_dv_ms(ctx, v, stage)
+        use_atmo_dv = (phase_str in _AIRCRAFT_PHASES) or (self.kind == "aircraft" and in_atmo)
+        dv = _read_dv_ms(ctx, v, stage, atmo=use_atmo_dv)
 
         in_aero = in_atmo or (phase_str in _AIRCRAFT_PHASES) or (self.kind == "aircraft")
         if in_aero and fl is not None:

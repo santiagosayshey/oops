@@ -510,108 +510,72 @@ class TestPhaseHelpers(unittest.TestCase):
         with patch("fsw.craft.stage_dv_ms", return_value=1200.0):
             self.assertAlmostEqual(phases.stage_dv_ms(craft_stacked, specs.PHOEBE_3_ASCENT), expected_dv, places=1)
 
-    def test_stage_dv_ms_docked_aphrodite_orbiter_uses_reachable_graph(self) -> None:
-        def _res(name: str, amount: float, density: float, *, enabled: bool = True, flow_mode: str = "adjacent"):
-            return SimpleNamespace(
-                name=name,
-                amount=amount,
-                density=density,
-                enabled=enabled,
-                flow_mode=SimpleNamespace(name=flow_mode),
-            )
+    def test_stage_dv_ms_docked_aphrodite_uses_mechjeb_stage_stats_and_stock_fallback(self) -> None:
+        terrier = _make_engine("liquidEngine3.v2", parent_name="EnginePlate2", stage=3, active=False)
+        ant = _make_engine("microEngine.v2", parent_name="externalTankToroid", stage=2, active=False)
+        craft, _, ctx = _make_craft(engines=[terrier, ant], current_stage=3)
 
-        def _gpart(name: str, oid: int, *, parent=None, stage: int = -1, crossfeed: bool = True, resources=()):
-            p = SimpleNamespace(
-                _object_id=oid,
-                name=name,
-                title=name,
-                stage=stage,
-                parent=parent,
-                children=[],
-                fuel_lines_from=[],
-                crossfeed=crossfeed,
-                resources=SimpleNamespace(all=list(resources)),
-                modules=[],
-                decoupler=None,
-                docking_port=None,
-                fairing=None,
-            )
-            if parent is not None:
-                parent.children.append(p)
-            return p
-
-        probe = _gpart("probeStackLarge", 1)
-        r32 = _gpart(
-            "Rockomax32.BW",
-            2,
-            parent=probe,
-            resources=[_res("LiquidFuel", 224.55, 5.0), _res("Oxidizer", 274.45, 5.0)],
-        )
-        ep2 = _gpart("EnginePlate2", 3, parent=r32, stage=3)
-        terrier_p = _gpart("liquidEngine3.v2", 4, parent=ep2, stage=3)
-        dp = _gpart("dockingPort2", 5, parent=probe, crossfeed=False)
-        toroid = _gpart(
-            "externalTankToroid",
-            6,
-            parent=dp,
-            stage=2,
-            resources=[_res("LiquidFuel", 27.0, 5.0), _res("Oxidizer", 33.0, 5.0)],
-        )
-        ant_p = _gpart("microEngine.v2", 7, parent=toroid, stage=2)
-        hs = _gpart(
-            "HeatShield1",
-            8,
-            parent=toroid,
-            crossfeed=False,
-            resources=[_res("Ablator", 200.0, 1.0, flow_mode="none")],
-        )
-
-        terrier = SimpleNamespace(
-            part=terrier_p,
-            active=False,
-            has_fuel=True,
-            vacuum_specific_impulse=345.0,
-            max_vacuum_thrust=60_000.0,
-            thrust_limit=1.0,
-            propellant_ratios={"LiquidFuel": 0.9, "Oxidizer": 1.1},
-            propellants=[],
-        )
-        ant = SimpleNamespace(
-            part=ant_p,
-            active=False,
-            has_fuel=True,
-            vacuum_specific_impulse=315.0,
-            max_vacuum_thrust=2_000.0,
-            thrust_limit=1.0,
-            propellant_ratios={"LiquidFuel": 0.9, "Oxidizer": 1.1},
-            propellants=[],
-        )
-        craft, ctx, _ = _make_craft(
-            parts=[probe, r32, ep2, terrier_p, dp, toroid, ant_p, hs],
-            engines=[terrier, ant],
-            mass_t=9.575,
-        )
-        # Misleading KER values should be ignored when live fuel-flow graph is traversable.
+        # Misleading KER values must be ignored when MechJeb stage_stats is available/ready.
         ctx.conn.kerbal_engineer_redux.available = True
         ctx.conn.kerbal_engineer_redux.stages.return_value = [
             SimpleNamespace(number=2, delta_v=580.0, total_delta_v=1600.0),
             SimpleNamespace(number=3, delta_v=1500.0, total_delta_v=1600.0),
         ]
+        ctx.conn.mech_jeb.available = True
+        ctx.conn.mech_jeb.ready = True
+        ctx.conn.mech_jeb.stage_stats = SimpleNamespace(
+            ut=1000.0,
+            vacuum=[
+                SimpleNamespace(stage=2, delta_v=112.0),
+                SimpleNamespace(stage=3, delta_v=400.0),
+                SimpleNamespace(stage=3, delta_v=621.4),
+            ],
+            atmosphere=[],
+        )
 
-        expected_orb = 345.0 * 9.80665 * math.log(9575.0 / 7080.0)
-        expected_deorb = 315.0 * 9.80665 * math.log(9575.0 / 9275.0)
-        # Inactive orbiter stage still reports exact reachable dV on live vessel.mass.
-        self.assertAlmostEqual(phases.stage_dv_ms(craft, specs.APHRODITE_1_ORBITER), expected_orb, places=1)
+        # Inactive orbiter stage returns summed MechJeb segments for stage 3.
+        self.assertAlmostEqual(phases.stage_dv_ms(craft, specs.APHRODITE_1_ORBITER), 1021.4, places=1)
         # Active orbiter stage matches too.
         terrier.active = True
-        self.assertAlmostEqual(phases.stage_dv_ms(craft, specs.APHRODITE_1_ORBITER), expected_orb, places=1)
-        # Docked deorbit stage reports only its own toroid fuel pushing the whole docked mass.
-        self.assertAlmostEqual(phases.stage_dv_ms(craft, specs.APHRODITE_1_DEORBIT), expected_deorb, places=1)
+        self.assertAlmostEqual(phases.stage_dv_ms(craft, specs.APHRODITE_1_ORBITER), 1021.4, places=1)
+        # Docked deorbit stage returns only stage 2's MechJeb dV.
+        self.assertAlmostEqual(phases.stage_dv_ms(craft, specs.APHRODITE_1_DEORBIT), 112.0, places=1)
 
-        # Dry orbiter tank returns 0.0 (never falls back to KER's 580/1500 m/s).
-        r32.resources.all = [_res("LiquidFuel", 0.0, 5.0), _res("Oxidizer", 0.0, 5.0)]
-        ctx.vessel.mass = 7080.0
+        # Dry orbiter stage returns 0.0 (never falls back to KER's 580/1500 m/s).
+        ctx.conn.mech_jeb.stage_stats = SimpleNamespace(
+            ut=1001.0,
+            vacuum=[SimpleNamespace(stage=2, delta_v=112.0)],
+            atmosphere=[],
+        )
         self.assertEqual(phases.stage_dv_ms(craft, specs.APHRODITE_1_ORBITER), 0.0)
+
+        # Stock VesselDeltaV fallback when MechJeb is unavailable.
+        ctx.conn.mech_jeb.available = False
+        ctx.conn.mech_jeb.ready = False
+        ctx.mj.available = False
+        ctx.mj.ready = False
+        ctx.vessel.delta_v_ready = True
+        ctx.vessel.stages = [
+            SimpleNamespace(number=2, vacuum_delta_v=112.0),
+            SimpleNamespace(number=3, vacuum_delta_v=1021.4),
+        ]
+        self.assertAlmostEqual(phases.stage_dv_ms(craft, specs.APHRODITE_1_ORBITER), 1021.4, places=1)
+        self.assertAlmostEqual(phases.stage_dv_ms(craft, specs.APHRODITE_1_DEORBIT), 112.0, places=1)
+
+        # Active stage prioritizes craft.current_stage over eng.part.stage when MechJeb simulates active engines in cur.
+        terrier_arm = _make_engine("liquidEngine3.v2", parent_name="EnginePlate2", stage=2, active=True)
+        craft_arm, _, ctx_arm = _make_craft(engines=[terrier_arm], current_stage=3)
+        ctx_arm.conn.mech_jeb.available = True
+        ctx_arm.conn.mech_jeb.ready = True
+        ctx_arm.conn.mech_jeb.stage_stats = SimpleNamespace(
+            ut=1002.0,
+            vacuum=[
+                SimpleNamespace(stage=2, delta_v=1850.0),
+                SimpleNamespace(stage=3, delta_v=1240.0),
+            ],
+            atmosphere=[],
+        )
+        self.assertAlmostEqual(phases.stage_dv_ms(craft_arm, specs.APHRODITE_1_ORBITER), 1240.0, places=1)
 
 
 class TestPhaseOperations(unittest.TestCase):

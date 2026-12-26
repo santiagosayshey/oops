@@ -6,18 +6,13 @@ import math
 import re
 import subprocess
 import time
-from collections import deque
 from dataclasses import dataclass
-from typing import Iterable
 
 import krpc
 
 from .log import get_logger
 
 log = get_logger("connection")
-
-_G0 = 9.80665
-_MASSLESS_PROPELLANTS = frozenset({"ElectricCharge", "IntakeAir"})
 
 
 def detect_wsl_host_ip() -> str | None:
@@ -71,427 +66,172 @@ def _finite_float(val: object) -> float | None:
     return None
 
 
-def _part_identity(part) -> int:
-    """Return a stable integer identity for a live kRPC or mock Part."""
-    obj_id = getattr(part, "_object_id", None)
-    return int(obj_id) if isinstance(obj_id, int) and not isinstance(obj_id, bool) else id(part)
+_ATMOSPHERIC_SITUATIONS = frozenset({"pre_launch", "landed", "splashed", "flying"})
 
 
-def _module_crossfeed_state(part) -> bool | None:
-    """Inspect ModuleDockingNode / ModuleToggleCrossfeed PAW events & fields; None if absent."""
-    modules = getattr(part, "modules", None)
-    if not isinstance(modules, (list, tuple)):
-        return None
-    saw_event = False
-    for mod in modules:
-        if getattr(mod, "name", "") not in ("ModuleDockingNode", "ModuleToggleCrossfeed"):
-            continue
-        events = getattr(mod, "event_list", None)
-        if isinstance(events, (list, tuple)):
-            for ev in events:
-                gui = str(getattr(ev, "gui_name", "") or "").lower()
-                if "disable crossfeed" in gui:
-                    saw_event = True
-                    if bool(getattr(ev, "active", False)):
-                        return True
-                elif "enable crossfeed" in gui:
-                    saw_event = True
-                    if bool(getattr(ev, "active", False)):
-                        return False
-        fields = getattr(mod, "field_list", None)
-        if isinstance(fields, (list, tuple)):
-            for fld in fields:
-                fname = str(getattr(fld, "name", "") or "").lower()
-                fgui = str(getattr(fld, "gui_name", "") or "").lower()
-                if fname not in ("crossfeed", "crossfeedstatus") and "crossfeed" not in fgui:
-                    continue
-                val = getattr(fld, "value", None)
-                if isinstance(val, str):
-                    low = val.strip().lower()
-                    if low in ("false", "disabled", "off", "no"):
-                        return False
-                    if low in ("true", "enabled", "on", "yes"):
-                        return True
-                try:
-                    bval = getattr(fld, "bool_value", None)
-                    if isinstance(bval, bool):
-                        return bval
-                except Exception:
-                    pass
-    if saw_event:
+def _is_pre_launch(v) -> bool:
+    """Return True when `v` is on the launch pad (`pre_launch`) with zero part walks."""
+    try:
+        return getattr(getattr(v, "situation", None), "name", None) == "pre_launch"
+    except Exception:
         return False
+
+
+def _is_in_atmosphere(v) -> bool:
+    """Return True when `v` is operating inside a body's atmosphere (pad, surface, or flying)."""
+    try:
+        sit = getattr(getattr(v, "situation", None), "name", None)
+        if sit not in _ATMOSPHERIC_SITUATIONS:
+            return False
+        body = getattr(getattr(v, "orbit", None), "body", None)
+        return getattr(body, "has_atmosphere", False) is True
+    except Exception:
+        return False
+
+
+def _resolve_active_stage_dv(
+    by_stage: dict[int, float],
+    cur: int,
+    v,
+    *,
+    allow_active_engine_fallback: bool = False,
+) -> float:
+    """Resolve active-stage dV from `by_stage` without falling through to un-staged dry lower stages."""
+    if cur in by_stage:
+        return by_stage[cur]
+    if _is_pre_launch(v):
+        return by_stage.get(cur - 1, 0.0)
+    if allow_active_engine_fallback:
+        # Stock VesselDeltaV places arm_stage()-activated engines under eng.part.stage (< cur)
+        # rather than cur; sum active engine stages only when cur is absent from by_stage.
+        active_stages: set[int] = set()
+        try:
+            for eng in getattr(getattr(v, "parts", None), "engines", ()) or ():
+                if getattr(eng, "active", False) is True:
+                    st_num = getattr(getattr(eng, "part", None), "stage", None)
+                    if isinstance(st_num, int) and not isinstance(st_num, bool):
+                        active_stages.add(st_num)
+        except Exception:
+            pass
+        if active_stages:
+            return sum(by_stage.get(s, 0.0) for s in active_stages)
+    return 0.0
+
+
+def _resolve_ready_mj(ctx: FlightContext):
+    """Return a ready MechJeb service handle from `ctx`, or None."""
+    conn = getattr(ctx, "conn", None)
+    conn_mj = getattr(conn, "mech_jeb", None) if conn is not None else None
+    if conn_mj is not None and getattr(conn_mj, "available", False) is True and getattr(conn_mj, "ready", False) is True:
+        return conn_mj
+    ctx_mj = getattr(ctx, "mj", None)
+    if ctx_mj is not None and ctx_mj is not conn_mj:
+        if getattr(ctx_mj, "available", False) is True and getattr(ctx_mj, "ready", False) is True:
+            return ctx_mj
     return None
 
 
-def _part_blocks_crossfeed(part) -> bool:
-    """Return True if fuel cannot cross through `part` (disabled docking port, decoupler, fairing, heat shield)."""
-    if getattr(part, "crossfeed", None) is False:
-        return True
-    if _module_crossfeed_state(part) is False:
-        return True
-    return False
-
-
-def _edge_blocks_crossfeed(part_a, part_b) -> bool:
-    """Return True if the structural edge between `part_a` and `part_b` is a decoupled engine-plate boundary."""
-    for p, other in ((part_a, part_b), (part_b, part_a)):
-        pname = str(getattr(p, "name", "") or "").lower()
-        if "engineplate" not in pname:
+def _parse_mj_segments(raw_segs) -> tuple[dict[int, float], float] | None:
+    if not isinstance(raw_segs, (list, tuple)):
+        return None
+    by_stage: dict[int, float] = {}
+    total_dv = 0.0
+    for seg in raw_segs:
+        stg = getattr(seg, "stage", None)
+        dv = _finite_float(getattr(seg, "delta_v", None))
+        if not isinstance(stg, int) or isinstance(stg, bool) or dv is None:
             continue
-        dec = getattr(p, "decoupler", None)
-        if dec is None:
-            continue
-        att = getattr(dec, "attached_part", None)
-        if att is not None and _part_identity(att) == _part_identity(other):
-            return True
-    return False
+        if dv < 0.0:
+            dv = 0.0
+        by_stage[stg] = by_stage.get(stg, 0.0) + dv
+        total_dv += dv
+    return by_stage, total_dv
 
 
-def _resource_flow_mode(res) -> str:
-    fm = getattr(res, "flow_mode", None)
-    if fm is None:
-        return "adjacent"
-    name = getattr(fm, "name", None)
-    if isinstance(name, str):
-        return name.lower()
-    if isinstance(fm, str):
-        return fm.lower()
-    return "adjacent"
-
-
-def _reachable_parts(start_part) -> dict[int, object]:
-    """BFS fuel-flow-reachable parts from `start_part` (fuel_lines_from bypasses structural crossfeed blocks)."""
-    start_id = _part_identity(start_part)
-    visited: dict[int, object] = {start_id: start_part}
-    queue: deque[object] = deque([start_part])
-    while queue:
-        u = queue.popleft()
-        u_id = _part_identity(u)
-        fuel_sources = getattr(u, "fuel_lines_from", None)
-        if isinstance(fuel_sources, (list, tuple)):
-            for src in fuel_sources:
-                if src is None:
-                    continue
-                sid = _part_identity(src)
-                if sid not in visited:
-                    visited[sid] = src
-                    queue.append(src)
-        if u_id != start_id and _part_blocks_crossfeed(u):
-            continue
-        neighbors: list[object] = []
-        par = getattr(u, "parent", None)
-        if par is not None:
-            neighbors.append(par)
-        children = getattr(u, "children", None)
-        if isinstance(children, (list, tuple)):
-            neighbors.extend(c for c in children if c is not None)
-        for nb in neighbors:
-            nb_id = _part_identity(nb)
-            if nb_id in visited:
-                continue
-            if _edge_blocks_crossfeed(u, nb) or _part_blocks_crossfeed(nb):
-                continue
-            visited[nb_id] = nb
-            queue.append(nb)
-    return visited
-
-
-def _collect_vessel_parts(vessel, seed_parts: Iterable[object]) -> dict[int, object]:
-    """Collect all parts on `vessel` (combining `vessel.parts.all` with full tree traversal from `seed_parts`)."""
-    collected: dict[int, object] = {}
-    queue: deque[object] = deque()
-    raw_all = getattr(getattr(vessel, "parts", None), "all", None)
-    if isinstance(raw_all, (list, tuple)):
-        for p in raw_all:
-            if p is None:
-                continue
-            pid = _part_identity(p)
-            if pid not in collected:
-                collected[pid] = p
-                queue.append(p)
-    for p in seed_parts:
-        if p is None:
-            continue
-        pid = _part_identity(p)
-        if pid not in collected:
-            collected[pid] = p
-            queue.append(p)
-    while queue:
-        u = queue.popleft()
-        candidates: list[object] = []
-        par = getattr(u, "parent", None)
-        if par is not None:
-            candidates.append(par)
-        children = getattr(u, "children", None)
-        if isinstance(children, (list, tuple)):
-            candidates.extend(c for c in children if c is not None)
-        fuel_sources = getattr(u, "fuel_lines_from", None)
-        if isinstance(fuel_sources, (list, tuple)):
-            candidates.extend(s for s in fuel_sources if s is not None)
-        for nb in candidates:
-            nb_id = _part_identity(nb)
-            if nb_id not in collected:
-                collected[nb_id] = nb
-                queue.append(nb)
-    return collected
-
-
-def _extract_engine_spec(eng) -> tuple[object, float, float, dict[str, float], set[str]] | None:
-    """Validate and extract (part, f_vac_n, isp_vac_s, prop_ratios, ignored_props) from a kRPC Engine."""
-    part = getattr(eng, "part", None)
-    if part is None:
+def _mj_stage_dv_map(ctx: FlightContext, *, atmo: bool = False, vessel=None) -> tuple[dict[int, float], float] | None:
+    """Return ({stage_num: dv_ms}, total_dv_ms) from a single MechJeb `stage_stats` RPC, or None."""
+    mj = _resolve_ready_mj(ctx)
+    if mj is None:
         return None
-    res_all = getattr(getattr(part, "resources", None), "all", None)
-    if not isinstance(res_all, (list, tuple)):
-        return None
-
-    isp = _finite_float(getattr(eng, "vacuum_specific_impulse", None))
-    if isp is None or isp <= 0.0:
-        isp = _finite_float(getattr(eng, "specific_impulse", None))
-    if isp is None or isp <= 0.0:
-        return None
-
-    max_thrust = _finite_float(getattr(eng, "max_vacuum_thrust", None))
-    if max_thrust is None or max_thrust <= 0.0:
-        max_thrust = _finite_float(getattr(eng, "available_thrust", None))
-    if max_thrust is None or max_thrust <= 0.0:
-        max_thrust = _finite_float(getattr(eng, "max_thrust", None))
-    if max_thrust is None or max_thrust <= 0.0:
-        return None
-
-    tlim = _finite_float(getattr(eng, "thrust_limit", None))
-    if tlim is None:
-        tlim = 1.0
-    f_vac = max_thrust * max(0.0, min(1.0, tlim))
-
-    ignored: set[str] = set()
-    ratios: dict[str, float] = {}
-    raw_props = getattr(eng, "propellants", None)
-    if isinstance(raw_props, (list, tuple)):
-        for prop in raw_props:
-            pname = getattr(prop, "name", None)
-            if not isinstance(pname, str) or not pname:
-                continue
-            if getattr(prop, "ignore_for_isp", False) is True:
-                ignored.add(pname)
-            pratio = _finite_float(getattr(prop, "ratio", None))
-            if pratio is not None and pratio > 0.0:
-                ratios[pname] = pratio
-
-    raw_ratios = getattr(eng, "propellant_ratios", None)
-    if isinstance(raw_ratios, dict) and raw_ratios:
-        parsed_ratios: dict[str, float] = {}
-        for k, v in raw_ratios.items():
-            rv = _finite_float(v)
-            if isinstance(k, str) and rv is not None and rv > 0.0:
-                parsed_ratios[k] = rv
-        if parsed_ratios:
-            ratios = parsed_ratios
-
-    if not ratios:
-        return None
-    return part, f_vac, isp, ratios, ignored
-
-
-def reachable_stage_dv_ms(vessel, *, engines: Iterable[object] | None = None) -> float | None:
-    """Compute exact vacuum dV (m/s) reachable by active (or explicit) engines via the live part fuel-flow graph.
-
-    Uses live `vessel.mass` minus stoichiometrically burned propellant (never `vessel.dry_mass`),
-    blocks traversal across crossfeed-disabled docking ports/decouplers/fairings, respects `fuel_lines_from`,
-    `res.enabled`, and `res.flow_mode`. Returns `None` only when `vessel` lacks a traversable part graph
-    (or no engines were selected); returns `0.0` when selected engines exist but reachable propellant is empty.
-    """
     try:
-        m_wet_kg = _finite_float(getattr(vessel, "mass", None))
-        if m_wet_kg is None or m_wet_kg <= 0.0:
-            return None
-
-        if engines is None:
-            raw_engines = getattr(getattr(vessel, "parts", None), "engines", None)
-            if not isinstance(raw_engines, (list, tuple)):
-                return None
-            target_engines = [e for e in raw_engines if getattr(e, "active", False) is True]
-        else:
-            target_engines = list(engines)
-
-        if not target_engines:
-            return None
-
-        specs_list: list[tuple[object, object, float, float, dict[str, float], set[str]]] = []
-        for eng in target_engines:
-            parsed = _extract_engine_spec(eng)
-            if parsed is None:
-                return None
-            specs_list.append((eng, *parsed))
-
-        vessel_parts = _collect_vessel_parts(vessel, (s[1] for s in specs_list))
-        densities: dict[str, float] = {}
-        rem_kg: dict[tuple[int, str], float] = {}
-        slot_mode: dict[tuple[int, str], str] = {}
-
-        for pid, part in vessel_parts.items():
-            res_all = getattr(getattr(part, "resources", None), "all", None)
-            if not isinstance(res_all, (list, tuple)):
-                return None
-            for res in res_all:
-                rname = getattr(res, "name", None)
-                if not isinstance(rname, str) or not rname:
-                    continue
-                dens = _finite_float(getattr(res, "density", None))
-                amt = _finite_float(getattr(res, "amount", None))
-                if dens is None or dens < 0.0 or amt is None:
-                    continue
-                if rname not in densities or dens > 0.0:
-                    densities[rname] = dens
-                if getattr(res, "enabled", True) is False:
-                    continue
-                if dens > 0.0 and amt > 0.0:
-                    key = (pid, rname)
-                    rem_kg[key] = rem_kg.get(key, 0.0) + amt * dens
-                    slot_mode[key] = _resource_flow_mode(res)
-
-        @dataclass
-        class _EngineBurn:
-            f_vac: float
-            mdot_kg_s: float
-            mdot_by_prop: dict[str, float]
-            slots_by_prop: dict[str, frozenset[tuple[int, str]]]
-
-        burns: list[_EngineBurn] = []
-        for eng, part, f_vac, isp, prop_ratios, ignored in specs_list:
-            if f_vac <= 0.0:
-                continue
-            if "IntakeAir" in prop_ratios:
-                if getattr(eng, "flameout", False) is True:
-                    continue
-                static_p = _finite_float(getattr(part, "static_pressure", None))
-                if static_p is not None and static_p <= 0.0:
-                    continue
-            part_id = _part_identity(part)
-            stage_parts = _reachable_parts(part)
-            weights: dict[str, float] = {}
-            slots_by_prop: dict[str, frozenset[tuple[int, str]]] = {}
-            missing_prop = False
-
-            for rname, ratio in prop_ratios.items():
-                if rname in ignored or rname in _MASSLESS_PROPELLANTS:
-                    continue
-                dens = densities.get(rname)
-                if dens is None:
-                    missing_prop = True
-                    break
-                if dens <= 0.0:
-                    continue
-                weights[rname] = ratio * dens
-                allowed: set[tuple[int, str]] = set()
-                for (pid, srn), mode in slot_mode.items():
-                    if srn != rname:
-                        continue
-                    # KRPC SpaceCenter.ResourceFlowMode:
-                    # - vessel (ALL_VESSEL) & stage (STAGE_PRIORITY_FLOW, e.g. MP/Xenon): vessel-wide
-                    # - adjacent (STACK_PRIORITY_SEARCH, e.g. LF/Ox): crossfeed-connected graph
-                    # - none (NO_FLOW, e.g. SolidFuel): engine part only
-                    if mode in ("vessel", "stage"):
-                        allowed.add((pid, srn))
-                    elif mode == "adjacent":
-                        if pid in stage_parts:
-                            allowed.add((pid, srn))
-                    elif mode == "none":
-                        if pid == part_id:
-                            allowed.add((pid, srn))
-                slots_by_prop[rname] = frozenset(allowed)
-
-            if missing_prop or not weights:
-                continue
-            w_sum = sum(weights.values())
-            if w_sum <= 0.0:
-                continue
-            mdot_kg_s = f_vac / (isp * _G0)
-            mdot_by_prop = {rn: mdot_kg_s * (w / w_sum) for rn, w in weights.items()}
-            burns.append(_EngineBurn(f_vac=f_vac, mdot_kg_s=mdot_kg_s, mdot_by_prop=mdot_by_prop, slots_by_prop=slots_by_prop))
-
-        m_cur = m_wet_kg
-        total_dv = 0.0
-        max_iters = max(1, len(rem_kg) + len(burns) + 2)
-        for _ in range(max_iters):
-            running = [
-                b
-                for b in burns
-                if all(sum(rem_kg.get(slot, 0.0) for slot in slots) > 1e-6 for slots in b.slots_by_prop.values())
-            ]
-            if not running:
-                break
-
-            # Aggregate mass drain rate per individual (part_id, resource) slot so overlapping fuel-line pools stay exact.
-            slot_mdot: dict[tuple[int, str], float] = {}
-            for b in running:
-                for rn, mdot_rn in b.mdot_by_prop.items():
-                    if mdot_rn <= 0.0:
-                        continue
-                    avail_slots = [s for s in b.slots_by_prop[rn] if rem_kg.get(s, 0.0) > 1e-6]
-                    avail_total = sum(rem_kg[s] for s in avail_slots)
-                    if avail_total <= 0.0:
-                        continue
-                    for s in avail_slots:
-                        slot_mdot[s] = slot_mdot.get(s, 0.0) + mdot_rn * (rem_kg[s] / avail_total)
-
-            burn_s = float("inf")
-            for s, mdot_s in slot_mdot.items():
-                if mdot_s > 0.0:
-                    burn_s = min(burn_s, rem_kg[s] / mdot_s)
-
-            if not math.isfinite(burn_s) or burn_s <= 0.0:
-                break
-
-            f_tot = sum(b.f_vac for b in running)
-            mdot_tot = sum(b.mdot_kg_s for b in running)
-            if f_tot <= 0.0 or mdot_tot <= 0.0:
-                break
-
-            burned_kg = mdot_tot * burn_s
-            m_next = m_cur - burned_kg
-            if m_next <= 0.0 or m_next >= m_cur:
-                break
-
-            isp_eff = f_tot / (mdot_tot * _G0)
-            total_dv += isp_eff * _G0 * math.log(m_cur / m_next)
-            m_cur = m_next
-
-            for s, mdot_s in slot_mdot.items():
-                rem = rem_kg.get(s, 0.0) - mdot_s * burn_s
-                rem_kg[s] = 0.0 if rem <= 1e-6 else rem
-
-        return total_dv
+        stats = mj.stage_stats
     except Exception as exc:
-        log.debug("Reachable stage delta-v calculation failed: %s", exc)
+        log.debug("MechJeb stage_stats query failed: %s", exc)
+        return None
+    parsed = _parse_mj_segments(getattr(stats, "atmosphere" if atmo else "vacuum", None))
+    if parsed is None:
+        return None
+    by_stage, total_dv = parsed
+    # Air-breathing jets report 0 vacuum dV in atmosphere; reuse stats.atmosphere from the same 1 RPC.
+    if not atmo and total_dv <= 0.0:
+        atmo_parsed = _parse_mj_segments(getattr(stats, "atmosphere", None))
+        if atmo_parsed is not None and atmo_parsed[1] > 0.0:
+            v = vessel if vessel is not None else ctx.vessel
+            if _is_in_atmosphere(v):
+                return atmo_parsed
+    return by_stage, total_dv
+
+
+def _stock_total_dv(v, *, atmo: bool = False) -> float | None:
+    """Return total delta-v (m/s) from stock KSP VesselDeltaV when `delta_v_ready`, or None."""
+    try:
+        if getattr(v, "delta_v_ready", False) is not True:
+            return None
+        val = _finite_float(getattr(v, "delta_v" if atmo else "vacuum_delta_v", None))
+        return max(0.0, val) if val is not None else None
+    except Exception as exc:
+        log.debug("Stock VesselDeltaV total query failed: %s", exc)
         return None
 
 
-def stage_dv_ms(
-    ctx: FlightContext,
-    total: bool = False,
-    *,
-    vessel=None,
-    current_stage: int | None = None,
-) -> float:
-    """Return vacuum delta-v (m/s) for the active stage (reachable graph first) or all stages via KER."""
+def _stock_stage_dv_map(v, *, atmo: bool = False) -> tuple[dict[int, float], float] | None:
+    """Return ({stage_num: dv_ms}, total_dv_ms) from stock KSP `vessel.stages` when `delta_v_ready`, or None."""
     try:
-        v = vessel if vessel is not None else ctx.vessel
-        if not total:
-            graph_dv = reachable_stage_dv_ms(v)
-            if graph_dv is not None:
-                return graph_dv
+        if getattr(v, "delta_v_ready", False) is not True:
+            return None
+        raw_stages = getattr(v, "stages", None)
+        if not isinstance(raw_stages, (list, tuple)):
+            return None
+        attr = "delta_v" if atmo else "vacuum_delta_v"
+        by_stage: dict[int, float] = {}
+        sum_dv = 0.0
+        for stg in raw_stages:
+            num = getattr(stg, "number", None)
+            dv = _finite_float(getattr(stg, attr, None))
+            if not isinstance(num, int) or isinstance(num, bool) or dv is None:
+                continue
+            if dv < 0.0:
+                dv = 0.0
+            by_stage[num] = by_stage.get(num, 0.0) + dv
+            sum_dv += dv
+        raw_total = _finite_float(getattr(v, attr, None))
+        total_dv = max(0.0, raw_total) if raw_total is not None else sum_dv
+        return by_stage, total_dv
+    except Exception as exc:
+        log.debug("Stock VesselDeltaV stages query failed: %s", exc)
+        return None
 
+
+def _ker_stage_dv_snapshot(
+    ctx: FlightContext,
+    v,
+    *,
+    current_stage: int | None = None,
+    need_active: bool = True,
+) -> tuple[float, float] | None:
+    """Return (active_dv_ms, total_dv_ms) from KER `stages(v)` when available, or None."""
+    try:
         conn = getattr(ctx, "conn", None)
         ker = getattr(conn, "kerbal_engineer_redux", None) if conn is not None else None
-        if ker is None or not ker.available:
-            return 0.0
+        if ker is None or getattr(ker, "available", False) is not True:
+            return None
         stages = list(ker.stages(v))
         if not stages:
-            return 0.0
-        if total:
-            totals = [float(s.total_delta_v) for s in stages if math.isfinite(float(s.total_delta_v))]
-            return max(0.0, max(totals)) if totals else 0.0
+            return 0.0, 0.0
+        totals = [float(s.total_delta_v) for s in stages if math.isfinite(float(s.total_delta_v))]
+        total_dv = max(0.0, max(totals)) if totals else 0.0
+        if not need_active:
+            return 0.0, total_dv
 
         ordered = sorted(stages, key=lambda s: int(s.number), reverse=True)
         active_stages: set[int] = set()
@@ -511,23 +251,135 @@ def stage_dv_ms(
                 if int(s.number) in active_stages:
                     dv = float(s.delta_v)
                     if math.isfinite(dv) and dv > 0.0:
-                        return dv
-            return 0.0
+                        return dv, total_dv
+            return 0.0, total_dv
 
         cur = int(v.control.current_stage) if current_stage is None else int(current_stage)
         for s in stages:
             if int(s.number) == cur:
                 dv = float(s.delta_v)
                 if math.isfinite(dv) and dv > 0.0:
-                    return dv
+                    return dv, total_dv
                 break
         for s in ordered:
             dv = float(s.delta_v)
             if math.isfinite(dv) and dv > 0.0:
-                return dv
-        return 0.0
+                return dv, total_dv
+        return 0.0, total_dv
     except Exception as exc:
         log.debug("KER delta-v query failed: %s", exc)
+        return None
+
+
+def dv_provider(ctx: FlightContext, *, vessel=None) -> str | None:
+    """Return active delta-v provider name ('mechjeb', 'stock', 'ker'), or None if unavailable."""
+    try:
+        if _resolve_ready_mj(ctx) is not None:
+            return "mechjeb"
+        v = vessel if vessel is not None else ctx.vessel
+        if getattr(v, "delta_v_ready", False) is True:
+            return "stock"
+        conn = getattr(ctx, "conn", None)
+        ker = getattr(conn, "kerbal_engineer_redux", None) if conn is not None else None
+        if ker is not None and getattr(ker, "available", False) is True:
+            return "ker"
+        return None
+    except Exception:
+        return None
+
+
+def has_dv_provider(ctx: FlightContext, *, vessel=None) -> bool:
+    """Return True if MechJeb stage_stats, Stock VesselDeltaV, or KER is live on `ctx`."""
+    return dv_provider(ctx, vessel=vessel) is not None
+
+
+def stage_dv_map(
+    ctx: FlightContext,
+    *,
+    atmo: bool = False,
+    vessel=None,
+) -> tuple[str, dict[int, float], float] | None:
+    """Return (provider, {stage_num: dv_ms}, total_dv_ms) from MechJeb stage_stats or Stock VesselDeltaV, or None."""
+    try:
+        mj_map = _mj_stage_dv_map(ctx, atmo=atmo, vessel=vessel)
+        if mj_map is not None:
+            return "mechjeb", mj_map[0], mj_map[1]
+        v = vessel if vessel is not None else ctx.vessel
+        stock_map = _stock_stage_dv_map(v, atmo=atmo)
+        if stock_map is not None:
+            return "stock", stock_map[0], stock_map[1]
+        return None
+    except Exception as exc:
+        log.debug("Stage delta-v map query failed: %s", exc)
+        return None
+
+
+def stage_dv_snapshot(
+    ctx: FlightContext,
+    *,
+    atmo: bool = False,
+    vessel=None,
+    current_stage: int | None = None,
+) -> tuple[float, float] | None:
+    """Return (active_dv_ms, total_dv_ms) from MechJeb stage_stats (1 RPC), Stock VesselDeltaV, or KER."""
+    try:
+        v = vessel if vessel is not None else ctx.vessel
+        mj_map = _mj_stage_dv_map(ctx, atmo=atmo, vessel=v)
+        if mj_map is not None:
+            by_stage, total_dv = mj_map
+            cur = int(v.control.current_stage) if current_stage is None else int(current_stage)
+            return _resolve_active_stage_dv(by_stage, cur, v, allow_active_engine_fallback=False), total_dv
+
+        stock_map = _stock_stage_dv_map(v, atmo=atmo)
+        if stock_map is not None:
+            by_stage, total_dv = stock_map
+            cur = int(v.control.current_stage) if current_stage is None else int(current_stage)
+            return _resolve_active_stage_dv(by_stage, cur, v, allow_active_engine_fallback=True), total_dv
+
+        return _ker_stage_dv_snapshot(ctx, v, current_stage=current_stage, need_active=True)
+    except Exception as exc:
+        log.debug("Stage delta-v snapshot failed: %s", exc)
+        return None
+
+
+def stage_dv_ms(
+    ctx: FlightContext,
+    total: bool = False,
+    *,
+    atmo: bool = False,
+    vessel=None,
+    current_stage: int | None = None,
+) -> float:
+    """Return delta-v (m/s) for the active stage or full vessel via MechJeb stage_stats -> Stock -> KER."""
+    try:
+        mj_map = _mj_stage_dv_map(ctx, atmo=atmo, vessel=vessel)
+        if mj_map is not None:
+            by_stage, total_dv = mj_map
+            if total:
+                return total_dv
+            v = vessel if vessel is not None else ctx.vessel
+            cur = int(v.control.current_stage) if current_stage is None else int(current_stage)
+            return _resolve_active_stage_dv(by_stage, cur, v, allow_active_engine_fallback=False)
+
+        v = vessel if vessel is not None else ctx.vessel
+        if total:
+            stock_tot = _stock_total_dv(v, atmo=atmo)
+            if stock_tot is not None:
+                return stock_tot
+        stock_map = _stock_stage_dv_map(v, atmo=atmo)
+        if stock_map is not None:
+            by_stage, total_dv = stock_map
+            if total:
+                return total_dv
+            cur = int(v.control.current_stage) if current_stage is None else int(current_stage)
+            return _resolve_active_stage_dv(by_stage, cur, v, allow_active_engine_fallback=True)
+
+        ker_snap = _ker_stage_dv_snapshot(ctx, v, current_stage=current_stage, need_active=not total)
+        if ker_snap is not None:
+            return ker_snap[1] if total else ker_snap[0]
+        return 0.0
+    except Exception as exc:
+        log.debug("Stage delta-v query failed: %s", exc)
         return 0.0
 
 

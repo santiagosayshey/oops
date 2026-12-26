@@ -7,7 +7,7 @@ import time
 from typing import Callable, Sequence
 
 from .bodies import body_spec
-from .connection import reachable_stage_dv_ms
+from .connection import dv_provider, stage_dv_map
 from .craft import Craft
 from .log import get_logger
 from .maneuver import clear_nodes
@@ -366,7 +366,7 @@ def deploy_stages(craft: Craft, stages: StageSpec | Sequence[StageSpec]) -> tupl
 
 
 def stage_dv_ms(craft: Craft, stage: StageSpec) -> float:
-    """Return vacuum delta-v (m/s) for `stage` via reachable fuel-flow graph, or KER/Tsiolkovsky fallback."""
+    """Return vacuum delta-v (m/s) for `stage` via MechJeb stage_stats, Stock VesselDeltaV, KER, or Tsiolkovsky."""
     v = craft.vessel
     stage_engines = []
     if stage.engine_part is not None:
@@ -379,28 +379,45 @@ def stage_dv_ms(craft: Craft, stage: StageSpec) -> float:
                     continue
             stage_engines.append(eng)
 
-    if stage_engines:
-        graph_dv = reachable_stage_dv_ms(v, engines=stage_engines)
-        if graph_dv is not None:
-            return graph_dv
-
     stage_nums = {int(eng.part.stage) for eng in stage_engines}
-    stage_is_inactive = bool(stage_engines) and not any(bool(eng.active) for eng in stage_engines)
+    stage_is_active = any(getattr(eng, "active", False) is True for eng in stage_engines)
+    stage_is_inactive = bool(stage_engines) and not stage_is_active
+
+    def _lookup_stage_map(by_stage: dict[int, float]) -> float:
+        if stage_is_active:
+            cur = int(craft.current_stage)
+            if cur in by_stage:
+                return by_stage[cur]
+        dv = sum(by_stage.get(s, 0.0) for s in stage_nums)
+        if dv > 0.0:
+            return dv
+        if stage_is_active:
+            cur = int(craft.current_stage)
+            if cur not in stage_nums:
+                return by_stage.get(cur, 0.0)
+        return 0.0
 
     if stage_nums:
-        try:
-            ker = getattr(craft.ctx.conn, "kerbal_engineer_redux", None)
-            if ker is not None and ker.available:
-                for row in list(ker.stages(v)):
-                    if int(row.number) in stage_nums and float(row.delta_v) > 1.0:
-                        return float(row.delta_v)
-        except Exception:
-            pass
+        dv_info = stage_dv_map(craft.ctx, atmo=False, vessel=v)
+        if dv_info is not None:
+            _provider, by_stage, _total = dv_info
+            dv = _lookup_stage_map(by_stage)
+            if dv > 0.0 or stage_is_active:
+                return dv
+        else:
+            try:
+                ker = getattr(craft.ctx.conn, "kerbal_engineer_redux", None)
+                if ker is not None and getattr(ker, "available", False) is True:
+                    for row in list(ker.stages(v)):
+                        if int(row.number) in stage_nums and float(row.delta_v) > 1.0:
+                            return float(row.delta_v)
+            except Exception:
+                pass
 
     if not stage_is_inactive:
-        ker_dv = float(craft.stage_dv_ms)
-        if ker_dv > 1.0:
-            return ker_dv
+        cur_dv = float(craft.stage_dv_ms)
+        if cur_dv > 1.0:
+            return cur_dv
 
     lander = stage.lander
     if lander is not None and lander.dry_mass_t > 0.0 and lander.vac_isp_s > 0.0 and lander.tank_parts:
@@ -700,7 +717,8 @@ def verify_contract(
             dv_src = "Vac"
         else:
             rem_dv = ker_rem_dv
-            dv_src = "KER"
+            prov = dv_provider(craft.ctx, vessel=v)
+            dv_src = {"mechjeb": "MJ", "stock": "Vac", "ker": "KER"}.get(prov or "", "KER")
         req_dv = lv.launch.min_lko_dv_ms + contract.extra_lv_dv_ms
         if rem_dv > 0.0 and rem_dv < req_dv:
             issues.append(

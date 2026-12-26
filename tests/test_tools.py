@@ -994,17 +994,35 @@ class TestInspectCraft(unittest.TestCase):
         self.assertIn("stage=1021 m/s", out)
         self.assertIn("total=1600 m/s", out)
 
-        # When reachable_stage_dv_ms succeeds, it is evaluated strictly once (no double graph walk).
+        # When MechJeb stage_stats is ready, it is queried strictly once (1 RPC) for both stage and total dV.
+        class _CountingMJ:
+            available = True
+            ready = True
+
+            def __init__(self) -> None:
+                self.calls = 0
+
+            @property
+            def stage_stats(self):
+                self.calls += 1
+                return SimpleNamespace(
+                    ut=1000.0,
+                    vacuum=[
+                        SimpleNamespace(stage=2, delta_v=580.0),
+                        SimpleNamespace(stage=3, delta_v=1021.0),
+                    ],
+                    atmosphere=[],
+                )
+
+        mj = _CountingMJ()
+        conn.mech_jeb = mj
         buf2 = io.StringIO()
-        with (
-            patch("fsw.connection.reachable_stage_dv_ms", return_value=1021.0) as m_reach,
-            redirect_stdout(buf2),
-        ):
+        with redirect_stdout(buf2):
             status_mod._print_active_vessel(conn, None, None)
-        self.assertEqual(m_reach.call_count, 1)
+        self.assertEqual(mj.calls, 1)
         out2 = buf2.getvalue()
-        self.assertIn("active=1021 m/s (reachable)", out2)
-        self.assertIn("total=1600 m/s (KER)", out2)
+        self.assertIn("stage=1021 m/s", out2)
+        self.assertIn("total=1601 m/s", out2)
 
 
 class TestLint(unittest.TestCase):

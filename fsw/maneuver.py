@@ -9,7 +9,7 @@ import time
 from typing import Callable
 
 from .bodies import BODIES
-from .connection import FlightContext, reachable_stage_dv_ms, stage_dv_ms
+from .connection import FlightContext, has_dv_provider, stage_dv_ms
 from .log import get_logger, play_jingle
 from .outcomes import BurnedOut, Failed, Ok, Outcome
 from .recorder import record_event, record_sample
@@ -306,16 +306,8 @@ def execute_next_node(
 
     if has_active_engines and not autostage_can_advance:
         dv_scope = "active stage"
-        graph_dv = reachable_stage_dv_ms(ctx.vessel)
-        if graph_dv is not None:
-            avail_dv = graph_dv
-            known_dv = True
-        else:
-            avail_dv = stage_dv_ms(ctx, total=False)
-            known_dv = avail_dv > 0.0
-            if not known_dv:
-                ker = getattr(getattr(ctx, "conn", None), "kerbal_engineer_redux", None)
-                known_dv = bool(ker is not None and getattr(ker, "available", False))
+        avail_dv = stage_dv_ms(ctx, total=False)
+        known_dv = avail_dv > 0.0 or has_dv_provider(ctx)
     else:
         avail_dv = stage_dv_ms(ctx, total=True)
         dv_scope = "total"
