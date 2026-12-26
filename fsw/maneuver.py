@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+import inspect
 import math
 import time
+from typing import Callable
 
+from .bodies import BODIES
 from .connection import FlightContext, stage_dv_ms
 from .log import get_logger, play_jingle
 from .outcomes import BurnedOut, Failed, Ok, Outcome
@@ -12,6 +16,77 @@ from .recorder import record_event, record_sample
 from . import warp
 
 log = get_logger("maneuver")
+
+_SUN_RADIUS_M: float = BODIES["sun"].radius_m
+_SUN_MU: float = BODIES["sun"].gravitational_parameter
+_KERBIN_ORBIT_RADIUS_M: float = 13_599_840_256.0
+_KERBIN_MU: float = BODIES["kerbin"].gravitational_parameter
+_KERBIN_RADIUS_M: float = BODIES["kerbin"].radius_m
+_KERBIN_ATMO_M: float = BODIES["kerbin"].atmo_depth_km * 1000.0
+
+Vec3 = tuple[float, float, float]
+
+
+def _v3_dot(a: Vec3, b: Vec3) -> float:
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _v3_cross(a: Vec3, b: Vec3) -> Vec3:
+    return (
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    )
+
+
+def _v3_norm(a: Vec3) -> float:
+    return math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
+
+
+def _v3_unit(a: Vec3) -> Vec3:
+    n = _v3_norm(a)
+    if n <= 1e-12:
+        raise ValueError("Cannot normalize near-zero 3D vector.")
+    return (a[0] / n, a[1] / n, a[2] / n)
+
+
+@dataclass(frozen=True)
+class SolarDivePlan:
+    """Analytic LKO retrograde hyperbolic ejection solution targeting a Sun periapsis altitude."""
+
+    ut_burn: float
+    prograde_dv_ms: float
+    normal_dv_ms: float
+    total_dv_ms: float
+    ejection_speed_ms: float
+    v_inf_ms: float
+    departure_angle_deg: float
+    target_sun_pe_km: float
+    dive_period_s: float
+
+
+@dataclass(frozen=True)
+class SolarReturnPhasingPlan:
+    """Analytic heliocentric apoapsis phasing burn returning to intercept Kerbin cleanly."""
+
+    ut_burn: float
+    prograde_dv_ms: float
+    return_period_s: float
+    ut_intercept: float
+    return_sun_pe_km: float
+    v_inf_arrival_ms: float
+    kerbin_entry_speed_ms: float
+    kerbin_orbits_waited: int
+
+
+@dataclass(frozen=True)
+class SunHoldDecision:
+    """Deterministic Sun-pointing step-warp and 1x attitude-hold controller output."""
+
+    mode: str
+    warp_step_s: float
+    angular_rate_deg_hr: float
+    drift_budget_deg: float
 
 
 def _time_ref(ctx: FlightContext, name: str):
@@ -1211,3 +1286,863 @@ def moon_return(
             f"(best seen: {best_dv:.1f} m/s)."
         )
     )
+
+
+def plan_solar_dive_ejection(
+    orbit_r_vec: Vec3,
+    orbit_v_vec: Vec3,
+    ut_now: float,
+    kerbin_retro_vec: Vec3,
+    target_sun_pe_km: float = 90_000.0,
+    *,
+    sun_radius_m: float = _SUN_RADIUS_M,
+    sun_mu: float = _SUN_MU,
+    kerbin_orbit_radius_m: float = _KERBIN_ORBIT_RADIUS_M,
+    kerbin_mu: float = _KERBIN_MU,
+    kerbin_soi_m: float | None = None,
+    min_lead_s: float = 120.0,
+) -> SolarDivePlan:
+    """Analytically plan an LKO retrograde ejection node targeting `target_sun_pe_km` Sun periapsis."""
+    if target_sun_pe_km <= 0.0:
+        raise ValueError(f"target_sun_pe_km must be positive, got {target_sun_pe_km}.")
+    r_pe = float(sun_radius_m) + float(target_sun_pe_km) * 1000.0
+    r_ap = float(kerbin_orbit_radius_m)
+    if r_pe >= r_ap:
+        raise ValueError(
+            f"Target Sun periapsis radius ({r_pe / 1000.0:.0f} km) must be below Kerbin orbit ({r_ap / 1000.0:.0f} km)."
+        )
+
+    r_0 = _v3_norm(orbit_r_vec)
+    v_0 = _v3_norm(orbit_v_vec)
+    if r_0 <= 1.0 or v_0 <= 1.0:
+        raise ValueError("Parking orbit position and velocity must be non-zero.")
+
+    inv_a0 = 2.0 / r_0 - (v_0 * v_0) / float(kerbin_mu)
+    if inv_a0 <= 0.0:
+        raise ValueError("Parking orbit must be closed (elliptical/circular) before solar dive ejection.")
+    a_0 = 1.0 / inv_a0
+    period_0 = 2.0 * math.pi * math.sqrt((a_0 ** 3) / float(kerbin_mu))
+
+    a_dive = 0.5 * (r_ap + r_pe)
+    v_kerbin = math.sqrt(float(sun_mu) / r_ap)
+    v_ap_dive = math.sqrt(float(sun_mu) * (2.0 / r_ap - 1.0 / a_dive))
+    v_inf = v_kerbin - v_ap_dive
+    if v_inf <= 0.0:
+        raise ValueError("Computed non-positive hyperbolic excess speed for solar dive.")
+    dive_period_s = 2.0 * math.pi * math.sqrt((a_dive ** 3) / float(sun_mu))
+
+    v_ej_sq = v_inf * v_inf + 2.0 * float(kerbin_mu) / r_0
+    if kerbin_soi_m is not None and float(kerbin_soi_m) > r_0:
+        v_ej_sq = max(0.0, v_ej_sq - 2.0 * float(kerbin_mu) / float(kerbin_soi_m))
+    v_ej = math.sqrt(v_ej_sq)
+
+    e_hyp = 1.0 + (r_0 * v_inf * v_inf) / float(kerbin_mu)
+    nu_inf = math.acos(max(-1.0, min(1.0, -1.0 / e_hyp)))
+    departure_angle_deg = math.degrees(nu_inf)
+
+    # Coordinate-handedness-independent orbital plane basis: +e2 advances forward along vessel motion.
+    e1 = _v3_unit(orbit_r_vec)
+    vr = _v3_dot(orbit_v_vec, e1)
+    v_perp = (
+        orbit_v_vec[0] - vr * e1[0],
+        orbit_v_vec[1] - vr * e1[1],
+        orbit_v_vec[2] - vr * e1[2],
+    )
+    e2 = _v3_unit(v_perp)
+    # In KSP's left-handed inertial frame, +normal (North for equatorial prograde) is e2 x e1.
+    h_ksp = _v3_unit(_v3_cross(e2, e1))
+
+    d_inf = _v3_unit(kerbin_retro_vec)
+    d1 = _v3_dot(d_inf, e1)
+    d2 = _v3_dot(d_inf, e2)
+    dn = max(-1.0, min(1.0, _v3_dot(d_inf, h_ksp)))
+
+    alpha_inf = math.atan2(d2, d1)
+    in_plane_norm = math.hypot(d1, d2)
+    if in_plane_norm > 1e-9 and abs(math.cos(nu_inf)) <= in_plane_norm:
+        # Exact 3D periapsis condition: u_r(dtheta) . d_inf == cos(nu_inf).
+        delta_phi = math.acos(max(-1.0, min(1.0, math.cos(nu_inf) / in_plane_norm)))
+    else:
+        delta_phi = nu_inf
+    dtheta = (alpha_inf - delta_phi) % (2.0 * math.pi)
+    dt_burn = (dtheta / (2.0 * math.pi)) * period_0
+    while dt_burn < float(min_lead_s):
+        dt_burn += period_0
+    ut_burn = float(ut_now) + dt_burn
+
+    c_th, s_th = math.cos(dtheta), math.sin(dtheta)
+    u_r_burn = (c_th * e1[0] + s_th * e2[0], c_th * e1[1] + s_th * e2[1], c_th * e1[2] + s_th * e2[2])
+    u_v_burn = (-s_th * e1[0] + c_th * e2[0], -s_th * e1[1] + c_th * e2[1], -s_th * e1[2] + c_th * e2[2])
+    sin_nu = max(1e-9, math.sin(nu_inf))
+    cos_nu = math.cos(nu_inf)
+    u_v_ej = _v3_unit(
+        (
+            (d_inf[0] - cos_nu * u_r_burn[0]) / sin_nu,
+            (d_inf[1] - cos_nu * u_r_burn[1]) / sin_nu,
+            (d_inf[2] - cos_nu * u_r_burn[2]) / sin_nu,
+        )
+    )
+    prograde_dv_ms = v_ej * _v3_dot(u_v_ej, u_v_burn) - v_0
+    normal_dv_ms = v_ej * _v3_dot(u_v_ej, h_ksp)
+    total_dv_ms = math.hypot(prograde_dv_ms, normal_dv_ms)
+
+    return SolarDivePlan(
+        ut_burn=ut_burn,
+        prograde_dv_ms=prograde_dv_ms,
+        normal_dv_ms=normal_dv_ms,
+        total_dv_ms=total_dv_ms,
+        ejection_speed_ms=v_ej,
+        v_inf_ms=v_inf,
+        departure_angle_deg=departure_angle_deg,
+        target_sun_pe_km=float(target_sun_pe_km),
+        dive_period_s=dive_period_s,
+    )
+
+
+def compute_kerbin_phase_angle_rad(
+    vessel_ap_pos: Vec3,
+    kerbin_pos_at_ap: Vec3,
+    kerbin_vel_at_ap: Vec3,
+) -> float:
+    """Return forward ecliptic angle [0, 2*pi) rad Kerbin must travel to reach the vessel's Ap longitude."""
+    e1 = _v3_unit(kerbin_pos_at_ap)
+    vr = _v3_dot(kerbin_vel_at_ap, e1)
+    v_perp = (
+        kerbin_vel_at_ap[0] - vr * e1[0],
+        kerbin_vel_at_ap[1] - vr * e1[1],
+        kerbin_vel_at_ap[2] - vr * e1[2],
+    )
+    e2 = _v3_unit(v_perp)
+    x = _v3_dot(vessel_ap_pos, e1)
+    y = _v3_dot(vessel_ap_pos, e2)
+    return math.atan2(y, x) % (2.0 * math.pi)
+
+
+def plan_solar_return_phasing(
+    sun_r_ap_m: float,
+    sun_v_ap_ms: float,
+    phase_angle_rad: float,
+    ut_ap: float,
+    *,
+    sun_mu: float = _SUN_MU,
+    sun_radius_m: float = _SUN_RADIUS_M,
+    kerbin_orbit_radius_m: float = _KERBIN_ORBIT_RADIUS_M,
+    kerbin_mu: float = _KERBIN_MU,
+    kerbin_radius_m: float = _KERBIN_RADIUS_M,
+    kerbin_atmo_m: float = _KERBIN_ATMO_M,
+    min_sun_pe_km: float = 2_000_000.0,
+    max_kerbin_years: int = 3,
+) -> SolarReturnPhasingPlan:
+    """Analytically plan a prograde heliocentric Ap phasing burn returning to intercept Kerbin cleanly."""
+    r_ap = float(sun_r_ap_m)
+    v_ap = float(sun_v_ap_ms)
+    if r_ap <= float(sun_radius_m):
+        raise ValueError(f"sun_r_ap_m ({r_ap:.0f} m) must exceed Sun radius.")
+
+    r_k = float(kerbin_orbit_radius_m)
+    t_kerbin = 2.0 * math.pi * math.sqrt((r_k ** 3) / float(sun_mu))
+    n_kerbin = (2.0 * math.pi) / t_kerbin
+    v_kerbin = math.sqrt(float(sun_mu) / r_k)
+
+    dlam = float(phase_angle_rad) % (2.0 * math.pi)
+    if dlam < 1e-6:
+        dlam = 2.0 * math.pi
+    dt_0 = dlam / n_kerbin
+    min_pe_r = float(sun_radius_m) + float(min_sun_pe_km) * 1000.0
+
+    for k in range(max(0, int(max_kerbin_years)) + 1):
+        t_ret = dt_0 + k * t_kerbin
+        a_ret = (float(sun_mu) * ((t_ret / (2.0 * math.pi)) ** 2)) ** (1.0 / 3.0)
+        r_other = 2.0 * a_ret - r_ap
+        if r_other <= 0.0:
+            continue
+        r_pe_ret = min(r_ap, r_other)
+        if r_pe_ret < min_pe_r:
+            continue
+        v_ap_ret_sq = float(sun_mu) * (2.0 / r_ap - 1.0 / a_ret)
+        if v_ap_ret_sq <= 0.0:
+            continue
+        v_ap_ret = math.sqrt(v_ap_ret_sq)
+        prograde_dv = v_ap_ret - v_ap
+        v_inf_arr = abs(v_kerbin - v_ap_ret)
+        v_entry = math.sqrt(
+            v_inf_arr * v_inf_arr + 2.0 * float(kerbin_mu) / (float(kerbin_radius_m) + float(kerbin_atmo_m))
+        )
+        return SolarReturnPhasingPlan(
+            ut_burn=float(ut_ap),
+            prograde_dv_ms=prograde_dv,
+            return_period_s=t_ret,
+            ut_intercept=float(ut_ap) + t_ret,
+            return_sun_pe_km=(r_pe_ret - float(sun_radius_m)) / 1000.0,
+            v_inf_arrival_ms=v_inf_arr,
+            kerbin_entry_speed_ms=v_entry,
+            kerbin_orbits_waited=k,
+        )
+
+    raise ValueError(
+        f"No safe Kerbin return phasing orbit with Sun Pe >= {min_sun_pe_km:.0f} km found within {max_kerbin_years} Kerbin year(s)."
+    )
+
+
+def select_sun_hold_step(
+    *,
+    r_m: float,
+    h_m2_s: float,
+    sun_angle_err_deg: float,
+    alt_km: float,
+    v_radial_ms: float,
+    max_drift_deg: float = 5.0,
+    align_tol_deg: float = 2.0,
+    realtime_rate_deg_hr: float = 25.0,
+    realtime_alt_km: float | None = 180_000.0,
+    max_step_s: float = 43_200.0,
+    min_warp_step_s: float = 30.0,
+    time_to_boundary_s: float | None = None,
+) -> SunHoldDecision:
+    """Select safe rails step-warp duration or 1x real-time Sun hold from orbital angular rate and bearing error."""
+    omega_rad_s = abs(float(h_m2_s)) / (float(r_m) * float(r_m)) if float(r_m) > 1.0 else 0.0
+    rate_deg_hr = math.degrees(omega_rad_s) * 3600.0
+    err_deg = max(0.0, float(sun_angle_err_deg))
+
+    if err_deg > float(align_tol_deg):
+        return SunHoldDecision(
+            mode="align",
+            warp_step_s=0.0,
+            angular_rate_deg_hr=rate_deg_hr,
+            drift_budget_deg=0.0,
+        )
+
+    if rate_deg_hr >= float(realtime_rate_deg_hr) or (
+        realtime_alt_km is not None and float(alt_km) <= float(realtime_alt_km)
+    ):
+        return SunHoldDecision(
+            mode="realtime_hold",
+            warp_step_s=0.0,
+            angular_rate_deg_hr=rate_deg_hr,
+            drift_budget_deg=0.0,
+        )
+
+    drift_budget = max(0.0, float(max_drift_deg) - err_deg)
+    if rate_deg_hr <= 1e-9:
+        dt_step = float(max_step_s)
+    else:
+        dt_raw = (drift_budget / rate_deg_hr) * 3600.0
+        # Inbound legs accelerate as 1/r^2 toward periapsis; keep a 20% drift margin.
+        inbound_margin = 0.8 if float(v_radial_ms) < 0.0 else 1.0
+        dt_step = min(float(max_step_s), dt_raw * inbound_margin)
+
+    if time_to_boundary_s is not None and math.isfinite(float(time_to_boundary_s)):
+        dt_step = min(dt_step, max(0.0, float(time_to_boundary_s) - 30.0))
+
+    if dt_step >= float(min_warp_step_s):
+        return SunHoldDecision(
+            mode="step_warp",
+            warp_step_s=dt_step,
+            angular_rate_deg_hr=rate_deg_hr,
+            drift_budget_deg=drift_budget,
+        )
+    return SunHoldDecision(
+        mode="realtime_hold",
+        warp_step_s=0.0,
+        angular_rate_deg_hr=rate_deg_hr,
+        drift_budget_deg=drift_budget,
+    )
+
+
+def _kerbin_retrograde_in_frame(ctx: FlightContext, kerbin, sun, k_frame, ut_ref: float) -> Vec3:
+    """Return Kerbin's heliocentric retrograde direction vector expressed in `k_frame`."""
+    s_frame = getattr(sun, "non_rotating_reference_frame", None)
+    tf = getattr(ctx.sc, "transform_direction", None)
+    if s_frame is not None and callable(tf) and getattr(kerbin, "orbit", None) is not None:
+        try:
+            vk = kerbin.orbit.velocity_at(ut_ref, s_frame)
+            retro_s = (-float(vk[0]), -float(vk[1]), -float(vk[2]))
+            transformed = tf(retro_s, s_frame, k_frame)
+            vec = (float(transformed[0]), float(transformed[1]), float(transformed[2]))
+            if _v3_norm(vec) > 1e-6:
+                return vec
+        except Exception:
+            pass
+    # Fallback: in Kerbin's non-rotating frame, Sun's apparent velocity equals -v_Kerbin.
+    v_sun_k = sun.velocity(k_frame)
+    return (float(v_sun_k[0]), float(v_sun_k[1]), float(v_sun_k[2]))
+
+
+def solar_dive(
+    ctx: FlightContext,
+    target_sun_pe_km: float = 90_000.0,
+    execute: bool = True,
+    wait_comms: bool = True,
+    *,
+    avoid_obstruction: bool = True,
+    max_avoid_attempts: int = 8,
+    max_dv_ms: float | None = None,
+    max_wait_s: float | None = None,
+) -> Outcome:
+    """Analytically plan and MechJeb-execute an LKO retrograde ejection node to `target_sun_pe_km` Sun Pe."""
+    cur_body = ctx.vessel.orbit.body
+    if _body_name(cur_body) != "Kerbin":
+        return Failed(reason=f"solar_dive requires Kerbin orbit (currently around {_body_name(cur_body) or 'unknown'}).")
+    if float(ctx.vessel.orbit.eccentricity) >= 1.0:
+        return Failed(reason=f"solar_dive requires a closed Kerbin orbit (e={ctx.vessel.orbit.eccentricity:.2f}).")
+
+    bodies = ctx.sc.bodies
+    if "Sun" not in bodies:
+        return Failed(reason="Sun body not found in kRPC SpaceCenter.bodies.")
+    sun = bodies["Sun"]
+    kerbin = cur_body
+    k_frame = kerbin.non_rotating_reference_frame
+
+    sun_radius_m = _finite_float(getattr(sun, "equatorial_radius", None)) or _SUN_RADIUS_M
+    sun_mu = _finite_float(getattr(sun, "gravitational_parameter", None)) or _SUN_MU
+    kerbin_mu = _finite_float(getattr(kerbin, "gravitational_parameter", None)) or _KERBIN_MU
+    kerbin_soi_m = _finite_float(getattr(kerbin, "sphere_of_influence", None))
+    kerbin_orb_r = (
+        _finite_float(getattr(getattr(kerbin, "orbit", None), "radius", None))
+        or _finite_float(getattr(getattr(kerbin, "orbit", None), "semi_major_axis", None))
+        or _KERBIN_ORBIT_RADIUS_M
+    )
+
+    attempts = max(1, max_avoid_attempts) if (avoid_obstruction and execute) else 1
+    plan: SolarDivePlan | None = None
+
+    for attempt in range(attempts):
+        clear_nodes(ctx)
+        v = ctx.vessel
+        orb = v.orbit
+        ut_now = float(ctx.sc.ut)
+        r_now_raw = orb.position_at(ut_now, k_frame)
+        v_now_raw = orb.velocity_at(ut_now, k_frame)
+        r_now = (float(r_now_raw[0]), float(r_now_raw[1]), float(r_now_raw[2]))
+        v_now = (float(v_now_raw[0]), float(v_now_raw[1]), float(v_now_raw[2]))
+        retro_vec = _kerbin_retrograde_in_frame(ctx, kerbin, sun, k_frame, ut_now)
+
+        plan = plan_solar_dive_ejection(
+            r_now,
+            v_now,
+            ut_now,
+            retro_vec,
+            target_sun_pe_km,
+            sun_radius_m=sun_radius_m,
+            sun_mu=sun_mu,
+            kerbin_orbit_radius_m=kerbin_orb_r,
+            kerbin_mu=kerbin_mu,
+            kerbin_soi_m=kerbin_soi_m,
+        )
+
+        # Refine parking state at the predicted burn UT once to handle slightly eccentric LKO cleanly.
+        try:
+            r_b_raw = orb.position_at(plan.ut_burn, k_frame)
+            v_b_raw = orb.velocity_at(plan.ut_burn, k_frame)
+            r_b = (float(r_b_raw[0]), float(r_b_raw[1]), float(r_b_raw[2]))
+            v_b = (float(v_b_raw[0]), float(v_b_raw[1]), float(v_b_raw[2]))
+            retro_b = _kerbin_retrograde_in_frame(ctx, kerbin, sun, k_frame, plan.ut_burn)
+            plan_b = plan_solar_dive_ejection(
+                r_b,
+                v_b,
+                plan.ut_burn,
+                retro_b,
+                target_sun_pe_km,
+                sun_radius_m=sun_radius_m,
+                sun_mu=sun_mu,
+                kerbin_orbit_radius_m=kerbin_orb_r,
+                kerbin_mu=kerbin_mu,
+                kerbin_soi_m=kerbin_soi_m,
+                min_lead_s=0.0,
+            )
+            period_0 = _finite_float(getattr(orb, "period", None)) or 1957.0
+            dt_adj = plan_b.ut_burn - plan.ut_burn
+            if dt_adj > 0.5 * period_0:
+                dt_adj -= period_0
+            refined_ut = plan.ut_burn + dt_adj
+            if refined_ut < ut_now + 90.0:
+                refined_ut += period_0
+            plan = SolarDivePlan(
+                ut_burn=refined_ut,
+                prograde_dv_ms=plan_b.prograde_dv_ms,
+                normal_dv_ms=plan_b.normal_dv_ms,
+                total_dv_ms=plan_b.total_dv_ms,
+                ejection_speed_ms=plan_b.ejection_speed_ms,
+                v_inf_ms=plan_b.v_inf_ms,
+                departure_angle_deg=plan_b.departure_angle_deg,
+                target_sun_pe_km=plan_b.target_sun_pe_km,
+                dive_period_s=plan_b.dive_period_s,
+            )
+        except Exception as exc:
+            log.debug("Solar dive burn-UT state refinement skipped: %s", exc)
+
+        node = v.control.add_node(
+            plan.ut_burn,
+            prograde=plan.prograde_dv_ms,
+            normal=plan.normal_dv_ms,
+            radial=0.0,
+        )
+        time.sleep(0.1)
+
+        if avoid_obstruction and execute:
+            obs_body = _obstructing_escape_moon(node, cur_body, sun)
+            if obs_body is not None:
+                obs_name = _body_name(obs_body) or "moon"
+                if attempt + 1 >= attempts:
+                    log.error(
+                        "Solar dive still obstructed by %s after %d attempts — clearing node.",
+                        obs_name,
+                        attempts,
+                    )
+                    clear_nodes(ctx)
+                    return Failed(reason=f"Solar dive still obstructed by {obs_name} after {attempts} attempts.")
+                if not getattr(ctx, "autowarp", True):
+                    clear_nodes(ctx)
+                    return Failed(reason=f"Solar dive obstructed by {obs_name} while autowarp is disabled.")
+                orb_period = _finite_float(getattr(orb, "period", None)) or 0.0
+                step_s = max(7200.0, orb_period)
+                log.warning(
+                    "Planned solar dive #%d clips %s SOI — clearing node and warping %.1f h to clear %s.",
+                    attempt + 1,
+                    obs_name,
+                    step_s / 3600.0,
+                    obs_name,
+                )
+                clear_nodes(ctx)
+                warp.warp_to(ctx, ctx.sc.ut + step_s, lead_s=0.0, label=f"clear {obs_name} phase")
+                continue
+
+        # Tight patched-conic prograde trim against KSP's finite-SOI Sun periapsis (if Sun patch visible).
+        n_nxt = getattr(getattr(node, "orbit", None), "next_orbit", None)
+        if _body_name(getattr(n_nxt, "body", None)) == "Sun":
+            v_ap_est = max(100.0, math.sqrt(sun_mu / kerbin_orb_r) - plan.v_inf_ms)
+            denom = max(1e-6, 2.0 * sun_mu - kerbin_orb_r * v_ap_est * v_ap_est)
+            dr_pe_dv_ap_km = (4.0 * sun_mu * kerbin_orb_r * kerbin_orb_r * v_ap_est) / (denom * denom * 1000.0)
+            dv_inf_dv_ej = plan.ejection_speed_ms / max(1.0, plan.v_inf_ms)
+            analytic_slope_km_per_ms = -max(10.0, dr_pe_dv_ap_km * dv_inf_dv_ej)
+            prev_dv: float | None = None
+            prev_pe_km: float | None = None
+            cur_dv = float(plan.prograde_dv_ms)
+            for _ in range(3):
+                pe_raw = _finite_float(getattr(n_nxt, "periapsis_altitude", None))
+                if pe_raw is None:
+                    break
+                pe_km = pe_raw / 1000.0
+                err_km = pe_km - float(target_sun_pe_km)
+                if abs(err_km) <= 2_000.0:
+                    break
+                if prev_dv is not None and prev_pe_km is not None and abs(pe_km - prev_pe_km) > 100.0:
+                    slope = (pe_km - prev_pe_km) / (cur_dv - prev_dv)
+                    delta_dv = -err_km / slope if abs(slope) > 1e-6 else 0.0
+                else:
+                    # Analytic sensitivity dr_pe/dv_lko (~ -378 km/(m/s) near 90,000 km Sun Pe).
+                    delta_dv = -err_km / analytic_slope_km_per_ms
+                delta_dv = max(-150.0, min(150.0, delta_dv))
+                next_dv = max(
+                    plan.prograde_dv_ms - 250.0,
+                    min(plan.prograde_dv_ms + 250.0, cur_dv + delta_dv),
+                )
+                if abs(next_dv - cur_dv) < 0.2:
+                    break
+                prev_dv, prev_pe_km = cur_dv, pe_km
+                cur_dv = next_dv
+                node.prograde = cur_dv
+                time.sleep(0.1)
+                n_nxt = getattr(getattr(node, "orbit", None), "next_orbit", None)
+                if _body_name(getattr(n_nxt, "body", None)) != "Sun":
+                    break
+        break
+
+    assert plan is not None
+    log.info(
+        "Planned solar dive to Sun Pe %.0f km (dV=%.1f m/s, ej=%.1f deg, T-%.0f s, dive period %.1f d).",
+        target_sun_pe_km,
+        float(ctx.vessel.control.nodes[0].delta_v) if ctx.vessel.control.nodes else plan.total_dv_ms,
+        plan.departure_angle_deg,
+        max(0.0, plan.ut_burn - float(ctx.sc.ut)),
+        plan.dive_period_s / 21600.0,
+    )
+    return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
+
+
+def solar_return_phasing(
+    ctx: FlightContext,
+    *,
+    target_body: str = "Kerbin",
+    min_sun_pe_km: float = 2_000_000.0,
+    execute: bool = True,
+    wait_comms: bool = True,
+    max_dv_ms: float | None = None,
+    max_wait_s: float | None = None,
+) -> Outcome:
+    """Analytically plan and MechJeb-execute a heliocentric Ap phasing burn to intercept `target_body` cleanly."""
+    orb = ctx.vessel.orbit
+    cur_body = orb.body
+    if _body_name(cur_body) != "Sun":
+        return Failed(
+            reason=f"solar_return_phasing requires heliocentric Sun orbit (currently around {_body_name(cur_body) or 'unknown'})."
+        )
+    if float(orb.eccentricity) >= 1.0:
+        return Failed(reason=f"solar_return_phasing requires a closed heliocentric orbit (e={orb.eccentricity:.2f}).")
+
+    bodies = ctx.sc.bodies
+    if target_body not in bodies:
+        return Failed(reason=f"Unknown target body '{target_body}' for solar_return_phasing.")
+    kerbin = bodies[target_body]
+    sun = cur_body
+    s_frame = sun.non_rotating_reference_frame
+
+    ut_now = float(ctx.sc.ut)
+    t_ap = _finite_float(getattr(orb, "time_to_apoapsis", None))
+    ut_ap = (ut_now + t_ap) if (t_ap is not None and t_ap > 60.0) else (ut_now + 60.0)
+
+    r_ap_raw = orb.position_at(ut_ap, s_frame)
+    v_ap_raw = orb.velocity_at(ut_ap, s_frame)
+    r_ap_vec = (float(r_ap_raw[0]), float(r_ap_raw[1]), float(r_ap_raw[2]))
+    v_ap_vec = (float(v_ap_raw[0]), float(v_ap_raw[1]), float(v_ap_raw[2]))
+
+    rk_raw = kerbin.orbit.position_at(ut_ap, s_frame)
+    vk_raw = kerbin.orbit.velocity_at(ut_ap, s_frame)
+    rk_vec = (float(rk_raw[0]), float(rk_raw[1]), float(rk_raw[2]))
+    vk_vec = (float(vk_raw[0]), float(vk_raw[1]), float(vk_raw[2]))
+
+    phase_rad = compute_kerbin_phase_angle_rad(r_ap_vec, rk_vec, vk_vec)
+    sun_mu = _finite_float(getattr(sun, "gravitational_parameter", None)) or _SUN_MU
+    sun_radius_m = _finite_float(getattr(sun, "equatorial_radius", None)) or _SUN_RADIUS_M
+    kerbin_orb_r = _v3_norm(rk_vec) or _KERBIN_ORBIT_RADIUS_M
+    kerbin_mu = _finite_float(getattr(kerbin, "gravitational_parameter", None)) or _KERBIN_MU
+    kerbin_radius_m = _finite_float(getattr(kerbin, "equatorial_radius", None)) or _KERBIN_RADIUS_M
+    kerbin_atmo_m = _finite_float(getattr(kerbin, "atmosphere_depth", None)) or _KERBIN_ATMO_M
+
+    try:
+        plan = plan_solar_return_phasing(
+            sun_r_ap_m=_v3_norm(r_ap_vec),
+            sun_v_ap_ms=_v3_norm(v_ap_vec),
+            phase_angle_rad=phase_rad,
+            ut_ap=ut_ap,
+            sun_mu=sun_mu,
+            sun_radius_m=sun_radius_m,
+            kerbin_orbit_radius_m=kerbin_orb_r,
+            kerbin_mu=kerbin_mu,
+            kerbin_radius_m=kerbin_radius_m,
+            kerbin_atmo_m=kerbin_atmo_m,
+            min_sun_pe_km=min_sun_pe_km,
+        )
+    except ValueError as exc:
+        return Failed(reason=str(exc))
+
+    kerbin_soi_m = _finite_float(getattr(kerbin, "sphere_of_influence", None)) or 84_159_286.0
+    ap_radius_err_m = abs(_v3_norm(r_ap_vec) - kerbin_orb_r)
+    if ap_radius_err_m > kerbin_soi_m:
+        log.warning(
+            "Heliocentric Ap radius differs from %s orbit by %.0f km (> SOI %.0f km) — "
+            "a post-burn mid-course correction will be required to hit %s SOI.",
+            target_body,
+            ap_radius_err_m / 1000.0,
+            kerbin_soi_m / 1000.0,
+            target_body,
+        )
+
+    clear_nodes(ctx)
+    node = ctx.vessel.control.add_node(
+        plan.ut_burn,
+        prograde=plan.prograde_dv_ms,
+        normal=0.0,
+        radial=0.0,
+    )
+    n_nxt = getattr(getattr(node, "orbit", None), "next_orbit", None)
+    nxt_name = _body_name(getattr(n_nxt, "body", None))
+    if nxt_name is None or nxt_name.lower() != target_body.lower():
+        log.warning(
+            "Planned Ap phasing node does not show an immediate %s SOI encounter (next_orbit=%s) — "
+            "plan a mid-course trim after execution.",
+            target_body,
+            nxt_name or "None",
+        )
+    log.info(
+        "Planned heliocentric Ap %s-phasing burn: dV=%+.1f m/s in %.1f d | return period %.1f d | "
+        "Sun Pe %.0f km | est. %s entry %.0f m/s.",
+        target_body,
+        plan.prograde_dv_ms,
+        max(0.0, plan.ut_burn - ut_now) / 21600.0,
+        plan.return_period_s / 21600.0,
+        plan.return_sun_pe_km,
+        target_body,
+        plan.kerbin_entry_speed_ms,
+    )
+    return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
+
+
+def _engage_sun_attitude(ctx: FlightContext, *, nose_at_sun: bool = True) -> str:
+    """Command MechJeb Smart A.S.S. to point vessel nose (or tail) continuously at the Sun."""
+    v = ctx.vessel
+    try:
+        v.control.sas = False
+    except Exception:
+        pass
+    mj = ctx.mj
+    sa = mj.smart_ass
+    try:
+        sa.force_roll = False
+    except Exception:
+        pass
+    cur_body_name = _body_name(getattr(getattr(v, "orbit", None), "body", None))
+    if cur_body_name == "Sun":
+        # Inside Sun SOI, KSP forbids targeting mainBody (Sun); AttitudeReference.surface_north +
+        # Direction.down (nadir) points strictly at the Sun's center on any eccentric orbit.
+        sa.interface_mode = mj.SmartASSInterfaceMode.advanced
+        sa.advanced_reference = mj.AttitudeReference.surface_north
+        sa.advanced_direction = mj.Direction.down if nose_at_sun else mj.Direction.up
+        sa.autopilot_mode = mj.SmartASSAutopilotMode.advanced
+        sa.update(False)
+        return "advanced_sun_nadir" if nose_at_sun else "advanced_sun_zenith"
+
+    sun = ctx.sc.bodies["Sun"]
+    ctx.sc.target_body = sun
+    sa.interface_mode = mj.SmartASSInterfaceMode.target
+    sa.autopilot_mode = (
+        mj.SmartASSAutopilotMode.target_plus if nose_at_sun else mj.SmartASSAutopilotMode.target_minus
+    )
+    sa.update(False)
+    return "target_plus" if nose_at_sun else "target_minus"
+
+
+def _has_solar_control_link(vessel) -> bool:
+    """Return True if vessel has crewed full control or an active CommNet control link."""
+    try:
+        ctrl_state = getattr(getattr(vessel, "control", None), "state", None)
+        state_name = getattr(ctrl_state, "name", None)
+        raw_crew = getattr(vessel, "crew_count", 0)
+        crew_n = int(raw_crew) if isinstance(raw_crew, (int, float)) and not isinstance(raw_crew, bool) else 0
+        if crew_n > 0 and state_name == "full":
+            return True
+        comms = getattr(vessel, "comms", None)
+        can_comm = getattr(comms, "can_communicate", True) if comms is not None else True
+        if isinstance(can_comm, bool) and not can_comm:
+            return False
+        if isinstance(state_name, str) and state_name != "full":
+            return False
+    except Exception:
+        return True
+    return True
+
+
+def _sun_pointing_error_deg(vessel, sun_frame, *, nose_at_sun: bool = True) -> float:
+    """Return instantaneous angle (deg) between the vessel's sun-shielded axis and the Sun direction."""
+    r_raw = vessel.position(sun_frame)
+    r_vec = (float(r_raw[0]), float(r_raw[1]), float(r_raw[2]))
+    r_norm = _v3_norm(r_vec)
+    d_raw = vessel.direction(sun_frame)
+    d_vec = (float(d_raw[0]), float(d_raw[1]), float(d_raw[2]))
+    d_norm = _v3_norm(d_vec)
+    if r_norm <= 1.0 or d_norm <= 1e-6:
+        return 0.0
+    # Vector from vessel toward Sun is -r_vec.
+    sign = 1.0 if nose_at_sun else -1.0
+    cos_a = sign * (-_v3_dot(r_vec, d_vec)) / (r_norm * d_norm)
+    return math.degrees(math.acos(max(-1.0, min(1.0, cos_a))))
+
+
+def _time_to_sun_altitude_s(orbit, ut_now: float, sun_radius_m: float, target_alt_km: float, *, falling: bool) -> float | None:
+    """Analytically estimate seconds until `orbit` crosses `target_alt_km` (falling or rising), or None."""
+    target_r = float(sun_radius_m) + float(target_alt_km) * 1000.0
+    pe = _finite_float(getattr(orbit, "periapsis", None))
+    ap = _finite_float(getattr(orbit, "apoapsis", None))
+    ecc = _finite_float(getattr(orbit, "eccentricity", None))
+    if pe is None or target_r <= pe:
+        return None
+    if ecc is not None and ecc < 1.0 and ap is not None and target_r >= ap:
+        return None
+    ta_fn = getattr(orbit, "true_anomaly_at_radius", None)
+    ut_fn = getattr(orbit, "ut_at_true_anomaly", None)
+    if not (callable(ta_fn) and callable(ut_fn)):
+        return None
+    try:
+        nu = abs(float(ta_fn(target_r)))
+        candidates = (-nu, 2.0 * math.pi - nu) if falling else (nu, 2.0 * math.pi + nu)
+        best_dt: float | None = None
+        for cand_nu in candidates:
+            ut_cand = float(ut_fn(cand_nu))
+            dt = ut_cand - float(ut_now)
+            if dt > 0.0 and (best_dt is None or dt < best_dt):
+                best_dt = dt
+        return best_dt
+    except Exception:
+        return None
+
+
+def _invoke_solar_callback(callback: Callable, ctx: FlightContext) -> None:
+    """Invoke optional solar-pass callback accepting either 0 args or `(ctx,)`."""
+    try:
+        sig = inspect.signature(callback)
+        n_pos = sum(
+            1
+            for p in sig.parameters.values()
+            if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        )
+        has_varargs = any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in sig.parameters.values())
+    except (TypeError, ValueError):
+        n_pos = 0
+        has_varargs = False
+    if n_pos >= 1 or has_varargs:
+        callback(ctx)
+    else:
+        callback()
+
+
+def hold_sun_attitude(
+    ctx: FlightContext,
+    *,
+    exit_alt_km: float = 1_000_000.0,
+    trigger_alt_km: float | None = None,
+    on_below_alt: Callable | None = None,
+    nose_at_sun: bool = True,
+    max_drift_deg: float = 5.0,
+    align_tol_deg: float = 2.0,
+    realtime_rate_deg_hr: float = 25.0,
+    realtime_alt_km: float | None = 180_000.0,
+    max_step_s: float = 43_200.0,
+    autowarp: bool = True,
+) -> Outcome:
+    """Hold vessel nose/sunshade pointed at the Sun via Smart A.S.S. with drift-gated step-warp and 1x Pe tracking."""
+    bodies = ctx.sc.bodies
+    if "Sun" not in bodies:
+        return Failed(reason="Sun body not found in kRPC SpaceCenter.bodies.")
+    sun = bodies["Sun"]
+    s_frame = sun.non_rotating_reference_frame
+    sun_radius_m = _finite_float(getattr(sun, "equatorial_radius", None)) or _SUN_RADIUS_M
+    can_warp = bool(autowarp and getattr(ctx, "autowarp", True))
+
+    mode_label = _engage_sun_attitude(ctx, nose_at_sun=nose_at_sun)
+    engaged_body = _body_name(getattr(getattr(ctx.vessel, "orbit", None), "body", None))
+    log.info(
+        "Engaged Sun-pointing hold (%s): exit >= %.0f km outbound | max drift %.1f deg | 1x <= %.0f km or >= %.0f deg/hr.",
+        mode_label,
+        exit_alt_km,
+        max_drift_deg,
+        realtime_alt_km if realtime_alt_km is not None else 0.0,
+        realtime_rate_deg_hr,
+    )
+    record_event(ctx, "coast", f"Sun Hold Engaged ({mode_label})")
+
+    passed_pe = False
+    saw_inbound = False
+    triggered = False
+    in_blackout = False
+    min_alt_km = float("inf")
+    last_info = 0.0
+
+    try:
+        while True:
+            v = ctx.vessel
+            orb = v.orbit
+            cur_body_name = _body_name(getattr(orb, "body", None))
+            if cur_body_name != engaged_body:
+                warp.stop(ctx)
+                mode_label = _engage_sun_attitude(ctx, nose_at_sun=nose_at_sun)
+                engaged_body = cur_body_name
+                log.info("Solar pass SOI changed to %s — re-engaged Sun hold (%s).", cur_body_name or "unknown", mode_label)
+
+            ut_now = float(ctx.sc.ut)
+            r_raw = v.position(s_frame)
+            v_raw = v.velocity(s_frame)
+            r_vec = (float(r_raw[0]), float(r_raw[1]), float(r_raw[2]))
+            v_vec = (float(v_raw[0]), float(v_raw[1]), float(v_raw[2]))
+            r_m = _v3_norm(r_vec)
+            h_m2_s = _v3_norm(_v3_cross(r_vec, v_vec))
+            v_radial = (_v3_dot(r_vec, v_vec) / r_m) if r_m > 1.0 else 0.0
+            alt_km = (r_m - sun_radius_m) / 1000.0
+            min_alt_km = min(min_alt_km, alt_km)
+
+            if v_radial < 0.0:
+                saw_inbound = True
+            elif v_radial >= 0.0 and min_alt_km < float(exit_alt_km) and (saw_inbound or alt_km < float(exit_alt_km)):
+                passed_pe = True
+
+            if (
+                trigger_alt_km is not None
+                and not triggered
+                and alt_km <= float(trigger_alt_km)
+            ):
+                warp.stop(ctx)
+                triggered = True
+                log.info("Solar pass reached %.0f km (<= %.0f km trigger).", alt_km, trigger_alt_km)
+                record_event(ctx, "coast", f"Solar Trigger ({alt_km:.0f} km)")
+                if on_below_alt is not None:
+                    _invoke_solar_callback(on_below_alt, ctx)
+                    _engage_sun_attitude(ctx, nose_at_sun=nose_at_sun)
+
+            if passed_pe and v_radial >= 0.0 and alt_km >= float(exit_alt_km):
+                warp.stop(ctx)
+                log.info(
+                    "Solar pass complete: outbound at %.0f km (min Sun alt %.0f km).",
+                    alt_km,
+                    min_alt_km,
+                )
+                record_event(ctx, "coast", f"Solar Pass Complete (min {min_alt_km:.0f} km)")
+                return Ok(detail=f"min_alt={min_alt_km:.0f} km, exit_alt={alt_km:.0f} km")
+
+            err_deg = _sun_pointing_error_deg(v, s_frame, nose_at_sun=nose_at_sun)
+
+            # Compute earliest upcoming altitude boundary so a single warp step never skips it.
+            boundary_dts: list[float] = []
+            if cur_body_name == "Sun":
+                if not passed_pe:
+                    if realtime_alt_km is not None and alt_km > float(realtime_alt_km):
+                        dt_rt = _time_to_sun_altitude_s(orb, ut_now, sun_radius_m, float(realtime_alt_km), falling=True)
+                        if dt_rt is not None:
+                            boundary_dts.append(dt_rt)
+                    if trigger_alt_km is not None and not triggered and alt_km > float(trigger_alt_km):
+                        dt_tr = _time_to_sun_altitude_s(orb, ut_now, sun_radius_m, float(trigger_alt_km), falling=True)
+                        if dt_tr is not None:
+                            boundary_dts.append(dt_tr)
+                elif v_radial >= 0.0 and alt_km < float(exit_alt_km):
+                    dt_ex = _time_to_sun_altitude_s(orb, ut_now, sun_radius_m, float(exit_alt_km), falling=False)
+                    if dt_ex is not None:
+                        boundary_dts.append(dt_ex)
+            next_boundary_s = min(boundary_dts) if boundary_dts else None
+
+            decision = select_sun_hold_step(
+                r_m=r_m,
+                h_m2_s=h_m2_s,
+                sun_angle_err_deg=err_deg,
+                alt_km=alt_km,
+                v_radial_ms=v_radial,
+                max_drift_deg=max_drift_deg,
+                align_tol_deg=align_tol_deg,
+                realtime_rate_deg_hr=realtime_rate_deg_hr,
+                realtime_alt_km=realtime_alt_km,
+                max_step_s=max_step_s,
+                time_to_boundary_s=next_boundary_s,
+            )
+
+            has_link = _has_solar_control_link(v)
+            if not has_link and not in_blackout:
+                in_blackout = True
+                warp.stop(ctx)
+                log.warning("Solar pass control/CommNet blackout at %.0f km — holding 1x until signal returns.", alt_km)
+                record_event(ctx, "coast", "Solar Blackout 1x Hold")
+            elif has_link and in_blackout:
+                in_blackout = False
+                log.info("Solar pass control/CommNet restored at %.0f km — re-engaging Sun hold.", alt_km)
+                _engage_sun_attitude(ctx, nose_at_sun=nose_at_sun)
+
+            now = time.monotonic()
+            if now - last_info >= 15.0:
+                log.info(
+                    "Solar pass [%s]: Sun alt %.0f km (%s) | err %.1f deg | rate %.1f deg/hr | link=%s.",
+                    "blackout_1x" if in_blackout else decision.mode,
+                    alt_km,
+                    "inbound" if v_radial < 0.0 else "outbound",
+                    err_deg,
+                    decision.angular_rate_deg_hr,
+                    has_link,
+                )
+                last_info = now
+            record_sample(ctx, "coast")
+
+            if has_link and decision.mode == "step_warp" and can_warp and decision.warp_step_s > 0.0:
+                warp.warp_to(ctx, ut_now + decision.warp_step_s, lead_s=0.0, label="solar pass step")
+                engaged_body = _body_name(getattr(getattr(ctx.vessel, "orbit", None), "body", None))
+                _engage_sun_attitude(ctx, nose_at_sun=nose_at_sun)
+            else:
+                warp.stop(ctx)
+                time.sleep(0.5)
+    finally:
+        warp.stop(ctx)
+        set_smart_ass(ctx, "off")

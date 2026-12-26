@@ -19,6 +19,7 @@ from .reentry_guidance import (
     ReentryTelemetry,
     retrograde_surface_attitude,
     select_chute_physics_warp,
+    should_arm_main_chutes,
 )
 from .science import collect_all_science
 from . import warp
@@ -1068,19 +1069,119 @@ def _arm_parachute(chute) -> bool:
     return bool(chute.armed or chute.deployed)
 
 
+def _read_config_kv(cfg, key: str) -> str:
+    """Read a case-insensitive key from a kRPC ConfigNode or raw config string."""
+    if cfg is None:
+        return ""
+    get_val = getattr(cfg, "get_value", None)
+    if callable(get_val):
+        try:
+            raw = get_val(key)
+            if raw is not None:
+                return str(raw).strip().lower()
+        except Exception:
+            pass
+    if isinstance(cfg, str) and cfg.strip():
+        needle = key.lower()
+        for raw_line in cfg.splitlines():
+            k, sep, val = raw_line.partition("=")
+            if sep and k.strip().lower() == needle:
+                return val.strip().lower()
+    return ""
+
+
+def classify_parachute_role(chute) -> str:
+    """Classify a stock or OOPS PRS parachute as `'drogue'`, `'drag'`, or `'main'`."""
+    part = getattr(chute, "part", None)
+    if part is None:
+        return "main"
+
+    modules = list(getattr(part, "modules", ()) or ())
+    oops_mods = [m for m in modules if getattr(m, "name", "") == "ModuleOOPSParachute"]
+    b9_role: str | None = None
+    for mod in modules:
+        if getattr(mod, "name", "") != "ModuleB9PartSwitch":
+            continue
+        mod_id = ""
+        cur_sub = ""
+        for fld in getattr(mod, "field_list", ()) or ():
+            fname = str(getattr(fld, "name", "") or "").lower()
+            fgui = str(getattr(fld, "gui_name", "") or "").lower()
+            fval = str(getattr(fld, "value", "") or "").strip().lower()
+            if fname == "moduleid" and fval:
+                mod_id = fval
+            elif (fname in ("currentsubtype", "currentsubtypename") or fgui == "role") and fval:
+                cur_sub = fval
+        cfg = getattr(mod, "config", None)
+        if not mod_id:
+            mod_id = _read_config_kv(cfg, "moduleID")
+        if not cur_sub:
+            cur_sub = _read_config_kv(cfg, "currentSubtype")
+        if (mod_id == "parachuterole" or (not mod_id and cur_sub in ("main", "drogue", "drag"))) and cur_sub:
+            b9_role = cur_sub
+            break
+
+    if oops_mods:
+        oops_role: str | None = None
+        live_ground_only: bool | None = None
+        for mod in oops_mods:
+            for fld in getattr(mod, "field_list", ()) or ():
+                fname = str(getattr(fld, "name", "") or "").lower()
+                fgui = str(getattr(fld, "gui_name", "") or "").lower()
+                fval = str(getattr(fld, "value", "") or "").strip().lower()
+                if fname == "groundonly" or fgui == "ground only":
+                    if fval == "true" or getattr(fld, "bool_value", False) is True:
+                        return "drag"
+                    if fval == "false" or getattr(fld, "bool_value", None) is False:
+                        live_ground_only = False
+                if (fname in ("roleid", "appliedroleid") or fgui == "role") and fval in ("main", "drogue", "drag"):
+                    # Prefer explicit non-default role over prefab default when both roleId & appliedRoleId appear.
+                    if oops_role is None or fval != "main":
+                        oops_role = fval
+            # Module.config holds static .cfg prefab defaults (roleId = Main); only consult when field_list lacks live role.
+            if oops_role is None:
+                cfg = getattr(mod, "config", None)
+                if live_ground_only is None and _read_config_kv(cfg, "groundOnly") == "true":
+                    return "drag"
+                cfg_role = _read_config_kv(cfg, "roleId")
+                if cfg_role in ("main", "drogue", "drag"):
+                    oops_role = cfg_role
+        if oops_role in ("drogue", "drag"):
+            return oops_role
+        if b9_role in ("drogue", "drag"):
+            return b9_role
+        return "main"
+
+    if b9_role in ("drogue", "drag"):
+        return b9_role
+
+    part_name = str(getattr(part, "name", "") or "").strip().lower()
+    part_title = str(getattr(part, "title", "") or "").strip().lower()
+    if part_name in ("parachutedrogue", "radialdrogue") or "drogue" in part_name or "drogue" in part_title:
+        return "drogue"
+    if "drag" in part_name or "drag" in part_title:
+        return "drag"
+    return "main"
+
+
 def arm_parachutes(
     ctx: FlightContext,
     *,
     part_name: str | None = None,
+    role: str | None = None,
 ) -> int:
-    """Arm stock or OOPS parachutes on the active vessel (optionally filtered by `part_name`)."""
+    """Arm stock or OOPS parachutes on the active vessel (optionally filtered by `part_name` and/or `role`)."""
+    role_filter = role.strip().lower() if isinstance(role, str) and role.strip() else None
     chutes = [
         c for c in ctx.vessel.parts.parachutes
-        if not _is_chute_cut(c) and (part_name is None or c.part.name == part_name)
+        if not _is_chute_cut(c)
+        and (part_name is None or c.part.name == part_name)
+        and (role_filter is None or classify_parachute_role(c) == role_filter)
     ]
     armed = sum(1 for c in chutes if _arm_parachute(c))
     if chutes:
-        label = f" ({part_name})" if part_name else ""
+        tags = [t for t in (part_name, role_filter) if t]
+        label = f" ({', '.join(tags)})" if tags else ""
         log.info("Armed %d/%d parachute(s)%s.", armed, len(chutes), label)
         if armed > 0:
             record_event(ctx, "reentry", f"Chutes Armed ({armed}/{len(chutes)})")
@@ -1392,8 +1493,11 @@ def reenter_and_land(
     propulsive_trim_max_dv_ms: float = 0.0,
     lift_sign: float = 1.0,
     arm_chutes_max_speed_ms: float | None = None,
+    main_chute_arm_alt_km: float = 3.0,
+    main_chute_arm_max_speed_ms: float = 120.0,
+    main_chute_fallback_radar_m: float = 1500.0,
 ) -> None:
-    """Fly optional closed-loop Trajectories reentry guidance, arm chutes safely, deploy legs, and wait for touchdown."""
+    """Fly optional closed-loop Trajectories reentry guidance, arm chutes (staggering drogues before mains), deploy legs, and wait for touchdown."""
     ctx.require_flight(require_mechjeb=False)
 
     if collect_science:
@@ -1413,6 +1517,11 @@ def reenter_and_land(
     eff_arm_alt_km = min(float(arm_chutes_alt_km), 5.0) if guided_requested else float(arm_chutes_alt_km)
     eff_arm_speed_ms = (
         (250.0 if guided_requested else 450.0)
+        if arm_chutes_max_speed_ms is None
+        else float(arm_chutes_max_speed_ms)
+    )
+    eff_drogue_arm_speed_ms = (
+        max(eff_arm_speed_ms, 450.0)
         if arm_chutes_max_speed_ms is None
         else float(arm_chutes_max_speed_ms)
     )
@@ -1456,10 +1565,40 @@ def reenter_and_land(
             eff_arm_speed_ms,
         )
 
-    chutes_init = [c for c in ctx.vessel.parts.parachutes if not _is_chute_cut(c)]
-    chutes_armed = bool(chutes_init) and all(c.armed or c.deployed for c in chutes_init)
-    if chutes_armed:
+    role_cache: dict[int, str] = {}
+
+    def _chute_role(chute) -> str:
+        part = getattr(chute, "part", None)
+        obj_id = getattr(part, "_object_id", None) if part is not None else None
+        key = int(obj_id) if isinstance(obj_id, int) and not isinstance(obj_id, bool) else id(part if part is not None else chute)
+        cached = role_cache.get(key)
+        if cached is None:
+            cached = classify_parachute_role(chute)
+            role_cache[key] = cached
+        return cached
+
+    chutes_init = [
+        c for c in ctx.vessel.parts.parachutes
+        if not _is_chute_cut(c) and _chute_role(c) != "drag"
+    ]
+    drogues_init = [c for c in chutes_init if _chute_role(c) == "drogue"]
+    mains_init = [c for c in chutes_init if _chute_role(c) != "drogue"]
+    drogues_armed = (not drogues_init) or all(c.armed or c.deployed for c in drogues_init)
+    mains_armed = (not mains_init) or all(c.armed or c.deployed for c in mains_init)
+    if chutes_init and drogues_armed and mains_armed:
         log.info("All %d active parachute(s) already armed before reentry.", len(chutes_init))
+    elif drogues_init and mains_init:
+        log.info(
+            "Staggered parachute arming active: %d drogue(s) first (<= %.1f km, < %.0f m/s), "
+            "%d main(s) gated until <= %.1f km & <= %.0f m/s (or <= %.0f m radar).",
+            len(drogues_init),
+            eff_arm_alt_km,
+            eff_drogue_arm_speed_ms,
+            len(mains_init),
+            min(float(main_chute_arm_alt_km), eff_arm_alt_km),
+            float(main_chute_arm_max_speed_ms),
+            float(main_chute_fallback_radar_m),
+        )
     deploy_legs_fn = None
     legs_deployed_fn = None
     legs_deployed = False
@@ -1470,7 +1609,8 @@ def reenter_and_land(
         legs_deployed_fn = _are_legs_deployed
         legs_deployed = bool(legs_deployed_fn(ctx.vessel))
 
-    last_arm_try = 0.0
+    last_drogue_arm_try = 0.0
+    last_main_arm_try = 0.0
     last_leg_try = 0.0
     legs_deployed_at: float | None = None
     semi_seen_at: float | None = None
@@ -1517,7 +1657,17 @@ def reenter_and_land(
             record_sample(ctx, "reentry", srf_frame=srf_ref)
 
             chutes = list(v.parts.parachutes)
-            active_chutes = [c for c in chutes if not _is_chute_cut(c)]
+            active_chutes = [
+                c for c in chutes
+                if not _is_chute_cut(c) and _chute_role(c) != "drag"
+            ]
+            drogue_chutes = [c for c in active_chutes if _chute_role(c) == "drogue"]
+            main_chutes = [c for c in active_chutes if _chute_role(c) != "drogue"]
+            has_drogues = bool(drogue_chutes)
+            if not drogue_chutes:
+                drogues_armed = True
+            if not main_chutes:
+                mains_armed = True
             semi_chutes = [c for c in active_chutes if c.state == ctx.sc.ParachuteState.semi_deployed]
             full_chutes = [c for c in active_chutes if c.state == ctx.sc.ParachuteState.deployed]
             any_semi = bool(semi_chutes)
@@ -1706,8 +1856,8 @@ def reenter_and_land(
                     v.control.sas = False
                     smart_ass_used = False
 
-            if not chutes_armed and alt_km <= eff_arm_alt_km and spd < eff_arm_speed_ms and (now - last_arm_try) >= 2.0:
-                last_arm_try = now
+            def _prep_for_chute_arm() -> None:
+                nonlocal trim_engines_on, last_throttle, airbrakes_on, smart_ass_used
                 warp.stop(ctx)
                 if trim_engines_on:
                     _shutdown_trim_engines(v)
@@ -1716,7 +1866,6 @@ def reenter_and_land(
                 if airbrakes_on and airbrake_part:
                     _set_reentry_airbrakes(v, False, part_name=airbrake_part)
                     airbrakes_on = False
-                log.info("Arming parachutes at %.1f km (%.0f m/s).", alt_km, spd)
                 set_smart_ass(ctx, "off")
                 smart_ass_used = False
                 v.control.sas = False
@@ -1724,17 +1873,66 @@ def reenter_and_land(
                     v.control.rcs = False
                 except Exception:
                     pass
-                chutes_now = [c for c in v.parts.parachutes if not _is_chute_cut(c)]
-                armed_n = sum(1 for chute in chutes_now if _arm_parachute(chute))
-                if not chutes_now or armed_n == len(chutes_now):
-                    chutes_armed = True
-                    if chutes_now:
-                        record_event(ctx, "reentry", f"Chutes Armed ({armed_n}/{len(chutes_now)})", srf_frame=srf_ref)
+
+            if (
+                has_drogues
+                and not drogues_armed
+                and alt_km <= eff_arm_alt_km
+                and spd < eff_drogue_arm_speed_ms
+                and (now - last_drogue_arm_try) >= 2.0
+            ):
+                last_drogue_arm_try = now
+                _prep_for_chute_arm()
+                log.info("Arming drogue parachute(s) at %.1f km (%.0f m/s).", alt_km, spd)
+                armed_n = sum(1 for chute in drogue_chutes if _arm_parachute(chute))
+                if armed_n == len(drogue_chutes):
+                    drogues_armed = True
+                    record_event(ctx, "reentry", f"Drogues Armed ({armed_n}/{len(drogue_chutes)})", srf_frame=srf_ref)
+                else:
+                    log.warning(
+                        "Only %d/%d drogue parachute(s) armed at %.1f km — will retry in 2s.",
+                        armed_n,
+                        len(drogue_chutes),
+                        alt_km,
+                    )
+
+            if (
+                main_chutes
+                and not mains_armed
+                and should_arm_main_chutes(
+                    has_drogues=has_drogues,
+                    drogues_armed=drogues_armed,
+                    alt_km=alt_km,
+                    radar_m=radar_m,
+                    speed_ms=spd,
+                    entry_arm_alt_km=eff_arm_alt_km,
+                    entry_arm_max_speed_ms=eff_arm_speed_ms,
+                    main_arm_alt_km=main_chute_arm_alt_km,
+                    main_arm_max_speed_ms=main_chute_arm_max_speed_ms,
+                    fallback_radar_m=main_chute_fallback_radar_m,
+                )
+                and (now - last_main_arm_try) >= 2.0
+            ):
+                last_main_arm_try = now
+                _prep_for_chute_arm()
+                if has_drogues:
+                    log.info("Arming main parachute(s) at %.1f km / %.0f m radar (%.0f m/s).", alt_km, radar_m, spd)
+                else:
+                    log.info("Arming parachutes at %.1f km (%.0f m/s).", alt_km, spd)
+                armed_n = sum(1 for chute in main_chutes if _arm_parachute(chute))
+                if armed_n == len(main_chutes):
+                    mains_armed = True
+                    ev_label = (
+                        f"Main Chutes Armed ({armed_n}/{len(main_chutes)})"
+                        if has_drogues
+                        else f"Chutes Armed ({armed_n}/{len(main_chutes)})"
+                    )
+                    record_event(ctx, "reentry", ev_label, srf_frame=srf_ref)
                 else:
                     log.warning(
                         "Only %d/%d active parachute(s) armed at %.1f km — will retry in 2s.",
                         armed_n,
-                        len(chutes_now),
+                        len(main_chutes),
                         alt_km,
                     )
 
@@ -1818,6 +2016,7 @@ def reenter_and_land(
                     time_since_full_s=(now - full_seen_at) if full_seen_at is not None else 999.0,
                     legs_pending=bool(deploy_legs and not legs_deployed),
                     time_since_legs_s=(now - legs_deployed_at) if legs_deployed_at is not None else 999.0,
+                    mains_pending=bool(has_drogues and main_chutes and not mains_armed),
                 )
                 if chute_pw > 0:
                     warp.hold(ctx, physics=chute_pw)

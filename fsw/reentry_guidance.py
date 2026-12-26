@@ -269,6 +269,36 @@ def should_deploy_airbrakes(
     return err_e > float(deploy_err_deg)
 
 
+def should_arm_main_chutes(
+    *,
+    has_drogues: bool,
+    drogues_armed: bool,
+    alt_km: float,
+    radar_m: float,
+    speed_ms: float,
+    entry_arm_alt_km: float,
+    entry_arm_max_speed_ms: float,
+    main_arm_alt_km: float = 3.0,
+    main_arm_max_speed_ms: float = 120.0,
+    fallback_radar_m: float = 1500.0,
+    fallback_max_speed_ms: float | None = None,
+) -> bool:
+    """Gate main parachute arming: immediate on main-only craft, staggered after drogue braking on mixed craft."""
+    if not has_drogues:
+        return float(alt_km) <= float(entry_arm_alt_km) and float(speed_ms) < float(entry_arm_max_speed_ms)
+
+    eff_main_alt_km = min(float(main_arm_alt_km), float(entry_arm_alt_km))
+    if drogues_armed and float(alt_km) <= eff_main_alt_km and float(speed_ms) <= float(main_arm_max_speed_ms):
+        return True
+    eff_fallback_speed = (
+        max(260.0, float(entry_arm_max_speed_ms))
+        if fallback_max_speed_ms is None
+        else float(fallback_max_speed_ms)
+    )
+    # Safety floor so a heavy craft or thin-atmo entry whose drogues plateau above main_arm_max_speed_ms still opens mains.
+    return float(radar_m) <= float(fallback_radar_m) and float(speed_ms) < eff_fallback_speed
+
+
 def select_chute_physics_warp(
     *,
     any_semi: bool,
@@ -281,13 +311,17 @@ def select_chute_physics_warp(
     time_since_full_s: float,
     legs_pending: bool = False,
     time_since_legs_s: float = 999.0,
+    mains_pending: bool = False,
 ) -> int:
     """Select safe KSP physics-warp factor (`0`=1x, `1`=2x, `2`=3x, `3`=4x) under parachutes.
 
-    Excludes already-deployed drogues from `next_semi_deploy_alt_m`, blocks `4x` while any chute
-    remains semi-deployed, drops to `1x` approaching main opening or leg deployment, and drops
-    cleanly to `1x` below 150 m radar (or 15 s ETA) before touchdown.
+    Excludes already-deployed drogues from `next_semi_deploy_alt_m`, holds `1x` while staggered
+    main chutes await arming, blocks `4x` while any chute remains semi-deployed, drops to `1x`
+    approaching main opening or leg deployment, and drops cleanly to `1x` below 150 m radar
+    (or 15 s ETA) before touchdown.
     """
+    if mains_pending:
+        return 0
     if legs_pending and float(radar_m) <= 1800.0:
         return 0
     if float(time_since_legs_s) < 3.0:

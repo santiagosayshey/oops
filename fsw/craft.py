@@ -30,10 +30,13 @@ from .maneuver import (
     circularize as _circularize,
     clear_nodes,
     course_correction as _course_correction,
+    hold_sun_attitude as _hold_sun_attitude,
     interplanetary_transfer_to as _interplanetary_transfer_to,
     match_planes as _match_planes,
     moon_return as _moon_return,
     resonant_orbit as _resonant_orbit,
+    solar_dive as _solar_dive,
+    solar_return_phasing as _solar_return_phasing,
     transfer_to_body as _transfer_to_body,
 )
 from .mission import Mission, MissionAbort
@@ -680,6 +683,74 @@ class Craft:
         clear_nodes(self.ctx)
         return res
 
+    def solar_dive(
+        self,
+        pe_km: float = 90_000.0,
+        *,
+        avoid_obstruction: bool = True,
+        max_avoid_attempts: int = 8,
+        max_dv_ms: float | None = None,
+        max_wait_s: float | None = None,
+    ) -> Outcome:
+        """Plan and execute an analytic LKO retrograde solar-dive ejection targeting `pe_km` Sun periapsis."""
+        return _solar_dive(
+            self.ctx,
+            target_sun_pe_km=pe_km,
+            execute=True,
+            wait_comms=True,
+            avoid_obstruction=avoid_obstruction,
+            max_avoid_attempts=max_avoid_attempts,
+            max_dv_ms=max_dv_ms,
+            max_wait_s=max_wait_s,
+        )
+
+    def solar_return_phasing(
+        self,
+        *,
+        target_body: str = "Kerbin",
+        min_sun_pe_km: float = 2_000_000.0,
+        max_dv_ms: float | None = None,
+        max_wait_s: float | None = None,
+    ) -> Outcome:
+        """Plan and execute a heliocentric apoapsis phasing burn to intercept `target_body` cleanly."""
+        return _solar_return_phasing(
+            self.ctx,
+            target_body=target_body,
+            min_sun_pe_km=min_sun_pe_km,
+            execute=True,
+            wait_comms=True,
+            max_dv_ms=max_dv_ms,
+            max_wait_s=max_wait_s,
+        )
+
+    def hold_sun_attitude(
+        self,
+        *,
+        exit_alt_km: float = 1_000_000.0,
+        trigger_alt_km: float | None = None,
+        on_below_alt: Callable | None = None,
+        nose_at_sun: bool = True,
+        max_drift_deg: float = 5.0,
+        align_tol_deg: float = 2.0,
+        realtime_rate_deg_hr: float = 25.0,
+        realtime_alt_km: float | None = 180_000.0,
+        max_step_s: float = 43_200.0,
+    ) -> Outcome:
+        """Hold vessel nose/sunshade pointed at the Sun via Smart A.S.S. with drift-gated step-warp and 1x Pe tracking."""
+        return _hold_sun_attitude(
+            self.ctx,
+            exit_alt_km=exit_alt_km,
+            trigger_alt_km=trigger_alt_km,
+            on_below_alt=on_below_alt,
+            nose_at_sun=nose_at_sun,
+            max_drift_deg=max_drift_deg,
+            align_tol_deg=align_tol_deg,
+            realtime_rate_deg_hr=realtime_rate_deg_hr,
+            realtime_alt_km=realtime_alt_km,
+            max_step_s=max_step_s,
+            autowarp=getattr(self.ctx, "autowarp", True),
+        )
+
     def land(
         self,
         lat: float | None = None,
@@ -1154,11 +1225,13 @@ class Craft:
         self,
         *,
         part_name: str | None = None,
+        role: str | None = None,
     ) -> int:
-        """Arm stock or OOPS parachutes on the active vessel (optionally filtered by `part_name`)."""
+        """Arm stock or OOPS parachutes on the active vessel (optionally filtered by `part_name` and/or `role`)."""
         return _arm_parachutes(
             self.ctx,
             part_name=part_name,
+            role=role,
         )
 
     def lock_sas_retrograde(self, settle_s: float = 4.0, retract_antennas: bool = True) -> None:
@@ -1177,8 +1250,11 @@ class Craft:
         propulsive_trim_max_dv_ms: float = 0.0,
         lift_sign: float = 1.0,
         arm_chutes_max_speed_ms: float | None = None,
+        main_chute_arm_alt_km: float = 3.0,
+        main_chute_arm_max_speed_ms: float = 120.0,
+        main_chute_fallback_radar_m: float = 1500.0,
     ) -> Outcome:
-        """Monitor atmospheric reentry (optional closed-loop Trajectories guidance), arm chutes, deploy legs, and land."""
+        """Monitor atmospheric reentry (optional closed-loop Trajectories guidance), arm chutes (staggered drogues->mains), deploy legs, and land."""
         _reenter_and_land(
             self.ctx,
             collect_science=collect_science,
@@ -1190,6 +1266,9 @@ class Craft:
             propulsive_trim_max_dv_ms=propulsive_trim_max_dv_ms,
             lift_sign=lift_sign,
             arm_chutes_max_speed_ms=arm_chutes_max_speed_ms,
+            main_chute_arm_alt_km=main_chute_arm_alt_km,
+            main_chute_arm_max_speed_ms=main_chute_arm_max_speed_ms,
+            main_chute_fallback_radar_m=main_chute_fallback_radar_m,
         )
         return Ok(detail=self.ctx.vessel.situation.name)
 

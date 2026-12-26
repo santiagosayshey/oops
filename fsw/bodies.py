@@ -21,6 +21,7 @@ class BodySpec:
     surface_pressure_atm: float = 0.0
     landable: bool = True
     radius_m: float = 0.0
+    gravitational_parameter: float = 0.0
 
     @property
     def has_atmosphere(self) -> bool:
@@ -39,6 +40,18 @@ class BodySpec:
 
 
 BODIES: dict[str, BodySpec] = {
+    "sun": BodySpec(
+        name="Sun",
+        atmo_depth_km=0.0,
+        safe_warp_km=1_500_000.0,
+        default_orbit_km=1_000_000.0,
+        parent=None,
+        surface_gravity=17.1306,
+        surface_pressure_atm=0.0,
+        landable=False,
+        radius_m=261_600_000.0,
+        gravitational_parameter=1.1723328e18,
+    ),
     "kerbin": BodySpec(
         name="Kerbin",
         atmo_depth_km=70.0,
@@ -52,6 +65,7 @@ BODIES: dict[str, BodySpec] = {
         surface_pressure_atm=1.0,
         landable=True,
         radius_m=600_000.0,
+        gravitational_parameter=3.5316e12,
     ),
     "mun": BodySpec(
         name="Mun",

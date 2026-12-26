@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import time
-from typing import Sequence
+from typing import Callable, Sequence
 
 from .bodies import body_spec
 from .craft import Craft
@@ -12,6 +12,7 @@ from .log import get_logger
 from .maneuver import clear_nodes
 from .mission import Mission
 from .outcomes import Ok
+from .reentry import classify_parachute_role
 from .rendezvous import find_vessel_in_soi
 from .specs import (
     CANONICAL_STAGES,
@@ -1141,6 +1142,13 @@ def flyby(
 
     if tgt_spec.parent == cur_spec.name:
         outcome = craft.transfer_to(tgt_spec.name, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
+    elif tgt_spec.name == "Sun" and cur_spec.parent == "Sun":
+        dive_pe = float(pe_km) if pe_km is not None else tgt_spec.default_orbit_km
+        outcome = craft.solar_dive(
+            pe_km=dive_pe,
+            max_dv_ms=max_dv_ms,
+            max_wait_s=max_wait_s,
+        )
     elif cur_spec.parent == tgt_spec.name:
         ret_pe = (
             float(pe_km)
@@ -1164,7 +1172,7 @@ def flyby(
 
     craft.require(outcome, f"{actor.name} flyby {cur_spec.name} -> {tgt_spec.name}")
 
-    if pe_km is not None and cur_spec.parent != tgt_spec.name:
+    if pe_km is not None and cur_spec.parent != tgt_spec.name and tgt_spec.name != "Sun":
         nxt = getattr(craft.vessel.orbit, "next_orbit", None)
         nxt_body = getattr(getattr(nxt, "body", None), "name", None)
         if nxt_body is not None and nxt_body.lower() == tgt_spec.name.lower():
@@ -1172,6 +1180,85 @@ def flyby(
                 craft.course_correction(float(pe_km), max_dv_ms=max_dv_ms, max_wait_s=max_wait_s),
                 f"{actor.name} course correction to {tgt_spec.name} Pe {pe_km:.0f} km",
             )
+
+
+def solar_dive(
+    craft: Craft,
+    *,
+    actor: StageSpec,
+    pe_km: float = 90_000.0,
+    passive: StageSpec | Sequence[StageSpec] = (),
+    max_dv_ms: float | None = None,
+    max_wait_s: float | None = None,
+) -> None:
+    """Arm `actor` and execute an analytic LKO retrograde solar-dive ejection targeting `pe_km` Sun periapsis."""
+    if actor.transfer is None:
+        craft.abort(f"Stage '{actor.name}' is not TransferCapable for solar dive.")
+    arm_stage(craft, actor, passive=passive, disable_crossfeed=True)
+    craft.require(
+        craft.solar_dive(pe_km=pe_km, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s),
+        f"{actor.name} solar dive to Sun Pe {pe_km:.0f} km",
+    )
+
+
+def solar_pass(
+    craft: Craft,
+    *,
+    actor: StageSpec,
+    passive: StageSpec | Sequence[StageSpec] = (),
+    exit_alt_km: float = 1_000_000.0,
+    trigger_alt_km: float | None = 98_000.0,
+    on_below_alt: Callable | None = None,
+    nose_at_sun: bool = True,
+    max_drift_deg: float = 5.0,
+    align_tol_deg: float = 2.0,
+    realtime_rate_deg_hr: float = 25.0,
+    realtime_alt_km: float | None = 180_000.0,
+    warp_to_sun_soi: bool = True,
+) -> None:
+    """Coast through inner solar periapsis holding the sunshade pointed at the Sun via Smart A.S.S."""
+    safe_stages(craft, (actor, *_as_stages(passive)))
+    _set_stage_control(craft, actor)
+    if warp_to_sun_soi and craft.body_name.lower() != "sun":
+        craft.warp_to_soi("Sun")
+    craft.require(
+        craft.hold_sun_attitude(
+            exit_alt_km=exit_alt_km,
+            trigger_alt_km=trigger_alt_km,
+            on_below_alt=on_below_alt,
+            nose_at_sun=nose_at_sun,
+            max_drift_deg=max_drift_deg,
+            align_tol_deg=align_tol_deg,
+            realtime_rate_deg_hr=realtime_rate_deg_hr,
+            realtime_alt_km=realtime_alt_km,
+        ),
+        f"{actor.name} solar pass Sun-pointing hold",
+    )
+
+
+def solar_return(
+    craft: Craft,
+    *,
+    actor: StageSpec,
+    passive: StageSpec | Sequence[StageSpec] = (),
+    target_body: str = "Kerbin",
+    min_sun_pe_km: float = 2_000_000.0,
+    max_dv_ms: float | None = None,
+    max_wait_s: float | None = None,
+) -> None:
+    """Arm `actor` and execute a heliocentric apoapsis phasing burn to intercept `target_body` cleanly."""
+    if actor.transfer is None:
+        craft.abort(f"Stage '{actor.name}' is not TransferCapable for solar return.")
+    arm_stage(craft, actor, passive=passive, disable_crossfeed=True)
+    craft.require(
+        craft.solar_return_phasing(
+            target_body=target_body,
+            min_sun_pe_km=min_sun_pe_km,
+            max_dv_ms=max_dv_ms,
+            max_wait_s=max_wait_s,
+        ),
+        f"{actor.name} heliocentric Ap return phasing to {target_body}",
+    )
 
 
 def capture(
@@ -1896,10 +1983,26 @@ def reenter(
 
     # Rule 4: lock retained capsule control point BEFORE decoupling the Service Module.
     _set_stage_control(craft, actor)
-    # Pre-arm declared capsule chutes while orbital comms are live (stock/OOPS chutes honor
-    # safe-deploy speed and pressure gates automatically through plasma blackout).
-    for chute_part in reentry_spec.chute_parts:
-        craft.arm_parachutes(part_name=chute_part)
+    # Pre-arm declared capsule chutes while orbital comms are live. On crewed mixed drogue+main
+    # capsules with full local control, pre-arm ALL live drogues (ignoring chute_parts filter) so
+    # reenter_and_land() staggers main chute arming after drogue deceleration; uncrewed probes
+    # always pre-arm all declared chutes before plasma/CommNet blackout.
+    live_chutes = list(getattr(getattr(craft.vessel, "parts", None), "parachutes", ()) or ())
+    roles_present = {classify_parachute_role(c) for c in live_chutes}
+    raw_crew = getattr(craft.vessel, "crew_count", 0)
+    crew_n = int(raw_crew) if isinstance(raw_crew, (int, float)) and not isinstance(raw_crew, bool) else 0
+    ctrl_state = getattr(getattr(craft.vessel, "control", None), "state", None)
+    has_crewed_full_control = crew_n > 0 and getattr(ctrl_state, "name", None) == "full"
+    stagger_prearm = (
+        "drogue" in roles_present
+        and "main" in roles_present
+        and has_crewed_full_control
+    )
+    if stagger_prearm:
+        craft.arm_parachutes(role="drogue")
+    else:
+        for chute_part in reentry_spec.chute_parts:
+            craft.arm_parachutes(part_name=chute_part)
     if drop is not None:
         dec_part = actor.interstage_decoupler or drop.interstage_decoupler
         dec_nb = actor.decoupler_neighbor if actor.interstage_decoupler else drop.decoupler_neighbor
