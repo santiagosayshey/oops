@@ -7,10 +7,11 @@
 - **Kronos 2 & Olympus F6:** Built `Kronos 2` (`ALR-37` + `4x Poodle` + `4M+2D PRS-R2`), added full B9 fuel switches to `ALR-25/37/50`, docked `M08`, and flew `olympus_kronos.py`.
 
 ## Up Next
+- Build and launch `3×` `Olympus CRV-6` lifeboats (`docs/blueprints/olympus_lifeboat.json`, `4` crew each = `12` crew) to staff `Olympus` and begin station operations.
+- Return and retire the `Hestia 1` crew (Leested, Munbro, Jouki, Lagergee) via `Helios 1` (remaining lab data too slow to finish).
+- Add a dedicated nuclear fuel processing and storage module (`Whirlijig` + uranium drums) to `Olympus` for reusable nuclear servicing.
+- Design and assemble `Odysseus 1` (`3.75 m` curved nuclear mothership: `Pilgrim`, `Fate`, `Emancipator`) at `Olympus` for a crewed Duna shakedown + uncrewed lander test.
 - Build MC V7: resizable CapCom side pane with bundled fonts, Transfer Windows panel, and live 3D planet-scaling fix.
-- Return `Hestia 1` crew (Leested, Munbro, Jouki, Lagergee) via `Helios 1` before the next multi-year warp.
-- Build and launch `3×` `Olympus CRV-6` lifeboats (`docs/blueprints/olympus_lifeboat.json`, `4` crew each = `12` crew) to staff `Olympus` and park redundant escape pods.
-- Assemble `Odysseus 1` (`3.75 m` curved nuclear mothership: `Pilgrim`, `Fate`, `Emancipator`) at `Olympus` for a crewed Duna shakedown + uncrewed lander test.
 - Add optional lab-full warp pause to `fsw/warp.py` so long interplanetary coasts stop near `500` stored science for transmission.
 - Fly `Explore Kerbol` probe then crewed corona dives (`< 99,000 km` Sun altitude) using a shared nuclear bus on `Titan 2` with a swappable return pod.
 - Fly `Ares 5` Duna rover + coaxial drone mission to complete the `Land a rover on Duna` contract.
