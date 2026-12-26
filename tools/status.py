@@ -480,12 +480,22 @@ def _print_active_vessel(conn, dv_to_km: float | None, deorbit_pe_km: float | No
         for ptitle, names in by_part.items():
             print(f"    - {ptitle}: {', '.join(names)}")
 
+    from fsw.connection import FlightContext, reachable_stage_dv_ms, stage_dv_ms
+
+    ctx = FlightContext(conn=conn)
+    reach_dv = reachable_stage_dv_ms(v)
+    total_dv = stage_dv_ms(ctx, total=True, vessel=v)
     ker = conn.kerbal_engineer_redux
-    if ker.available:
-        stages = ker.stages(v)
+    if reach_dv is not None:
+        if ker.available and total_dv > 0.0:
+            print(f"  dV     : active={reach_dv:.0f} m/s (reachable) | total={total_dv:.0f} m/s (KER)")
+        else:
+            print(f"  dV     : active={reach_dv:.0f} m/s (reachable)")
+    elif ker.available:
+        stages = list(ker.stages(v))
         if stages:
-            s0 = stages[0]
-            print(f"  KER dV : stage={s0.delta_v:.0f} m/s | total={s0.total_delta_v:.0f} m/s")
+            active_dv = stage_dv_ms(ctx, total=False, vessel=v, current_stage=v.control.current_stage)
+            print(f"  KER dV : stage={active_dv:.0f} m/s | total={total_dv:.0f} m/s")
         else:
             print("  KER dV : (no active stages)")
 

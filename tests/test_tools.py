@@ -866,6 +866,146 @@ class TestInspectCraft(unittest.TestCase):
             inspect_craft._OPTIONAL_CATALOG = orig_cat
             inspect_craft._OPTIONAL_CATALOG_LOADED = orig_loaded
 
+    def test_simulate_stages_blocks_fuel_across_docking_crossfeed_false(self) -> None:
+        cat = _synthetic_catalog()
+        cat.update(
+            {
+                "probestacklarge": {"mass": 3.403, "torque": 15.0, "category": "Pods"},
+                "rockomax32.bw": {"mass": 2.0, "category": "FuelTank"},
+                "liquidengine3.v2": {
+                    "mass": 0.5,
+                    "gimbal": 4.0,
+                    "engine": {
+                        "thrust_vac": 60.0,
+                        "isp_vac": 345.0,
+                        "isp_sl": 85.0,
+                        "propellants": {"LiquidFuel": 0.9, "Oxidizer": 1.1},
+                        "is_srb": False,
+                    },
+                },
+                "externaltanktoroid": {"mass": 0.027, "category": "FuelTank"},
+                "microengine.v2": {
+                    "mass": 0.02,
+                    "gimbal": 0.0,
+                    "engine": {
+                        "thrust_vac": 2.0,
+                        "isp_vac": 315.0,
+                        "isp_sl": 80.0,
+                        "propellants": {"LiquidFuel": 0.9, "Oxidizer": 1.1},
+                        "is_srb": False,
+                    },
+                },
+                "heatshield1": {"mass": 0.58, "category": "Thermal"},
+            }
+        )
+
+        def _make_aphrodite_craft(crossfeed_str: str) -> str:
+            return _craft_text(
+                "Aphrodite Synthetic",
+                [
+                    _part_block(
+                        "probeStackLarge_1",
+                        istg=-1,
+                        y=42.0,
+                        links=["Rockomax32.BW_2", "dockingPort2_4"],
+                    ),
+                    _part_block(
+                        "Rockomax32.BW_2",
+                        istg=-1,
+                        y=40.0,
+                        links=["liquidEngine3.v2_3"],
+                        resources={"LiquidFuel": 1440.0, "Oxidizer": 1760.0},
+                    ),
+                    _part_block("liquidEngine3.v2_3", istg=3, y=38.0),
+                    _part_block(
+                        "dockingPort2_4",
+                        istg=-1,
+                        y=43.5,
+                        links=["externalTankToroid_5"],
+                        modules=[("ModuleDockingNode", {"crossfeed": crossfeed_str})],
+                    ),
+                    _part_block(
+                        "externalTankToroid_5",
+                        istg=2,
+                        y=44.0,
+                        links=["microEngine.v2_6", "HeatShield1_7"],
+                        resources={"LiquidFuel": 27.0, "Oxidizer": 33.0},
+                    ),
+                    _part_block("microEngine.v2_6", istg=2, y=44.1),
+                    _part_block("HeatShield1_7", istg=-1, y=44.3, resources={"Ablator": 200.0}),
+                ],
+            )
+
+        parts_blocked = inspect_craft._parse_craft_parts(_make_aphrodite_craft("False"), cat)
+        rows_blocked = {r["stage"]: r for r in inspect_craft._simulate_stages(parts_blocked)}
+        # Stage 3 wet=23.08 t, dry=7.08 t (keeps 0.30 t toroid fuel + 0.20 t Ablator) -> ~3,998 m/s.
+        self.assertAlmostEqual(rows_blocked[3]["m_wet"], 23.08, places=2)
+        self.assertAlmostEqual(rows_blocked[3]["m_dry"], 7.08, places=2)
+        self.assertAlmostEqual(rows_blocked[3]["dv_vac"], 3998.0, delta=3.0)
+        # Stage 2 still has its isolated 0.30 t toroid propellant available.
+        self.assertGreater(rows_blocked[2]["dv_vac"], 100.0)
+
+        parts_open = inspect_craft._parse_craft_parts(_make_aphrodite_craft("True"), cat)
+        rows_open = {r["stage"]: r for r in inspect_craft._simulate_stages(parts_open)}
+        # With crossfeed=True, Stage 3 drains externalTankToroid too (dry=6.78 t, dv ~4,144 m/s) leaving Stage 2 empty.
+        self.assertAlmostEqual(rows_open[3]["m_dry"], 6.78, places=2)
+        self.assertAlmostEqual(rows_open[3]["dv_vac"], 4144.0, delta=3.0)
+        self.assertEqual(rows_open[2]["dv_vac"], 0.0)
+
+    def test_status_print_active_vessel_reports_active_and_max_total_not_stage0(self) -> None:
+        import io
+        from contextlib import redirect_stdout
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+        from tools import status as status_mod
+
+        conn = MagicMock()
+        v = conn.space_center.active_vessel
+        v.name = "Aphrodite 1"
+        v.situation = SimpleNamespace(name="orbiting")
+        v.orbit.body.name = "Eve"
+        v.orbit.body.gravitational_parameter = 8.17e12
+        v.orbit.body.equatorial_radius = 700_000.0
+        v.orbit.apoapsis_altitude = 100_000.0
+        v.orbit.periapsis_altitude = 95_000.0
+        v.orbit.inclination = 0.0
+        v.orbit.period = 2400.0
+        v.flight.return_value = SimpleNamespace(mean_altitude=98_000.0)
+        v.mass = 9_575.0
+        v.dry_mass = 6_580.0
+        v.crew_count = 0
+        v.control.current_stage = 3
+        v.parts.engines = []
+        v.parts.solar_panels = []
+        v.parts.antennas = []
+        v.resources.max.return_value = 0.0
+        v.resources.amount.return_value = 0.0
+        # KER stages[0] is Stage 0 parachute (0 m/s), while Stage 3 has 1021 m/s and total 1600 m/s.
+        conn.kerbal_engineer_redux.available = True
+        conn.kerbal_engineer_redux.stages.return_value = [
+            SimpleNamespace(number=0, delta_v=0.0, total_delta_v=0.0),
+            SimpleNamespace(number=2, delta_v=580.0, total_delta_v=580.0),
+            SimpleNamespace(number=3, delta_v=1021.0, total_delta_v=1600.0),
+        ]
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            status_mod._print_active_vessel(conn, None, None)
+        out = buf.getvalue()
+        self.assertIn("stage=1021 m/s", out)
+        self.assertIn("total=1600 m/s", out)
+
+        # When reachable_stage_dv_ms succeeds, it is evaluated strictly once (no double graph walk).
+        buf2 = io.StringIO()
+        with (
+            patch("fsw.connection.reachable_stage_dv_ms", return_value=1021.0) as m_reach,
+            redirect_stdout(buf2),
+        ):
+            status_mod._print_active_vessel(conn, None, None)
+        self.assertEqual(m_reach.call_count, 1)
+        out2 = buf2.getvalue()
+        self.assertIn("active=1021 m/s (reachable)", out2)
+        self.assertIn("total=1600 m/s (KER)", out2)
+
 
 class TestLint(unittest.TestCase):
     @classmethod

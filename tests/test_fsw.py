@@ -12,7 +12,7 @@ import krpc
 from fsw import ascent, bodies, connection, geo, hopper, landing, maneuver, payload, phases, reentry, rendezvous, science, specs
 from fsw.craft import Craft
 from fsw.mission import MissionAbort
-from fsw.outcomes import Failed, Ok
+from fsw.outcomes import BurnedOut, Failed, Ok
 
 
 def _make_ctx() -> MagicMock:
@@ -2257,6 +2257,493 @@ class TestConnection(unittest.TestCase):
             SimpleNamespace(number=3, delta_v=0.0, total_delta_v=0.0),
         ]
         self.assertEqual(connection.stage_dv_ms(ctx, total=False), 0.0)
+
+        # Dry active stage must return 0.0 and NEVER fall through to an unrelated inactive lower stage.
+        ctx.vessel.control.current_stage = 3
+        ctx.conn.kerbal_engineer_redux.stages.return_value = [
+            SimpleNamespace(number=2, delta_v=580.0, total_delta_v=580.0),
+            SimpleNamespace(number=3, delta_v=0.0, total_delta_v=580.0),
+        ]
+        terrier_dry = SimpleNamespace(active=True, part=SimpleNamespace(stage=3))
+        ant_off = SimpleNamespace(active=False, part=SimpleNamespace(stage=2))
+        ctx.vessel.parts.engines = [terrier_dry, ant_off]
+        self.assertEqual(connection.stage_dv_ms(ctx, total=False), 0.0)
+
+    @staticmethod
+    def _build_aphrodite_mock(
+        *,
+        orbiter_lf: float = 224.55,
+        orbiter_ox: float = 274.45,
+        port_crossfeed: bool = False,
+        port_paw_disabled: bool = False,
+        fuel_line_bypass: bool = False,
+        orbiter_tank_enabled: bool = True,
+        terrier_active: bool = True,
+        ant_active: bool = False,
+        extra_snacks_kg: float = 0.0,
+        extra_mp_kg: float = 0.0,
+    ):
+        """Construct an Aphrodite 1 docked-stack kRPC part graph (Terrier+Rockomax32 | dockingPort2 | Ant+Toroid+Lander)."""
+        next_oid = [100]
+
+        def _res(name: str, amount: float, density: float, *, enabled: bool = True, flow_mode: str = "adjacent"):
+            return SimpleNamespace(
+                name=name,
+                amount=amount,
+                density=density,
+                enabled=enabled,
+                flow_mode=SimpleNamespace(name=flow_mode),
+            )
+
+        def _part(
+            name: str,
+            *,
+            parent=None,
+            stage: int = -1,
+            crossfeed: bool = True,
+            resources=(),
+            modules=(),
+            decoupler=None,
+            docking_port=None,
+            fairing=None,
+        ):
+            oid = next_oid[0]
+            next_oid[0] += 1
+            p = SimpleNamespace(
+                _object_id=oid,
+                name=name,
+                title=name,
+                stage=stage,
+                parent=parent,
+                children=[],
+                fuel_lines_from=[],
+                crossfeed=crossfeed,
+                resources=SimpleNamespace(all=list(resources)),
+                modules=list(modules),
+                decoupler=decoupler,
+                docking_port=docking_port,
+                fairing=fairing,
+            )
+            if parent is not None:
+                parent.children.append(p)
+            return p
+
+        probe_orb = _part("probeStackLarge")
+        rockomax32 = _part(
+            "Rockomax32.BW",
+            parent=probe_orb,
+            resources=[
+                _res("LiquidFuel", orbiter_lf, 5.0, enabled=orbiter_tank_enabled, flow_mode="adjacent"),
+                _res("Oxidizer", orbiter_ox, 5.0, enabled=orbiter_tank_enabled, flow_mode="adjacent"),
+            ],
+        )
+        ep2 = _part("EnginePlate2", parent=rockomax32, stage=3, crossfeed=True)
+        terrier_part = _part("liquidEngine3.v2", parent=ep2, stage=3, crossfeed=True)
+
+        port_modules = []
+        if port_paw_disabled:
+            port_modules.append(
+                SimpleNamespace(
+                    name="ModuleDockingNode",
+                    event_list=[
+                        SimpleNamespace(gui_name="Enable Crossfeed", active=True),
+                        SimpleNamespace(gui_name="Disable Crossfeed", active=False),
+                    ],
+                    field_list=[],
+                )
+            )
+        dock_port = _part(
+            "dockingPort2",
+            parent=probe_orb,
+            crossfeed=port_crossfeed,
+            modules=port_modules,
+            docking_port=SimpleNamespace(state=SimpleNamespace(name="docked")),
+        )
+        toroid = _part(
+            "externalTankToroid",
+            parent=dock_port,
+            stage=2,
+            resources=[
+                _res("LiquidFuel", 27.0, 5.0, enabled=True, flow_mode="adjacent"),
+                _res("Oxidizer", 33.0, 5.0, enabled=True, flow_mode="adjacent"),
+            ],
+        )
+        ant_part = _part("microEngine.v2", parent=toroid, stage=2, crossfeed=True)
+        dec1 = _part("Decoupler.1", parent=toroid, stage=1, crossfeed=False, decoupler=SimpleNamespace(decoupled=False))
+        shield = _part(
+            "HeatShield1",
+            parent=dec1,
+            crossfeed=False,
+            resources=[_res("Ablator", 200.0, 1.0, enabled=True, flow_mode="none")],
+        )
+        lander_res = []
+        if extra_snacks_kg > 0.0:
+            lander_res.append(_res("Snacks", extra_snacks_kg, 1.0, enabled=True, flow_mode="vessel"))
+        if extra_mp_kg > 0.0:
+            lander_res.append(_res("MonoPropellant", extra_mp_kg / 4.0, 4.0, enabled=True, flow_mode="stage"))
+        lander = _part("probeStackSmall", parent=shield, stage=1, resources=lander_res)
+
+        if fuel_line_bypass:
+            rockomax32.fuel_lines_from.append(toroid)
+
+        terrier_eng = SimpleNamespace(
+            part=terrier_part,
+            active=terrier_active,
+            has_fuel=(orbiter_lf > 0.0 and orbiter_ox > 0.0 and orbiter_tank_enabled),
+            vacuum_specific_impulse=345.0,
+            max_vacuum_thrust=60_000.0,
+            thrust_limit=1.0,
+            propellant_ratios={"LiquidFuel": 0.9, "Oxidizer": 1.1},
+            propellants=[],
+        )
+        ant_eng = SimpleNamespace(
+            part=ant_part,
+            active=ant_active,
+            has_fuel=True,
+            vacuum_specific_impulse=315.0,
+            max_vacuum_thrust=2_000.0,
+            thrust_limit=1.0,
+            propellant_ratios={"LiquidFuel": 0.9, "Oxidizer": 1.1},
+            propellants=[],
+        )
+
+        # Base stack: orbiter dry 5903 + deorbit dry 97 + toroid prop 300 + lander dry 580 + ablator 200 = 7080 kg
+        orbiter_prop_kg = (orbiter_lf + orbiter_ox) * 5.0
+        m_wet_kg = 7080.0 + orbiter_prop_kg + extra_snacks_kg + extra_mp_kg
+
+        ctx = _make_ctx()
+        ctx.vessel.mass = m_wet_kg
+        # Intentionally set vessel.dry_mass too low (excludes Ablator/toroid/Snacks) to prove it is never used.
+        ctx.vessel.dry_mass = 6580.0
+        ctx.vessel.control.current_stage = 3
+        ctx.vessel.parts.all = [
+            probe_orb,
+            rockomax32,
+            ep2,
+            terrier_part,
+            dock_port,
+            toroid,
+            ant_part,
+            dec1,
+            shield,
+            lander,
+        ]
+        ctx.vessel.parts.engines = [terrier_eng, ant_eng]
+        ctx.conn.kerbal_engineer_redux.available = True
+        ctx.conn.kerbal_engineer_redux.stages.return_value = [
+            SimpleNamespace(number=2, delta_v=580.0, total_delta_v=1600.0),
+            SimpleNamespace(number=3, delta_v=0.0 if orbiter_prop_kg <= 0.0 else 1021.3, total_delta_v=1600.0),
+        ]
+        return ctx, terrier_eng, ant_eng, rockomax32, lander
+
+    def test_reachable_stage_dv_aphrodite_preburn_dry_and_crossfeed_modes(self) -> None:
+        # 1. Pre-burn Aphrodite 1 (crossfeed=False): exact ~1,021.4 m/s (Ablator + toroid fuel preserved in dry mass).
+        ctx, _, _, _, _ = self._build_aphrodite_mock(port_crossfeed=False)
+        expected_pre = 345.0 * 9.80665 * math.log(9575.0 / 7080.0)
+        self.assertAlmostEqual(expected_pre, 1021.4, places=1)
+        self.assertAlmostEqual(connection.reachable_stage_dv_ms(ctx.vessel), expected_pre, places=1)
+        self.assertAlmostEqual(connection.stage_dv_ms(ctx, total=False), expected_pre, places=1)
+
+        # 2. Dry Terrier (0 LF/Ox in Rockomax32) -> 0.0 m/s (no Stage 2 fallthrough to Ant's 580 m/s!).
+        ctx_dry, _, _, _, _ = self._build_aphrodite_mock(orbiter_lf=0.0, orbiter_ox=0.0, port_crossfeed=False)
+        self.assertEqual(connection.reachable_stage_dv_ms(ctx_dry.vessel), 0.0)
+        self.assertEqual(connection.stage_dv_ms(ctx_dry, total=False), 0.0)
+
+        # 3. crossfeed=True port -> reaches externalTankToroid (+300 kg burned -> ~1,167.8 m/s).
+        ctx_cf, _, _, _, _ = self._build_aphrodite_mock(port_crossfeed=True)
+        expected_cf = 345.0 * 9.80665 * math.log(9575.0 / 6780.0)
+        self.assertAlmostEqual(connection.reachable_stage_dv_ms(ctx_cf.vessel), expected_cf, places=1)
+
+        # 4. PAW-disabled ModuleDockingNode blocks even when part.crossfeed=True.
+        ctx_paw, _, _, _, _ = self._build_aphrodite_mock(port_crossfeed=True, port_paw_disabled=True)
+        self.assertAlmostEqual(connection.reachable_stage_dv_ms(ctx_paw.vessel), expected_pre, places=1)
+
+        # 5. fuel_lines_from bypasses crossfeed=False port and draws from externalTankToroid.
+        ctx_fl, _, _, _, _ = self._build_aphrodite_mock(port_crossfeed=False, fuel_line_bypass=True)
+        self.assertAlmostEqual(connection.reachable_stage_dv_ms(ctx_fl.vessel), expected_cf, places=1)
+
+        # 6. Locked tank (res.enabled=False) excludes Rockomax32 -> 0.0 m/s.
+        ctx_lock, _, _, _, _ = self._build_aphrodite_mock(port_crossfeed=False, orbiter_tank_enabled=False)
+        self.assertEqual(connection.reachable_stage_dv_ms(ctx_lock.vessel), 0.0)
+
+        # 7. Ablator + Snacks + MonoPropellant remain in dry mass (vessel.dry_mass is never used).
+        ctx_cons, _, _, _, _ = self._build_aphrodite_mock(
+            port_crossfeed=False,
+            extra_snacks_kg=300.0,
+            extra_mp_kg=100.0,
+        )
+        expected_cons = 345.0 * 9.80665 * math.log((9575.0 + 400.0) / (7080.0 + 400.0))
+        self.assertAlmostEqual(connection.reachable_stage_dv_ms(ctx_cons.vessel), expected_cons, places=1)
+
+        # 8. flow_mode='stage' (MonoPropellant / Xenon) crosses crossfeed=False port; flow_mode='none' stays local.
+        puff_part = SimpleNamespace(
+            _object_id=901,
+            name="omsEngine",
+            stage=3,
+            parent=ctx_cons.vessel.parts.all[0],
+            children=[],
+            fuel_lines_from=[],
+            crossfeed=True,
+            resources=SimpleNamespace(all=[]),
+            modules=[],
+            decoupler=None,
+            docking_port=None,
+            fairing=None,
+        )
+        puff_eng = SimpleNamespace(
+            part=puff_part,
+            active=True,
+            vacuum_specific_impulse=250.0,
+            max_vacuum_thrust=20_000.0,
+            thrust_limit=1.0,
+            propellant_ratios={"MonoPropellant": 1.0},
+            propellants=[],
+        )
+        expected_puff = 250.0 * 9.80665 * math.log(9975.0 / 9875.0)
+        self.assertAlmostEqual(
+            connection.reachable_stage_dv_ms(ctx_cons.vessel, engines=[puff_eng]),
+            expected_puff,
+            places=1,
+        )
+
+        # 8b. flow_mode='none' (SolidFuel SRB) ONLY draws from its own part, ignoring neighboring SRB tanks.
+        srb1 = SimpleNamespace(
+            _object_id=911,
+            name="solidBooster",
+            stage=5,
+            parent=None,
+            children=[],
+            fuel_lines_from=[],
+            crossfeed=True,
+            resources=SimpleNamespace(
+                all=[SimpleNamespace(name="SolidFuel", amount=100.0, density=7.5, enabled=True, flow_mode=SimpleNamespace(name="none"))]
+            ),
+            modules=[],
+            decoupler=None,
+            docking_port=None,
+            fairing=None,
+        )
+        srb2 = SimpleNamespace(
+            _object_id=912,
+            name="solidBooster",
+            stage=5,
+            parent=srb1,
+            children=[],
+            fuel_lines_from=[],
+            crossfeed=True,
+            resources=SimpleNamespace(
+                all=[SimpleNamespace(name="SolidFuel", amount=100.0, density=7.5, enabled=True, flow_mode=SimpleNamespace(name="none"))]
+            ),
+            modules=[],
+            decoupler=None,
+            docking_port=None,
+            fairing=None,
+        )
+        srb1.children.append(srb2)
+        srb1_eng = SimpleNamespace(
+            part=srb1,
+            active=True,
+            vacuum_specific_impulse=220.0,
+            max_vacuum_thrust=200_000.0,
+            thrust_limit=1.0,
+            propellant_ratios={"SolidFuel": 1.0},
+            propellants=[],
+        )
+        srb_vessel = SimpleNamespace(mass=5000.0, parts=SimpleNamespace(all=[srb1, srb2], engines=[srb1_eng]))
+        expected_srb = 220.0 * 9.80665 * math.log(5000.0 / (5000.0 - 750.0))
+        self.assertAlmostEqual(connection.reachable_stage_dv_ms(srb_vessel), expected_srb, places=1)
+
+        # 8c. Multi-engine thrust-weighted effective Isp (Terrier 60 kN @ 345 s + Ant 2 kN @ 315 s on shared pool).
+        ctx_mix, _, _, _, _ = self._build_aphrodite_mock(port_crossfeed=True, terrier_active=True, ant_active=True)
+        g0 = 9.80665
+        mdot_mix = 60_000.0 / (345.0 * g0) + 2_000.0 / (315.0 * g0)
+        isp_mix = 62_000.0 / (mdot_mix * g0)
+        expected_mix = isp_mix * g0 * math.log(9575.0 / 6780.0)
+        self.assertAlmostEqual(connection.reachable_stage_dv_ms(ctx_mix.vessel), expected_mix, places=1)
+
+        # 8d. Air-breathing jet (IntakeAir) flamed out or in vacuum (static_pressure <= 0) reports 0.0 m/s (no phantom dV).
+        jet_tank = SimpleNamespace(
+            _object_id=921,
+            name="mk1Fuselage",
+            stage=2,
+            parent=None,
+            children=[],
+            fuel_lines_from=[],
+            crossfeed=True,
+            resources=SimpleNamespace(
+                all=[SimpleNamespace(name="LiquidFuel", amount=400.0, density=5.0, enabled=True, flow_mode=SimpleNamespace(name="adjacent"))]
+            ),
+            modules=[],
+            decoupler=None,
+            docking_port=None,
+            fairing=None,
+        )
+        jet_part = SimpleNamespace(
+            _object_id=922,
+            name="turboFanEngine",
+            stage=2,
+            parent=jet_tank,
+            children=[],
+            fuel_lines_from=[],
+            crossfeed=True,
+            static_pressure=0.0,
+            resources=SimpleNamespace(all=[]),
+            modules=[],
+            decoupler=None,
+            docking_port=None,
+            fairing=None,
+        )
+        jet_tank.children.append(jet_part)
+        jet_eng = SimpleNamespace(
+            part=jet_part,
+            active=True,
+            flameout=False,
+            vacuum_specific_impulse=4000.0,
+            max_vacuum_thrust=130_000.0,
+            thrust_limit=1.0,
+            propellant_ratios={"LiquidFuel": 1.0, "IntakeAir": 15.0},
+            propellants=[],
+        )
+        jet_vessel = SimpleNamespace(mass=6000.0, parts=SimpleNamespace(all=[jet_tank, jet_part], engines=[jet_eng]))
+        self.assertEqual(connection.reachable_stage_dv_ms(jet_vessel), 0.0)
+        jet_part.static_pressure = 101_325.0
+        jet_eng.flameout = True
+        self.assertEqual(connection.reachable_stage_dv_ms(jet_vessel), 0.0)
+
+        # 8e. Overlapping non-disjoint fuel_lines_from pool (T2 -> T1): Engine A sees {T1, T2}, Engine B sees {T2}.
+        # Exact total propellant is 200 kg (100 kg T1 + 100 kg T2); both engines have same Isp 300 s -> exact Tsiolkovsky ln(1200/1000).
+        t1 = SimpleNamespace(
+            _object_id=931,
+            name="tank1",
+            stage=2,
+            parent=None,
+            children=[],
+            fuel_lines_from=[],
+            crossfeed=True,
+            resources=SimpleNamespace(
+                all=[SimpleNamespace(name="LiquidFuel", amount=20.0, density=5.0, enabled=True, flow_mode=SimpleNamespace(name="adjacent"))]
+            ),
+            modules=[],
+            decoupler=None,
+            docking_port=None,
+            fairing=None,
+        )
+        dec_sep = SimpleNamespace(
+            _object_id=932,
+            name="Decoupler.1",
+            stage=2,
+            parent=t1,
+            children=[],
+            fuel_lines_from=[],
+            crossfeed=False,
+            resources=SimpleNamespace(all=[]),
+            modules=[],
+            decoupler=SimpleNamespace(decoupled=False),
+            docking_port=None,
+            fairing=None,
+        )
+        t2 = SimpleNamespace(
+            _object_id=933,
+            name="tank2",
+            stage=2,
+            parent=dec_sep,
+            children=[],
+            fuel_lines_from=[],
+            crossfeed=True,
+            resources=SimpleNamespace(
+                all=[SimpleNamespace(name="LiquidFuel", amount=20.0, density=5.0, enabled=True, flow_mode=SimpleNamespace(name="adjacent"))]
+            ),
+            modules=[],
+            decoupler=None,
+            docking_port=None,
+            fairing=None,
+        )
+        t1.children.append(dec_sep)
+        dec_sep.children.append(t2)
+        t1.fuel_lines_from.append(t2)
+        eng_a_p = SimpleNamespace(
+            _object_id=934, name="engA", stage=2, parent=t1, children=[], fuel_lines_from=[],
+            crossfeed=True, resources=SimpleNamespace(all=[]), modules=[], decoupler=None, docking_port=None, fairing=None,
+        )
+        eng_b_p = SimpleNamespace(
+            _object_id=935, name="engB", stage=2, parent=t2, children=[], fuel_lines_from=[],
+            crossfeed=True, resources=SimpleNamespace(all=[]), modules=[], decoupler=None, docking_port=None, fairing=None,
+        )
+        t1.children.append(eng_a_p)
+        t2.children.append(eng_b_p)
+        eng_a = SimpleNamespace(
+            part=eng_a_p, active=True, vacuum_specific_impulse=300.0, max_vacuum_thrust=10_000.0,
+            thrust_limit=1.0, propellant_ratios={"LiquidFuel": 1.0}, propellants=[],
+        )
+        eng_b = SimpleNamespace(
+            part=eng_b_p, active=True, vacuum_specific_impulse=300.0, max_vacuum_thrust=10_000.0,
+            thrust_limit=1.0, propellant_ratios={"LiquidFuel": 1.0}, propellants=[],
+        )
+        overlap_vessel = SimpleNamespace(
+            mass=1200.0, parts=SimpleNamespace(all=[t1, dec_sep, t2, eng_a_p, eng_b_p], engines=[eng_a, eng_b])
+        )
+        expected_overlap = 300.0 * g0 * math.log(1200.0 / 1000.0)
+        self.assertAlmostEqual(connection.reachable_stage_dv_ms(overlap_vessel), expected_overlap, places=2)
+
+        # 9. execute_next_node aborts a 1,100 m/s burn pre-ignition on Aphrodite 1 (~1,021 m/s active vs 1,600 m/s KER total).
+        ctx_burn, _, _, _, _ = self._build_aphrodite_mock(port_crossfeed=False)
+        node = MagicMock()
+        node.delta_v = 1100.0
+        node.ut = ctx_burn.sc.ut + 60.0
+        node.time_to = 60.0
+        ctx_burn.vessel.control.nodes = [node]
+        with patch("fsw.maneuver.play_jingle", return_value=None):
+            res = maneuver.execute_next_node(ctx_burn, wait_comms=False)
+        self.assertIsInstance(res, BurnedOut)
+        node.remove.assert_called_once()
+        ctx_burn.mj.maneuver_planner.execute_next_node.assert_not_called()
+
+        # 10. execute_next_node also aborts pre-ignition when active Terrier is completely dry (0.0 m/s vs 580 m/s KER Stage 2).
+        ctx_burn_dry, _, _, _, _ = self._build_aphrodite_mock(orbiter_lf=0.0, orbiter_ox=0.0, port_crossfeed=False)
+        node_dry = MagicMock()
+        node_dry.delta_v = 200.0
+        node_dry.ut = ctx_burn_dry.sc.ut + 60.0
+        node_dry.time_to = 60.0
+        ctx_burn_dry.vessel.control.nodes = [node_dry]
+        with (
+            patch("fsw.maneuver.play_jingle", return_value=None),
+            patch("fsw.maneuver.reachable_stage_dv_ms", wraps=connection.reachable_stage_dv_ms) as spy_reach,
+        ):
+            res_dry = maneuver.execute_next_node(ctx_burn_dry, wait_comms=False)
+        self.assertIsInstance(res_dry, BurnedOut)
+        self.assertEqual(spy_reach.call_count, 1)
+        node_dry.remove.assert_called_once()
+        ctx_burn_dry.mj.maneuver_planner.execute_next_node.assert_not_called()
+
+        # 11. execute_next_node falls back to total dV when MechJeb autostaging is enabled and current_stage > autostage_limit.
+        ctx_auto, _, _, _, _ = self._build_aphrodite_mock(port_crossfeed=False)
+        ctx_auto.vessel.control.current_stage = 3
+        ctx_auto.mj.utilities.staging = SimpleNamespace(enabled=True, autostage_limit=2)
+        ctx_auto.mj.maneuver_planner.executing_node = False
+        node_auto = MagicMock()
+        node_auto.delta_v = 1100.0
+        node_auto.remaining_delta_v = 0.0
+        node_auto.ut = ctx_auto.sc.ut + 60.0
+        node_auto.time_to = 60.0
+        ctx_auto.vessel.control.nodes = [node_auto]
+        with patch("fsw.maneuver.play_jingle", return_value=None):
+            res_auto = maneuver.execute_next_node(ctx_auto, wait_comms=False)
+        self.assertIsInstance(res_auto, Ok)
+        ctx_auto.mj.maneuver_planner.execute_next_node.assert_called_once()
+
+        # Once current_stage == autostage_limit (cannot advance further), active-stage guard still aborts 1,100 m/s burn.
+        ctx_lim, _, _, _, _ = self._build_aphrodite_mock(port_crossfeed=False)
+        ctx_lim.vessel.control.current_stage = 2
+        ctx_lim.mj.utilities.staging = SimpleNamespace(enabled=True, autostage_limit=2)
+        node_lim = MagicMock()
+        node_lim.delta_v = 1100.0
+        node_lim.ut = ctx_lim.sc.ut + 60.0
+        node_lim.time_to = 60.0
+        ctx_lim.vessel.control.nodes = [node_lim]
+        with patch("fsw.maneuver.play_jingle", return_value=None):
+            res_lim = maneuver.execute_next_node(ctx_lim, wait_comms=False)
+        self.assertIsInstance(res_lim, BurnedOut)
+        ctx_lim.mj.maneuver_planner.execute_next_node.assert_not_called()
 
 
 class TestCraft(unittest.TestCase):

@@ -9,7 +9,7 @@ import time
 from typing import Callable
 
 from .bodies import BODIES
-from .connection import FlightContext, stage_dv_ms
+from .connection import FlightContext, reachable_stage_dv_ms, stage_dv_ms
 from .log import get_logger, play_jingle
 from .outcomes import BurnedOut, Failed, Ok, Outcome
 from .recorder import record_event, record_sample
@@ -275,19 +275,63 @@ def execute_next_node(
     if guard_err is not None:
         return guard_err
 
-    # Pre-burn dV check: abort before ignition if total vessel dV cannot complete the node.
+    # Pre-burn dV check: guard single-stage execution with active-engine reachable dV;
+    # fall back to total dV only when unignited or when MechJeb autostaging can still advance stages.
     node_dv = float(nodes[0].delta_v)
-    total_dv = stage_dv_ms(ctx, total=True)
-    if total_dv > 0.0 and node_dv > total_dv + 5.0:
+    has_active_engines = False
+    try:
+        has_active_engines = any(
+            getattr(e, "active", False) is True
+            for e in (getattr(getattr(ctx.vessel, "parts", None), "engines", ()) or ())
+        )
+    except Exception:
+        has_active_engines = False
+
+    autostage_can_advance = False
+    try:
+        staging = getattr(getattr(ctx.mj, "utilities", None), "staging", None)
+        if getattr(staging, "enabled", False) is True:
+            cur_stg = getattr(ctx.vessel.control, "current_stage", None)
+            limit_stg = getattr(staging, "autostage_limit", None)
+            if (
+                isinstance(cur_stg, int)
+                and not isinstance(cur_stg, bool)
+                and isinstance(limit_stg, int)
+                and not isinstance(limit_stg, bool)
+                and cur_stg > limit_stg
+            ):
+                autostage_can_advance = True
+    except Exception:
+        autostage_can_advance = False
+
+    if has_active_engines and not autostage_can_advance:
+        dv_scope = "active stage"
+        graph_dv = reachable_stage_dv_ms(ctx.vessel)
+        if graph_dv is not None:
+            avail_dv = graph_dv
+            known_dv = True
+        else:
+            avail_dv = stage_dv_ms(ctx, total=False)
+            known_dv = avail_dv > 0.0
+            if not known_dv:
+                ker = getattr(getattr(ctx, "conn", None), "kerbal_engineer_redux", None)
+                known_dv = bool(ker is not None and getattr(ker, "available", False))
+    else:
+        avail_dv = stage_dv_ms(ctx, total=True)
+        dv_scope = "total"
+        known_dv = avail_dv > 0.0
+
+    if known_dv and node_dv > avail_dv + 5.0:
         log.warning(
-            "Insufficient dV before ignition: node needs %.1f m/s, vessel has %.1f m/s total — clearing node.",
+            "Insufficient dV before ignition: node needs %.1f m/s, vessel has %.1f m/s (%s) — clearing node.",
             node_dv,
-            total_dv,
+            avail_dv,
+            dv_scope,
         )
         log.debug("%s", ctx.diagnostic_line("DV_SHORTFALL"))
         play_jingle("abort_warn")
         clear_nodes(ctx)
-        return BurnedOut(remaining_dv=node_dv, detail=f"need {node_dv:.0f} m/s, have {total_dv:.0f} m/s")
+        return BurnedOut(remaining_dv=node_dv, detail=f"need {node_dv:.0f} m/s, have {avail_dv:.0f} m/s")
 
     align_err = _check_thrust_control_alignment(ctx)
     if align_err is not None:

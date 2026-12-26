@@ -26,7 +26,7 @@ from .booster import (
     select_landing_engines,
     set_flaps,
 )
-from .connection import FlightContext, connect, stage_dv_ms
+from .connection import FlightContext, connect, reachable_stage_dv_ms, stage_dv_ms
 from .craft import Craft
 from .fleet import HELIOS2_AUTH, HELIOS2_PID, Helios2, Spaceplane
 from .landing import airless_liftoff_to_orbit, land_on_body, pick_flat_site, wait_until_settled
@@ -360,6 +360,7 @@ __all__ = [
     "plan_solar_return_phasing",
     "play_jingle",
     "publish_guidance_status",
+    "reachable_stage_dv_ms",
     "record_event",
     "record_sample",
     "reenter",

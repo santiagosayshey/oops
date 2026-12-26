@@ -498,6 +498,8 @@ def _simulate_stages(
         cp = by_uid[child_uid]
         if pp["is_fairing"] or cp["is_fairing"]:
             return True
+        if pp.get("docking_crossfeed") is False or cp.get("docking_crossfeed") is False:
+            return True
         if pp["is_engine_plate"] and child_uid == pp["decoupled_child"]:
             return True
         if cp["is_engine_plate"] and parent_uid == cp["decoupled_child"]:

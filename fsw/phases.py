@@ -7,6 +7,7 @@ import time
 from typing import Callable, Sequence
 
 from .bodies import body_spec
+from .connection import reachable_stage_dv_ms
 from .craft import Craft
 from .log import get_logger
 from .maneuver import clear_nodes
@@ -363,7 +364,7 @@ def deploy_stages(craft: Craft, stages: StageSpec | Sequence[StageSpec]) -> tupl
 
 
 def stage_dv_ms(craft: Craft, stage: StageSpec) -> float:
-    """Return vacuum delta-v (m/s) for `stage` via KER, or Tsiolkovsky fallback when KER reports 0."""
+    """Return vacuum delta-v (m/s) for `stage` via reachable fuel-flow graph, or KER/Tsiolkovsky fallback."""
     v = craft.vessel
     stage_engines = []
     if stage.engine_part is not None:
@@ -375,6 +376,11 @@ def stage_dv_ms(craft: Craft, stage: StageSpec) -> float:
                 if parent is None or parent.name != stage.engine_parent:
                     continue
             stage_engines.append(eng)
+
+    if stage_engines:
+        graph_dv = reachable_stage_dv_ms(v, engines=stage_engines)
+        if graph_dv is not None:
+            return graph_dv
 
     stage_nums = {int(eng.part.stage) for eng in stage_engines}
     stage_is_inactive = bool(stage_engines) and not any(bool(eng.active) for eng in stage_engines)
