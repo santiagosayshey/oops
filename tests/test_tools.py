@@ -1275,6 +1275,100 @@ class TestLint(unittest.TestCase):
         self.assertEqual(errs, [])
         self.assertTrue(any("4 helper functions" in w for w in warns), warns)
 
+    def test_private_helper_warning_rule(self) -> None:
+        bad_src = (
+            '"""Mission with custom private guard helper."""\n'
+            "from fsw import Mission\n\n"
+            "def _guard_probe(craft):\n"
+            '    craft.require_vessel(part_name="probeCoreOcto2_v2")\n\n'
+            'with Mission("Test") as mission:\n'
+            "    craft = mission.craft()\n"
+            "    _guard_probe(craft)\n"
+        )
+        errs_bad, warns_bad = self._lint_mission_source(bad_src)
+        self.assertEqual(errs_bad, [])
+        self.assertTrue(
+            any("top-level private helper '_guard_probe()'" in w for w in warns_bad),
+            warns_bad,
+        )
+
+        # Active folder mission without report.md is warned; adding report.md archives and skips it.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / "missions" / "demo_probe"
+            folder.mkdir(parents=True)
+            probe_py = folder / "probe.py"
+            probe_py.write_text(bad_src, encoding="utf-8")
+
+            errs_folder, warns_folder = lint.lint_file(
+                probe_py,
+                craft_methods=self.craft_methods,
+                mission_methods=self.mission_methods,
+                fsw_funcs=self.fsw_funcs,
+                fsw_mod_funcs=self.fsw_mod_funcs,
+                fleet_class_methods=self.fleet_class_methods,
+                krpc_enums=self.krpc_enums,
+                rel_path=Path("missions/demo_probe/probe.py"),
+            )
+            self.assertEqual(errs_folder, [])
+            self.assertTrue(
+                any("top-level private helper '_guard_probe()'" in w for w in warns_folder),
+                warns_folder,
+            )
+
+            (folder / "report.md").write_text("# Demo Debrief\n", encoding="utf-8")
+            errs_arch_folder, warns_arch_folder = lint.lint_file(
+                probe_py,
+                craft_methods=self.craft_methods,
+                mission_methods=self.mission_methods,
+                fsw_funcs=self.fsw_funcs,
+                fsw_mod_funcs=self.fsw_mod_funcs,
+                fleet_class_methods=self.fleet_class_methods,
+                krpc_enums=self.krpc_enums,
+                rel_path=Path("missions/demo_probe/probe.py"),
+            )
+            self.assertEqual(errs_arch_folder, [])
+            self.assertEqual(warns_arch_folder, [])
+
+        # Archived legacy mission is exempt.
+        errs_legacy, warns_legacy = self._lint_mission_source(
+            bad_src, rel_path=Path("missions/archive/legacy_probe.py")
+        )
+        self.assertEqual(errs_legacy, [])
+        self.assertEqual(warns_legacy, [])
+
+        # `# lint: ignore private-helper` suppresses the warning for genuine callbacks (inline & multiline).
+        ok_ignored_src = (
+            '"""Mission with explicitly ignored pure callback."""\n'
+            "from fsw import Mission\n\n"
+            "def _on_below_alt(craft):  # lint: ignore private-helper\n"
+            "    craft.do_science()\n\n"
+            "def _on_pe(\n"
+            "    craft,\n"
+            "):  # lint: ignore private-helper\n"
+            "    craft.do_science()\n\n"
+            'with Mission("Test") as mission:\n'
+            "    craft = mission.craft()\n"
+            "    _on_below_alt(craft)\n"
+            "    _on_pe(craft)\n"
+        )
+        errs_ign, warns_ign = self._lint_mission_source(ok_ignored_src)
+        self.assertEqual(errs_ign, [])
+        self.assertEqual(warns_ign, [])
+
+        # Clean mission without private helpers passes with 0 errors and 0 warnings.
+        clean_src = (
+            '"""Clean phase-first mission."""\n'
+            "from fsw import Mission\n\n"
+            'with Mission("Test") as mission:\n'
+            "    craft = mission.craft()\n"
+            '    if mission.step("orbit_check"):\n'
+            '        craft.log_status("ok")\n'
+        )
+        errs_clean, warns_clean = self._lint_mission_source(clean_src)
+        self.assertEqual(errs_clean, [])
+        self.assertEqual(warns_clean, [])
+
     def test_step_jargon_acronym_rule(self) -> None:
         bad_src = (
             '"""Jargon step names."""\n'

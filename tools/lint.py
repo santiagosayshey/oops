@@ -53,6 +53,7 @@ _FLEET_PART_IGNORE_MARKER = "lint: ignore fleet-part"
 _REENTRY_OVERRIDE_IGNORE_MARKER = "lint: ignore reentry-override"
 _CROSSFEED_IGNORE_MARKER = "lint: ignore docking-crossfeed"
 _PHASING_ORBIT_IGNORE_MARKER = "lint: ignore phasing-orbit"
+_PRIVATE_HELPER_IGNORE_MARKER = "lint: ignore private-helper"
 _PHASING_ORBIT_IGNORE_RE = re.compile(
     r"#[^\n]*" + re.escape(_PHASING_ORBIT_IGNORE_MARKER),
     re.IGNORECASE,
@@ -1688,6 +1689,28 @@ def lint_file(
                             f"{rel}:{node.lineno}: raw reentry override '{arg_name}' "
                             f"— use fsw.phases.deorbit/reenter with a StageSpec or add '# {_REENTRY_OVERRIDE_IGNORE_MARKER}'"
                         )
+
+        # 2i-ii. Warn on top-level private helper definitions `def _...(` in active missions
+        for top in tree.body:
+            if (
+                isinstance(top, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and top.name.startswith("_")
+                and not (top.name.startswith("__") and top.name.endswith("__"))
+            ):
+                header_start = top.decorator_list[0].lineno if top.decorator_list else top.lineno
+                if header_start > 1 and src_lines[header_start - 2].lstrip().startswith("#"):
+                    header_start -= 1
+                header_end = (
+                    top.body[0].lineno - 1
+                    if top.body
+                    else (getattr(top, "end_lineno", top.lineno) or top.lineno)
+                )
+                header_text = "\n".join(src_lines[header_start - 1 : max(header_end, top.lineno)])
+                if not _has_lint_ignore(header_text, _PRIVATE_HELPER_IGNORE_MARKER):
+                    warnings.append(
+                        f"{rel}:{top.lineno}: top-level private helper '{top.name}()' in mission script "
+                        f"— compose fsw/phases.py directly (or add '# {_PRIVATE_HELPER_IGNORE_MARKER}' for a pure callback)"
+                    )
 
         helper_defs = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
         if len(helper_defs) > MAX_MISSION_HELPERS:
