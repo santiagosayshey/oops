@@ -706,6 +706,8 @@ OLYMPUS_CRV6 = StageSpec(
     fallback_probe_part="probeStackSmall",
     engine_part="engine-rocket-pack-2",
     marker_parts=("command-mk4-1", "engine-rocket-pack-2"),
+    les_part="LaunchEscapeSystem",
+    les_alt_km=60.0,
     wet_mass_t=14.860,
     dry_mass_t=10.540,
     transfer=TransferCapable(min_disposal_reserve_dv_ms=0.0),

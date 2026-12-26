@@ -291,6 +291,8 @@ def is_solo(
         allowed_names = {st.name for st in allowed}
         allowed_identity = {p for st in allowed for p in st.identity_parts()}
         for st in allowed:
+            if st.engine_part:
+                allowed_identity.add(st.engine_part)
             if st.recoverable is not None and st.recoverable.leg_part:
                 allowed_identity.add(st.recoverable.leg_part)
         for ext in CANONICAL_STAGES:
