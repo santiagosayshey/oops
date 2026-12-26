@@ -700,6 +700,61 @@ OLYMPUS_MODULE = StageSpec(
     marker_parts=("probeStackLarge", "dockingPortLarge", "restock-docking-375-1"),
 )
 
+APHRODITE_1_ORBITER = StageSpec(
+    name="Aphrodite 1 Orbiter",
+    control_part="probeStackLarge",
+    engine_part="liquidEngine3.v2",
+    engine_parent="EnginePlate2",
+    interstage_decoupler="EnginePlate2",
+    decoupler_neighbor="Rockomax32.BW",
+    marker_parts=(
+        "RelayAntenna100",
+        "scansat-sar-paz-1",
+        "scansat-resources-mise-1",
+        "scansat-recon-worldview-3-1",
+    ),
+    deploy_parent_parts=("Rockomax32.BW",),
+    wet_mass_t=21.903,
+    dry_mass_t=5.903,
+    transfer=TransferCapable(min_disposal_reserve_dv_ms=0.0),
+    docking=DockingCapable(port_part="dockingPort2", shielded=False, has_rcs=False, allow_crossfeed=False),
+)
+APHRODITE_1_DEORBIT = StageSpec(
+    name="Aphrodite 1 Deorbit",
+    control_part="probeStackSmall",
+    engine_part="microEngine.v2",
+    marker_parts=("microEngine.v2", "externalTankToroid"),
+    wet_mass_t=0.397,
+    dry_mass_t=0.097,
+    disposable=DisposableCapable(default_pe_km=65.0, impact_pe_km=65.0),
+)
+APHRODITE_1_LANDER = StageSpec(
+    name="Aphrodite 1 Lander",
+    control_part="probeStackSmall",
+    interstage_decoupler="Decoupler.1",
+    decoupler_neighbor="HeatShield1",
+    marker_parts=("probeStackSmall", "HeatShield1", "ServiceBay.125.v2"),
+    wet_mass_t=0.780,
+    dry_mass_t=0.580,
+    reentry=ReentryCapable(
+        profile="capsule",
+        pe_km=65.0,
+        target_lon_deg=None,
+        heat_shield_part="HeatShield1",
+        chute_parts=("parachuteSingle",),
+        arm_chutes_alt_km=15.0,
+        warp_alt_km=115.0,
+        collect_science=False,
+        science_box_count=0,
+        retract_antennas=False,
+    ),
+)
+APHRODITE_1: tuple[StageSpec, StageSpec, StageSpec] = (
+    APHRODITE_1_ORBITER,
+    APHRODITE_1_DEORBIT,
+    APHRODITE_1_LANDER,
+)
+
 HELIOS_1 = StageSpec(
     name="Helios 1",
     control_part="mk2Cockpit.Standard",

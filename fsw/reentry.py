@@ -20,6 +20,7 @@ from .reentry_guidance import (
     retrograde_surface_attitude,
     select_chute_physics_warp,
     should_arm_main_chutes,
+    should_hold_1x_thermal_warp,
 )
 from .science import collect_all_science
 from . import warp
@@ -1506,10 +1507,11 @@ def reenter_and_land(
 
     body = ctx.vessel.orbit.body
     body_name = str(body.name)
+    spec = body_spec(body_name)
     atmo_km = float(body.atmosphere_depth) / 1000.0 if body.has_atmosphere else 0.0
     if atmo_km <= 0.0:
-        spec = body_spec(body_name)
         atmo_km = spec.atmo_depth_km if (spec is not None and spec.atmo_depth_km > 0.0) else _KSC_KERBIN_ATMO_KM
+    surface_pressure_atm = spec.surface_pressure_atm if spec is not None else 1.0
     rails_warp_floor_km = atmo_km + 2.0
     phys3_warp_floor_km = atmo_km * 0.68
 
@@ -1553,6 +1555,8 @@ def reenter_and_land(
                 propulsive_trim_max_dv_ms=max(0.0, float(propulsive_trim_max_dv_ms)),
                 chute_arm_alt_km=eff_arm_alt_km,
                 chute_arm_max_speed_ms=eff_arm_speed_ms,
+                atmo_depth_km=atmo_km,
+                surface_pressure_atm=surface_pressure_atm,
             )
         )
         log.info(
@@ -1678,11 +1682,18 @@ def reenter_and_land(
                 default=0.0,
             )
 
+            peak_skin = _peak_skin_temp_k(v) if sit not in ("landed", "splashed") else 0.0
+            thermal_hold_1x = should_hold_1x_thermal_warp(
+                alt_km=alt_km,
+                atmo_depth_km=atmo_km,
+                max_skin_temp_k=peak_skin,
+                surface_pressure_atm=surface_pressure_atm,
+            )
+
             # Closed-loop Trajectories reentry guidance (55 -> 6 km aero lift + airbrakes + 12 -> 8 km booster trim).
             if guidance is not None and not any_semi and not any_full and sit not in ("landed", "splashed"):
                 raw_mach = getattr(fl_body, "mach", None)
                 mach = float(raw_mach) if _is_finite_number(raw_mach) else (spd / 320.0)
-                peak_skin = _peak_skin_temp_k(v)
                 has_link = _has_control_link(v)
                 sig_strength = _read_signal_strength(v)
                 raw_crew = getattr(v, "crew_count", 0)
@@ -2018,10 +2029,12 @@ def reenter_and_land(
                     time_since_legs_s=(now - legs_deployed_at) if legs_deployed_at is not None else 999.0,
                     mains_pending=bool(has_drogues and main_chutes and not mains_armed),
                 )
-                if chute_pw > 0:
+                if chute_pw > 0 and peak_skin <= 900.0:
                     warp.hold(ctx, physics=chute_pw)
                 else:
                     warp.stop(ctx)
+            elif thermal_hold_1x:
+                warp.stop(ctx)
             elif last_cmd is not None and last_cmd.mode != "exo_coast":
                 if last_cmd.max_physics_warp > 0:
                     warp.hold(ctx, physics=last_cmd.max_physics_warp)

@@ -2812,5 +2812,323 @@ class TestVerifyContract(unittest.TestCase):
         mission_solo.wait_for_player.assert_called_once()
 
 
+class TestAphroditePromotedPhases(unittest.TestCase):
+    def test_capture_elliptical_skips_circularize_and_requires_ellipse_ap(self) -> None:
+        craft, _, ctx = _make_craft(
+            body_name="Eve",
+            pe_m=300_000.0,
+            ap_m=-500_000.0,
+            ecc=1.4,
+        )
+        with (
+            patch.object(craft, "change_apoapsis", return_value=Ok("ap")) as m_ap,
+            patch.object(craft, "circularize", return_value=Ok("circ")) as m_circ,
+        ):
+            phases.capture(
+                craft,
+                "Eve",
+                actor=specs.APHRODITE_1_ORBITER,
+                passive=(specs.APHRODITE_1_DEORBIT, specs.APHRODITE_1_LANDER),
+                alt_km=300.0,
+                ellipse_ap_km=30_000.0,
+                circularize=False,
+                warp_to_soi=False,
+                max_dv_ms=1000.0,
+            )
+        m_ap.assert_called_once_with(30_000.0, at="periapsis", max_dv_ms=1000.0)
+        m_circ.assert_not_called()
+
+        with self.assertRaises(MissionAbort):
+            phases.capture(
+                craft,
+                "Eve",
+                actor=specs.APHRODITE_1_ORBITER,
+                circularize=False,
+                warp_to_soi=False,
+            )
+
+    def test_flyby_match_plane_runs_before_moon_transfer(self) -> None:
+        craft, _, ctx = _make_craft(body_name="Eve")
+        order: list[str] = []
+
+        def _mp(body: str, **kw):
+            order.append(f"plane:{body}:{kw.get('at')}")
+            return Ok("plane")
+
+        def _xfer(body: str, **kw):
+            order.append(f"xfer:{body}")
+            ctx.vessel.orbit.next_orbit = SimpleNamespace(body=SimpleNamespace(name="Gilly"))
+            return Ok("xfer")
+
+        def _cc(pe_km: float, **kw):
+            order.append(f"cc:{pe_km}")
+            return Ok("cc")
+
+        with (
+            patch.object(craft, "match_planes", side_effect=_mp) as m_mp,
+            patch.object(craft, "transfer_to", side_effect=_xfer) as m_xf,
+            patch.object(craft, "course_correction", side_effect=_cc) as m_cc,
+        ):
+            phases.flyby(
+                craft,
+                "Gilly",
+                actor=specs.APHRODITE_1_ORBITER,
+                passive=(specs.APHRODITE_1_DEORBIT, specs.APHRODITE_1_LANDER),
+                pe_km=90.0,
+                match_plane=True,
+                max_dv_ms=800.0,
+            )
+
+        self.assertEqual(order, ["plane:Gilly:rel_highest_ad", "xfer:Gilly", "cc:90.0"])
+        m_mp.assert_called_once_with("Gilly", at="rel_highest_ad", min_rel_inc_deg=0.5, max_dv_ms=800.0, max_wait_s=None)
+        m_xf.assert_called_once()
+        m_cc.assert_called_once()
+
+    def test_depart_moon_escapes_to_parent_and_is_idempotent(self) -> None:
+        from fsw import depart_moon as top_depart_moon
+
+        self.assertIs(top_depart_moon, phases.depart_moon)
+
+        craft, _, ctx = _make_craft(body_name="Gilly", pe_m=90_000.0, ap_m=90_000.0, ecc=0.01)
+        order: list[str] = []
+
+        def _daylight(**_kw) -> bool:
+            order.append("daylight")
+            return True
+
+        def _ap(alt_km: float, **kw):
+            order.append(f"ap:{alt_km}:{kw.get('at')}")
+            return Ok("esc")
+
+        def _warp(body: str) -> None:
+            order.append(f"warp:{body}")
+            ctx.vessel.orbit.body.name = body
+
+        with (
+            patch.object(craft, "warp_to_daylight", side_effect=_daylight),
+            patch.object(craft, "change_apoapsis", side_effect=_ap),
+            patch.object(craft, "warp_to_soi", side_effect=_warp),
+        ):
+            phases.depart_moon(
+                craft,
+                "Gilly",
+                actor=specs.APHRODITE_1_ORBITER,
+                escape_ap_km=500.0,
+                daylight=True,
+                max_dv_ms=120.0,
+            )
+        self.assertEqual(order, ["daylight", "ap:500.0:x_from_now", "warp:Eve"])
+
+        # Idempotent when already in Eve SOI (no burns or warps).
+        with (
+            patch.object(craft, "change_apoapsis") as m_ap2,
+            patch.object(craft, "warp_to_soi") as m_w2,
+        ):
+            phases.depart_moon(craft, "Gilly", actor=specs.APHRODITE_1_ORBITER)
+        m_ap2.assert_not_called()
+        m_w2.assert_not_called()
+
+        # Wrong SOI aborts cleanly.
+        craft_bad, _, _ = _make_craft(body_name="Kerbin")
+        with self.assertRaises(MissionAbort):
+            phases.depart_moon(craft_bad, "Gilly", actor=specs.APHRODITE_1_ORBITER)
+
+    def test_shape_orbit_uses_is_near_apoapsis_and_shapes_polar_eve_orbit(self) -> None:
+        from fsw import shape_orbit as top_shape_orbit
+
+        self.assertIs(top_shape_orbit, phases.shape_orbit)
+
+        # 1. Regression for apoapsis-proximity bug: low altitude after Pe (time_to_apoapsis > 0.6 * period)
+        #    MUST burn at "apoapsis", NEVER "x_from_now"!
+        craft_low, _, ctx_low = _make_craft(
+            body_name="Eve",
+            pe_m=14_000_000.0,
+            ap_m=31_500_000.0,
+            inc_deg=12.0,
+        )
+        ctx_low.vessel.orbit.period = 100_000.0
+        ctx_low.vessel.orbit.time_to_apoapsis = 80_000.0  # > 0.6 * period, yet low altitude (far from Ap!)
+        fl_low = SimpleNamespace(mean_altitude=15_000_000.0)
+        ctx_low.vessel.flight.return_value = fl_low
+
+        calls_low: list[tuple] = []
+
+        def _pe_low(alt_km: float, *, at="apoapsis", lead_time=30.0, max_dv_ms=None, **_kw):
+            calls_low.append(("pe", alt_km, at, max_dv_ms))
+            ctx_low.vessel.orbit.periapsis_altitude = alt_km * 1000.0
+            # Burn executed at Ap -> now near 31,500 km Ap for subsequent inclination flip!
+            fl_low.mean_altitude = 31_000_000.0
+            return Ok("pe")
+
+        def _inc_low(inc_deg: float, *, at="eq_highest_ad", lead_time=30.0, max_dv_ms=None, **_kw):
+            calls_low.append(("inc", inc_deg, at, max_dv_ms))
+            ctx_low.vessel.orbit.inclination = math.radians(inc_deg)
+            return Ok("inc")
+
+        def _circ_low(*, at="periapsis", max_dv_ms=None, **_kw):
+            calls_low.append(("circ", at, max_dv_ms))
+            ctx_low.vessel.orbit.apoapsis_altitude = 370_000.0
+            return Ok("circ")
+
+        with (
+            patch.object(craft_low, "change_periapsis", side_effect=_pe_low),
+            patch.object(craft_low, "change_inclination", side_effect=_inc_low),
+            patch.object(craft_low, "circularize", side_effect=_circ_low),
+        ):
+            phases.shape_orbit(
+                craft_low,
+                "Eve",
+                actor=specs.APHRODITE_1_ORBITER,
+                pe_km=370.0,
+                inc_deg=88.0,
+                max_pe_dv_ms=500.0,
+                max_inc_dv_ms=450.0,
+                max_ap_dv_ms=1450.0,
+            )
+
+        # First Pe drop chose "apoapsis" (NOT "x_from_now"), then inc flip burned immediately at Ap ("x_from_now"), then circularized at Pe.
+        self.assertEqual(
+            calls_low,
+            [
+                ("pe", 370.0, "apoapsis", 500.0),
+                ("inc", 88.0, "x_from_now", 450.0),
+                ("circ", "periapsis", 1450.0),
+            ],
+        )
+
+        # 2. Non-circular target (ap_km != pe_km) when already near Ap uses "x_from_now" then change_apoapsis at Pe.
+        craft_ell, _, ctx_ell = _make_craft(
+            body_name="Eve",
+            pe_m=14_000_000.0,
+            ap_m=31_500_000.0,
+            inc_deg=88.0,
+        )
+        ctx_ell.vessel.flight.return_value = SimpleNamespace(mean_altitude=30_500_000.0)
+        ell_calls: list[tuple] = []
+
+        def _pe_ell(alt_km: float, *, at="apoapsis", **_kw):
+            ell_calls.append(("pe", alt_km, at))
+            ctx_ell.vessel.orbit.periapsis_altitude = alt_km * 1000.0
+            return Ok("pe")
+
+        def _ap_ell(alt_km: float, *, at="periapsis", **_kw):
+            ell_calls.append(("ap", alt_km, at))
+            ctx_ell.vessel.orbit.apoapsis_altitude = alt_km * 1000.0
+            return Ok("ap")
+
+        with (
+            patch.object(craft_ell, "change_periapsis", side_effect=_pe_ell),
+            patch.object(craft_ell, "change_apoapsis", side_effect=_ap_ell),
+        ):
+            phases.shape_orbit(
+                craft_ell,
+                "Eve",
+                actor=specs.APHRODITE_1_ORBITER,
+                pe_km=370.0,
+                ap_km=1200.0,
+                inc_deg=88.0,
+            )
+        self.assertEqual(ell_calls, [("pe", 370.0, "x_from_now"), ("ap", 1200.0, "periapsis")])
+
+    def test_non_kerbin_deorbit_and_reenter_separate_before_warp(self) -> None:
+        probe_parts = [
+            _make_part("probeStackSmall"),
+            _make_part("HeatShield1"),
+            _make_part("ServiceBay.125.v2"),
+            _make_part("Decoupler.1"),
+            _make_part("microEngine.v2"),
+            _make_part("externalTankToroid"),
+        ]
+        deorbit_eng = _make_engine("microEngine.v2", active=False)
+        craft, _, ctx = _make_craft(
+            body_name="Eve",
+            pe_m=370_000.0,
+            ap_m=370_000.0,
+            parts=probe_parts,
+            engines=[deorbit_eng],
+        )
+
+        # 1. Non-Kerbin phases.deorbit runs change_periapsis(65.0), NOT deorbit_to_ksc.
+        def _drop_eve_pe(alt_km: float, **_kw):
+            ctx.vessel.orbit.periapsis_altitude = alt_km * 1000.0
+            return Ok("deorbited")
+
+        with (
+            patch.object(craft, "change_periapsis", side_effect=_drop_eve_pe) as m_pe,
+            patch.object(craft, "deorbit_to_ksc") as m_ksc,
+        ):
+            phases.deorbit(
+                craft,
+                "Eve",
+                actor=specs.APHRODITE_1_DEORBIT,
+                capsule=specs.APHRODITE_1_LANDER,
+                forbid=(specs.APHRODITE_1_ORBITER,),
+                max_dv_ms=300.0,
+            )
+        m_pe.assert_called_once_with(65.0, at="x_from_now", lead_time=45.0, max_dv_ms=300.0)
+        m_ksc.assert_not_called()
+        self.assertTrue(deorbit_eng.active)
+
+        # Rejects Eve deorbit when still attached to Aphrodite 1 Orbiter.
+        craft_docked, _, _ = _make_craft(
+            body_name="Eve",
+            pe_m=370_000.0,
+            parts=[*probe_parts, _make_part("RelayAntenna100")],
+            engines=[deorbit_eng],
+        )
+        with self.assertRaises(MissionAbort):
+            phases.deorbit(
+                craft_docked,
+                "Eve",
+                actor=specs.APHRODITE_1_DEORBIT,
+                capsule=specs.APHRODITE_1_LANDER,
+                forbid=(specs.APHRODITE_1_ORBITER,),
+            )
+
+        # 2. phases.reenter(..., separate_before_warp=True) closes bays, locks SAS, pre-arms chute,
+        #    decouples deorbit stage, re-locks SAS, and THEN warps to 115 km!
+        order: list[str] = []
+        with (
+            patch.object(craft, "stow_payload", side_effect=lambda **kw: order.append(f"stow:{kw['close_bays']}")),
+            patch.object(craft, "set_control_from", side_effect=lambda n: (order.append(f"ctrl:{n}"), True)[1]),
+            patch.object(craft, "lock_sas_retrograde", side_effect=lambda **kw: order.append(f"sas:{kw['settle_s']}")),
+            patch.object(craft, "arm_parachutes", side_effect=lambda **kw: (order.append(f"arm:{kw['part_name']}"), 1)[1]),
+            patch.object(craft, "decouple_part", side_effect=lambda n, **kw: (order.append(f"dec:{n}"), True)[1]),
+            patch.object(craft, "warp_to_altitude", side_effect=lambda km, **kw: order.append(f"warp:{km}")),
+            patch.object(craft, "reenter_and_land", return_value=Ok("landed")) as m_land,
+        ):
+            phases.reenter(
+                craft,
+                "Eve",
+                actor=specs.APHRODITE_1_LANDER,
+                drop=specs.APHRODITE_1_DEORBIT,
+                forbid=(specs.APHRODITE_1_ORBITER,),
+                separate_before_warp=True,
+            )
+
+        self.assertEqual(
+            order,
+            [
+                "stow:True",
+                "ctrl:probeStackSmall",
+                "sas:4.0",
+                "arm:parachuteSingle",
+                "dec:Decoupler.1",
+                "sas:2.0",
+                "warp:115.0",
+            ],
+        )
+        self.assertFalse(deorbit_eng.active)
+        m_land.assert_called_once_with(
+            collect_science=False,
+            arm_chutes_alt_km=15.0,
+            target_lat=-0.05,
+            target_lon=None,
+            airbrake_part=None,
+            propulsive_trim_max_dv_ms=0.0,
+            lift_sign=-1.0,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

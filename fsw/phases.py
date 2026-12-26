@@ -1117,6 +1117,7 @@ def flyby(
     passive: StageSpec | Sequence[StageSpec] = (),
     pe_km: float | None = None,
     align_polar: bool = False,
+    match_plane: bool = False,
     max_dv_ms: float | None = None,
     max_wait_s: float | None = None,
 ) -> None:
@@ -1141,6 +1142,17 @@ def flyby(
     arm_stage(craft, actor, passive=passive, disable_crossfeed=True)
 
     if tgt_spec.parent == cur_spec.name:
+        if match_plane:
+            craft.require(
+                craft.match_planes(
+                    tgt_spec.name,
+                    at="rel_highest_ad",
+                    min_rel_inc_deg=0.5,
+                    max_dv_ms=max_dv_ms,
+                    max_wait_s=max_wait_s,
+                ),
+                f"{actor.name} plane match with {tgt_spec.name}",
+            )
         outcome = craft.transfer_to(tgt_spec.name, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
     elif tgt_spec.name == "Sun" and cur_spec.parent == "Sun":
         dive_pe = float(pe_km) if pe_km is not None else tgt_spec.default_orbit_km
@@ -1270,14 +1282,17 @@ def capture(
     alt_km: float | None = None,
     inc_deg: float | None = None,
     ellipse_ap_km: float | None = None,
+    circularize: bool = True,
     max_dv_ms: float | None = None,
     warp_to_soi: bool = True,
 ) -> None:
-    """Warp into `body` SOI, optionally trim Pe and adjust inclination economically, and circularize."""
+    """Warp into `body` SOI, optionally trim Pe and adjust inclination economically, and capture (elliptical or circular)."""
     bspec = body_spec(body)
     if bspec is None:
         craft.abort(f"Unknown body '{body}' for capture.")
     assert bspec is not None
+    if not circularize and ellipse_ap_km is None:
+        craft.abort("capture(circularize=False) requires ellipse_ap_km= to define the capture ellipse.")
 
     target_alt_km = float(alt_km) if alt_km is not None else bspec.default_orbit_km
     arm_stage(craft, actor, passive=passive, disable_crossfeed=True)
@@ -1397,10 +1412,11 @@ def capture(
                     craft.change_inclination(float(inc_deg), at="eq_highest_ad", max_dv_ms=max_dv_ms),
                     f"{actor.name} plane change to {inc_deg:.1f} deg ({bspec.name})",
                 )
-        craft.require(
-            craft.circularize(at="periapsis", max_dv_ms=max_dv_ms),
-            f"{actor.name} circularize at {bspec.name} periapsis",
-        )
+        if circularize:
+            craft.require(
+                craft.circularize(at="periapsis", max_dv_ms=max_dv_ms),
+                f"{actor.name} circularize at {bspec.name} periapsis",
+            )
         return
 
     craft.require(
@@ -1791,10 +1807,12 @@ def deorbit(
     actor: StageSpec,
     capsule: StageSpec | None = None,
     forbid: StageSpec | Sequence[StageSpec] = (),
+    pe_km: float | None = None,
     sm_sep_bias_deg: float | None = None,
     daylight: bool = True,
+    max_dv_ms: float | None = None,
 ) -> None:
-    """Verify solo configuration and execute a calibrated capsule, spaceplane, or recoverable booster deorbit burn."""
+    """Verify solo configuration and execute a Kerbin KSC-targeted or non-Kerbin atmospheric deorbit burn."""
     bspec = body_spec(body)
     if bspec is None or not bspec.has_atmosphere:
         craft.abort(f"Body '{body}' has no atmosphere for deorbit.")
@@ -1810,9 +1828,48 @@ def deorbit(
     if not is_solo(craft, allowed, forbid=forbid):
         craft.abort(f"Cannot deorbit {reentry_stage.name}: vessel is not solo (undock or separate external stages first).")
 
-    pe_km = float(craft.vessel.orbit.periapsis_altitude) / 1000.0
-    if pe_km <= bspec.atmo_depth_km:
-        craft.abort(f"Periapsis {pe_km:.1f} km <= {bspec.atmo_depth_km:.0f} km; vessel is already suborbital.")
+    if not craft.mission.dry_run and craft.body_name.lower() != bspec.name.lower():
+        craft.abort(f"Expected {bspec.name} SOI for deorbit, currently in {craft.body_name}.")
+
+    cur_pe_km = float(craft.vessel.orbit.periapsis_altitude) / 1000.0
+    if cur_pe_km <= bspec.atmo_depth_km:
+        craft.abort(f"Periapsis {cur_pe_km:.1f} km <= {bspec.atmo_depth_km:.0f} km; vessel is already suborbital.")
+
+    if bspec.name != "Kerbin":
+        target_pe_km = (
+            float(pe_km)
+            if pe_km is not None
+            else (
+                float(reentry_spec.pe_km)
+                if reentry_spec is not None
+                else (
+                    float(rec_spec.pe_km)
+                    if rec_spec is not None
+                    else (
+                        float(bspec.reentry_pe_km)
+                        if bspec.reentry_pe_km is not None
+                        else round(0.7 * bspec.atmo_depth_km, 1)
+                    )
+                )
+            )
+        )
+        arm_stage(craft, actor, disable_crossfeed=True)
+        craft.wait_for_comms()
+        craft.require(
+            craft.change_periapsis(
+                target_pe_km,
+                at="x_from_now",
+                lead_time=45.0,
+                max_dv_ms=max_dv_ms,
+            ),
+            f"{actor.name} {bspec.name} deorbit burn to {target_pe_km:.0f} km Pe",
+        )
+        post_pe_km = float(craft.vessel.orbit.periapsis_altitude) / 1000.0
+        if not craft.mission.dry_run and post_pe_km >= bspec.atmo_depth_km:
+            craft.abort(
+                f"Post-deorbit periapsis {post_pe_km:.1f} km >= {bspec.atmo_depth_km:.0f} km; refusing to proceed to reentry."
+            )
+        return
 
     if rec_spec is not None:
         arm_stage(craft, actor, disable_crossfeed=True, rcs=True)
@@ -1898,6 +1955,7 @@ def reenter(
     drop: StageSpec | None = None,
     forbid: StageSpec | Sequence[StageSpec] = (),
     runway_end: str = "auto",
+    separate_before_warp: bool = False,
 ) -> None:
     """Fly spaceplane autoland, capsule SM-sep splashdown, or recoverable booster parachute & leg landing."""
     bspec = body_spec(body)
@@ -1977,33 +2035,32 @@ def reenter(
         )
 
     warp_km = reentry_spec.warp_alt_km if reentry_spec.warp_alt_km > 0.0 else (bspec.entry_warp_km or (bspec.atmo_depth_km + 25.0))
-    craft.warp_to_altitude(warp_km, falling=True)
-    craft.stow_payload(retract_panels=True, retract_antennas=reentry_spec.retract_antennas, close_bays=True)
-    craft.lock_sas_retrograde(settle_s=4.0, retract_antennas=reentry_spec.retract_antennas)
 
-    # Rule 4: lock retained capsule control point BEFORE decoupling the Service Module.
-    _set_stage_control(craft, actor)
-    # Pre-arm declared capsule chutes while orbital comms are live. On crewed mixed drogue+main
-    # capsules with full local control, pre-arm ALL live drogues (ignoring chute_parts filter) so
-    # reenter_and_land() staggers main chute arming after drogue deceleration; uncrewed probes
-    # always pre-arm all declared chutes before plasma/CommNet blackout.
-    live_chutes = list(getattr(getattr(craft.vessel, "parts", None), "parachutes", ()) or ())
-    roles_present = {classify_parachute_role(c) for c in live_chutes}
-    raw_crew = getattr(craft.vessel, "crew_count", 0)
-    crew_n = int(raw_crew) if isinstance(raw_crew, (int, float)) and not isinstance(raw_crew, bool) else 0
-    ctrl_state = getattr(getattr(craft.vessel, "control", None), "state", None)
-    has_crewed_full_control = crew_n > 0 and getattr(ctrl_state, "name", None) == "full"
-    stagger_prearm = (
-        "drogue" in roles_present
-        and "main" in roles_present
-        and has_crewed_full_control
-    )
-    if stagger_prearm:
-        craft.arm_parachutes(role="drogue")
-    else:
-        for chute_part in reentry_spec.chute_parts:
-            craft.arm_parachutes(part_name=chute_part)
-    if drop is not None:
+    def _prearm_chutes() -> None:
+        # Pre-arm declared capsule chutes while orbital comms are live. On crewed mixed drogue+main
+        # capsules with full local control, pre-arm ALL live drogues (ignoring chute_parts filter) so
+        # reenter_and_land() staggers main chute arming after drogue deceleration; uncrewed probes
+        # always pre-arm all declared chutes before plasma/CommNet blackout.
+        live_chutes = list(getattr(getattr(craft.vessel, "parts", None), "parachutes", ()) or ())
+        roles_present = {classify_parachute_role(c) for c in live_chutes}
+        raw_crew = getattr(craft.vessel, "crew_count", 0)
+        crew_n = int(raw_crew) if isinstance(raw_crew, (int, float)) and not isinstance(raw_crew, bool) else 0
+        ctrl_state = getattr(getattr(craft.vessel, "control", None), "state", None)
+        has_crewed_full_control = crew_n > 0 and getattr(ctrl_state, "name", None) == "full"
+        stagger_prearm = (
+            "drogue" in roles_present
+            and "main" in roles_present
+            and has_crewed_full_control
+        )
+        if stagger_prearm:
+            craft.arm_parachutes(role="drogue")
+        else:
+            for chute_part in reentry_spec.chute_parts:
+                craft.arm_parachutes(part_name=chute_part)
+
+    def _decouple_drop() -> bool:
+        if drop is None:
+            return False
         dec_part = actor.interstage_decoupler or drop.interstage_decoupler
         dec_nb = actor.decoupler_neighbor if actor.interstage_decoupler else drop.decoupler_neighbor
         if dec_part is not None and (is_stage_attached(craft, drop) or _has_part(craft.vessel, dec_part)):
@@ -2013,6 +2070,28 @@ def reenter(
                 neighbor_name=dec_nb,
                 settle_s=1.5,
             )
+            return True
+        return False
+
+    if separate_before_warp:
+        # Close bays, lock SAS Retrograde, pre-arm chutes, and jettison `drop` while orbital comms are guaranteed live.
+        craft.stow_payload(retract_panels=True, retract_antennas=reentry_spec.retract_antennas, close_bays=True)
+        if drop is not None:
+            safe_stages(craft, drop)
+        _set_stage_control(craft, actor)
+        craft.lock_sas_retrograde(settle_s=4.0, retract_antennas=reentry_spec.retract_antennas)
+        _prearm_chutes()
+        if _decouple_drop():
+            craft.lock_sas_retrograde(settle_s=2.0, retract_antennas=reentry_spec.retract_antennas)
+        craft.warp_to_altitude(warp_km, falling=True)
+    else:
+        craft.warp_to_altitude(warp_km, falling=True)
+        craft.stow_payload(retract_panels=True, retract_antennas=reentry_spec.retract_antennas, close_bays=True)
+        craft.lock_sas_retrograde(settle_s=4.0, retract_antennas=reentry_spec.retract_antennas)
+        # Rule 4: lock retained capsule control point BEFORE decoupling the Service Module.
+        _set_stage_control(craft, actor)
+        _prearm_chutes()
+        _decouple_drop()
 
     craft.require(
         craft.reenter_and_land(
@@ -2214,3 +2293,176 @@ def match_orbit(
             craft.change_periapsis(float(pe_km), at="apoapsis", max_dv_ms=max_shape_dv_ms),
             f"{actor.name} periapsis trim to {pe_km:.0f} km",
         )
+
+
+def depart_moon(
+    craft: Craft,
+    moon: str,
+    *,
+    actor: StageSpec,
+    passive: StageSpec | Sequence[StageSpec] = (),
+    escape_ap_km: float | None = None,
+    lead_time_s: float = 60.0,
+    daylight: bool = False,
+    max_dv_ms: float | None = None,
+    max_wait_s: float | None = None,
+) -> None:
+    """Escape `moon` orbit back into its parent body's SOI (idempotent if already in parent SOI)."""
+    if actor.transfer is None:
+        craft.abort(f"Stage '{actor.name}' is not TransferCapable for moon departure from '{moon}'.")
+
+    moon_spec = body_spec(moon)
+    if moon_spec is None or moon_spec.parent is None:
+        craft.abort(f"Unknown moon '{moon}' (or body has no parent SOI) for depart_moon.")
+    assert moon_spec is not None and moon_spec.parent is not None
+    parent_name = moon_spec.parent
+
+    arm_stage(craft, actor, passive=passive, disable_crossfeed=True)
+    if craft.body_name.lower() == parent_name.lower():
+        log.info("Already in %s SOI — skipping %s departure.", parent_name, moon_spec.name)
+        return
+    if not craft.mission.dry_run and craft.body_name.lower() != moon_spec.name.lower():
+        craft.abort(
+            f"Expected {moon_spec.name} or {parent_name} SOI for moon departure, currently in {craft.body_name}."
+        )
+
+    orb = craft.vessel.orbit
+    nxt = getattr(orb, "next_orbit", None)
+    nxt_body = getattr(getattr(nxt, "body", None), "name", None)
+    already_escaping = (
+        float(orb.eccentricity) >= 1.0
+        or (nxt_body is not None and nxt_body.lower() == parent_name.lower())
+    )
+    if not already_escaping:
+        if daylight:
+            craft.warp_to_daylight(min_daylight_s=max(300.0, float(lead_time_s) + 180.0))
+        if escape_ap_km is not None:
+            esc_km = float(escape_ap_km)
+        else:
+            body_obj = getattr(orb, "body", None)
+            soi_m = _finite_positive(getattr(body_obj, "sphere_of_influence", None))
+            rad_m = _finite_positive(getattr(body_obj, "equatorial_radius", None)) or moon_spec.radius_m
+            esc_km = ((soi_m - rad_m) / 1000.0) * 2.0 if soi_m > rad_m else max(500.0, moon_spec.default_orbit_km * 10.0)
+        craft.require(
+            craft.change_apoapsis(
+                esc_km,
+                at="x_from_now",
+                lead_time=float(lead_time_s),
+                max_dv_ms=max_dv_ms,
+                max_wait_s=max_wait_s,
+            ),
+            f"{actor.name} escape {moon_spec.name} into {parent_name} SOI",
+        )
+
+    craft.warp_to_soi(parent_name)
+    if not craft.mission.dry_run and craft.body_name.lower() != parent_name.lower():
+        craft.abort(f"Expected {parent_name} SOI after {moon_spec.name} departure, currently in {craft.body_name}.")
+
+
+def shape_orbit(
+    craft: Craft,
+    body: str,
+    *,
+    actor: StageSpec,
+    passive: StageSpec | Sequence[StageSpec] = (),
+    pe_km: float,
+    ap_km: float | None = None,
+    inc_deg: float | None = None,
+    pe_tol_km: float | None = None,
+    ap_tol_km: float | None = None,
+    inc_tol_deg: float = 2.0,
+    lead_time_s: float = 120.0,
+    max_pe_dv_ms: float | None = None,
+    max_inc_dv_ms: float | None = None,
+    max_ap_dv_ms: float | None = None,
+    max_dv_ms: float | None = None,
+) -> None:
+    """Shape an orbit around `body`: set Pe at Ap via `_is_near_apoapsis`, optional inc flip at high Ap, then circularize/set Ap."""
+    if actor.transfer is None:
+        craft.abort(f"Stage '{actor.name}' is not TransferCapable for orbit shaping at '{body}'.")
+
+    bspec = body_spec(body)
+    if bspec is None:
+        craft.abort(f"Unknown body '{body}' for shape_orbit.")
+    assert bspec is not None
+
+    target_pe_km = float(pe_km)
+    target_ap_km = float(ap_km) if ap_km is not None else target_pe_km
+    if target_pe_km > target_ap_km:
+        craft.abort(f"shape_orbit target pe_km ({target_pe_km:.1f}) exceeds ap_km ({target_ap_km:.1f}).")
+
+    if not craft.mission.dry_run and craft.body_name.lower() != bspec.name.lower():
+        craft.abort(f"Expected {bspec.name} SOI for orbit shaping, currently in {craft.body_name}.")
+
+    arm_stage(craft, actor, passive=passive, disable_crossfeed=True)
+
+    eff_pe_tol = float(pe_tol_km) if pe_tol_km is not None else max(15.0, 0.1 * target_pe_km)
+    eff_ap_tol = float(ap_tol_km) if ap_tol_km is not None else max(15.0, 0.1 * target_ap_km)
+    pe_dv_cap = max_pe_dv_ms if max_pe_dv_ms is not None else max_dv_ms
+    inc_dv_cap = max_inc_dv_ms if max_inc_dv_ms is not None else max_dv_ms
+    ap_dv_cap = max_ap_dv_ms if max_ap_dv_ms is not None else max_dv_ms
+
+    # If raising from a lower orbit whose current Ap sits below target Pe, raise Ap first so OpPeriapsis succeeds.
+    orb = craft.vessel.orbit
+    if (float(orb.apoapsis_altitude) / 1000.0) < target_pe_km - eff_pe_tol:
+        craft.require(
+            craft.change_apoapsis(target_ap_km, at="periapsis", max_dv_ms=ap_dv_cap),
+            f"{actor.name} raise {bspec.name} apoapsis to {target_ap_km:.0f} km",
+        )
+
+    # 1. Set periapsis at high apoapsis (before any inclination flip so the plane change burns at low Ap speed).
+    orb = craft.vessel.orbit
+    if abs((float(orb.periapsis_altitude) / 1000.0) - target_pe_km) > eff_pe_tol:
+        pe_at = "x_from_now" if _is_near_apoapsis(craft) else "apoapsis"
+        craft.require(
+            craft.change_periapsis(
+                target_pe_km,
+                at=pe_at,
+                lead_time=float(lead_time_s),
+                max_dv_ms=pe_dv_cap,
+            ),
+            f"{actor.name} set {bspec.name} periapsis to {target_pe_km:.0f} km",
+        )
+
+    # 2. Optional inclination flip at high apoapsis.
+    if inc_deg is not None:
+        orb = craft.vessel.orbit
+        if abs(math.degrees(float(orb.inclination)) - float(inc_deg)) > float(inc_tol_deg):
+            flip_at = "x_from_now" if _is_near_apoapsis(craft) else "apoapsis"
+            craft.require(
+                craft.change_inclination(
+                    float(inc_deg),
+                    at=flip_at,
+                    lead_time=float(lead_time_s),
+                    max_dv_ms=inc_dv_cap,
+                ),
+                f"{actor.name} flip {bspec.name} orbit to {inc_deg:.1f} deg",
+            )
+
+    # 3. Trim periapsis if the plane change drifted it outside tolerance.
+    orb = craft.vessel.orbit
+    if abs((float(orb.periapsis_altitude) / 1000.0) - target_pe_km) > eff_pe_tol:
+        trim_at = "x_from_now" if _is_near_apoapsis(craft) else "apoapsis"
+        craft.require(
+            craft.change_periapsis(
+                target_pe_km,
+                at=trim_at,
+                lead_time=float(lead_time_s),
+                max_dv_ms=pe_dv_cap,
+            ),
+            f"{actor.name} trim {bspec.name} periapsis to {target_pe_km:.0f} km",
+        )
+
+    # 4. Circularize at periapsis or shape apoapsis to target_ap_km.
+    orb = craft.vessel.orbit
+    if abs((float(orb.apoapsis_altitude) / 1000.0) - target_ap_km) > eff_ap_tol:
+        if abs(target_ap_km - target_pe_km) <= 1.0:
+            craft.require(
+                craft.circularize(at="periapsis", max_dv_ms=ap_dv_cap),
+                f"{actor.name} circularize {bspec.name} orbit at {target_pe_km:.0f} km",
+            )
+        else:
+            craft.require(
+                craft.change_apoapsis(target_ap_km, at="periapsis", max_dv_ms=ap_dv_cap),
+                f"{actor.name} set {bspec.name} apoapsis to {target_ap_km:.0f} km",
+            )

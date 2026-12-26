@@ -42,6 +42,11 @@ class ReentryGuidanceConfig:
     propulsive_trim_horizon_s: float = 1.0
     chute_arm_alt_km: float = 4.8
     chute_arm_max_speed_ms: float = 250.0
+    max_warp_skin_temp_k: float = 900.0
+    atmo_depth_km: float = 70.0
+    surface_pressure_atm: float = 1.0
+    dense_atmo_pressure_atm: float = 1.5
+    dense_atmo_warp_alt_frac: float = 0.85
 
 
 @dataclass(frozen=True)
@@ -299,6 +304,26 @@ def should_arm_main_chutes(
     return float(radar_m) <= float(fallback_radar_m) and float(speed_ms) < eff_fallback_speed
 
 
+def should_hold_1x_thermal_warp(
+    *,
+    alt_km: float,
+    atmo_depth_km: float,
+    max_skin_temp_k: float,
+    surface_pressure_atm: float = 1.0,
+    max_warp_skin_temp_k: float = 900.0,
+    dense_atmo_pressure_atm: float = 1.5,
+    dense_atmo_alt_frac: float = 0.85,
+) -> bool:
+    """Return True when reentry physics warp must drop to 1x for heating (> 900 K) or dense-atmo entry."""
+    if float(max_skin_temp_k) > float(max_warp_skin_temp_k):
+        return True
+    return (
+        float(surface_pressure_atm) > float(dense_atmo_pressure_atm)
+        and float(atmo_depth_km) > 0.0
+        and float(alt_km) < float(dense_atmo_alt_frac) * float(atmo_depth_km)
+    )
+
+
 def select_chute_physics_warp(
     *,
     any_semi: bool,
@@ -462,6 +487,15 @@ class ReentryGuidanceController:
         shutdown_now = False
 
         # 1. Exo-atmospheric coast above aero guidance ceiling (> 55 km).
+        thermal_hold_1x = should_hold_1x_thermal_warp(
+            alt_km=alt_km,
+            atmo_depth_km=cfg.atmo_depth_km,
+            max_skin_temp_k=telem.max_skin_temp_k,
+            surface_pressure_atm=cfg.surface_pressure_atm,
+            max_warp_skin_temp_k=cfg.max_warp_skin_temp_k,
+            dense_atmo_pressure_atm=cfg.dense_atmo_pressure_atm,
+            dense_atmo_alt_frac=cfg.dense_atmo_warp_alt_frac,
+        )
         if alt_km > cfg.aero_max_alt_km:
             self.last_pitch_deg = 0.0
             self.last_yaw_deg = 0.0
@@ -477,7 +511,7 @@ class ReentryGuidanceController:
                 activate_engines=False,
                 shutdown_engines=False,
                 arm_chutes=False,
-                max_physics_warp=3,
+                max_physics_warp=0 if thermal_hold_1x else 3,
                 err_east_deg=err_e,
                 err_north_deg=err_n,
                 trim_dv_used_ms=self.trim_dv_used_ms,
@@ -642,7 +676,7 @@ class ReentryGuidanceController:
                 activate_engines=False,
                 shutdown_engines=shutdown_now,
                 arm_chutes=False,
-                max_physics_warp=1 if (alt_km > (cfg.propulsive_trim_max_alt_km + 1.0) and telem.max_skin_temp_k < 1300.0) else 0,
+                max_physics_warp=1 if (alt_km > (cfg.propulsive_trim_max_alt_km + 1.0) and not thermal_hold_1x) else 0,
                 err_east_deg=err_e,
                 err_north_deg=err_n,
                 trim_dv_used_ms=self.trim_dv_used_ms,
@@ -682,9 +716,9 @@ class ReentryGuidanceController:
             max_skin_k=cfg.airbrake_max_skin_k,
         )
 
-        # Hold 1x-2x physics warp during guided atmospheric flight (drop to 1x near trim band, peak heat, or slews).
+        # Hold 1x-2x physics warp during guided atmospheric flight (drop to 1x near trim band, peak heat, dense atmo, or slews).
         near_trim_or_low = alt_km <= (cfg.propulsive_trim_max_alt_km + 1.0)
-        max_pw = 0 if (near_trim_or_low or telem.max_skin_temp_k >= 1300.0 or slewing) else 1
+        max_pw = 0 if (near_trim_or_low or thermal_hold_1x or slewing) else 1
 
         return ReentryCommand(
             mode="aero_guided",

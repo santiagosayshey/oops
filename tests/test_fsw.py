@@ -564,7 +564,8 @@ class TestReentry(unittest.TestCase):
             # (body_name, atmo_m, samples[(alt_m, spd_ms, sit)], expected_warp_calls)
             ("Duna", 50_000.0, [(55_000.0, 900.0, "sub_orbital"), (40_000.0, 800.0, "flying"), (0.0, 0.0, "landed")], [(2, 0), (0, 3)]),
             ("Kerbin", 70_000.0, [(75_000.0, 2100.0, "sub_orbital"), (55_000.0, 1800.0, "flying"), (0.0, 0.0, "splashed")], [(2, 0), (0, 3)]),
-            ("Eve", 90_000.0, [(95_000.0, 3200.0, "sub_orbital"), (70_000.0, 2500.0, "flying"), (0.0, 0.0, "landed")], [(2, 0), (0, 3)]),
+            # Eve (5 atm dense atmo): physics=3 allowed above 0.85 * 90 km (76.5 km), drops to 1x below 76.5 km!
+            ("Eve", 90_000.0, [(95_000.0, 3200.0, "sub_orbital"), (82_000.0, 3100.0, "flying"), (70_000.0, 2500.0, "flying"), (0.0, 0.0, "landed")], [(2, 0), (0, 3)]),
         ]
         for body_name, atmo_m, samples, expected_warps in cases:
             with self.subTest(body=body_name):
@@ -611,6 +612,76 @@ class TestReentry(unittest.TestCase):
                     reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=15.0)
 
                 self.assertEqual(hold_calls, expected_warps)
+
+    @patch("fsw.reentry.play_jingle", return_value=None)
+    def test_reenter_and_land_drops_to_1x_on_skin_temp_over_900k_and_dense_eve_atmo(
+        self,
+        _mock_jingle: MagicMock,
+    ) -> None:
+        # Eve (atmo=90 km, 5 atm):
+        # 0: 82 km (> 76.5 km), skin 600 K -> physics 4x (3)
+        # 1: 80 km (> 76.5 km), skin 950 K (> 900 K) -> MUST drop to 1x!
+        # 2: 70 km (< 76.5 km = 0.85 * 90 km), skin 500 K -> MUST hold 1x in dense 5 atm!
+        # 3: 45 km, spd 1800 m/s, skin 1600 K -> MUST hold 1x (never 2x)!
+        # 4: landed
+        rows = [
+            (82_000.0, 3100.0, 600.0, "flying"),
+            (80_000.0, 3050.0, 950.0, "flying"),
+            (70_000.0, 2700.0, 500.0, "flying"),
+            (45_000.0, 1800.0, 1600.0, "flying"),
+            (0.0, 0.0, 300.0, "landed"),
+        ]
+        ctx = _make_ctx()
+        ctx.vessel.orbit.body.name = "Eve"
+        ctx.vessel.orbit.body.has_atmosphere = True
+        ctx.vessel.orbit.body.atmosphere_depth = 90_000.0
+        ctx.vessel.orbit.body.reference_frame = "srf"
+        ctx.sc.ParachuteState.semi_deployed = "semi_deployed"
+        ctx.sc.ParachuteState.deployed = "deployed"
+        skin_part = SimpleNamespace(name="HeatShield1", skin_temperature=600.0)
+        ctx.vessel.parts.all = [skin_part]
+
+        idx = {"i": 0}
+        cur_w = {"v": (0, 0)}
+        hist: list[tuple[int, int]] = []
+
+        class _Sit:
+            @property
+            def name(self) -> str:
+                return rows[min(idx["i"], len(rows) - 1)][3]
+
+        ctx.vessel.situation = _Sit()
+
+        def _fl(_rf=None):
+            alt_m, spd, skin, _s = rows[min(idx["i"], len(rows) - 1)]
+            skin_part.skin_temperature = skin
+            return SimpleNamespace(
+                mean_altitude=alt_m,
+                surface_altitude=alt_m,
+                speed=spd,
+                vertical_speed=-120.0 if alt_m > 0 else 0.0,
+            )
+
+        ctx.vessel.flight.side_effect = _fl
+
+        def _hold(_ctx, rails: int = 0, physics: int = 0) -> None:
+            cur_w["v"] = (rails, physics)
+
+        def _stop(_ctx) -> None:
+            cur_w["v"] = (0, 0)
+
+        def _sleep(_dt: float) -> None:
+            hist.append(cur_w["v"])
+            idx["i"] += 1
+
+        with (
+            patch("fsw.reentry.warp.hold", side_effect=_hold),
+            patch("fsw.reentry.warp.stop", side_effect=_stop),
+            patch("fsw.reentry.time.sleep", side_effect=_sleep),
+        ):
+            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=15.0)
+
+        self.assertEqual(hist, [(0, 3), (0, 0), (0, 0), (0, 0)])
 
     @patch("fsw.reentry.play_jingle", return_value=None)
     def test_reenter_and_land_deploy_legs_triggers_alr50_under_chutes_only(
@@ -2050,6 +2121,104 @@ class TestManeuver(unittest.TestCase):
         self.assertIsInstance(res_off, Ok)
         mock_warp.assert_not_called()
         mock_exec.assert_called_once()
+
+    @patch("fsw.maneuver.time.sleep", return_value=None)
+    @patch("fsw.maneuver.execute_next_node", return_value=Ok("burned"))
+    def test_transfer_and_course_correction_allow_warnings_and_guard_eve_atmo_pe(
+        self,
+        mock_exec: MagicMock,
+        _mock_sleep: MagicMock,
+    ) -> None:
+        sun = SimpleNamespace(name="Sun", orbit=None)
+        eve = SimpleNamespace(
+            name="Eve",
+            orbit=SimpleNamespace(body=sun),
+            has_atmosphere=True,
+            atmosphere_depth=90_000.0,
+        )
+        gilly = SimpleNamespace(name="Gilly", orbit=SimpleNamespace(body=eve))
+        bodies_map = {"Sun": sun, "Eve": eve, "Gilly": gilly}
+
+        def _mk_node(ctx_obj, *, dv: float = 350.0, pe_m: float = 300_000.0, time_to: float = 120.0):
+            node = MagicMock()
+            node.delta_v = dv
+            node.time_to = time_to
+            node.ut = ctx_obj.sc.ut + time_to
+            node.orbit = SimpleNamespace(body=eve, periapsis_altitude=pe_m, next_orbit=None)
+            node.remove.side_effect = lambda: (
+                ctx_obj.vessel.control.nodes.remove(node) if node in ctx_obj.vessel.control.nodes else None
+            )
+            return node
+
+        # 1. transfer_to_body: MechJeb "Warning: ..." with non-empty nodes logs warning and proceeds to guards/exec.
+        ctx1 = _make_ctx()
+        ctx1.sc.bodies = bodies_map
+        ctx1.vessel.orbit = SimpleNamespace(body=eve, period=40_000.0)
+        op1 = ctx1.mj.maneuver_planner.operation_transfer
+        op1.error_message = "Warning: orbit before maneuver is eccentric, transfer may be inaccurate"
+        op1.make_nodes.side_effect = lambda: setattr(ctx1.vessel.control, "nodes", [_mk_node(ctx1, dv=420.0, pe_m=280_000.0)])
+
+        res1 = maneuver.transfer_to_body(ctx1, "Gilly", execute=True, wait_comms=False, max_dv_ms=800.0)
+        self.assertIsInstance(res1, Ok)
+        mock_exec.assert_called_once()
+
+        # 2. transfer_to_body: warning + non-empty node still enforces max_dv_ms guard cleanly (execute=False).
+        mock_exec.reset_mock()
+        ctx2 = _make_ctx()
+        ctx2.sc.bodies = bodies_map
+        ctx2.vessel.orbit = SimpleNamespace(body=eve, period=40_000.0)
+        op2 = ctx2.mj.maneuver_planner.operation_transfer
+        op2.error_message = "WARNING: high eccentricity transfer"
+        op2.make_nodes.side_effect = lambda: setattr(ctx2.vessel.control, "nodes", [_mk_node(ctx2, dv=950.0, pe_m=280_000.0)])
+
+        res2 = maneuver.transfer_to_body(ctx2, "Gilly", execute=False, wait_comms=False, max_dv_ms=800.0)
+        self.assertIsInstance(res2, Failed)
+        self.assertEqual(ctx2.vessel.control.nodes, [])
+
+        # 3. transfer_to_body: warning with EMPTY nodes or non-warning error still raises RuntimeError.
+        ctx3 = _make_ctx()
+        ctx3.sc.bodies = bodies_map
+        ctx3.vessel.orbit = SimpleNamespace(body=eve, period=40_000.0)
+        op3 = ctx3.mj.maneuver_planner.operation_transfer
+        op3.error_message = "Warning: could not converge"
+        op3.make_nodes.side_effect = lambda: setattr(ctx3.vessel.control, "nodes", [])
+        with self.assertRaises(RuntimeError):
+            maneuver.transfer_to_body(ctx3, "Gilly", execute=False, wait_comms=False)
+
+        # 4. transfer_to_body: atmosphere-periapsis guard rejects node dipping into Eve's 90 km atmo!
+        mock_exec.reset_mock()
+        ctx_atmo = _make_ctx()
+        ctx_atmo.sc.bodies = bodies_map
+        ctx_atmo.vessel.orbit = SimpleNamespace(body=eve, period=40_000.0)
+        op_atmo = ctx_atmo.mj.maneuver_planner.operation_transfer
+        op_atmo.error_message = ""
+        op_atmo.make_nodes.side_effect = lambda: setattr(
+            ctx_atmo.vessel.control, "nodes", [_mk_node(ctx_atmo, dv=350.0, pe_m=72_000.0)]
+        )
+        res_atmo = maneuver.transfer_to_body(ctx_atmo, "Gilly", execute=True, wait_comms=False)
+        self.assertIsInstance(res_atmo, Failed)
+        assert isinstance(res_atmo, Failed)
+        self.assertIn("Eve atmosphere", res_atmo.reason)
+        self.assertEqual(ctx_atmo.vessel.control.nodes, [])
+        mock_exec.assert_not_called()
+
+        # 5. course_correction: warning with non-empty nodes logs warning and proceeds to guards/exec.
+        mock_exec.reset_mock()
+        ctx_cc = _make_ctx()
+        op_cc = ctx_cc.mj.maneuver_planner.operation_course_correction
+        op_cc.error_message = "Warning: target orbit is inclined"
+        op_cc.make_nodes.side_effect = lambda: setattr(ctx_cc.vessel.control, "nodes", [_mk_node(ctx_cc, dv=45.0)])
+        res_cc = maneuver.course_correction(ctx_cc, 90.0, execute=True, wait_comms=False, max_dv_ms=300.0)
+        self.assertIsInstance(res_cc, Ok)
+        mock_exec.assert_called_once()
+
+        # Non-warning course_correction error still raises RuntimeError.
+        ctx_cc_err = _make_ctx()
+        op_cc_err = ctx_cc_err.mj.maneuver_planner.operation_course_correction
+        op_cc_err.error_message = "You must select a target."
+        op_cc_err.make_nodes.side_effect = lambda: setattr(ctx_cc_err.vessel.control, "nodes", [_mk_node(ctx_cc_err, dv=45.0)])
+        with self.assertRaises(RuntimeError):
+            maneuver.course_correction(ctx_cc_err, 90.0, execute=False, wait_comms=False)
 
 
 class TestConnection(unittest.TestCase):

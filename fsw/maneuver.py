@@ -114,10 +114,14 @@ def set_smart_ass(ctx: FlightContext, mode: str) -> None:
     sa.update(False)
 
 
-def _check_op_error(op, label: str) -> None:
-    err = op.error_message
-    if err:
-        raise RuntimeError(f"MechJeb {label} failed: {err}")
+def _check_op_error(op, label: str, *, allow_warning_nodes=None) -> None:
+    err = (op.error_message or "").strip()
+    if not err:
+        return
+    if allow_warning_nodes and "warning" in err.lower():
+        log.warning("MechJeb %s: %s", label, err)
+        return
+    raise RuntimeError(f"MechJeb {label} failed: {err}")
 
 
 def _check_thrust_control_alignment(ctx: FlightContext) -> Failed | None:
@@ -831,11 +835,11 @@ def transfer_to_body(
     for attempt in range(attempts):
         clear_nodes(ctx)
         op.make_nodes()
-        _check_op_error(op, f"transfer_to_body({body_name})")
+        nodes = ctx.vessel.control.nodes
+        _check_op_error(op, f"transfer_to_body({body_name})", allow_warning_nodes=nodes)
         if not (avoid_obstruction and same_parent_moon and execute):
             break
 
-        nodes = ctx.vessel.control.nodes
         if not nodes:
             break
         time.sleep(0.1)
@@ -884,6 +888,28 @@ def transfer_to_body(
         )
         clear_nodes(ctx)
         warp.warp_to(ctx, ctx.sc.ut + step_s, lead_s=0.0, label=f"clear {n_nxt.body.name} phase")
+
+    # Guard against eccentric transfer nodes dipping into the parent body's atmosphere (e.g. Eve 90 km).
+    nodes = ctx.vessel.control.nodes
+    if nodes and getattr(cur_body, "has_atmosphere", False) is True:
+        atmo_depth = _finite_float(getattr(cur_body, "atmosphere_depth", None))
+        node_pe = _finite_float(getattr(getattr(nodes[0], "orbit", None), "periapsis_altitude", None))
+        if atmo_depth is not None and atmo_depth > 0.0 and node_pe is not None and node_pe <= atmo_depth:
+            cur_name = _body_name(cur_body) or "parent"
+            log.error(
+                "Planned %s transfer dips into %s atmosphere (Pe %.1f km <= %.1f km) — clearing node.",
+                body_name,
+                cur_name,
+                node_pe / 1000.0,
+                atmo_depth / 1000.0,
+            )
+            clear_nodes(ctx)
+            return Failed(
+                reason=(
+                    f"Transfer to {body_name} dips into {cur_name} atmosphere "
+                    f"(Pe {node_pe / 1000.0:.1f} km <= {atmo_depth / 1000.0:.1f} km)."
+                )
+            )
 
     return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
 
@@ -996,7 +1022,11 @@ def course_correction(
     op = ctx.mj.maneuver_planner.operation_course_correction
     op.final_periapsis_altitude = final_pe_km * 1000.0
     op.make_nodes()
-    _check_op_error(op, f"course_correction({final_pe_km} km)")
+    _check_op_error(
+        op,
+        f"course_correction({final_pe_km} km)",
+        allow_warning_nodes=ctx.vessel.control.nodes,
+    )
     return _finish_plan(ctx, execute=execute, wait_comms=wait_comms, max_dv_ms=max_dv_ms, max_wait_s=max_wait_s)
 
 

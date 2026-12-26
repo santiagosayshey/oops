@@ -15,6 +15,7 @@ from fsw.reentry_guidance import (
     retrograde_surface_attitude,
     select_chute_physics_warp,
     should_deploy_airbrakes,
+    should_hold_1x_thermal_warp,
 )
 
 
@@ -142,6 +143,52 @@ class TestReentryGuidancePrimitives(unittest.TestCase):
 
         # Missing Trajectories error -> safe stow.
         self.assertFalse(should_deploy_airbrakes(None, mach=1.2, max_skin_temp_k=500.0, currently_deployed=True))
+
+    def test_should_hold_1x_thermal_warp_and_controller_900k_dense_atmo_gates(self) -> None:
+        # Kerbin (1 atm): 900 K or below allows warp; > 900 K forces 1x.
+        self.assertFalse(
+            should_hold_1x_thermal_warp(alt_km=40.0, atmo_depth_km=70.0, max_skin_temp_k=900.0, surface_pressure_atm=1.0)
+        )
+        self.assertTrue(
+            should_hold_1x_thermal_warp(alt_km=40.0, atmo_depth_km=70.0, max_skin_temp_k=901.0, surface_pressure_atm=1.0)
+        )
+        # Eve (5 atm > 1.5 atm): below 0.85 * 90 = 76.5 km forces 1x even when cool; above 76.5 km & cool allows warp.
+        self.assertFalse(
+            should_hold_1x_thermal_warp(alt_km=80.0, atmo_depth_km=90.0, max_skin_temp_k=600.0, surface_pressure_atm=5.0)
+        )
+        self.assertTrue(
+            should_hold_1x_thermal_warp(alt_km=76.0, atmo_depth_km=90.0, max_skin_temp_k=400.0, surface_pressure_atm=5.0)
+        )
+
+        # ReentryGuidanceController drops max_physics_warp to 0 when skin > 900 K in aero_guided and exo_coast.
+        ctrl = ReentryGuidanceController(
+            ReentryGuidanceConfig(
+                target_lat_deg=-0.05,
+                target_lon_deg=-74.6,
+                atmo_depth_km=90.0,
+                surface_pressure_atm=5.0,
+                max_slew_deg_per_s=100.0,
+            )
+        )
+        cmd_exo_cool = ctrl.step(
+            ReentryTelemetry(alt_km=80.0, speed_ms=3100.0, mach=9.0, max_skin_temp_k=500.0)
+        )
+        self.assertEqual(cmd_exo_cool.max_physics_warp, 3)
+        cmd_exo_dense = ctrl.step(
+            ReentryTelemetry(alt_km=70.0, speed_ms=2900.0, mach=8.5, max_skin_temp_k=500.0)
+        )
+        self.assertEqual(cmd_exo_dense.max_physics_warp, 0)
+        cmd_hot = ctrl.step(
+            ReentryTelemetry(
+                alt_km=45.0,
+                speed_ms=2100.0,
+                mach=6.0,
+                max_skin_temp_k=950.0,
+                impact_lat_deg=-0.05,
+                impact_lon_deg=-74.6,
+            )
+        )
+        self.assertEqual(cmd_hot.max_physics_warp, 0)
 
     def test_select_chute_physics_warp_fixes_mixed_drogue_main_and_touchdown_drop(self) -> None:
         # Mixed drogue deployed + main semi-deployed (Kronos 2 F6 bug): NEVER 4x!

@@ -400,6 +400,12 @@ class Craft:
                 break
             time.sleep(min(0.5, rem))
 
+    def wait_for_comms(self, poll: float = 1.0, min_signal: float = 0.01) -> None:
+        """Pause until CommNet has a live control link or local crewed control (skipped on --dry-run)."""
+        if self.mission.dry_run:
+            return
+        self.ctx.wait_for_comms(poll=poll, min_signal=min_signal)
+
     # --- MechJeb flight operations ---
 
     def launch_to_orbit(

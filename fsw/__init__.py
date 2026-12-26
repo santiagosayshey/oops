@@ -59,12 +59,18 @@ from .maneuver import (
 from .mission import Mission, MissionAbort
 from .outcomes import BurnedOut, Failed, Ok, Outcome, ScienceResult, Tipped
 from . import booster, pdg, phases, reentry_guidance, specs
-from .payload import deploy_solar_and_antennas, start_fuel_cells, start_scansat_scanners, stow_solar_and_antennas
+from .payload import (
+    deploy_solar_and_antennas,
+    start_fuel_cells,
+    start_scansat_scanners,
+    stow_solar_and_antennas,
+)
 from .phases import (
     approach,
     arm_stage,
     capture,
     deorbit,
+    depart_moon,
     deploy_stages,
     flyby,
     handover,
@@ -78,6 +84,7 @@ from .phases import (
     resolve_stop_stage,
     safe_stages,
     separate,
+    shape_orbit,
     solar_pass,
     solar_return,
     verify_contract,
@@ -102,6 +109,7 @@ from .reentry_guidance import (
     select_chute_physics_warp,
     should_arm_main_chutes,
     should_deploy_airbrakes,
+    should_hold_1x_thermal_warp,
 )
 from .rendezvous import dock_with_target, find_vessel_in_soi, relative_state, rendezvous_with_target, undock
 from .science import (
@@ -124,6 +132,10 @@ from .science import (
 )
 from .spaceplane import land_spaceplane_at_ksc, set_multimodal_engine_mode, ssto_to_orbit
 from .specs import (
+    APHRODITE_1,
+    APHRODITE_1_DEORBIT,
+    APHRODITE_1_LANDER,
+    APHRODITE_1_ORBITER,
     ARES_3,
     ARES_3_ASCENT,
     ARES_3_CAPSULE,
@@ -183,6 +195,10 @@ from .warp import (
 __all__ = [
     "ABORT",
     "ALL",
+    "APHRODITE_1",
+    "APHRODITE_1_DEORBIT",
+    "APHRODITE_1_LANDER",
+    "APHRODITE_1_ORBITER",
     "ARES_3",
     "ARES_3_ASCENT",
     "ARES_3_CAPSULE",
@@ -306,6 +322,7 @@ __all__ = [
     "cruise_to_coords",
     "deorbit",
     "deorbit_to_ksc",
+    "depart_moon",
     "deploy_landing_legs",
     "deploy_solar_and_antennas",
     "deploy_stages",
@@ -365,8 +382,10 @@ __all__ = [
     "set_multimodal_engine_mode",
     "set_smart_ass",
     "setup_logging",
+    "shape_orbit",
     "should_arm_main_chutes",
     "should_deploy_airbrakes",
+    "should_hold_1x_thermal_warp",
     "solar_dive",
     "solar_pass",
     "solar_return",
