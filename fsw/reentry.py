@@ -1060,6 +1060,28 @@ def _deploy_altitude_m(chute, default: float = 1000.0, *, body_name: str | None 
         return default
 
 
+def _is_chute_deployed(chute) -> bool:
+    """Return True if this parachute is currently semi-deployed or fully deployed (and not cut)."""
+    if _is_chute_cut(chute):
+        return False
+    state_name = getattr(getattr(chute, "state", None), "name", None)
+    if isinstance(state_name, str) and state_name:
+        return state_name in ("semi_deployed", "deployed")
+    return bool(getattr(chute, "deployed", False))
+
+
+def _cut_parachute(chute) -> bool:
+    """Cut a currently semi-deployed or fully deployed parachute and return True if cut."""
+    if not _is_chute_deployed(chute):
+        return False
+    try:
+        chute.cut()
+    except Exception as exc:
+        log.debug("Failed to cut parachute: %s", exc)
+        return False
+    return True
+
+
 def _arm_parachute(chute) -> bool:
     """Arm a stock or OOPS parachute and return True if it is now armed or deployed."""
     if _is_chute_cut(chute):
@@ -1187,6 +1209,29 @@ def arm_parachutes(
         if armed > 0:
             record_event(ctx, "reentry", f"Chutes Armed ({armed}/{len(chutes)})")
     return armed
+
+
+def cut_parachutes(
+    ctx: FlightContext,
+    *,
+    part_name: str | None = None,
+    role: str | None = None,
+) -> int:
+    """Cut deployed or semi-deployed parachutes on the active vessel (optionally filtered by `part_name` and/or `role`)."""
+    role_filter = role.strip().lower() if isinstance(role, str) and role.strip() else None
+    chutes = [
+        c for c in ctx.vessel.parts.parachutes
+        if _is_chute_deployed(c)
+        and (part_name is None or c.part.name == part_name)
+        and (role_filter is None or classify_parachute_role(c) == role_filter)
+    ]
+    cut_n = sum(1 for c in chutes if _cut_parachute(c))
+    if cut_n > 0:
+        tags = [t for t in (part_name, role_filter) if t]
+        label = f" ({', '.join(tags)})" if tags else ""
+        log.info("Cut %d/%d deployed parachute(s)%s.", cut_n, len(chutes), label)
+        record_event(ctx, "reentry", f"Chutes Cut ({cut_n}/{len(chutes)})")
+    return cut_n
 
 
 def _is_finite_number(val: object) -> bool:
@@ -1570,11 +1615,19 @@ def reenter_and_land(
         )
 
     role_cache: dict[int, str] = {}
+    cut_drogue_keys: set[int] = set()
 
-    def _chute_role(chute) -> str:
+    def _chute_key(chute) -> int:
         part = getattr(chute, "part", None)
         obj_id = getattr(part, "_object_id", None) if part is not None else None
-        key = int(obj_id) if isinstance(obj_id, int) and not isinstance(obj_id, bool) else id(part if part is not None else chute)
+        return (
+            int(obj_id)
+            if isinstance(obj_id, int) and not isinstance(obj_id, bool)
+            else id(part if part is not None else chute)
+        )
+
+    def _chute_role(chute) -> str:
+        key = _chute_key(chute)
         cached = role_cache.get(key)
         if cached is None:
             cached = classify_parachute_role(chute)
@@ -1636,6 +1689,9 @@ def reenter_and_land(
     engines_ever_activated = False
     last_throttle = 0.0
     last_cmd = None
+    peak_reentry_g = 0.0
+    peak_chute_g = 0.0
+    chutes_opened = False
 
     record_sample(ctx, "reentry", force=True, srf_frame=srf_ref)
 
@@ -1681,6 +1737,20 @@ def reenter_and_land(
                 (_deploy_altitude_m(c, body_name=body_name) for c in semi_chutes),
                 default=0.0,
             )
+
+            if sit not in ("landed", "splashed"):
+                if any_semi or any_full:
+                    chutes_opened = True
+                raw_g = getattr(fl_body, "g_force", None)
+                if not _is_finite_number(raw_g):
+                    raw_g = getattr(fl, "g_force", None)
+                if _is_finite_number(raw_g):
+                    g_now = float(raw_g)
+                    if chutes_opened:
+                        if g_now > peak_chute_g:
+                            peak_chute_g = g_now
+                    elif g_now > peak_reentry_g:
+                        peak_reentry_g = g_now
 
             peak_skin = _peak_skin_temp_k(v) if sit not in ("landed", "splashed") else 0.0
             thermal_hold_1x = should_hold_1x_thermal_warp(
@@ -1907,9 +1977,8 @@ def reenter_and_land(
                         alt_km,
                     )
 
-            if (
+            stagger_main_gate = bool(
                 main_chutes
-                and not mains_armed
                 and should_arm_main_chutes(
                     has_drogues=has_drogues,
                     drogues_armed=drogues_armed,
@@ -1922,6 +1991,11 @@ def reenter_and_land(
                     main_arm_max_speed_ms=main_chute_arm_max_speed_ms,
                     fallback_radar_m=main_chute_fallback_radar_m,
                 )
+            )
+            if (
+                main_chutes
+                and not mains_armed
+                and stagger_main_gate
                 and (now - last_main_arm_try) >= 2.0
             ):
                 last_main_arm_try = now
@@ -1946,6 +2020,36 @@ def reenter_and_land(
                         len(main_chutes),
                         alt_km,
                     )
+
+            if has_drogues and main_chutes and stagger_main_gate:
+                mains_ready_n = sum(
+                    1
+                    for chute in main_chutes
+                    if not _is_chute_cut(chute) and (chute.armed or chute.deployed or _is_chute_deployed(chute))
+                )
+                if mains_ready_n > 0:
+                    deployed_drogues = [
+                        c
+                        for c in drogue_chutes
+                        if _chute_key(c) not in cut_drogue_keys and _is_chute_deployed(c)
+                    ]
+                    if deployed_drogues:
+                        cut_n = 0
+                        for chute in deployed_drogues:
+                            if _cut_parachute(chute):
+                                cut_drogue_keys.add(_chute_key(chute))
+                                cut_n += 1
+                        if cut_n > 0:
+                            log.info(
+                                "Cut %d/%d deployed drogue(s) after verifying %d/%d main parachute(s) armed at %.1f km (%.0f m/s).",
+                                cut_n,
+                                len(deployed_drogues),
+                                mains_ready_n,
+                                len(main_chutes),
+                                alt_km,
+                                spd,
+                            )
+                            record_event(ctx, "reentry", f"Drogues Cut ({cut_n}/{len(deployed_drogues)})", srf_frame=srf_ref)
 
             semi_count = len(semi_chutes)
             if semi_count > prev_semi_count:
@@ -2006,6 +2110,13 @@ def reenter_and_land(
                 warp.stop(ctx)
                 play_jingle("touchdown")
                 log.info("Touchdown confirmed (%s).", sit)
+                if peak_reentry_g > 0.0 or peak_chute_g > 0.0:
+                    log.info(
+                        "Reentry peak G-load: %.2f g reentry | %.2f g post-chute (max %.2f g).",
+                        peak_reentry_g,
+                        peak_chute_g,
+                        max(peak_reentry_g, peak_chute_g),
+                    )
                 record_sample(ctx, "surface", force=True, srf_frame=srf_ref)
                 record_event(ctx, "surface", f"Touchdown ({sit})", srf_frame=srf_ref)
                 break

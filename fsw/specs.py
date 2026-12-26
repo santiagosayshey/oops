@@ -700,6 +700,34 @@ OLYMPUS_MODULE = StageSpec(
     marker_parts=("probeStackLarge", "dockingPortLarge", "restock-docking-375-1"),
 )
 
+OLYMPUS_CRV6 = StageSpec(
+    name="Olympus CRV-6",
+    control_part="command-mk4-1",
+    fallback_probe_part="probeStackSmall",
+    engine_part="engine-rocket-pack-2",
+    marker_parts=("command-mk4-1", "engine-rocket-pack-2"),
+    wet_mass_t=12.189,
+    dry_mass_t=7.339,
+    transfer=TransferCapable(min_disposal_reserve_dv_ms=0.0),
+    docking=DockingCapable(port_part="dockingPort2", shielded=False, has_rcs=True, allow_crossfeed=False),
+    reentry=ReentryCapable(
+        profile="capsule",
+        pe_km=24.0,
+        target_lon_deg=-66.0,
+        dry_bias_deg=0.0,
+        wet_bias_deg=0.0,
+        full_sm_prop_mass_t=0.0,
+        sm_prop_resources=(),
+        heat_shield_part=None,
+        chute_parts=("oops-prs-inline-125", "oops-prs-radial-1"),
+        arm_chutes_alt_km=5.0,
+        warp_alt_km=95.0,
+        collect_science=False,
+        science_box_count=0,
+        retract_antennas=False,
+    ),
+)
+
 APHRODITE_1_ORBITER = StageSpec(
     name="Aphrodite 1 Orbiter",
     control_part="probeStackLarge",
@@ -844,6 +872,7 @@ CANONICAL_STAGES: tuple[StageSpec, ...] = (
     ATHENA_3_CM,
     PHOEBE_3_DESCENT,
     PHOEBE_3_ASCENT,
+    OLYMPUS_CRV6,
     HELIOS_1,
     HELIOS_2,
     PROMETHEUS_1,

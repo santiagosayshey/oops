@@ -267,8 +267,10 @@ class TestSpecs(unittest.TestCase):
             "mod = importlib.util.module_from_spec(spec)\n"
             "sys.modules['fsw_specs_isolated'] = mod\n"
             "spec.loader.exec_module(mod)\n"
-            "assert len(mod.CANONICAL_STAGES) == 19\n"
+            "assert len(mod.CANONICAL_STAGES) == 20\n"
             "assert 'cryoengine-vesuvius-1' in mod.fleet_part_literals()\n"
+            "assert 'command-mk4-1' in mod.fleet_part_literals()\n"
+            "assert 'engine-rocket-pack-2' in mod.fleet_part_literals()\n"
         )
         res = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
         self.assertEqual(res.returncode, 0, msg=res.stderr)
@@ -294,6 +296,22 @@ class TestSpecs(unittest.TestCase):
         self.assertEqual(specs.TITAN_2, (specs.TITAN_2_S1, specs.TITAN_2_S2))
         self.assertEqual(specs.ATHENA_3, (specs.ATHENA_3_SM, specs.ATHENA_3_CM))
         self.assertEqual(specs.PHOEBE_3, (specs.PHOEBE_3_DESCENT, specs.PHOEBE_3_ASCENT))
+        self.assertIn(specs.OLYMPUS_CRV6, specs.CANONICAL_STAGES)
+        self.assertEqual(specs.OLYMPUS_CRV6.control_part, "command-mk4-1")
+        self.assertEqual(specs.OLYMPUS_CRV6.fallback_probe_part, "probeStackSmall")
+        self.assertEqual(specs.OLYMPUS_CRV6.engine_part, "engine-rocket-pack-2")
+        self.assertEqual(specs.OLYMPUS_CRV6.identity_parts(), ("command-mk4-1", "engine-rocket-pack-2"))
+        self.assertIsNotNone(specs.OLYMPUS_CRV6.transfer)
+        self.assertIsNotNone(specs.OLYMPUS_CRV6.docking)
+        assert specs.OLYMPUS_CRV6.docking is not None
+        self.assertEqual(specs.OLYMPUS_CRV6.docking.port_part, "dockingPort2")
+        self.assertTrue(specs.OLYMPUS_CRV6.docking.has_rcs)
+        self.assertFalse(specs.OLYMPUS_CRV6.docking.allow_crossfeed)
+        self.assertIsNotNone(specs.OLYMPUS_CRV6.reentry)
+        assert specs.OLYMPUS_CRV6.reentry is not None
+        self.assertFalse(specs.OLYMPUS_CRV6.reentry.retract_antennas)
+        self.assertEqual(specs.compute_sm_sep_bias_deg(specs.OLYMPUS_CRV6.reentry, 4.32), 0.0)
+        self.assertEqual(specs.OLYMPUS_CRV6.reentry.chute_parts, ("oops-prs-inline-125", "oops-prs-radial-1"))
         self.assertTrue(specs.HELIOS_1.is_ssto)
         self.assertTrue(specs.HELIOS_2.is_ssto)
         self.assertFalse(specs.TITAN_2_S1.is_ssto)
@@ -308,7 +326,10 @@ class TestSpecs(unittest.TestCase):
             "HeatShield2",
             "Decoupler.2",
             "oops-prs-inline-125",
+            "oops-prs-radial-1",
             "oops-prs-radial-2",
+            "command-mk4-1",
+            "engine-rocket-pack-2",
             "mk1-3pod",
             "EnginePlate1p5",
             "mk4drone-1",

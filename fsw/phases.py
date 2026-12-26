@@ -13,7 +13,7 @@ from .log import get_logger
 from .maneuver import clear_nodes
 from .mission import Mission
 from .outcomes import Ok
-from .reentry import classify_parachute_role
+from .reentry import _has_fixed_omni_antenna, classify_parachute_role
 from .rendezvous import find_vessel_in_soi
 from .specs import (
     CANONICAL_STAGES,
@@ -2117,20 +2117,22 @@ def reenter(
     warp_km = reentry_spec.warp_alt_km if reentry_spec.warp_alt_km > 0.0 else (bspec.entry_warp_km or (bspec.atmo_depth_km + 25.0))
 
     def _prearm_chutes() -> None:
-        # Pre-arm declared capsule chutes while orbital comms are live. On crewed mixed drogue+main
-        # capsules with full local control, pre-arm ALL live drogues (ignoring chute_parts filter) so
-        # reenter_and_land() staggers main chute arming after drogue deceleration; uncrewed probes
-        # always pre-arm all declared chutes before plasma/CommNet blackout.
+        # Pre-arm declared capsule chutes while orbital comms are live. On mixed drogue+main
+        # capsules that retain post-blackout control (crewed full control, or uncrewed with
+        # retract_antennas=False and an intact fixed external omni antenna such as SurfAntenna),
+        # pre-arm ONLY live drogues so reenter_and_land() staggers mains after drogue braking
+        # and blackout exit; otherwise pre-arm all declared chutes before blackout.
         live_chutes = list(getattr(getattr(craft.vessel, "parts", None), "parachutes", ()) or ())
         roles_present = {classify_parachute_role(c) for c in live_chutes}
         raw_crew = getattr(craft.vessel, "crew_count", 0)
         crew_n = int(raw_crew) if isinstance(raw_crew, (int, float)) and not isinstance(raw_crew, bool) else 0
         ctrl_state = getattr(getattr(craft.vessel, "control", None), "state", None)
         has_crewed_full_control = crew_n > 0 and getattr(ctrl_state, "name", None) == "full"
+        has_reentry_antenna = (not reentry_spec.retract_antennas) and _has_fixed_omni_antenna(craft.vessel)
         stagger_prearm = (
             "drogue" in roles_present
             and "main" in roles_present
-            and has_crewed_full_control
+            and (has_crewed_full_control or has_reentry_antenna)
         )
         if stagger_prearm:
             craft.arm_parachutes(role="drogue")
@@ -2158,6 +2160,8 @@ def reenter(
         craft.stow_payload(retract_panels=True, retract_antennas=reentry_spec.retract_antennas, close_bays=True)
         if drop is not None:
             safe_stages(craft, drop)
+        else:
+            safe_stages(craft, actor)
         _set_stage_control(craft, actor)
         craft.lock_sas_retrograde(settle_s=4.0, retract_antennas=reentry_spec.retract_antennas)
         _prearm_chutes()
@@ -2167,6 +2171,8 @@ def reenter(
     else:
         craft.warp_to_altitude(warp_km, falling=True)
         craft.stow_payload(retract_panels=True, retract_antennas=reentry_spec.retract_antennas, close_bays=True)
+        if drop is None:
+            safe_stages(craft, actor)
         craft.lock_sas_retrograde(settle_s=4.0, retract_antennas=reentry_spec.retract_antennas)
         # Rule 4: lock retained capsule control point BEFORE decoupling the Service Module.
         _set_stage_control(craft, actor)

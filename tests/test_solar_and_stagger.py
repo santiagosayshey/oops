@@ -1041,6 +1041,231 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
 
         self.assertEqual(uncrewed_calls, [("oops-prs-inline-125", None)])
 
+    def test_phases_reenter_uncrewed_crv6_stagger_and_preentry_engine_shutdown(self) -> None:
+        # 1. Uncrewed OLYMPUS_CRV6 (retract_antennas=False + intact SurfAntenna) pre-arms drogues only
+        #    AND safes Hummingbird engines BEFORE locking SAS retrograde (both separate_before_warp modes).
+        for sep_before in (False, True):
+            ctx = _make_ctx()
+            ctx.vessel.crew_count = 0
+            ctx.vessel.control.state = SimpleNamespace(name="full")
+            ctx.vessel.orbit.body.name = "Kerbin"
+            ctx.vessel.orbit.periapsis_altitude = 24_000.0
+            ctx.vessel.parts.antennas = [
+                SimpleNamespace(
+                    deployable=False,
+                    state=SimpleNamespace(name="extended"),
+                    can_transmit=True,
+                    power=500_000.0,
+                )
+            ]
+            ctx.vessel.parts.parachutes = [
+                self._make_prs_chute("oops-prs-radial-1", role_id="Drogue"),
+                self._make_prs_chute("oops-prs-radial-1", role_id="Main"),
+                self._make_prs_chute("oops-prs-inline-125", role_id="Main"),
+            ]
+            mission = MagicMock(ctx=ctx, dry_run=False, contract=None)
+            craft = Craft(mission)
+
+            events: list[tuple[str, object]] = []
+            with (
+                patch.object(craft, "warp_to_altitude", side_effect=lambda *a, **k: events.append(("warp", a[0]))),
+                patch.object(craft, "stow_payload", side_effect=lambda **k: events.append(("stow", k["retract_antennas"]))),
+                patch.object(
+                    craft,
+                    "shutdown_engines",
+                    side_effect=lambda *, part_name=None, parent_name=None: events.append(("shutdown", part_name)) or 4,
+                ),
+                patch.object(
+                    craft,
+                    "lock_sas_retrograde",
+                    side_effect=lambda **k: events.append(("lock_sas", k["retract_antennas"])),
+                ),
+                patch.object(craft, "set_control_from", return_value=True),
+                patch.object(
+                    craft,
+                    "arm_parachutes",
+                    side_effect=lambda *, part_name=None, role=None: events.append(("arm", (part_name, role))) or 2,
+                ),
+                patch.object(craft, "reenter_and_land", return_value=Ok("splashed")),
+            ):
+                phases.reenter(craft, "Kerbin", actor=specs.OLYMPUS_CRV6, separate_before_warp=sep_before)
+
+            shutdown_idx = events.index(("shutdown", "engine-rocket-pack-2"))
+            lock_idx = events.index(("lock_sas", False))
+            self.assertLess(shutdown_idx, lock_idx)
+            self.assertIn(("arm", (None, "drogue")), events)
+            self.assertNotIn(("arm", ("oops-prs-inline-125", None)), events)
+
+        # 2. Uncrewed OLYMPUS_CRV6 with NO intact fixed external omni antenna (e.g. broken or 5k probe-only)
+        #    fails safe by pre-arming all declared chute parts before blackout.
+        ctx_no_ant = _make_ctx()
+        ctx_no_ant.vessel.crew_count = 0
+        ctx_no_ant.vessel.control.state = SimpleNamespace(name="full")
+        ctx_no_ant.vessel.orbit.body.name = "Kerbin"
+        ctx_no_ant.vessel.orbit.periapsis_altitude = 24_000.0
+        ctx_no_ant.vessel.parts.antennas = [
+            SimpleNamespace(deployable=False, state=SimpleNamespace(name="broken"), can_transmit=True, power=500_000.0),
+            SimpleNamespace(deployable=False, state=SimpleNamespace(name="extended"), can_transmit=True, power=5_000.0),
+        ]
+        ctx_no_ant.vessel.parts.parachutes = [
+            self._make_prs_chute("oops-prs-radial-1", role_id="Drogue"),
+            self._make_prs_chute("oops-prs-inline-125", role_id="Main"),
+        ]
+        mission_no_ant = MagicMock(ctx=ctx_no_ant, dry_run=False, contract=None)
+        craft_no_ant = Craft(mission_no_ant)
+        fallback_arms: list[tuple[str | None, str | None]] = []
+        with (
+            patch.object(craft_no_ant, "warp_to_altitude"),
+            patch.object(craft_no_ant, "stow_payload"),
+            patch.object(craft_no_ant, "shutdown_engines", return_value=4),
+            patch.object(craft_no_ant, "lock_sas_retrograde"),
+            patch.object(craft_no_ant, "set_control_from", return_value=True),
+            patch.object(
+                craft_no_ant,
+                "arm_parachutes",
+                side_effect=lambda *, part_name=None, role=None: fallback_arms.append((part_name, role)) or 1,
+            ),
+            patch.object(craft_no_ant, "reenter_and_land", return_value=Ok("splashed")),
+        ):
+            phases.reenter(craft_no_ant, "Kerbin", actor=specs.OLYMPUS_CRV6)
+        self.assertEqual(fallback_arms, [("oops-prs-inline-125", None), ("oops-prs-radial-1", None)])
+
+    @patch("fsw.reentry.play_jingle", return_value=None)
+    def test_staggered_drogue_cut_ordering_failure_guard_and_peak_g_logging(self, _mock_jingle: MagicMock) -> None:
+        # 1. Direct cut_parachutes(role="drogue") only cuts deployed/semi-deployed drogues.
+        ctx_helper = _make_ctx()
+        d_dep = self._make_prs_chute("oops-prs-radial-1", role_id="Drogue", armed=True, deployed=True, state_name="deployed")
+        d_stowed = self._make_prs_chute("oops-prs-radial-1", role_id="Drogue", armed=False, deployed=False, state_name="stowed")
+        m_dep = self._make_prs_chute("oops-prs-inline-125", role_id="Main", armed=True, deployed=True, state_name="deployed")
+        ctx_helper.vessel.parts.parachutes = [d_dep, d_stowed, m_dep]
+        self.assertEqual(reentry.cut_parachutes(ctx_helper, role="drogue"), 1)
+        d_dep.cut.assert_called_once()
+        d_stowed.cut.assert_not_called()
+        m_dep.cut.assert_not_called()
+
+        # 2. Nominal staggered descent: arm main FIRST, then cut deployed drogue; log peak reentry & post-chute G!
+        # (alt_m, spd, vspd, g_force, drogue_st, main_st, sit)
+        steps = [
+            (25000.0, 1400.0, -400.0, 4.35, "armed", "stowed", "flying"),
+            (6000.0, 360.0, -250.0, 2.10, "armed", "stowed", "flying"),
+            (3200.0, 175.0, -140.0, 2.80, "semi_deployed", "stowed", "flying"),
+            (2300.0, 88.0, -80.0, 3.60, "deployed", "stowed", "flying"),
+            (900.0, 6.8, -6.8, 1.05, "cut", "deployed", "flying"),
+            (0.0, 0.0, 0.0, 1.00, "cut", "cut", "splashed"),
+        ]
+        ctx = _make_ctx()
+        ctx.vessel.orbit.body.name = "Kerbin"
+        ctx.vessel.orbit.body.has_atmosphere = True
+        ctx.vessel.orbit.body.atmosphere_depth = 70_000.0
+        ctx.vessel.orbit.body.reference_frame = "srf"
+
+        idx = {"i": 0}
+        clock = {"t": 100.0}
+        actions: list[tuple[str, str, int]] = []
+
+        drogue = self._make_prs_chute("oops-prs-radial-1", role_id="Drogue", armed=True, deploy_altitude=2500.0)
+        main = self._make_prs_chute("oops-prs-inline-125", role_id="Main", armed=False, deploy_altitude=1000.0)
+
+        def _bind(chute, col: int, label: str) -> None:
+            class _St:
+                @property
+                def name(self) -> str:
+                    return steps[min(idx["i"], len(steps) - 1)][col]
+
+                def __eq__(self, other: object) -> bool:
+                    return self.name == other
+
+            chute.state = _St()
+            chute.arm.side_effect = lambda: (setattr(chute, "armed", True), actions.append(("arm", label, idx["i"])))
+            chute.cut.side_effect = lambda: actions.append(("cut", label, idx["i"]))
+
+        _bind(drogue, 4, "drogue")
+        _bind(main, 5, "main")
+        ctx.vessel.parts.parachutes = [drogue, main]
+
+        class _Sit:
+            @property
+            def name(self) -> str:
+                return steps[min(idx["i"], len(steps) - 1)][6]
+
+        ctx.vessel.situation = _Sit()
+        ctx.vessel.flight.side_effect = lambda _rf=None: SimpleNamespace(
+            mean_altitude=steps[min(idx["i"], len(steps) - 1)][0],
+            surface_altitude=steps[min(idx["i"], len(steps) - 1)][0],
+            speed=steps[min(idx["i"], len(steps) - 1)][1],
+            vertical_speed=steps[min(idx["i"], len(steps) - 1)][2],
+            g_force=steps[min(idx["i"], len(steps) - 1)][3],
+        )
+
+        def _sleep(_dt: float) -> None:
+            idx["i"] += 1
+            clock["t"] += 5.0
+
+        info_msgs: list[str] = []
+        with (
+            patch("fsw.reentry.warp.hold"),
+            patch("fsw.reentry.warp.stop"),
+            patch("fsw.reentry.time.sleep", side_effect=_sleep),
+            patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
+            patch.object(reentry.log, "info", side_effect=lambda fmt, *a: info_msgs.append(fmt % a if a else str(fmt))),
+        ):
+            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
+
+        # Main armed BEFORE drogue cut on tick 3!
+        self.assertEqual(actions, [("arm", "main", 3), ("cut", "drogue", 3)])
+        # Peak G-load summary logged at INFO with both reentry (4.35 g) and post-chute (3.60 g) peaks.
+        g_logs = [m for m in info_msgs if "Reentry peak G-load:" in m]
+        self.assertEqual(len(g_logs), 1)
+        self.assertIn("4.35 g reentry", g_logs[0])
+        self.assertIn("3.60 g post-chute", g_logs[0])
+        self.assertIn("max 4.35 g", g_logs[0])
+
+        # 3. Failure-safe guard: when 0 mains arm (e.g. blackout / arm() leaves main unarmed),
+        #    deployed drogues MUST NEVER be cut!
+        idx["i"] = 0
+        clock["t"] = 100.0
+        actions.clear()
+        drogue_fail = self._make_prs_chute("oops-prs-radial-1", role_id="Drogue", armed=True, deploy_altitude=2500.0)
+        main_fail = self._make_prs_chute("oops-prs-inline-125", role_id="Main", armed=False, deploy_altitude=1000.0)
+        _bind(drogue_fail, 4, "drogue")
+        _bind(main_fail, 5, "main")
+        # Override main_fail.arm so it fails to arm (main_fail.armed stays False).
+        main_fail.arm.side_effect = lambda: actions.append(("arm_failed", "main", idx["i"]))
+        ctx.vessel.parts.parachutes = [drogue_fail, main_fail]
+
+        with (
+            patch("fsw.reentry.warp.hold"),
+            patch("fsw.reentry.warp.stop"),
+            patch("fsw.reentry.time.sleep", side_effect=_sleep),
+            patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
+        ):
+            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
+
+        self.assertIn(("arm_failed", "main", 3), actions)
+        self.assertNotIn(("cut", "drogue", 3), actions)
+        drogue_fail.cut.assert_not_called()
+
+        # 4. Already-armed main at staggered gate: deployed drogue IS cut once gate opens.
+        idx["i"] = 0
+        clock["t"] = 100.0
+        actions.clear()
+        drogue_pre = self._make_prs_chute("oops-prs-radial-1", role_id="Drogue", armed=True, deploy_altitude=2500.0)
+        main_pre = self._make_prs_chute("oops-prs-inline-125", role_id="Main", armed=True, deploy_altitude=1000.0)
+        _bind(drogue_pre, 4, "drogue")
+        _bind(main_pre, 5, "main")
+        ctx.vessel.parts.parachutes = [drogue_pre, main_pre]
+
+        with (
+            patch("fsw.reentry.warp.hold"),
+            patch("fsw.reentry.warp.stop"),
+            patch("fsw.reentry.time.sleep", side_effect=_sleep),
+            patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
+        ):
+            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
+
+        self.assertEqual(actions, [("cut", "drogue", 3)])
+        drogue_pre.cut.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
