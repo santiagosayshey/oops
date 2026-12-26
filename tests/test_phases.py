@@ -2467,9 +2467,9 @@ class TestVerifyContract(unittest.TestCase):
         craft_prom, _, _ = _make_craft(parts=[s2_core, s2_mount, s2_alr, _make_part("cryoengine-fuji-1")])
         self.assertFalse(phases.is_solo(craft_prom, (specs.TITAN_2_S2,)))
 
-        # Solo Kronos 2 S2 carries shared cryoengine-harrier-1 (also an Atlas 1 S2 marker) and must pass is_solo,
-        # while an attached OLYMPUS_CRV6 or KRONOS_2_S1 must still fail is_solo.
-        k2_parts = [_make_part("restock-drone-core-375-1"), _make_part("oops-alr-375"), _make_part("Size3SmallTank"), _make_part("cryoengine-harrier-1")]
+        # Solo Kronos 2 S2 (4x Poodle) must pass is_solo, while attached OLYMPUS_CRV6 fails is_solo;
+        # stages carrying an engine_part shared with another stage's marker_parts also pass is_solo.
+        k2_parts = [_make_part("restock-drone-core-375-1"), _make_part("oops-alr-375"), _make_part("Size3SmallTank"), _make_part("liquidEngine2-2.v2")]
         craft_k2_solo, _, _ = _make_craft(parts=k2_parts)
         self.assertTrue(phases.is_solo(craft_k2_solo, (specs.KRONOS_2_S2,), forbid=(specs.OLYMPUS_CRV6,)))
         craft_k2_crv, _, _ = _make_craft(parts=[*k2_parts, _make_part("command-mk4-1")])
