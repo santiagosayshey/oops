@@ -1,14 +1,13 @@
 # OOPS Session Handoff
 
 ## Recent Sessions
+- **Hestia Return & Delta-V:** Returned `Hestia 1`'s 4 crew on `Helios 2` (`missions/hestia_return/report.md`); replaced BFS fuel walker with single-RPC MechJeb `stage_stats`.
 - **Olympus CRV-6 FT-1/2:** Proved `CRV-6` (`6.05 g`) & `Kronos 2` `4× Poodle` (`0.94 km` KSC, `missions/olympus_crv6_ft2/report.md`); shipped subsonic drogue gate & chute warp.
-- **Aphrodite 1 & FSW:** Flew Eve/Gilly surveys & landing (`missions/aphrodite_1/report.md`); shipped solar-dive, staggered-chute, fuel-graph dV, and lint rules.
+- **Aphrodite 1 & FSW:** Flew Eve/Gilly surveys & landing (`missions/aphrodite_1/report.md`); shipped solar-dive, staggered-chute, and lint rules.
 - **Olympus F13–F14 & Ascent:** Docked `M16`/`M17` (`14/14` complete; `Titan 2` `2.65`/`2.37 km` from KSC), added suborbital S1 drop & stock pad dV, reconned `Explore Kerbol`.
-- **Olympus F7–F12 & FSW:** Shipped phasing/bypass lint, `250 m` standoff, closed-loop reentry + east bias/retro gate, `olympus_titan.py`, `CRV-6` draft; docked `F7–F12` (`12/14`).
 
 ## Up Next
 - Launch `3×` crewed `Olympus CRV-6` lifeboats (`4` crew each = `12` crew) on `Kronos 2` (`4× Poodle`) to staff `Olympus` and begin station operations.
-- Return and retire the `Hestia 1` crew (Leested, Munbro, Jouki, Lagergee) via `Helios 1` (remaining lab data too slow to finish).
 - Add a dedicated nuclear fuel processing and storage module (`Whirlijig` + uranium drums) to `Olympus` for reusable nuclear servicing.
 - Design and assemble `Odysseus 1` (`3.75 m` curved nuclear mothership: `Pilgrim`, `Fate`, `Emancipator`) at `Olympus` for a crewed Duna shakedown + uncrewed lander test.
 - Build MC V7: resizable CapCom side pane with bundled fonts, Transfer Windows panel, and live 3D planet-scaling fix.
