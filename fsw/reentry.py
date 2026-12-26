@@ -19,6 +19,7 @@ from .reentry_guidance import (
     ReentryTelemetry,
     retrograde_surface_attitude,
     select_chute_physics_warp,
+    should_arm_drogue_chutes,
     should_arm_main_chutes,
     should_hold_1x_thermal_warp,
 )
@@ -1055,12 +1056,15 @@ def _is_chute_cut(chute) -> bool:
 def _deploy_altitude_m(chute, default: float = 1000.0, *, body_name: str | None = None) -> float:
     """Return full-deploy altitude (m) for a stock or OOPS parachute."""
     try:
-        return float(chute.deploy_altitude)
+        raw = chute.deploy_altitude
+        if _is_finite_number(raw) and float(raw) > 0.0:
+            return float(raw)
     except Exception:
-        spec = body_spec(body_name) if body_name else None
-        if spec is not None and spec.chute_deploy_m is not None:
-            return spec.chute_deploy_m
-        return default
+        pass
+    spec = body_spec(body_name) if body_name else None
+    if spec is not None and spec.chute_deploy_m is not None:
+        return max(float(spec.chute_deploy_m), float(default))
+    return float(default)
 
 
 def _is_chute_deployed(chute) -> bool:
@@ -1571,10 +1575,17 @@ def reenter_and_land(
         else float(arm_chutes_max_speed_ms)
     )
     eff_drogue_arm_speed_ms = (
-        max(eff_arm_speed_ms, 450.0)
+        350.0
         if arm_chutes_max_speed_ms is None
         else float(arm_chutes_max_speed_ms)
     )
+    eff_drogue_fallback_radar_m = 3500.0
+    eff_drogue_fallback_speed_ms = (
+        450.0
+        if arm_chutes_max_speed_ms is None
+        else max(float(arm_chutes_max_speed_ms), 450.0)
+    )
+    eff_main_arm_alt_km = min(float(main_chute_arm_alt_km), eff_arm_alt_km)
 
     srf_ref = body.reference_frame
     tr = getattr(getattr(ctx, "conn", None), "trajectories", None) if guided_requested else None
@@ -1649,13 +1660,15 @@ def reenter_and_land(
         log.info("All %d active parachute(s) already armed before reentry.", len(chutes_init))
     elif drogues_init and mains_init:
         log.info(
-            "Staggered parachute arming active: %d drogue(s) first (<= %.1f km, < %.0f m/s), "
+            "Staggered parachute arming active: %d drogue(s) first (<= %.1f km & <= %.0f m/s, or <= %.0f m radar & <= %.0f m/s), "
             "%d main(s) gated until <= %.1f km & <= %.0f m/s (or <= %.0f m radar).",
             len(drogues_init),
             eff_arm_alt_km,
             eff_drogue_arm_speed_ms,
+            eff_drogue_fallback_radar_m,
+            eff_drogue_fallback_speed_ms,
             len(mains_init),
-            min(float(main_chute_arm_alt_km), eff_arm_alt_km),
+            eff_main_arm_alt_km,
             float(main_chute_arm_max_speed_ms),
             float(main_chute_fallback_radar_m),
         )
@@ -1675,8 +1688,8 @@ def reenter_and_land(
     legs_deployed_at: float | None = None
     semi_seen_at: float | None = None
     full_seen_at: float | None = None
-    prev_semi_count = 0
-    prev_full_count = 0
+    prev_semi_keys: set[int] = set()
+    prev_full_keys: set[int] = set()
     last_debug = 0.0
     last_info = 0.0
     prev_t: float | None = None
@@ -1719,27 +1732,30 @@ def reenter_and_land(
 
             record_sample(ctx, "reentry", srf_frame=srf_ref)
 
-            chutes = list(v.parts.parachutes)
-            active_chutes = [
-                c for c in chutes
-                if not _is_chute_cut(c) and _chute_role(c) != "drag"
-            ]
-            drogue_chutes = [c for c in active_chutes if _chute_role(c) == "drogue"]
-            main_chutes = [c for c in active_chutes if _chute_role(c) != "drogue"]
+            def _snapshot_chutes(vessel):
+                all_c = list(vessel.parts.parachutes)
+                active = [
+                    c
+                    for c in all_c
+                    if not _is_chute_cut(c)
+                    and _chute_key(c) not in cut_drogue_keys
+                    and _chute_role(c) != "drag"
+                ]
+                drogues = [c for c in active if _chute_role(c) == "drogue"]
+                mains = [c for c in active if _chute_role(c) != "drogue"]
+                semi = [c for c in active if c.state == ctx.sc.ParachuteState.semi_deployed]
+                full = [c for c in active if c.state == ctx.sc.ParachuteState.deployed]
+                return all_c, active, drogues, mains, semi, full
+
+            chutes, active_chutes, drogue_chutes, main_chutes, semi_chutes, full_chutes = _snapshot_chutes(v)
             has_drogues = bool(drogue_chutes)
             if not drogue_chutes:
                 drogues_armed = True
             if not main_chutes:
                 mains_armed = True
-            semi_chutes = [c for c in active_chutes if c.state == ctx.sc.ParachuteState.semi_deployed]
-            full_chutes = [c for c in active_chutes if c.state == ctx.sc.ParachuteState.deployed]
             any_semi = bool(semi_chutes)
             any_full = bool(full_chutes)
             all_full = bool(active_chutes) and len(full_chutes) == len(active_chutes)
-            next_semi_deploy_alt = max(
-                (_deploy_altitude_m(c, body_name=body_name) for c in semi_chutes),
-                default=0.0,
-            )
 
             if sit not in ("landed", "splashed"):
                 if any_semi or any_full:
@@ -1958,17 +1974,27 @@ def reenter_and_land(
                 except Exception:
                     pass
 
+            chute_state_changed = False
             if (
                 has_drogues
                 and not drogues_armed
-                and alt_km <= eff_arm_alt_km
-                and spd < eff_drogue_arm_speed_ms
+                and should_arm_drogue_chutes(
+                    alt_km=alt_km,
+                    radar_m=radar_m,
+                    speed_ms=spd,
+                    entry_arm_alt_km=eff_arm_alt_km,
+                    max_speed_ms=eff_drogue_arm_speed_ms,
+                    fallback_radar_m=eff_drogue_fallback_radar_m,
+                    fallback_max_speed_ms=eff_drogue_fallback_speed_ms,
+                )
                 and (now - last_drogue_arm_try) >= 2.0
             ):
                 last_drogue_arm_try = now
                 _prep_for_chute_arm()
-                log.info("Arming drogue parachute(s) at %.1f km (%.0f m/s).", alt_km, spd)
+                log.info("Arming drogue parachute(s) at %.1f km / %.0f m radar (%.0f m/s).", alt_km, radar_m, spd)
                 armed_n = sum(1 for chute in drogue_chutes if _arm_parachute(chute))
+                if armed_n > 0:
+                    chute_state_changed = True
                 if armed_n == len(drogue_chutes):
                     drogues_armed = True
                     record_event(ctx, "reentry", f"Drogues Armed ({armed_n}/{len(drogue_chutes)})", srf_frame=srf_ref)
@@ -2011,6 +2037,7 @@ def reenter_and_land(
                 armed_n = sum(1 for chute in main_chutes if _arm_parachute(chute))
                 if armed_n > 0:
                     just_armed_mains = True
+                    chute_state_changed = True
                 if armed_n == len(main_chutes):
                     mains_armed = True
                     ev_label = (
@@ -2028,6 +2055,7 @@ def reenter_and_land(
                     )
 
             awaiting_main_deploy = False
+            just_cut_drogues = False
             if has_drogues and main_chutes and (stagger_main_gate or mains_armed):
                 deployed_drogues = [
                     c
@@ -2053,7 +2081,8 @@ def reenter_and_land(
                                 cut_n += 1
                         if cut_n > 0:
                             warp.stop(ctx)
-                            semi_seen_at = now
+                            just_cut_drogues = True
+                            chute_state_changed = True
                             log.info(
                                 "Cut %d/%d deployed drogue(s) as %d/%d main parachute(s) deployed at %.1f km (%.0f m/s).",
                                 cut_n,
@@ -2067,29 +2096,58 @@ def reenter_and_land(
                     else:
                         awaiting_main_deploy = True
 
-            semi_count = len(semi_chutes)
-            if semi_count > prev_semi_count:
+            if chute_state_changed:
+                chutes, active_chutes, drogue_chutes, main_chutes, semi_chutes, full_chutes = _snapshot_chutes(v)
+                has_drogues = bool(drogue_chutes)
+                if not drogue_chutes:
+                    drogues_armed = True
+                if not main_chutes:
+                    mains_armed = True
+                any_semi = bool(semi_chutes)
+                any_full = bool(full_chutes)
+                all_full = bool(active_chutes) and len(full_chutes) == len(active_chutes)
+
+            semi_drogues = [c for c in drogue_chutes if c.state == ctx.sc.ParachuteState.semi_deployed]
+            full_drogues = [c for c in drogue_chutes if c.state == ctx.sc.ParachuteState.deployed]
+            semi_mains = [c for c in main_chutes if c.state == ctx.sc.ParachuteState.semi_deployed]
+            all_drogues_full = bool(drogue_chutes) and len(full_drogues) == len(drogue_chutes)
+            next_semi_deploy_alt = max(
+                (_deploy_altitude_m(c, body_name=body_name) for c in semi_chutes),
+                default=0.0,
+            )
+            drogue_deploy_alt_m = max(
+                (_deploy_altitude_m(c, default=2500.0, body_name=body_name) for c in (semi_drogues or drogue_chutes)),
+                default=2500.0,
+            )
+            main_deploy_alt_m = max(
+                (_deploy_altitude_m(c, default=1000.0, body_name=body_name) for c in (semi_mains or main_chutes)),
+                default=1000.0,
+            )
+
+            semi_keys = {_chute_key(c) for c in semi_chutes}
+            if semi_keys - prev_semi_keys or (just_cut_drogues and any_semi):
                 semi_seen_at = now
                 warp.stop(ctx)
-                log.info(
-                    "Parachutes semi-deployed (%d/%d) at %.0f m radar (%.0f m/s).",
-                    semi_count,
-                    len(active_chutes),
-                    radar_m,
-                    spd,
-                )
-                record_event(ctx, "reentry", "Chutes Semi-Deployed", srf_frame=srf_ref)
+                if semi_keys - prev_semi_keys:
+                    log.info(
+                        "Parachutes semi-deployed (%d/%d) at %.0f m radar (%.0f m/s).",
+                        len(semi_chutes),
+                        len(active_chutes),
+                        radar_m,
+                        spd,
+                    )
+                    record_event(ctx, "reentry", "Chutes Semi-Deployed", srf_frame=srf_ref)
             elif not any_semi:
                 semi_seen_at = None
-            prev_semi_count = semi_count
+            prev_semi_keys = semi_keys
 
-            full_count = len(full_chutes)
-            if full_count > prev_full_count:
+            full_keys = {_chute_key(c) for c in full_chutes}
+            if full_keys - prev_full_keys:
                 full_seen_at = now
                 warp.stop(ctx)
                 log.info(
                     "Parachutes fully deployed (%d/%d) at %.0f m radar (%.0f m/s).",
-                    full_count,
+                    len(full_chutes),
                     len(active_chutes),
                     radar_m,
                     spd,
@@ -2097,7 +2155,7 @@ def reenter_and_land(
                 record_event(ctx, "reentry", "Chutes Deployed", srf_frame=srf_ref)
             elif not any_full:
                 full_seen_at = None
-            prev_full_count = full_count
+            prev_full_keys = full_keys
 
             under_chutes_for_legs = (
                 ((any_full or (any_semi and radar_m <= 1500.0)) and spd < 100.0 and radar_m <= 2600.0)
@@ -2143,21 +2201,30 @@ def reenter_and_land(
                 else:
                     warp.hold(ctx, rails=2)
             elif any_semi or any_full:
-                chute_pw = select_chute_physics_warp(
-                    any_semi=any_semi,
-                    all_full=all_full,
-                    vspd_ms=vspd,
-                    radar_m=radar_m,
-                    eta_ground_s=eta_ground,
-                    next_semi_deploy_alt_m=next_semi_deploy_alt,
-                    time_since_semi_s=(now - semi_seen_at) if semi_seen_at is not None else 999.0,
-                    time_since_full_s=(now - full_seen_at) if full_seen_at is not None else 999.0,
-                    legs_pending=bool(deploy_legs and not legs_deployed),
-                    time_since_legs_s=(now - legs_deployed_at) if legs_deployed_at is not None else 999.0,
-                    mains_pending=bool(
-                        (has_drogues and main_chutes and not mains_armed)
-                        or awaiting_main_deploy
-                    ),
+                chute_pw = (
+                    0
+                    if chute_state_changed
+                    else select_chute_physics_warp(
+                        any_semi=any_semi,
+                        all_full=all_full,
+                        vspd_ms=vspd,
+                        radar_m=radar_m,
+                        eta_ground_s=eta_ground,
+                        next_semi_deploy_alt_m=next_semi_deploy_alt,
+                        time_since_semi_s=(now - semi_seen_at) if semi_seen_at is not None else 999.0,
+                        time_since_full_s=(now - full_seen_at) if full_seen_at is not None else 999.0,
+                        legs_pending=bool(deploy_legs and not legs_deployed),
+                        time_since_legs_s=(now - legs_deployed_at) if legs_deployed_at is not None else 999.0,
+                        mains_pending=bool(has_drogues and main_chutes and not mains_armed),
+                        awaiting_main_deploy=awaiting_main_deploy,
+                        alt_km=alt_km,
+                        any_drogue_semi=bool(semi_drogues),
+                        all_drogues_full=all_drogues_full,
+                        drogue_deploy_alt_m=drogue_deploy_alt_m,
+                        main_deploy_alt_m=main_deploy_alt_m,
+                        main_arm_alt_km=eff_main_arm_alt_km,
+                        main_fallback_radar_m=float(main_chute_fallback_radar_m),
+                    )
                 )
                 if chute_pw > 0 and peak_skin <= 900.0:
                     warp.hold(ctx, physics=chute_pw)

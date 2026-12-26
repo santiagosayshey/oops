@@ -863,15 +863,34 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
                 entry_arm_max_speed_ms=450.0,
             )
         )
-        # Physics warp stays 1x while staggered mains are pending arming.
+        # Semi-deployed drogues with staggered mains pending warp at 3x (2) cleanly above drogue full-deploy
+        # approach band (2500 + 250 = 2750 m), and drop to 1x (0) inside the approach band.
         self.assertEqual(
             reentry_guidance.select_chute_physics_warp(
                 any_semi=True,
                 all_full=False,
+                any_drogue_semi=True,
                 vspd_ms=-45.0,
                 radar_m=3200.0,
                 eta_ground_s=70.0,
                 next_semi_deploy_alt_m=2500.0,
+                drogue_deploy_alt_m=2500.0,
+                time_since_semi_s=10.0,
+                time_since_full_s=10.0,
+                mains_pending=True,
+            ),
+            2,
+        )
+        self.assertEqual(
+            reentry_guidance.select_chute_physics_warp(
+                any_semi=True,
+                all_full=False,
+                any_drogue_semi=True,
+                vspd_ms=-45.0,
+                radar_m=2700.0,
+                eta_ground_s=60.0,
+                next_semi_deploy_alt_m=2500.0,
+                drogue_deploy_alt_m=2500.0,
                 time_since_semi_s=10.0,
                 time_since_full_s=10.0,
                 mains_pending=True,
@@ -1008,7 +1027,8 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
         self.assertTrue(drogue.armed)
         self.assertFalse(main.armed)
 
-        # Crewed mixed drogue+main capsule in phases.reenter() pre-arms ALL live drogues (no part_name filter!).
+        # Crewed mixed drogue+main capsule in phases.reenter() SKIPS exo-atmospheric chute pre-arming
+        # completely so reenter_and_land() arms drogues subsonically below atmosphere (no supersonic pop!).
         ctx2 = _make_ctx()
         ctx2.vessel.crew_count = 3
         ctx2.vessel.control.state = SimpleNamespace(name="full")
@@ -1035,9 +1055,10 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
         ):
             phases.reenter(craft2, "Kerbin", actor=specs.ATHENA_3_CM)
 
-        self.assertEqual(arm_calls, [(None, "drogue")])
+        self.assertEqual(arm_calls, [])
 
-        # Regression 8(d): uncrewed mixed probe (even with fixed omni antenna!) MUST pre-arm all declared chutes before blackout.
+        # Regression 8(d): uncrewed mixed probe with retract_antennas=True (no guaranteed post-blackout link)
+        # MUST fail-safe pre-arm all declared chutes before blackout.
         ctx3 = _make_ctx()
         ctx3.vessel.crew_count = 0
         ctx3.vessel.control.state = SimpleNamespace(name="full")
@@ -1071,8 +1092,9 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
         self.assertEqual(uncrewed_calls, [("oops-prs-inline-125", None)])
 
     def test_phases_reenter_uncrewed_crv6_stagger_and_preentry_engine_shutdown(self) -> None:
-        # 1. Uncrewed OLYMPUS_CRV6 (retract_antennas=False + intact SurfAntenna) pre-arms drogues only
-        #    AND safes Hummingbird engines BEFORE locking SAS retrograde (both separate_before_warp modes).
+        # 1. Uncrewed OLYMPUS_CRV6 (retract_antennas=False + intact SurfAntenna) SKIPS exo-atmospheric
+        #    chute pre-arm completely (preventing supersonic drogue opening) AND safes Hummingbird engines
+        #    BEFORE locking SAS retrograde (both separate_before_warp modes).
         for sep_before in (False, True):
             ctx = _make_ctx()
             ctx.vessel.crew_count = 0
@@ -1122,8 +1144,7 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
             shutdown_idx = events.index(("shutdown", "engine-rocket-pack-2"))
             lock_idx = events.index(("lock_sas", False))
             self.assertLess(shutdown_idx, lock_idx)
-            self.assertIn(("arm", (None, "drogue")), events)
-            self.assertNotIn(("arm", ("oops-prs-inline-125", None)), events)
+            self.assertFalse(any(ev[0] == "arm" for ev in events))
 
         # 2. Uncrewed OLYMPUS_CRV6 with NO intact fixed external omni antenna (e.g. broken or 5k probe-only)
         #    fails safe by pre-arming all declared chute parts before blackout.
@@ -1424,6 +1445,203 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
 
         self.assertEqual(actions_p, [("cut", "drogue", 2)])
         drogue_pre.cut.assert_called_once()
+
+    @patch("fsw.reentry.play_jingle", return_value=None)
+    def test_reenter_and_land_supersonic_drogue_hold_booster_fallback_and_phased_warp_replay(
+        self,
+        _mock_jingle: MagicMock,
+    ) -> None:
+        # 1. Full CRV-6 FT-1 post-fix replay:
+        #    (alt_m, spd, vspd, drogue_st, main_st, sit, dt_after_s)
+        #    - Tick 0: 18.2 km / 973 m/s -> drogues NOT armed (supersonic!)
+        #    - Tick 1: 4.8 km / 410 m/s -> drogues STILL NOT armed (> 350 m/s & radar > 3500 m)!
+        #    - Tick 2: 4.5 km / 320 m/s -> drogues arm cleanly (subsonic <= 350 m/s); 1x
+        #    - Tick 3: 4.3 km / 180 m/s -> drogue semi_deployed (pop-out settle) -> 1x (0)
+        #    - Tick 4: 3.9 km / 120 m/s (+4s) -> settled semi drogue (> 2500 + 480 = 2980 m) -> 3x (2)!
+        #    - Tick 5: 2.9 km / 110 m/s (+4s) -> approaching drogue full deploy (<= 2940 m) -> 1x (0)!
+        #    - Tick 6: 2.5 km / 90 m/s (+4s) -> drogue full deploy transition -> 1x (0)!
+        #    - Tick 7: 2.4 km / 45 m/s (+5s, 5s since full < 9s) -> drogue inflating -> 1x (0)!
+        #    - Tick 8: 2.3 km / 40 m/s (+5s, 10s since full >= 9s, alt 2.3 > 2.15 km) -> settled full drogue -> 4x (3)!
+        #    - Tick 9: 2.1 km / 40 m/s (+4s, alt 2.1 <= 2.15 km) -> approaching main arm -> 1x (0)!
+        #    - Tick 10: 1.95 km / 40 m/s -> mains arm, pop to semi_deployed, drogue cut -> 1x (0)!
+        #    - Tick 11: 1.75 km / 30 m/s (+4s, 4s since semi >= 3s, > 1000+250 = 1250 m) -> semi main -> 4x (3)!
+        #    - Tick 12: 1.2 km / 25 m/s (+4s, <= 1250 m) -> approaching main full deploy -> 1x (0)!
+        #    - Tick 13: 1.0 km / 20 m/s (+4s) -> main full deploy transition -> 1x (0)!
+        #    - Tick 14: 0.9 km / 6.5 m/s (+5s, 5s since full < 9s) -> main inflating -> 1x (0)!
+        #    - Tick 15: 0.5 km / 6.5 m/s (+5s, 10s since full >= 9s, > 35 m) -> settled full main -> 4x (3)!
+        #    - Tick 16: 0.03 km (30 m <= 35 m) / 6.5 m/s (+5s) -> final <= 5s touchdown -> 1x (0)!
+        #    - Tick 17: splashed!
+        replay = [
+            (18200.0, 973.0, -450.0, "stowed", "stowed", "flying", 4.0),
+            (4800.0, 410.0, -250.0, "stowed", "stowed", "flying", 4.0),
+            (4500.0, 320.0, -200.0, "stowed", "stowed", "flying", 4.0),
+            (4300.0, 180.0, -140.0, "semi_deployed", "stowed", "flying", 4.0),
+            (3900.0, 120.0, -120.0, "semi_deployed", "stowed", "flying", 4.0),
+            (2900.0, 110.0, -110.0, "semi_deployed", "stowed", "flying", 4.0),
+            (2500.0, 90.0, -90.0, "deployed", "stowed", "flying", 5.0),
+            (2400.0, 45.0, -45.0, "deployed", "stowed", "flying", 5.0),
+            (2300.0, 40.0, -40.0, "deployed", "stowed", "flying", 4.0),
+            (2100.0, 40.0, -40.0, "deployed", "stowed", "flying", 4.0),
+            (1950.0, 40.0, -40.0, "deployed", "stowed", "flying", 4.0),
+            (1750.0, 30.0, -30.0, "cut", "semi_deployed", "flying", 4.0),
+            (1200.0, 25.0, -25.0, "cut", "semi_deployed", "flying", 4.0),
+            (1000.0, 20.0, -20.0, "cut", "deployed", "flying", 5.0),
+            (900.0, 6.5, -6.5, "cut", "deployed", "flying", 5.0),
+            (500.0, 6.5, -6.5, "cut", "deployed", "flying", 5.0),
+            (30.0, 6.5, -6.5, "cut", "deployed", "flying", 4.0),
+            (0.0, 0.0, 0.0, "cut", "cut", "splashed", 1.0),
+        ]
+        ctx = _make_ctx()
+        ctx.vessel.orbit.body.name = "Kerbin"
+        ctx.vessel.orbit.body.has_atmosphere = True
+        ctx.vessel.orbit.body.atmosphere_depth = 70_000.0
+        ctx.vessel.orbit.body.reference_frame = "srf"
+
+        idx = {"i": 0}
+        clock = {"t": 100.0}
+        actions: list[tuple[str, str, int]] = []
+        warp_by_tick: dict[int, int] = {}
+        cur_p = {"p": 0}
+        main_override: dict[str, str | None] = {"state": None}
+
+        drogue = self._make_prs_chute("oops-prs-radial-1", role_id="Drogue", deploy_altitude=2500.0)
+        main = self._make_prs_chute("oops-prs-inline-125", role_id="Main", deploy_altitude=1000.0)
+
+        def _bind_r(chute, col: int, label: str, *, use_ov: bool = False) -> None:
+            class _StR:
+                @property
+                def name(self) -> str:
+                    if use_ov and main_override["state"] is not None:
+                        return main_override["state"]
+                    return replay[min(idx["i"], len(replay) - 1)][col]
+
+                def __eq__(self, other: object) -> bool:
+                    return self.name == other
+
+            chute.state = _StR()
+            chute.arm.side_effect = lambda: (setattr(chute, "armed", True), actions.append(("arm", label, idx["i"])))
+            chute.cut.side_effect = lambda: actions.append(("cut", label, idx["i"]))
+
+        _bind_r(drogue, 3, "drogue")
+        _bind_r(main, 4, "main", use_ov=True)
+        ctx.vessel.parts.parachutes = [drogue, main]
+
+        class _SitR:
+            @property
+            def name(self) -> str:
+                return replay[min(idx["i"], len(replay) - 1)][5]
+
+        ctx.vessel.situation = _SitR()
+        ctx.vessel.flight.side_effect = lambda _rf=None: SimpleNamespace(
+            mean_altitude=replay[min(idx["i"], len(replay) - 1)][0],
+            surface_altitude=replay[min(idx["i"], len(replay) - 1)][0],
+            speed=replay[min(idx["i"], len(replay) - 1)][1],
+            vertical_speed=replay[min(idx["i"], len(replay) - 1)][2],
+        )
+
+        def _sleep_r(dt: float) -> None:
+            if dt <= reentry._MAIN_DEPLOY_POLL_S + 1e-6:
+                clock["t"] += dt
+                if main.armed:
+                    main_override["state"] = "semi_deployed"
+                return
+            warp_by_tick[idx["i"]] = cur_p["p"]
+            dt_step = replay[min(idx["i"], len(replay) - 1)][6]
+            main_override["state"] = None
+            idx["i"] += 1
+            clock["t"] += dt_step
+
+        with (
+            patch("fsw.reentry.warp.hold", side_effect=lambda _c, rails=0, physics=0: cur_p.__setitem__("p", physics)),
+            patch("fsw.reentry.warp.stop", side_effect=lambda _c: cur_p.__setitem__("p", 0)),
+            patch("fsw.reentry.time.sleep", side_effect=_sleep_r),
+            patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
+        ):
+            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
+
+        self.assertEqual(actions, [("arm", "drogue", 2), ("arm", "main", 10), ("cut", "drogue", 10)])
+        self.assertEqual(warp_by_tick[3], 0)   # semi drogue pop-out -> 1x
+        self.assertEqual(warp_by_tick[4], 2)   # settled semi drogue -> 3x
+        self.assertEqual(warp_by_tick[5], 0)   # approaching drogue full deploy -> 1x
+        self.assertEqual(warp_by_tick[6], 0)   # drogue full deploy transition -> 1x
+        self.assertEqual(warp_by_tick[7], 0)   # drogue full inflation (5s < 9s) -> 1x
+        self.assertEqual(warp_by_tick[8], 3)   # settled full drogue (10s >= 9s) -> 4x
+        self.assertEqual(warp_by_tick[9], 0)   # approaching main arm (2.1 <= 2.15 km) -> 1x
+        self.assertEqual(warp_by_tick[10], 0)  # main arm & drogue cut -> 1x
+        self.assertEqual(warp_by_tick[11], 3)  # settled semi main -> 4x
+        self.assertEqual(warp_by_tick[12], 0)  # approaching main full deploy (1200 <= 1250 m) -> 1x
+        self.assertEqual(warp_by_tick[13], 0)  # main full deploy transition -> 1x
+        self.assertEqual(warp_by_tick[14], 0)  # main full inflation (5s < 9s) -> 1x
+        self.assertEqual(warp_by_tick[15], 3)  # settled full main -> 4x
+        self.assertEqual(warp_by_tick[16], 0)  # final <= 5s touchdown (30 m <= 35 m) -> 1x
+
+        # 2. Heavy recoverable booster fallback (Kronos 2 / Titan 2): still 410 m/s at 4.5 km -> holds,
+        #    then arms drogues via <= 3500 m / <= 450 m/s fallback at 3.4 km; adapts to 1200 m / 500 m live deploy_altitude!
+        booster_steps = [
+            (4500.0, 410.0, -300.0, "stowed", "stowed", "flying"),        # 0: > 350 m/s & > 3500 m -> hold
+            (3400.0, 410.0, -280.0, "stowed", "stowed", "flying"),        # 1: <= 3500 m & <= 450 m/s -> arm drogue!
+            (2800.0, 150.0, -120.0, "semi_deployed", "stowed", "flying"), # 2: pop-out -> 1x
+            (2200.0, 100.0, -80.0, "semi_deployed", "stowed", "flying"),  # 3: > 1200 + 320 = 1520 m -> 3x!
+            (1450.0, 80.0, -80.0, "semi_deployed", "stowed", "flying"),   # 4: <= 1520 m -> 1x (uses live 1200 m!)
+            (0.0, 0.0, 0.0, "cut", "cut", "landed"),                      # 5: landed
+        ]
+        idx_b = {"i": 0}
+        clock_b = {"t": 100.0}
+        actions_b: list[tuple[str, str, int]] = []
+        warp_b: dict[int, int] = {}
+        cur_pb = {"p": 0}
+        b_drogue = self._make_prs_chute("oops-prs-radial-2", role_id="Drogue", deploy_altitude=1200.0)
+        b_main = self._make_prs_chute("oops-prs-radial-2", role_id="Main", deploy_altitude=500.0)
+
+        def _bind_b(chute, col: int, label: str) -> None:
+            class _StB:
+                @property
+                def name(self) -> str:
+                    return booster_steps[min(idx_b["i"], len(booster_steps) - 1)][col]
+
+                def __eq__(self, other: object) -> bool:
+                    return self.name == other
+
+            chute.state = _StB()
+            chute.arm.side_effect = lambda: (setattr(chute, "armed", True), actions_b.append(("arm", label, idx_b["i"])))
+
+        _bind_b(b_drogue, 3, "drogue")
+        _bind_b(b_main, 4, "main")
+        ctx.vessel.parts.parachutes = [b_drogue, b_main]
+
+        class _SitB:
+            @property
+            def name(self) -> str:
+                return booster_steps[min(idx_b["i"], len(booster_steps) - 1)][5]
+
+        ctx.vessel.situation = _SitB()
+        ctx.vessel.flight.side_effect = lambda _rf=None: SimpleNamespace(
+            mean_altitude=booster_steps[min(idx_b["i"], len(booster_steps) - 1)][0],
+            surface_altitude=booster_steps[min(idx_b["i"], len(booster_steps) - 1)][0],
+            speed=booster_steps[min(idx_b["i"], len(booster_steps) - 1)][1],
+            vertical_speed=booster_steps[min(idx_b["i"], len(booster_steps) - 1)][2],
+        )
+
+        def _sleep_b(dt: float) -> None:
+            if dt <= reentry._MAIN_DEPLOY_POLL_S + 1e-6:
+                clock_b["t"] += dt
+                return
+            warp_b[idx_b["i"]] = cur_pb["p"]
+            idx_b["i"] += 1
+            clock_b["t"] += 4.0
+
+        with (
+            patch("fsw.reentry.warp.hold", side_effect=lambda _c, rails=0, physics=0: cur_pb.__setitem__("p", physics)),
+            patch("fsw.reentry.warp.stop", side_effect=lambda _c: cur_pb.__setitem__("p", 0)),
+            patch("fsw.reentry.time.sleep", side_effect=_sleep_b),
+            patch("fsw.reentry.time.monotonic", side_effect=lambda: clock_b["t"]),
+        ):
+            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
+
+        self.assertEqual(actions_b, [("arm", "drogue", 1), ("arm", "main", 4)])
+        self.assertEqual(warp_b[2], 0)
+        self.assertEqual(warp_b[3], 2)  # 2200 m > 1200 + 320 m -> 3x (live 1200 m drogue alt, not 2500 m fallback!)
+        self.assertEqual(warp_b[4], 0)  # 1450 m <= 1520 m -> 1x!
 
 
 if __name__ == "__main__":

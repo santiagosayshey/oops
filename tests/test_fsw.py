@@ -1247,14 +1247,15 @@ class TestReentry(unittest.TestCase):
         self,
         _mock_jingle: MagicMock,
     ) -> None:
-        # Replays Kronos 2 F6 chute descent:
-        # 0: drogues deployed (1200 m), mains semi_deployed (500 m) @ 1050 m -> 1x settle on first full transition
-        # 1: same mixed state @ 950 m (5 s later) -> 3x (physics=2), NEVER 4x (physics=3)!
-        # 2: approaching main opening @ 700 m (<= 500 + 250) -> drops to 1x!
+        # Replays phased main chute descent (both chutes are mains with 1200 m / 500 m deploy_altitude):
+        # 0: chute 1 deployed (1200 m), chute 2 semi_deployed (500 m) @ 1050 m -> 1x settle on full transition
+        # 1: same state @ 950 m (10 s later, settled >= 9s, > 500+250) -> 4x (physics=3)!
+        # 2: approaching chute 2 opening @ 700 m (<= 500 + 250) -> drops to 1x!
         # 3: all chutes deployed @ 420 m -> 1x settle on full transition
-        # 4: all chutes deployed @ 320 m (5 s later, > 150 m) -> safe 4x (physics=3)
-        # 5: all chutes deployed @ 120 m (<= 150 m) -> drops cleanly to 1x before touchdown!
-        # 6: landed @ 0 m
+        # 4: all chutes deployed @ 320 m (10 s later, settled >= 9s, > 35 m) -> 4x (physics=3)!
+        # 5: all chutes deployed @ 120 m (> max(35, 25), ETA 24s > 5s) -> stays 4x (physics=3)!
+        # 6: all chutes deployed @ 30 m (<= 35 m) -> drops cleanly to 1x before touchdown!
+        # 7: landed @ 0 m
         steps = [
             (1050.0, -13.0, "deployed", "semi_deployed", "flying"),
             (950.0, -13.0, "deployed", "semi_deployed", "flying"),
@@ -1262,6 +1263,7 @@ class TestReentry(unittest.TestCase):
             (420.0, -5.5, "deployed", "deployed", "flying"),
             (320.0, -5.2, "deployed", "deployed", "flying"),
             (120.0, -5.0, "deployed", "deployed", "flying"),
+            (30.0, -5.0, "deployed", "deployed", "flying"),
             (0.0, 0.0, "cut", "cut", "landed"),
         ]
         ctx = _make_ctx()
@@ -1317,7 +1319,7 @@ class TestReentry(unittest.TestCase):
         def _sleep(_dt: float) -> None:
             tick_warp.append(cur_w["p"])
             idx["i"] += 1
-            clock["t"] += 5.0
+            clock["t"] += 10.0
 
         with (
             patch("fsw.reentry.warp.hold", side_effect=_hold),
@@ -1327,10 +1329,11 @@ class TestReentry(unittest.TestCase):
         ):
             reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
 
-        # Tick 0 (drogue open settle)=0, Tick 1 (mixed @ 950m)=2 (3x, NOT 4x!),
-        # Tick 2 (approaching main @ 700m)=0 (1x!), Tick 3 (main open settle)=0 (1x!),
-        # Tick 4 (all full @ 320m)=3 (4x!), Tick 5 (final @ 120m)=0 (1x!).
-        self.assertEqual(tick_warp, [0, 2, 0, 0, 3, 0])
+        # Tick 0 (chute 1 full settle)=0, Tick 1 (settled semi main @ 950m)=3 (4x),
+        # Tick 2 (approaching main @ 700m)=0 (1x!), Tick 3 (main full settle)=0 (1x!),
+        # Tick 4 (all full @ 320m)=3 (4x), Tick 5 (all full @ 120m, > 5s ETA)=3 (4x),
+        # Tick 6 (final <= 5s / <= 35m @ 30m)=0 (1x!).
+        self.assertEqual(tick_warp, [0, 3, 0, 0, 3, 3, 0])
 
     @patch("fsw.reentry.play_jingle", return_value=None)
     def test_reenter_and_land_trim_tick1_alignment_ut_dv_and_secondary_semi_deploy(
@@ -1448,10 +1451,10 @@ class TestReentry(unittest.TestCase):
 
         # Part B: Secondary chute semi-deployment resets semi_seen_at and pauses physics warp to 1x.
         semi_steps = [
-            (3500.0, -30.0, "semi_deployed", "stowed", "flying"),         # tick 0: drogue semi-deploys (1/2) -> 1x
-            (3200.0, -25.0, "semi_deployed", "stowed", "flying"),         # tick 1: 5 s later -> 3x (physics=2)
-            (2900.0, -20.0, "semi_deployed", "semi_deployed", "flying"),  # tick 2: main semi-deploys (2/2) -> MUST drop to 1x!
-            (2600.0, -18.0, "semi_deployed", "semi_deployed", "flying"),  # tick 3: 5 s later -> resumes 3x (physics=2)
+            (3500.0, -30.0, "semi_deployed", "stowed", "flying"),         # tick 0: main 1 semi-deploys (1/2) -> 1x
+            (3200.0, -25.0, "semi_deployed", "stowed", "flying"),         # tick 1: 5 s later -> 4x (physics=3)
+            (2900.0, -20.0, "semi_deployed", "semi_deployed", "flying"),  # tick 2: main 2 semi-deploys (2/2) -> MUST drop to 1x!
+            (2600.0, -18.0, "semi_deployed", "semi_deployed", "flying"),  # tick 3: 5 s later -> resumes 4x (physics=3)
             (0.0, 0.0, "cut", "cut", "landed"),
         ]
         ctx2 = _make_ctx()
@@ -1516,7 +1519,7 @@ class TestReentry(unittest.TestCase):
         ):
             reentry.reenter_and_land(ctx2, collect_science=False, arm_chutes_alt_km=5.0)
 
-        self.assertEqual(w2_hist, [0, 2, 0, 2])
+        self.assertEqual(w2_hist, [0, 3, 0, 3])
 
     def test_lock_sas_retrograde_clears_target_and_polls_until_aligned(self) -> None:
         # 1. Active target cleared before locking SAS Retrograde, and polls past settle_s=2.0 s

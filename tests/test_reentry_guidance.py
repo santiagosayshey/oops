@@ -14,6 +14,7 @@ from fsw.reentry_guidance import (
     filter_impact_error,
     retrograde_surface_attitude,
     select_chute_physics_warp,
+    should_arm_drogue_chutes,
     should_deploy_airbrakes,
     should_hold_1x_thermal_warp,
 )
@@ -190,65 +191,281 @@ class TestReentryGuidancePrimitives(unittest.TestCase):
         )
         self.assertEqual(cmd_hot.max_physics_warp, 0)
 
-    def test_select_chute_physics_warp_fixes_mixed_drogue_main_and_touchdown_drop(self) -> None:
-        # Mixed drogue deployed + main semi-deployed (Kronos 2 F6 bug): NEVER 4x!
-        # High above main deploy alt (500 m + 250 m = 750 m): safe 3x (physics=2), not stalled at 1x (Titan 2 F1 bug).
+    def test_select_chute_physics_warp_phased_schedule_and_5s_touchdown_drop(self) -> None:
+        # Phase 1: Semi-deployed drogues (mains pending) -> 1x pop-out settle (<3s), 3x (2) above
+        # drogue_deploy_alt_m + max(250, 4*|vspd|), then 1x approaching drogue full deploy.
         self.assertEqual(
             select_chute_physics_warp(
                 any_semi=True,
                 all_full=False,
-                vspd_ms=-13.0,
-                radar_m=1050.0,
-                eta_ground_s=80.0,
-                next_semi_deploy_alt_m=500.0,
-                time_since_semi_s=20.0,
-                time_since_full_s=5.0,
-                legs_pending=False,
+                any_drogue_semi=True,
+                vspd_ms=-120.0,
+                radar_m=4200.0,
+                eta_ground_s=35.0,
+                next_semi_deploy_alt_m=2500.0,
+                drogue_deploy_alt_m=2500.0,
+                time_since_semi_s=2.0,
+                time_since_full_s=999.0,
+                mains_pending=True,
+            ),
+            0,
+        )
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=True,
+                all_full=False,
+                any_drogue_semi=True,
+                vspd_ms=-120.0,
+                radar_m=4000.0,  # > 2500 + 4*120 = 2980 m
+                eta_ground_s=33.0,
+                next_semi_deploy_alt_m=2500.0,
+                drogue_deploy_alt_m=2500.0,
+                time_since_semi_s=4.0,
+                time_since_full_s=999.0,
+                mains_pending=True,
             ),
             2,
         )
-        # Approaching main opening (radar <= 500 + 250 = 750 m): drops to 1x (physics=0) BEFORE opening!
+        # Approaching drogue full deploy (2950 m <= 2500 + 4*120 = 2980 m) -> drops to 1x!
         self.assertEqual(
             select_chute_physics_warp(
                 any_semi=True,
                 all_full=False,
+                any_drogue_semi=True,
+                vspd_ms=-120.0,
+                radar_m=2950.0,
+                eta_ground_s=24.5,
+                next_semi_deploy_alt_m=2500.0,
+                drogue_deploy_alt_m=2500.0,
+                time_since_semi_s=10.0,
+                time_since_full_s=999.0,
+                mains_pending=True,
+            ),
+            0,
+        )
+
+        # Phase 2: Fully deployed drogues (mains pending) -> 1x during 9s full inflation settle,
+        # 4x (3) once settled above main_arm_alt_km+0.15 & fallback+150, then 1x approaching main arm/cut.
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=False,
+                all_full=False,
+                all_drogues_full=True,
+                vspd_ms=-45.0,
+                alt_km=2.8,
+                radar_m=2800.0,
+                eta_ground_s=62.0,
+                next_semi_deploy_alt_m=0.0,
+                time_since_semi_s=999.0,
+                time_since_full_s=6.0,  # < 9s full inflation settle
+                mains_pending=True,
+                main_arm_alt_km=2.0,
+                main_fallback_radar_m=1500.0,
+            ),
+            0,
+        )
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=False,
+                all_full=False,
+                all_drogues_full=True,
+                vspd_ms=-45.0,
+                alt_km=2.4,  # > 2.15 km
+                radar_m=2400.0,  # > 1650 m
+                eta_ground_s=53.0,
+                next_semi_deploy_alt_m=0.0,
+                time_since_semi_s=999.0,
+                time_since_full_s=10.0,
+                mains_pending=True,
+                main_arm_alt_km=2.0,
+                main_fallback_radar_m=1500.0,
+            ),
+            3,
+        )
+        # Approaching main arm altitude (2.15 km <= 2.0 + 0.15) -> drops to 1x!
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=False,
+                all_full=False,
+                all_drogues_full=True,
+                vspd_ms=-45.0,
+                alt_km=2.15,
+                radar_m=2150.0,
+                eta_ground_s=48.0,
+                next_semi_deploy_alt_m=0.0,
+                time_since_semi_s=999.0,
+                time_since_full_s=15.0,
+                mains_pending=True,
+                main_arm_alt_km=2.0,
+                main_fallback_radar_m=1500.0,
+            ),
+            0,
+        )
+        # High terrain approaching fallback main arm (alt_km 2.6 > 2.15, but radar 1640 <= 1500+150) -> 1x!
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=False,
+                all_full=False,
+                all_drogues_full=True,
+                vspd_ms=-45.0,
+                alt_km=2.6,
+                radar_m=1640.0,
+                eta_ground_s=36.0,
+                next_semi_deploy_alt_m=0.0,
+                time_since_semi_s=999.0,
+                time_since_full_s=15.0,
+                mains_pending=True,
+                main_arm_alt_km=2.0,
+                main_fallback_radar_m=1500.0,
+            ),
+            0,
+        )
+        # Main armed and awaiting pop-out before drogue cut -> strictly 1x!
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=False,
+                all_full=False,
+                all_drogues_full=True,
+                vspd_ms=-45.0,
+                alt_km=2.4,
+                radar_m=2400.0,
+                eta_ground_s=53.0,
+                next_semi_deploy_alt_m=0.0,
+                time_since_semi_s=999.0,
+                time_since_full_s=15.0,
+                mains_pending=False,
+                awaiting_main_deploy=True,
+            ),
+            0,
+        )
+
+        # Phase 3: Semi-deployed mains (mains_pending=False) -> 1x pop-out (<3s), 4x (3) above
+        # main_deploy_alt_m + max(250, 4*|vspd|), then 1x approaching main full deploy!
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=True,
+                all_full=False,
+                any_drogue_semi=False,
+                vspd_ms=-30.0,
+                radar_m=1750.0,  # > 1000 + 250 = 1250 m
+                eta_ground_s=58.0,
+                next_semi_deploy_alt_m=1000.0,
+                main_deploy_alt_m=1000.0,
+                time_since_semi_s=2.0,
+                time_since_full_s=999.0,
+            ),
+            0,
+        )
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=True,
+                all_full=False,
+                any_drogue_semi=False,
+                vspd_ms=-30.0,
+                radar_m=1750.0,
+                eta_ground_s=58.0,
+                next_semi_deploy_alt_m=1000.0,
+                main_deploy_alt_m=1000.0,
+                time_since_semi_s=4.0,
+                time_since_full_s=999.0,
+            ),
+            3,
+        )
+        # Approaching main opening (1240 m <= 1000 + 250 = 1250 m, or Kronos 2 720 m <= 500 + 250 = 750 m) -> 1x!
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=True,
+                all_full=False,
+                any_drogue_semi=False,
                 vspd_ms=-13.0,
                 radar_m=720.0,
                 eta_ground_s=55.0,
                 next_semi_deploy_alt_m=500.0,
+                main_deploy_alt_m=500.0,
                 time_since_semi_s=30.0,
                 time_since_full_s=15.0,
-                legs_pending=False,
             ),
             0,
         )
-        # All chutes fully deployed, settled >= 4 s, > 150 m radar & > 15 s ETA -> safe 4x (physics=3).
+
+        # Phase 4: Fully deployed mains -> 1x during 9s full inflation settle, then 4x (3) until <= 5s touchdown!
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=False,
+                all_full=True,
+                vspd_ms=-6.0,
+                radar_m=800.0,
+                eta_ground_s=133.0,
+                next_semi_deploy_alt_m=0.0,
+                time_since_semi_s=999.0,
+                time_since_full_s=8.5,
+            ),
+            0,
+        )
         self.assertEqual(
             select_chute_physics_warp(
                 any_semi=False,
                 all_full=True,
                 vspd_ms=-5.5,
-                radar_m=320.0,
-                eta_ground_s=58.0,
+                radar_m=140.0,  # > max(35, 27.5) and ETA 25.5 s > 5 s -> stays 4x!
+                eta_ground_s=25.5,
                 next_semi_deploy_alt_m=0.0,
                 time_since_semi_s=999.0,
-                time_since_full_s=6.0,
-                legs_pending=False,
+                time_since_full_s=10.0,
             ),
             3,
         )
-        # Below 150 m radar -> drops cleanly to 1x before touchdown.
+        # Fast descent 5s touchdown drop: at -10 m/s, 55 m (5.5s) -> 4x; 50 m (5.0s) -> 1x!
         self.assertEqual(
             select_chute_physics_warp(
                 any_semi=False,
                 all_full=True,
-                vspd_ms=-5.2,
-                radar_m=140.0,
-                eta_ground_s=27.0,
+                vspd_ms=-10.0,
+                radar_m=55.0,
+                eta_ground_s=5.5,
                 next_semi_deploy_alt_m=0.0,
                 time_since_semi_s=999.0,
                 time_since_full_s=20.0,
-                legs_pending=False,
+            ),
+            3,
+        )
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=False,
+                all_full=True,
+                vspd_ms=-10.0,
+                radar_m=50.0,
+                eta_ground_s=5.0,
+                next_semi_deploy_alt_m=0.0,
+                time_since_semi_s=999.0,
+                time_since_full_s=20.0,
+            ),
+            0,
+        )
+        # Slow descent 35 m floor: at -5.0 m/s, 36 m -> 4x; 35 m -> 1x!
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=False,
+                all_full=True,
+                vspd_ms=-5.0,
+                radar_m=36.0,
+                eta_ground_s=7.2,
+                next_semi_deploy_alt_m=0.0,
+                time_since_semi_s=999.0,
+                time_since_full_s=20.0,
+            ),
+            3,
+        )
+        self.assertEqual(
+            select_chute_physics_warp(
+                any_semi=False,
+                all_full=True,
+                vspd_ms=-5.0,
+                radar_m=35.0,
+                eta_ground_s=7.0,
+                next_semi_deploy_alt_m=0.0,
+                time_since_semi_s=999.0,
+                time_since_full_s=20.0,
             ),
             0,
         )
@@ -283,6 +500,20 @@ class TestReentryGuidancePrimitives(unittest.TestCase):
             ),
             0,
         )
+
+    def test_should_arm_drogue_chutes_subsonic_gate_and_heavy_booster_fallback(self) -> None:
+        # Supersonic FT-1 conditions (18.2 km / 973 m/s and 4.8 km / 420 m/s) -> MUST hold stowed!
+        self.assertFalse(should_arm_drogue_chutes(alt_km=18.2, radar_m=18200.0, speed_ms=973.0))
+        self.assertFalse(should_arm_drogue_chutes(alt_km=4.8, radar_m=4800.0, speed_ms=420.0))
+        self.assertFalse(should_arm_drogue_chutes(alt_km=5.0, radar_m=5000.0, speed_ms=351.0))
+        # Subsonic gate <= 5.0 km & <= 350 m/s -> arms drogues cleanly!
+        self.assertTrue(should_arm_drogue_chutes(alt_km=5.0, radar_m=5000.0, speed_ms=350.0))
+        self.assertTrue(should_arm_drogue_chutes(alt_km=4.8, radar_m=4800.0, speed_ms=310.0))
+        # Low-altitude heavy-booster fallback (Kronos 2 / Titan 2): <= 3500 m radar & <= 450 m/s -> arms!
+        self.assertTrue(should_arm_drogue_chutes(alt_km=3.4, radar_m=3400.0, speed_ms=420.0))
+        self.assertTrue(should_arm_drogue_chutes(alt_km=5.2, radar_m=3200.0, speed_ms=440.0))
+        # Still blocks above 450 m/s even at low radar altitude.
+        self.assertFalse(should_arm_drogue_chutes(alt_km=3.4, radar_m=3400.0, speed_ms=460.0))
 
 
 class TestReentryGuidanceStateMachine(unittest.TestCase):

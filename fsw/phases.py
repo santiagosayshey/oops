@@ -2118,12 +2118,13 @@ def reenter(
 
     warp_km = reentry_spec.warp_alt_km if reentry_spec.warp_alt_km > 0.0 else (bspec.entry_warp_km or (bspec.atmo_depth_km + 25.0))
 
-    def _prearm_chutes() -> None:
-        # Pre-arm declared capsule chutes while orbital comms are live. On mixed drogue+main
-        # capsules that retain post-blackout control (crewed full control, or uncrewed with
-        # retract_antennas=False and an intact fixed external omni antenna such as SurfAntenna),
-        # pre-arm ONLY live drogues so reenter_and_land() staggers mains after drogue braking
-        # and blackout exit; otherwise pre-arm all declared chutes before blackout.
+    def _prearm_chutes() -> int:
+        # Pre-arm declared capsule chutes while orbital comms are live ONLY when post-blackout
+        # control is not guaranteed. On mixed drogue+main capsules that retain post-blackout
+        # control (crewed full control, or uncrewed with retract_antennas=False and an intact
+        # fixed external omni antenna such as SurfAntenna), skip exo-atmospheric pre-arming
+        # completely so reenter_and_land() arms drogues subsonically below atmosphere instead of
+        # letting KSP 'When Safe' pop high-temp drogues supersonically at ~18 km.
         live_chutes = list(getattr(getattr(craft.vessel, "parts", None), "parachutes", ()) or ())
         roles_present = {classify_parachute_role(c) for c in live_chutes}
         raw_crew = getattr(craft.vessel, "crew_count", 0)
@@ -2131,16 +2132,21 @@ def reenter(
         ctrl_state = getattr(getattr(craft.vessel, "control", None), "state", None)
         has_crewed_full_control = crew_n > 0 and getattr(ctrl_state, "name", None) == "full"
         has_reentry_antenna = (not reentry_spec.retract_antennas) and _has_fixed_omni_antenna(craft.vessel)
-        stagger_prearm = (
-            "drogue" in roles_present
-            and "main" in roles_present
-            and (has_crewed_full_control or has_reentry_antenna)
-        )
-        if stagger_prearm:
-            craft.arm_parachutes(role="drogue")
-        else:
-            for chute_part in reentry_spec.chute_parts:
-                craft.arm_parachutes(part_name=chute_part)
+        has_post_blackout_control = has_crewed_full_control or has_reentry_antenna
+        if "drogue" in roles_present and "main" in roles_present and has_post_blackout_control:
+            reason = "crewed full control" if has_crewed_full_control else "fixed external omni antenna"
+            log.info(
+                "Skipping exo-atmospheric chute pre-arm on %s (%s; deferring drogues to subsonic gate).",
+                actor.name,
+                reason,
+            )
+            return 0
+        armed_total = 0
+        for chute_part in reentry_spec.chute_parts:
+            res = craft.arm_parachutes(part_name=chute_part)
+            if isinstance(res, int):
+                armed_total += res
+        return armed_total
 
     def _decouple_drop() -> bool:
         if drop is None:

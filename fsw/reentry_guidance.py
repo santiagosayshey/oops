@@ -274,6 +274,22 @@ def should_deploy_airbrakes(
     return err_e > float(deploy_err_deg)
 
 
+def should_arm_drogue_chutes(
+    *,
+    alt_km: float,
+    radar_m: float,
+    speed_ms: float,
+    entry_arm_alt_km: float = 5.0,
+    max_speed_ms: float = 350.0,
+    fallback_radar_m: float = 3500.0,
+    fallback_max_speed_ms: float = 450.0,
+) -> bool:
+    """Gate drogue parachute arming subsonically (<= 350 m/s) with a low-altitude heavy-booster fallback."""
+    if float(alt_km) <= float(entry_arm_alt_km) and float(speed_ms) <= float(max_speed_ms):
+        return True
+    return float(radar_m) <= float(fallback_radar_m) and float(speed_ms) <= float(fallback_max_speed_ms)
+
+
 def should_arm_main_chutes(
     *,
     has_drogues: bool,
@@ -337,38 +353,84 @@ def select_chute_physics_warp(
     legs_pending: bool = False,
     time_since_legs_s: float = 999.0,
     mains_pending: bool = False,
+    awaiting_main_deploy: bool = False,
+    alt_km: float | None = None,
+    any_drogue_semi: bool | None = None,
+    all_drogues_full: bool = False,
+    drogue_deploy_alt_m: float | None = None,
+    main_deploy_alt_m: float | None = None,
+    main_arm_alt_km: float = 2.0,
+    main_fallback_radar_m: float = 1500.0,
+    semi_settle_s: float = 3.0,
+    full_settle_s: float = 9.0,
 ) -> int:
-    """Select safe KSP physics-warp factor (`0`=1x, `1`=2x, `2`=3x, `3`=4x) under parachutes.
+    """Select phased KSP physics-warp factor (`0`=1x, `1`=2x, `2`=3x, `3`=4x) under parachutes.
 
-    Excludes already-deployed drogues from `next_semi_deploy_alt_m`, holds `1x` while staggered
-    main chutes await arming, blocks `4x` while any chute remains semi-deployed, drops to `1x`
-    approaching main opening or leg deployment, and drops cleanly to `1x` below 150 m radar
-    (or 15 s ETA) before touchdown.
+    Phased schedule:
+    - Semi-deployed drogues (mains pending): 3x (`2`) until approaching drogue full deploy
+      (`drogue_deploy_alt_m + max(250 m, 4 s)`), then 1x (`0`) through full inflation (`full_settle_s`).
+    - Fully deployed drogues (mains pending, settled): 4x (`3`) until approaching main arm /
+      drogue cut (`alt_km <= main_arm_alt_km + 0.15` or `radar_m <= main_fallback_radar_m + 150`),
+      then 1x (`0`) through main arm, pop-out, and drogue cut (`awaiting_main_deploy` / `semi_settle_s`).
+    - Semi-deployed mains (settled past pop-out): 4x (`3`) until approaching main full deploy
+      (`main_deploy_alt_m + max(250 m, 4 s)`), then 1x (`0`) through full inflation (`full_settle_s`).
+    - Fully deployed mains (settled): 4x (`3`) until `<= 5 s` before touchdown
+      (`radar_m <= max(35 m, 5 * |vspd|)`), then 1x (`0`) for touchdown.
     """
-    if mains_pending:
+    if awaiting_main_deploy:
         return 0
-    if legs_pending and float(radar_m) <= 1800.0:
+    radar = float(radar_m)
+    down_spd = max(0.0, -float(vspd_ms))
+    touchdown_drop_m = max(35.0, 5.0 * abs(float(vspd_ms)))
+    if radar <= touchdown_drop_m or float(eta_ground_s) <= 5.0:
+        return 0
+    if legs_pending and radar <= 1800.0:
         return 0
     if float(time_since_legs_s) < 3.0:
         return 0
 
-    if all_full and not any_semi:
-        if (
-            -float(vspd_ms) < 15.0
-            and float(time_since_full_s) >= 4.0
-            and float(radar_m) > 150.0
-            and float(eta_ground_s) > 15.0
-        ):
-            return 3
+    alt_km_eff = (radar / 1000.0) if alt_km is None else float(alt_km)
+    eff_drogue_alt = (
+        float(drogue_deploy_alt_m)
+        if drogue_deploy_alt_m is not None
+        else (float(next_semi_deploy_alt_m) if float(next_semi_deploy_alt_m) > 0.0 else 2500.0)
+    )
+    eff_main_alt = (
+        float(main_deploy_alt_m)
+        if main_deploy_alt_m is not None
+        else (float(next_semi_deploy_alt_m) if float(next_semi_deploy_alt_m) > 0.0 else 1000.0)
+    )
+    inflate_lead_m = max(250.0, 4.0 * down_spd)
+    semi_settled = float(time_since_semi_s) >= float(semi_settle_s)
+    full_settled = float(time_since_full_s) >= float(full_settle_s)
+
+    if mains_pending:
+        if any_semi or any_drogue_semi is True:
+            if semi_settled and full_settled and radar > (eff_drogue_alt + inflate_lead_m):
+                return 2
+            return 0
+        if all_drogues_full or all_full:
+            approaching_main_arm = (
+                alt_km_eff <= (float(main_arm_alt_km) + 0.15)
+                or radar <= (float(main_fallback_radar_m) + 150.0)
+            )
+            if full_settled and not approaching_main_arm:
+                return 3
+            return 0
         return 0
 
     if any_semi:
-        if (
-            float(time_since_semi_s) >= 3.0
-            and float(time_since_full_s) >= 3.0
-            and float(radar_m) > max(150.0, float(next_semi_deploy_alt_m) + 250.0)
-        ):
-            return 2
+        if any_drogue_semi is True:
+            if semi_settled and full_settled and radar > (eff_drogue_alt + inflate_lead_m):
+                return 2
+            return 0
+        if semi_settled and full_settled and radar > (eff_main_alt + inflate_lead_m):
+            return 3
+        return 0
+
+    if all_full:
+        if full_settled:
+            return 3
         return 0
 
     return 0
