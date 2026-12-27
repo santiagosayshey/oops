@@ -1,0 +1,2978 @@
+{
+  "schema_version": 1,
+  "mode": "vab",
+  "id": "odysseus_1_outrigger",
+  "name": "Odysseus 1 (Option 2: Outrigger) \u2014 Twin-Pylon Crewed Nuclear Mothership",
+  "designation": "OOPS-ODYSSEUS-01B",
+  "subtitle": "Twin \u00b1X Outrigger Pylons (12.0 m Span, 2\u00d7 NV-GE 'Liberator' 1,640 kN / 1,625 s) \u2022 Open Fore (CRV-6) & Aft (Phoebe 4) Centerline Ports + Mid-Ship +Z Grande Olympus Berth \u2022 636k LH2 (45.1 t) \u2022 3.75 m Hab/Lab + Coriolis + 13.5k Snacks \u2022 117.9 t Wet (Titan 2) \u2022 7678 m/s Solo / 4720 m/s Full Stack",
+  "program": "Odyssey",
+  "facility": "VAB",
+  "gravity_ms2": 9.80665,
+  "dimensions": {
+    "length_m": 41.3,
+    "standing_height_m": 41.3,
+    "core_diameter_m": 5.0,
+    "hab_diameter_m": 3.75,
+    "engine_span_centerline_m": 11.99,
+    "stowed_span_outer_m": 14.49,
+    "titan2_fairing_max_diameter_m": 18.0,
+    "phoebe4_plume_radial_gap_stowed_m": 2.62,
+    "phoebe4_plume_radial_gap_legs_m": 2.02,
+    "phoebe4_plume_15deg_margin_base_stowed_m": 0.71,
+    "phoebe4_plume_15deg_margin_base_legs_m": 0.11
+  },
+  "staging": [
+    {
+      "stage": 0,
+      "name": "Odysseus 1 Outrigger \u2014 Main Nuclear Propulsion (Twin \u00b1X NV-GE 'Liberator')",
+      "engine": "2\u00d7 NV-GE 'Liberator' Gas-Core NTR (1,640 kN Vac, 1,625 s Vac Isp, 4\u00b0 Gimbal, Pure LH2)",
+      "propellant": "636,000 u Pure LH2 (45.06 t in H500-576 + H500-144 Core + 2\u00d7 H250-64 Outrigger Pods; 31.8 EC/s Cryo Cooling) + 750 MP (3.00 t) + 13,500 Snacks (13.50 t)",
+      "wet_mass_t": 117.86,
+      "burnout_mass_t": 72.8,
+      "dry_mass_t": 55.97,
+      "vac_dv_solo_ms": 7678,
+      "vac_dv_full_stack_ms": 4720,
+      "full_stack_wet_mass_t": 175.76,
+      "full_stack_payload_t": 57.9,
+      "vac_twr_solo": 1.42,
+      "vac_twr_full_stack": 0.95,
+      "burn_time_full_s": 438,
+      "reactor_power_ec_s": 200.0,
+      "cryo_cooling_ec_s": 31.8,
+      "thermal_load_kw": 700.0,
+      "radiator_rejection_kw_at_750k": 750.0,
+      "crew_capacity_uninflated": 9,
+      "crew_capacity_deployed": 17,
+      "snacks_total": 13500,
+      "snacks_endurance_days_6crew_40pct_recycler": 1250
+    }
+  ],
+  "views": {
+    "side": {
+      "title": "ODYSSEUS 1 (OPTION 2: TWIN OUTRIGGER) \u2014 CREWED NUCLEAR MOTHERSHIP",
+      "subtitle": "57 Parts \u2022 117.9 t Wet (Titan 2 <= 150 t) \u2022 41.3 m Tall \u00d7 14.5 m Span \u2022 636k LH2 \u2022 7678 m/s Solo / 4720 m/s w/ CRV-6 + Phoebe 4",
+      "y_min": -9.0,
+      "y_max": 9.0,
+      "z_min": -1.0,
+      "z_max": 42.8
+    }
+  },
+  "parts": [
+    {
+      "id": "fwd_dock_crv6",
+      "callout": 1,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "specializedConstruction",
+      "symmetry": "1\u00d7 (Fore Axial 1.25 m CRV-6 Lifeboat Berth)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 41.02,
+      "resources": {},
+      "fuel_config": "1.25 m Fore Axial Berth \u2014 Docks Existing Olympus CRV-6 Lifeboat (13.7 t) Nose-First",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        41.02,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.623,
+            "y": 40.712,
+            "w": 1.245,
+            "h": 0.594,
+            "fill": "#94a3b8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Crossfeed: DISABLED (isolates CRV-6 MonoPropellant reserve); B9 Look: White",
+        "Open centerline axial nose berth mates directly to existing Olympus CRV-6 lifeboat in orbit"
+      ],
+      "why": "Reuses an already-commissioned Olympus CRV-6 6-crew lifeboat instead of launching a redundant return capsule.",
+      "b9_subtypes": {
+        "lookSwitch": "White"
+      },
+      "variant_name": "White"
+    },
+    {
+      "id": "fwd_pas_25_125",
+      "callout": 2,
+      "part_name": "sspx-adapter-125-25-2",
+      "title": "PPD-PAS Adapter",
+      "category": "none",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (Fore 1.25 m -> 2.5 m Conical Adapter)",
+      "count": 1,
+      "dry_mass_t": 0.32,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1100,
+      "z_com_m": 40.11,
+      "resources": {},
+      "fuel_config": "Conical 1.25 m -> 2.5 m Pressurized Transition (+0.99 m CRV-6 Flare Clearance)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        40.11,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.319,
+            "y": 39.982,
+            "w": 2.639,
+            "h": 1.084,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 Endcap: WhiteHandles; provides conical standoff so CRV-6's 3.75 m base clears the forward hab cleanly"
+      ],
+      "why": "Clean FreeIVA-pressurized conical standoff between the 1.25 m CRV-6 nose port and the forward hab.",
+      "b9_subtypes": {
+        "endcapSwitch": "WhiteHandles",
+        "endcapSwitchLower": "WhiteHandles"
+      }
+    },
+    {
+      "id": "fwd_pxlppd_375_25",
+      "callout": 3,
+      "part_name": "sspx-adapter-25-375-2",
+      "title": "PXL-PPD Flat Adapter",
+      "category": "none",
+      "tech_node": "orbitalAssembly",
+      "symmetry": "1\u00d7 (Fore 2.5 m -> 3.75 m Flat Adapter)",
+      "count": 1,
+      "dry_mass_t": 0.36,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1350,
+      "z_com_m": 39.75,
+      "resources": {},
+      "fuel_config": "Flat 2.5 m -> 3.75 m Pressurized Collar",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        39.7499,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.02,
+            "y": 39.576,
+            "w": 4.037,
+            "h": 0.493,
+            "fill": "#cbd5e1",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 Endcap: WhiteHandles; flush transition onto PXL-2 'Shelter' forward bulkhead"
+      ],
+      "why": "Compact 0.42 m pressurized adapter stepping smoothly up to the 3.75 m deep-space habitation spine.",
+      "b9_subtypes": {
+        "endcapSwitch": "WhiteHandles",
+        "endcapSwitch2": "WhiteHandles"
+      }
+    },
+    {
+      "id": "fwd_hab_shelter",
+      "callout": 4,
+      "part_name": "sspx-habitation-375-2",
+      "title": "PXL-2 'Shelter' Deep-Space Habitation Module",
+      "category": "none",
+      "tech_node": "orbitalAssembly",
+      "symmetry": "1\u00d7 (Forward 3.75 m 6-Crew Habitation Module)",
+      "count": 1,
+      "dry_mass_t": 3.75,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6000,
+      "z_com_m": 38.633,
+      "resources": {
+        "Soil": 300.0
+      },
+      "fuel_config": "6 Crew | Built-in Snacks Soil Recycler (40% Reclamation) | 3.75 m Pressurized Hab",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        38.6329,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.02,
+            "y": 37.63,
+            "w": 4.037,
+            "h": 2.005,
+            "fill": "#f1f5f9",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Enable Soil Recycler before trans-Duna injection; B9 Surface: White, Endcap: WhiteHandles",
+        "Launch UNCREWED on Titan 2; 6 crew board at Olympus Station via Grande berth"
+      ],
+      "why": "Core 6-crew deep-space living quarters with integrated Soil Recycler for multi-year interplanetary endurance.",
+      "b9_subtypes": {
+        "endcapSwitch": "WhiteHandles",
+        "endcapSwitch2": "WhiteHandles"
+      }
+    },
+    {
+      "id": "fwd_lab_fate",
+      "callout": 5,
+      "part_name": "sspx-lab-375-1",
+      "title": "PXL-2 'Fate' Deep-Space Laboratory Module",
+      "category": "none",
+      "tech_node": "specializedCommandCenters",
+      "symmetry": "1\u00d7 (Forward 3.75 m Deep-Space Science Lab)",
+      "count": 1,
+      "dry_mass_t": 4.125,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6800,
+      "z_com_m": 36.687,
+      "resources": {},
+      "fuel_config": "3 Crew | Deep-Space Mobile Science Lab (500 Data / 750 Sci Buffer) | 3.75 m",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        36.6869,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.02,
+            "y": 35.684,
+            "w": 4.037,
+            "h": 2.005,
+            "fill": "#e0f2fe",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 Surface: White, Endcap: WhiteHandles; processes Duna/Ike/Mun surface samples brought up by Phoebe 4"
+      ],
+      "why": "Onboard 3.75 m science lab lets scientists process Phoebe 4 biome samples continuously in transit and orbit.",
+      "b9_subtypes": {
+        "endcapSwitch": "WhiteHandles",
+        "endcapSwitch2": "WhiteHandles"
+      }
+    },
+    {
+      "id": "mid_berth_pxlar",
+      "callout": 6,
+      "part_name": "sspx-attach-375-1",
+      "title": "PXL-AR Pressurized Radial Attachment Module",
+      "category": "none",
+      "tech_node": "orbitalAssembly",
+      "symmetry": "1\u00d7 (+Z Mid-Ship Pressurized Radial Node \u2014 90\u00b0 Clear of \u00b1X Pylons)",
+      "count": 1,
+      "dry_mass_t": 1.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 3600,
+      "z_com_m": 37.66,
+      "resources": {},
+      "fuel_config": "3.75 m Pressurized Radial Tunnel (+Z Dorsal, Perpendicular to \u00b1X Engine Pylons)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        37.6599,
+        1.504
+      ],
+      "rot3d_deg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.02,
+            "y": 35.641,
+            "w": 4.037,
+            "h": 4.037,
+            "fill": "#cbd5e1",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Surface-attach on +Z of PXL-2 'Fate' and offset to Shelter/Fate seam; B9 Endcap: WhiteHandles",
+        "Oriented 90\u00b0 perpendicular to the \u00b1X outrigger pylons for unobstructed Olympus Station berthing"
+      ],
+      "why": "Provides direct pressurized crew transfer from Olympus Station into Odysseus 1 without disturbing either axial berth.",
+      "b9_subtypes": {
+        "endcapSwitch": "WhiteHandles"
+      }
+    },
+    {
+      "id": "mid_berth_grande",
+      "callout": 7,
+      "part_name": "restock-docking-375-1",
+      "title": "Clamp-O-Tron Docking Port 'Grande'",
+      "category": "Coupling",
+      "tech_node": "metaMaterials",
+      "symmetry": "1\u00d7 (+Z 3.75 m Rigid Olympus Station Berthing Port)",
+      "count": 1,
+      "dry_mass_t": 0.45,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1850,
+      "z_com_m": 37.66,
+      "resources": {},
+      "fuel_config": "3.75 m Clamp-O-Tron 'Grande' \u2014 Rigid Berthing & LH2 Refueling at Olympus Station",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        37.6599,
+        2.608
+      ],
+      "rot3d_deg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.869,
+            "y": 35.787,
+            "w": 3.739,
+            "h": 3.739,
+            "fill": "#94a3b8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Crossfeed: DISABLED in transit (toggle ON only during LH2/Snacks resupply at Olympus)",
+        "Face sits at Z = +2.86 m, 90\u00b0 clear of \u00b1X engine pylons and >1.6 m clear of CRV-6 & Coriolis"
+      ],
+      "why": "Rigid 3.75 m station berthing interface matching Olympus Station's Grande docking arms for zero-wobble orbital assembly."
+    },
+    {
+      "id": "comms_ra100",
+      "callout": 8,
+      "part_name": "RelayAntenna100",
+      "title": "RA-100 Relay Antenna",
+      "category": "Communication",
+      "tech_node": "highTechElectricalSystems",
+      "symmetry": "1\u00d7 (-Z Deep-Space 100G Relay \u2014 Opposite Olympus Berth)",
+      "count": 1,
+      "dry_mass_t": 0.65,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 4800,
+      "z_com_m": 37.66,
+      "resources": {},
+      "fuel_config": "100G Interplanetary Relay Dish (Links Phoebe 4 & Duna Surface Ops Back to Kerbin)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        37.6599,
+        -1.995
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.563,
+            "y": 36.097,
+            "w": 3.125,
+            "h": 3.125,
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount on -Z opposite PXL-AR + Grande to keep Olympus berthing side clear and counterbalance lateral CoM"
+      ],
+      "why": "Turns Odysseus 1 into a 100G orbital relay overhead for Phoebe 4 landings while trimming lateral CoM offset."
+    },
+    {
+      "id": "sci_esu_stbd",
+      "callout": 9,
+      "part_name": "ScienceBox",
+      "title": "Experiment Storage Unit",
+      "category": "Science",
+      "tech_node": "basicScience",
+      "symmetry": "2\u00d7 Radial Science Vaults (+X on PXL-2 'Fate')",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 36.687,
+      "resources": {},
+      "fuel_config": "Dual Experiment Storage Units (Archive Orbital & Phoebe 4 Samples for CRV-6 Return)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        2.125,
+        36.6869,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.87,
+            "y": 36.287,
+            "w": 0.515,
+            "h": 0.8,
+            "fill": "#38bdf8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount flush on \u00b1X flanks of PXL-2 'Fate' (clear of +Z Grande berth and -Z RA-100 dish)"
+      ],
+      "why": "Redundant science vaults safeguard biome data before transferring copies into CRV-6 for Kerbin splashdown."
+    },
+    {
+      "id": "sci_esu_port",
+      "callout": 9,
+      "part_name": "ScienceBox",
+      "title": "Experiment Storage Unit",
+      "category": "Science",
+      "tech_node": "basicScience",
+      "symmetry": "2\u00d7 Radial Science Vaults (-X on PXL-2 'Fate')",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1000,
+      "z_com_m": 36.687,
+      "resources": {},
+      "fuel_config": "Dual Experiment Storage Units (Archive Orbital & Phoebe 4 Samples for CRV-6 Return)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -2.125,
+        36.6869,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.385,
+            "y": 36.287,
+            "w": 0.515,
+            "h": 0.8,
+            "fill": "#38bdf8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Mount flush on \u00b1X flanks of PXL-2 'Fate' (clear of +Z Grande berth and -Z RA-100 dish)"
+      ],
+      "why": "Redundant science vaults safeguard biome data before transferring copies into CRV-6 for Kerbin splashdown."
+    },
+    {
+      "id": "fwd_pxl2a_25_375",
+      "callout": 10,
+      "part_name": "sspx-adapter-25-375-1",
+      "title": "PXL-2A Conical Adapter",
+      "category": "none",
+      "tech_node": "orbitalAssembly",
+      "symmetry": "1\u00d7 (3.75 m -> 2.5 m Conical Standoff)",
+      "count": 1,
+      "dry_mass_t": 0.75,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2475,
+      "z_com_m": 35.578,
+      "resources": {},
+      "fuel_config": "Conical 3.75 m -> 2.5 m Standoff Above Coriolis Centrifuge",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        35.5779,
+        0.0
+      ],
+      "rot3d_deg": [
+        180.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.02,
+            "y": 34.721,
+            "w": 4.037,
+            "h": 1.022,
+            "fill": "#cbd5e1",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Inverted 180\u00b0 below PXL-2 'Fate'; adds +0.95 m axial separation so PXL-AR clears Coriolis ring cleanly"
+      ],
+      "why": "Smooth structural taper giving generous clearance between the mid-ship Grande berth and Coriolis centrifuge."
+    },
+    {
+      "id": "hab_coriolis",
+      "callout": 11,
+      "part_name": "sspx-inflatable-centrifuge-25-1",
+      "title": "PPF-C 'Coriolis' Inflatable Centrifuge Module",
+      "category": "none",
+      "tech_node": "shortTermHabitation",
+      "symmetry": "1\u00d7 (2.5 m Core Inflatable Centrifuge Module)",
+      "count": 1,
+      "dry_mass_t": 8.0,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 16000,
+      "z_com_m": 33.24,
+      "resources": {
+        "Soil": 400.0
+      },
+      "fuel_config": "8 Deployed Crew | Artificial-Gravity Centrifuge + Secondary Soil Recycler",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        33.2399,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -3.909,
+            "y": 31.635,
+            "w": 8.763,
+            "h": 3.174,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Launch DEFLATED inside Titan 2 fairing; inflate & spin up only after undocking from Olympus Station",
+        "Enable secondary Soil Recycler in deep space alongside PXL-2 'Shelter' for 6-crew closed-loop redundancy"
+      ],
+      "why": "Provides artificial gravity and 8 additional crew volume seats plus a redundant Soil Recycler for long interplanetary coasts."
+    },
+    {
+      "id": "mid_rcs_tank",
+      "callout": 12,
+      "part_name": "RCSTank1-2",
+      "title": "FL-R750 RCS Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "largeVolumeContainment",
+      "symmetry": "1\u00d7 (2.5 m Inline MonoPropellant Tank)",
+      "count": 1,
+      "dry_mass_t": 0.4,
+      "fuel_mass_t": 3.0,
+      "thrust_kn": 0.0,
+      "cost": 1800,
+      "z_com_m": 31.179,
+      "resources": {
+        "MonoPropellant": 750.0
+      },
+      "fuel_config": "750 u MonoPropellant (3.00 t) \u2014 Feeds 8\u00d7 RX-55 5-Way RCS for Olympus & Lander Docking",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        31.1789,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 30.64,
+            "w": 2.5,
+            "h": 1.079,
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Full 750/750 MP; crossfeed enabled to central stack (isolated from CRV-6 & Phoebe 4 via docking port crossfeed OFF)"
+      ],
+      "why": "Dedicated 750 MP reserve powers precision 6-DOF translation for Olympus berthing and axial docking ops."
+    },
+    {
+      "id": "mid_rw_2",
+      "callout": 13,
+      "part_name": "asasmodule1-2",
+      "title": "Advanced Reaction Wheel Module, Large",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "2\u00d7 (2.5 m Inline Reaction Wheel Stack \u2014 Upper)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2100,
+      "z_com_m": 30.429,
+      "resources": {},
+      "fuel_config": "2\u00d7 Large Reaction Wheels (60 kNm Combined Torque \u2014 Zero-Propellant Slew Authority)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        30.4289,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 30.164,
+            "w": 2.5,
+            "h": 0.529,
+            "fill": "#fbbf24",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Stacked inline on 2.5 m bus directly above SKLE-2-3; handles coast attitude holds without burning MP"
+      ],
+      "why": "60 kNm torque bank smoothly slews the 180 t full stack (w/ CRV-6 + Phoebe 4) for burn alignment without RCS waste."
+    },
+    {
+      "id": "mid_rw_1",
+      "callout": 13,
+      "part_name": "asasmodule1-2",
+      "title": "Advanced Reaction Wheel Module, Large",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "2\u00d7 (2.5 m Inline Reaction Wheel Stack \u2014 Lower)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 2100,
+      "z_com_m": 29.929,
+      "resources": {},
+      "fuel_config": "2\u00d7 Large Reaction Wheels (60 kNm Combined Torque \u2014 Zero-Propellant Slew Authority)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        29.9289,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.25,
+            "y": 29.664,
+            "w": 2.5,
+            "h": 0.529,
+            "fill": "#fbbf24",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Stacked inline on 2.5 m bus directly above SKLE-2-3; handles coast attitude holds without burning MP"
+      ],
+      "why": "60 kNm torque bank smoothly slews the 180 t full stack (w/ CRV-6 + Phoebe 4) for burn alignment without RCS waste."
+    },
+    {
+      "id": "mid_skle_25_375",
+      "callout": 14,
+      "part_name": "restock-adapter-skeletal-25-375-1",
+      "title": "Kerbodyne SKLE-2-3",
+      "category": "Structural",
+      "tech_node": "advMetalworks",
+      "symmetry": "1\u00d7 (2.5 m -> 3.75 m Skeletal Adapter)",
+      "count": 1,
+      "dry_mass_t": 0.35,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 29.003,
+      "resources": {},
+      "fuel_config": "Open Structural 2.5 m -> 3.75 m Adapter",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        29.0029,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.873,
+            "y": 28.624,
+            "w": 3.739,
+            "h": 1.075,
+            "fill": "#64748b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Rigid structural transition from the 2.5 m centrifuge/attitude bus back to the 3.75 m avionics & Snacks spine"
+      ],
+      "why": "Lightweight 0.35 t skeletal truss adapter tying the 2.5 m centrifuge bus rigidly into the 3.75 m core."
+    },
+    {
+      "id": "mid_rgu_xl",
+      "callout": 15,
+      "part_name": "restock-drone-core-375-1",
+      "title": "RC-XL001 Remote Guidance Unit",
+      "category": "Pods",
+      "tech_node": "mechatronics",
+      "symmetry": "1\u00d7 (ROOT \u2014 3.75 m Remote Guidance Unit)",
+      "count": 1,
+      "dry_mass_t": 0.85,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 6300,
+      "z_com_m": 28.408,
+      "resources": {
+        "ElectricCharge": 5000.0
+      },
+      "fuel_config": "3.75 m Remote Guidance Unit | Full SAS + KerbNet | 5,000 EC | Autonomous Launch & Ferry",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        28.4079,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.874,
+            "y": 28.191,
+            "w": 3.748,
+            "h": 0.475,
+            "fill": "#f59e0b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Primary autonomous control point (Control Point = Default / Forward +Y); enables uncrewed Titan 2 launch & Olympus rendezvous"
+      ],
+      "why": "Guarantees full MechJeb/kRPC autonomous control during uncrewed launch, station docking, and unmanned orbital parking."
+    },
+    {
+      "id": "comms_88_88",
+      "callout": 16,
+      "part_name": "commDish",
+      "title": "Communotron 88-88",
+      "category": "Communication",
+      "tech_node": "experimentalElectrics",
+      "symmetry": "1\u00d7 (-Z Direct 100G Backup Dish on Avionics Band)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 4200,
+      "z_com_m": 28.208,
+      "resources": {},
+      "fuel_config": "100G Deployable High-Gain Direct Dish (Redundant Deep-Space Downlink)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        28.2084,
+        -2.005
+      ],
+      "rot3d_deg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.279,
+            "y": 27.929,
+            "w": 0.559,
+            "h": 0.559,
+            "fill": "#f8fafc",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Deploy in orbit after fairing sep; mounted on -Z clear of Olympus berthing zone"
+      ],
+      "why": "Lightweight 0.10 t 100G backup antenna guaranteeing high-bandwidth science transmission from Duna or Jool."
+    },
+    {
+      "id": "comms_16s_stbd",
+      "callout": 17,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "start",
+      "symmetry": "2\u00d7 Omnidirectional LKO/Docking Antennas (+X on RC-XL001)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 28.408,
+      "resources": {},
+      "fuel_config": "Always-On Short-Range Omnidirectional Comms (Launch & Olympus Rendezvous)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.925,
+        28.4079,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.835,
+            "y": 27.815,
+            "w": 0.157,
+            "h": 1.187,
+            "fill": "#cbd5e1",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Fixed conformal whip \u2014 survives launch fairing sep and never needs deployment"
+      ],
+      "why": "Maintains unbroken Kerbin/Olympus CommNet link during Titan 2 ascent before deploying deep-space dishes."
+    },
+    {
+      "id": "comms_16s_port",
+      "callout": 17,
+      "part_name": "SurfAntenna",
+      "title": "Communotron 16-S",
+      "category": "Communication",
+      "tech_node": "start",
+      "symmetry": "2\u00d7 Omnidirectional LKO/Docking Antennas (-X on RC-XL001)",
+      "count": 1,
+      "dry_mass_t": 0.015,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 300,
+      "z_com_m": 28.408,
+      "resources": {},
+      "fuel_config": "Always-On Short-Range Omnidirectional Comms (Launch & Olympus Rendezvous)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.925,
+        28.4079,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.993,
+            "y": 27.815,
+            "w": 0.157,
+            "h": 1.187,
+            "fill": "#cbd5e1",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Fixed conformal whip \u2014 survives launch fairing sep and never needs deployment"
+      ],
+      "why": "Maintains unbroken Kerbin/Olympus CommNet link during Titan 2 ascent before deploying deep-space dishes."
+    },
+    {
+      "id": "mid_z10k",
+      "callout": 18,
+      "part_name": "restock-battery-375-1",
+      "title": "Z-10K Rechargeable Battery Bank",
+      "category": "Electrical",
+      "tech_node": "experimentalElectrics",
+      "symmetry": "1\u00d7 (3.75 m Inline Battery Bank)",
+      "count": 1,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 11250,
+      "z_com_m": 28.009,
+      "resources": {
+        "ElectricCharge": 10000.0
+      },
+      "fuel_config": "10,000 EC Battery Bank (15,200 EC Ship Total \u2014 8+ Min Full Cryo-Cooler Buffer)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        28.0089,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.874,
+            "y": 27.761,
+            "w": 3.748,
+            "h": 0.474,
+            "fill": "#eab308",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Flush 3.75 m battery wafer below RC-XL001; bridges reactor startup and peak reaction-wheel / science-lab draws"
+      ],
+      "why": "Large 15,200 EC shipboard reserve protects LH2 cryo cooling during reactor throttling or refueling cycles."
+    },
+    {
+      "id": "mid_snacks_upper",
+      "callout": 19,
+      "part_name": "snackTin4500",
+      "title": "S-4500 Snack Tin",
+      "category": "none",
+      "tech_node": "largeVolumeContainment",
+      "symmetry": "2\u00d7 (3.75 m Inline Snacks Storage \u2014 Upper)",
+      "count": 1,
+      "dry_mass_t": 0.45,
+      "fuel_mass_t": 6.75,
+      "thrust_kn": 0.0,
+      "cost": 3250,
+      "z_com_m": 26.814,
+      "resources": {
+        "Snacks": 6750.0,
+        "Soil": 0.0
+      },
+      "fuel_config": "6,750 Snacks + 6,750 Soil Buffer (13,500 Total Snacks = 1,250 d for 6 Crew w/ Recycler)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        26.8144,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.875,
+            "y": 25.846,
+            "w": 3.75,
+            "h": 1.937,
+            "fill": "#22c55e",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "2\u00d7 S-4500 inline 3.75 m tins (13,500 u Snacks, 0/13,500 Soil at launch); full Duna round-trip + 50% contingency"
+      ],
+      "why": "Provides ~13.5k Snacks (~1,250 days for 6 crew with SoilRecycler active) in two low-part-count 3.75 m drums."
+    },
+    {
+      "id": "mid_snacks_lower",
+      "callout": 19,
+      "part_name": "snackTin4500",
+      "title": "S-4500 Snack Tin",
+      "category": "none",
+      "tech_node": "largeVolumeContainment",
+      "symmetry": "2\u00d7 (3.75 m Inline Snacks Storage \u2014 Lower)",
+      "count": 1,
+      "dry_mass_t": 0.45,
+      "fuel_mass_t": 6.75,
+      "thrust_kn": 0.0,
+      "cost": 3250,
+      "z_com_m": 24.879,
+      "resources": {
+        "Snacks": 6750.0,
+        "Soil": 0.0
+      },
+      "fuel_config": "6,750 Snacks + 6,750 Soil Buffer (13,500 Total Snacks = 1,250 d for 6 Crew w/ Recycler)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        24.8794,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.875,
+            "y": 23.911,
+            "w": 3.75,
+            "h": 1.937,
+            "fill": "#22c55e",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "2\u00d7 S-4500 inline 3.75 m tins (13,500 u Snacks, 0/13,500 Soil at launch); full Duna round-trip + 50% contingency"
+      ],
+      "why": "Provides ~13.5k Snacks (~1,250 days for 6 crew with SoilRecycler active) in two low-part-count 3.75 m drums."
+    },
+    {
+      "id": "rcs_fwd_ne",
+      "callout": 20,
+      "part_name": "rcsblock-orbital-5way-1",
+      "title": "RX-55 Advanced RCS Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4\u00d7 Fore Heavy 5-Way RCS (NE on Upper S-4500, +10.5 m Forward of CoM)",
+      "count": 1,
+      "dry_mass_t": 0.075,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 27.264,
+      "resources": {},
+      "fuel_config": "4\u00d7 RX-55 Heavy 5-Way RCS (Balanced Fore Quad Paired w/ Aft Quad on H500-576)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.3258,
+        27.2644,
+        1.3258
+      ],
+      "rot3d_deg": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.077,
+            "y": 26.95,
+            "w": 0.672,
+            "h": 0.626,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 symmetry at \u00b145\u00b0; balanced \u00b111 m lever arm around Wet CoM eliminates pitch/yaw coupling during translation"
+      ],
+      "why": "High-authority 5-way thrusters give crisp 6-DOF docking translation for the 122\u2013180 t stack."
+    },
+    {
+      "id": "rcs_fwd_nw",
+      "callout": 20,
+      "part_name": "rcsblock-orbital-5way-1",
+      "title": "RX-55 Advanced RCS Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4\u00d7 Fore Heavy 5-Way RCS (NW on Upper S-4500, +10.5 m Forward of CoM)",
+      "count": 1,
+      "dry_mass_t": 0.075,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 27.264,
+      "resources": {},
+      "fuel_config": "4\u00d7 RX-55 Heavy 5-Way RCS (Balanced Fore Quad Paired w/ Aft Quad on H500-576)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.3258,
+        27.2644,
+        1.3258
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.756,
+            "y": 26.95,
+            "w": 0.672,
+            "h": 0.626,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 symmetry at \u00b145\u00b0; balanced \u00b111 m lever arm around Wet CoM eliminates pitch/yaw coupling during translation"
+      ],
+      "why": "High-authority 5-way thrusters give crisp 6-DOF docking translation for the 122\u2013180 t stack."
+    },
+    {
+      "id": "rcs_fwd_se",
+      "callout": 20,
+      "part_name": "rcsblock-orbital-5way-1",
+      "title": "RX-55 Advanced RCS Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4\u00d7 Fore Heavy 5-Way RCS (SE on Upper S-4500, +10.5 m Forward of CoM)",
+      "count": 1,
+      "dry_mass_t": 0.075,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 27.264,
+      "resources": {},
+      "fuel_config": "4\u00d7 RX-55 Heavy 5-Way RCS (Balanced Fore Quad Paired w/ Aft Quad on H500-576)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.3258,
+        27.2644,
+        -1.3258
+      ],
+      "rot3d_deg": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.084,
+            "y": 26.95,
+            "w": 0.672,
+            "h": 0.626,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 symmetry at \u00b145\u00b0; balanced \u00b111 m lever arm around Wet CoM eliminates pitch/yaw coupling during translation"
+      ],
+      "why": "High-authority 5-way thrusters give crisp 6-DOF docking translation for the 122\u2013180 t stack."
+    },
+    {
+      "id": "rcs_fwd_sw",
+      "callout": 20,
+      "part_name": "rcsblock-orbital-5way-1",
+      "title": "RX-55 Advanced RCS Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4\u00d7 Fore Heavy 5-Way RCS (SW on Upper S-4500, +10.5 m Forward of CoM)",
+      "count": 1,
+      "dry_mass_t": 0.075,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 27.264,
+      "resources": {},
+      "fuel_config": "4\u00d7 RX-55 Heavy 5-Way RCS (Balanced Fore Quad Paired w/ Aft Quad on H500-576)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.3258,
+        27.2644,
+        -1.3258
+      ],
+      "rot3d_deg": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.749,
+            "y": 26.95,
+            "w": 0.672,
+            "h": 0.626,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 symmetry at \u00b145\u00b0; balanced \u00b111 m lever arm around Wet CoM eliminates pitch/yaw coupling during translation"
+      ],
+      "why": "High-authority 5-way thrusters give crisp 6-DOF docking translation for the 122\u2013180 t stack."
+    },
+    {
+      "id": "mid_nradcap_5_375",
+      "callout": 21,
+      "part_name": "nflv-nflv-fueltank-adapter-5-375-4",
+      "title": "NR-AD-CAP Adapter",
+      "category": "Structural",
+      "tech_node": "nanolathing",
+      "symmetry": "1\u00d7 (Upper 5.0 m -> 3.75 m Bulkhead Cap)",
+      "count": 1,
+      "dry_mass_t": 0.3,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1100,
+      "z_com_m": 23.8,
+      "resources": {},
+      "fuel_config": "5.0 m -> 3.75 m Low-Profile Structural Bulkhead Cap",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        23.7999,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.495,
+            "y": 23.689,
+            "w": 4.991,
+            "h": 0.224,
+            "fill": "#94a3b8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 Appearance: White; flush 0.20 m structural transition onto H500-144 top ring"
+      ],
+      "why": "Compact 0.30 t bulkhead linking the 3.75 m logistics spine to the 5.0 m LH2 propellant core.",
+      "b9_subtypes": {
+        "appearanceSwitch": "White"
+      }
+    },
+    {
+      "id": "core_h500_144",
+      "callout": 22,
+      "part_name": "hydrogen-5-3",
+      "title": "H500-144 Cryogenic Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "specializedFuelStorage",
+      "symmetry": "1\u00d7 (Upper 5.0 m LH2 Cryogenic Core Tank)",
+      "count": 1,
+      "dry_mass_t": 1.53036,
+      "fuel_mass_t": 7.6518,
+      "thrust_kn": 0.0,
+      "cost": 19406,
+      "z_com_m": 21.846,
+      "resources": {
+        "LqdHydrogen": 108000.0
+      },
+      "fuel_config": "108,000 u Pure LH2 (7.65 t) | B9: LH2 + Foil | 5.4 EC/s Cryo Cooling",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        21.8459,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.403,
+            "y": 19.949,
+            "w": 4.811,
+            "h": 3.79,
+            "fill": "#f59e0b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "CRITICAL: Set B9 Fuel Type = LH2 (Pure Liquid Hydrogen \u2014 NOT LH2/O!); B9 Appearance: Foil",
+        "Enable Cryo Cooling (5.4 EC/s); fuel flow priority = 1 (drains upper core before lower H500-576)"
+      ],
+      "why": "Upper 5.0 m LH2 cryo tank bringing central core storage to 540,000 u (38.26 t) LH2.",
+      "b9_subtypes": {
+        "textureSwitch": "Foil",
+        "fuelSwitch": "LH2"
+      }
+    },
+    {
+      "id": "core_h500_576",
+      "callout": 23,
+      "part_name": "hydrogen-5-1",
+      "title": "H500-576 Cryogenic Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "specializedFuelStorage",
+      "symmetry": "1\u00d7 (Main 5.0 m LH2 Cryogenic Core Tank & Pylon Spine)",
+      "count": 1,
+      "dry_mass_t": 6.12144,
+      "fuel_mass_t": 30.6072,
+      "thrust_kn": 0.0,
+      "cost": 77625,
+      "z_com_m": 12.458,
+      "resources": {
+        "LqdHydrogen": 432000.0
+      },
+      "fuel_config": "432,000 u Pure LH2 (30.61 t) | B9: LH2 + Foil | 21.6 EC/s Cryo Cooling | Pylon Spine",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        12.4579,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.403,
+            "y": 4.944,
+            "w": 4.811,
+            "h": 15.046,
+            "fill": "#f59e0b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "CRITICAL: Set B9 Fuel Type = LH2 (Pure Liquid Hydrogen \u2014 NOT LH2/O!); B9 Appearance: Foil",
+        "Enable Cryo Cooling (21.6 EC/s); structural backbone carrying \u00b1X outrigger pylons and \u00b1Z XR-500 radiators"
+      ],
+      "why": "Primary 5.0 m LH2 cryo tank providing 432,000 u LH2 and a rigid 15 m structural spine for the twin outrigger pylons.",
+      "b9_subtypes": {
+        "textureSwitch": "Foil",
+        "fuelSwitch": "LH2"
+      }
+    },
+    {
+      "id": "rad_xr500_dorsal",
+      "callout": 24,
+      "part_name": "radiator-universal-2",
+      "title": "XR-500 High Temperature Heat Radiator",
+      "category": "Thermal",
+      "tech_node": "specializedRadiators",
+      "symmetry": "2\u00d7 High-Temp Radiators (+Z Dorsal on H500-576 \u2014 90\u00b0 Clear of \u00b1X Pylons)",
+      "count": 1,
+      "dry_mass_t": 0.286,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 16000,
+      "z_com_m": 9.175,
+      "resources": {},
+      "fuel_config": "2\u00d7 XR-500 (750 kW Rejection @ 750 K vs 700 kW MX-1 'Garnet' Load -> +50 kW Margin)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        9.1749,
+        2.47
+      ],
+      "rot3d_deg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.615,
+            "y": 7.897,
+            "w": 1.233,
+            "h": 1.372,
+            "fill": "#dc2626",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Launch RETRACTED inside Titan 2 fairing; extend in orbit BEFORE starting MX-1 'Garnet' reactor",
+        "Mounted on \u00b1Z perpendicular to \u00b1X engine pylons \u2014 zero plume or truss interference"
+      ],
+      "why": "Rejects 100% of MX-1 'Garnet' full-power waste heat (750 kW @ 750 K vs 700 kW) with clean thermal margin."
+    },
+    {
+      "id": "rad_xr500_nadir",
+      "callout": 24,
+      "part_name": "radiator-universal-2",
+      "title": "XR-500 High Temperature Heat Radiator",
+      "category": "Thermal",
+      "tech_node": "specializedRadiators",
+      "symmetry": "2\u00d7 High-Temp Radiators (-Z Nadir on H500-576 \u2014 90\u00b0 Clear of \u00b1X Pylons)",
+      "count": 1,
+      "dry_mass_t": 0.286,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 16000,
+      "z_com_m": 9.175,
+      "resources": {},
+      "fuel_config": "2\u00d7 XR-500 (750 kW Rejection @ 750 K vs 700 kW MX-1 'Garnet' Load -> +50 kW Margin)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        9.1749,
+        -2.47
+      ],
+      "rot3d_deg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.619,
+            "y": 7.897,
+            "w": 1.233,
+            "h": 1.372,
+            "fill": "#dc2626",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Launch RETRACTED inside Titan 2 fairing; extend in orbit BEFORE starting MX-1 'Garnet' reactor",
+        "Mounted on \u00b1Z perpendicular to \u00b1X engine pylons \u2014 zero plume or truss interference"
+      ],
+      "why": "Rejects 100% of MX-1 'Garnet' full-power waste heat (750 kW @ 750 K vs 700 kW) with clean thermal margin."
+    },
+    {
+      "id": "rcs_aft_ne",
+      "callout": 25,
+      "part_name": "rcsblock-orbital-5way-1",
+      "title": "RX-55 Advanced RCS Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4\u00d7 Aft Heavy 5-Way RCS (NE on Lower H500-576, -11.3 m Aft of CoM)",
+      "count": 1,
+      "dry_mass_t": 0.075,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 6.075,
+      "resources": {},
+      "fuel_config": "4\u00d7 RX-55 Heavy 5-Way RCS (Balanced Aft Quad at 45\u00b0 \u2014 Clear of \u00b1X Pylons & \u00b1Z Radiators)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.743,
+        6.0749,
+        1.743
+      ],
+      "rot3d_deg": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.494,
+            "y": 5.761,
+            "w": 0.672,
+            "h": 0.626,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 symmetry at \u00b145\u00b0 on lower H500-576 rim; matches forward quad lever arm around CoM"
+      ],
+      "why": "Completes a balanced 8-thruster 6-DOF RCS system for effortless docking of the 180 t interplanetary stack."
+    },
+    {
+      "id": "rcs_aft_nw",
+      "callout": 25,
+      "part_name": "rcsblock-orbital-5way-1",
+      "title": "RX-55 Advanced RCS Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4\u00d7 Aft Heavy 5-Way RCS (NW on Lower H500-576, -11.3 m Aft of CoM)",
+      "count": 1,
+      "dry_mass_t": 0.075,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 6.075,
+      "resources": {},
+      "fuel_config": "4\u00d7 RX-55 Heavy 5-Way RCS (Balanced Aft Quad at 45\u00b0 \u2014 Clear of \u00b1X Pylons & \u00b1Z Radiators)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.743,
+        6.0749,
+        1.743
+      ],
+      "rot3d_deg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.173,
+            "y": 5.761,
+            "w": 0.672,
+            "h": 0.626,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 symmetry at \u00b145\u00b0 on lower H500-576 rim; matches forward quad lever arm around CoM"
+      ],
+      "why": "Completes a balanced 8-thruster 6-DOF RCS system for effortless docking of the 180 t interplanetary stack."
+    },
+    {
+      "id": "rcs_aft_se",
+      "callout": 25,
+      "part_name": "rcsblock-orbital-5way-1",
+      "title": "RX-55 Advanced RCS Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4\u00d7 Aft Heavy 5-Way RCS (SE on Lower H500-576, -11.3 m Aft of CoM)",
+      "count": 1,
+      "dry_mass_t": 0.075,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 6.075,
+      "resources": {},
+      "fuel_config": "4\u00d7 RX-55 Heavy 5-Way RCS (Balanced Aft Quad at 45\u00b0 \u2014 Clear of \u00b1X Pylons & \u00b1Z Radiators)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        1.743,
+        6.0749,
+        -1.743
+      ],
+      "rot3d_deg": [
+        0.0,
+        135.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 1.501,
+            "y": 5.761,
+            "w": 0.672,
+            "h": 0.626,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 symmetry at \u00b145\u00b0 on lower H500-576 rim; matches forward quad lever arm around CoM"
+      ],
+      "why": "Completes a balanced 8-thruster 6-DOF RCS system for effortless docking of the 180 t interplanetary stack."
+    },
+    {
+      "id": "rcs_aft_sw",
+      "callout": 25,
+      "part_name": "rcsblock-orbital-5way-1",
+      "title": "RX-55 Advanced RCS Block",
+      "category": "Control",
+      "tech_node": "specializedControl",
+      "symmetry": "4\u00d7 Aft Heavy 5-Way RCS (SW on Lower H500-576, -11.3 m Aft of CoM)",
+      "count": 1,
+      "dry_mass_t": 0.075,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 75,
+      "z_com_m": 6.075,
+      "resources": {},
+      "fuel_config": "4\u00d7 RX-55 Heavy 5-Way RCS (Balanced Aft Quad at 45\u00b0 \u2014 Clear of \u00b1X Pylons & \u00b1Z Radiators)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -1.743,
+        6.0749,
+        -1.743
+      ],
+      "rot3d_deg": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.166,
+            "y": 5.761,
+            "w": 0.672,
+            "h": 0.626,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "4\u00d7 symmetry at \u00b145\u00b0 on lower H500-576 rim; matches forward quad lever arm around CoM"
+      ],
+      "why": "Completes a balanced 8-thruster 6-DOF RCS system for effortless docking of the 180 t interplanetary stack."
+    },
+    {
+      "id": "pylon_attach_stbd",
+      "callout": 26,
+      "part_name": "truss-octo-attach-01",
+      "title": "Octo-Girder Radial Attach Node",
+      "category": "Structural",
+      "tech_node": "advMetalworks",
+      "symmetry": "2\u00d7 Pylon Root Saddle (+X Starboard on H500-576 @ Y=6.47 m)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 875,
+      "z_com_m": 6.472,
+      "resources": {},
+      "fuel_config": "Octo-Girder Radial Attach Node (B9: Ortho Hollow) \u2014 Rigidly Anchors Outrigger Truss",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        2.4987,
+        6.4718,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 0.995,
+            "y": 5.095,
+            "w": 1.866,
+            "h": 2.754,
+            "fill": "#475569",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "2\u00d7 symmetry on \u00b1X of lower H500-576; B9 meshSwitch: Ortho Hollow",
+        "Set Rigid Attachment: ON + Autostrut: Grandparent for zero flex under 1,640 kN thrust"
+      ],
+      "why": "Transfers 820 kN thrust load per outrigger pod cleanly into the 5.0 m central cryo tank wall.",
+      "b9_subtypes": {
+        "meshSwitch": "Ortho Hollow"
+      }
+    },
+    {
+      "id": "pylon_truss_stbd",
+      "callout": 27,
+      "part_name": "truss-octo-03",
+      "title": "Octo-Girder Modular Truss Mini",
+      "category": "Structural",
+      "tech_node": "advMetalworks",
+      "symmetry": "2\u00d7 Outrigger Truss Boom (+X Starboard, 1.87 m Span -> Pod CL @ X=+6.00 m)",
+      "count": 1,
+      "dry_mass_t": 0.1125,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 6.472,
+      "resources": {},
+      "fuel_config": "Octo-Girder Modular Truss Mini (B9: Hollow) \u2014 Sets 12.0 m Engine-to-Engine Span",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        3.7877,
+        6.4718,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 2.858,
+            "y": 5.284,
+            "w": 1.867,
+            "h": 2.375,
+            "fill": "#64748b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 meshSwitch: Hollow; Rigid Attachment ON + Autostrut: Grandparent; Fuel Crossfeed: ENABLED",
+        "Spaces Liberator nozzle centerline 6.00 m off-axis (+2.03 m clear gap past Phoebe 4 deployed legs)"
+      ],
+      "why": "Provides exact lateral standoff so Liberator exhaust completely clears Phoebe 4 docked on the aft centerline.",
+      "b9_subtypes": {
+        "meshSwitch": "Hollow"
+      }
+    },
+    {
+      "id": "pylon_hub_stbd",
+      "callout": 28,
+      "part_name": "truss-octo-hub-01",
+      "title": "Octo-Girder Modular Hub",
+      "category": "Structural",
+      "tech_node": "advMetalworks",
+      "symmetry": "2\u00d7 Outrigger 6-Way Truss Hub (+X Starboard @ X=+6.00 m)",
+      "count": 1,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 6.472,
+      "resources": {},
+      "fuel_config": "Octo-Girder 6-Way Junction \u2014 Carries H250-64 Tank (+Y) & NV-GE 'Liberator' (-Y)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        5.9962,
+        6.4718,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 4.724,
+            "y": 5.196,
+            "w": 2.545,
+            "h": 2.545,
+            "fill": "#475569",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Enable Fuel Crossfeed so central H500 tanks and pod H250-64 tanks feed both Liberators evenly",
+        "Rigid Attachment: ON + Autostrut: Heaviest Part"
+      ],
+      "why": "Structural backbone of each outrigger propulsion nacelle uniting the lateral boom, pod tank, and nuclear engine."
+    },
+    {
+      "id": "pod_adp_top_stbd",
+      "callout": 29,
+      "part_name": "truss-octo-adapter-01",
+      "title": "Octo-Girder Modular Adapter",
+      "category": "Structural",
+      "tech_node": "advMetalworks",
+      "symmetry": "2\u00d7 Upper Pod Truss-to-Tank Adapter (+X Starboard)",
+      "count": 1,
+      "dry_mass_t": 0.08,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 550,
+      "z_com_m": 8.09,
+      "resources": {},
+      "fuel_config": "Octo-Girder -> 2.5 m Cylindrical Tank Adapter (Inverted 180\u00b0, Crossfeed ON)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        5.9962,
+        8.0901,
+        0.0
+      ],
+      "rot3d_deg": [
+        180.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 4.747,
+            "y": 7.742,
+            "w": 2.5,
+            "h": 0.738,
+            "fill": "#64748b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Inverted 180\u00b0 onto hub +Y node so octagonal face mates hub and 2.5 m circular face mates H250-64"
+      ],
+      "why": "Clean structural and propellant-feed transition between the outrigger hub and H250-64 pod tank."
+    },
+    {
+      "id": "pod_h250_stbd",
+      "callout": 30,
+      "part_name": "hydrogen-25-1",
+      "title": "H250-64 Cryogenic Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "largeVolumeContainment",
+      "symmetry": "2\u00d7 Outrigger LH2 Pod Tanks (+X Starboard, 48k u / 3.40 t Each = 96k u Total)",
+      "count": 1,
+      "dry_mass_t": 0.68016,
+      "fuel_mass_t": 3.4008,
+      "thrust_kn": 0.0,
+      "cost": 8625,
+      "z_com_m": 12.195,
+      "resources": {
+        "LqdHydrogen": 48000.0
+      },
+      "fuel_config": "48,000 u Pure LH2 (3.40 t) | B9: LH2 + Foil | 2.4 EC/s Cryo Cooling",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        5.9962,
+        12.1946,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 4.754,
+            "y": 8.433,
+            "w": 2.485,
+            "h": 7.523,
+            "fill": "#f59e0b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "CRITICAL: Set B9 Fuel Type = LH2 (Pure Liquid Hydrogen); B9 Appearance: Foil; Cryo Cooling ON (2.4 EC/s)",
+        "Offsets the +11 t second Liberator mass, lifting total LH2 to 636,000 u (45.06 t) and full-stack dV to 4,620+ m/s"
+      ],
+      "why": "Symmetric 2.5 m outrigger LH2 tanks directly above each Liberator boost full-stack \u0394v past 4,600 m/s while staying well under Titan 2's 135 t target.",
+      "b9_subtypes": {
+        "textureSwitch": "Foil",
+        "fuelSwitch": "LH2"
+      }
+    },
+    {
+      "id": "pod_nose_stbd",
+      "callout": 31,
+      "part_name": "rocketNoseCone_v3",
+      "title": "Protective Rocket Nose Cone Mk7",
+      "category": "Aero",
+      "tech_node": "advConstruction",
+      "symmetry": "2\u00d7 Outrigger Pod Aero Nose Cones (+X Starboard)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 450,
+      "z_com_m": 15.943,
+      "resources": {},
+      "fuel_config": "2.5 m Protective Aero Cap (Fits Cleanly Inside Titan 2's 18.0 m Fairing)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        5.9962,
+        15.9432,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 4.746,
+            "y": 15.899,
+            "w": 2.5,
+            "h": 2.19,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Flush 2.5 m cap atop H250-64; pod tip at Y=18.1 m stays well below Titan 2 fairing nose taper"
+      ],
+      "why": "Clean aerodynamic termination for each 2.5 m outrigger pod with zero drag or structural exposure."
+    },
+    {
+      "id": "pod_adp_bot_stbd",
+      "callout": 32,
+      "part_name": "truss-octo-adapter-01",
+      "title": "Octo-Girder Modular Adapter",
+      "category": "Structural",
+      "tech_node": "advMetalworks",
+      "symmetry": "2\u00d7 Lower Pod Truss-to-Engine Adapter (+X Starboard)",
+      "count": 1,
+      "dry_mass_t": 0.08,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 550,
+      "z_com_m": 4.854,
+      "resources": {},
+      "fuel_config": "Octo-Girder -> 2.5 m Engine Mount Adapter (Crossfeed ON)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        5.9962,
+        4.8536,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 4.747,
+            "y": 4.464,
+            "w": 2.5,
+            "h": 0.738,
+            "fill": "#64748b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap onto hub -Y node; rigid thrust mount for NV-GE 'Liberator'"
+      ],
+      "why": "Clean 2.5 m thrust bulkhead seating the NV-GE 'Liberator' flush beneath the outrigger hub."
+    },
+    {
+      "id": "pod_liberator_stbd",
+      "callout": 33,
+      "part_name": "ntr-gc-25-1",
+      "title": "NV-GE 'Liberator' Atomic Rocket Motor",
+      "category": "Engine",
+      "tech_node": "expNuclearPropulsion",
+      "symmetry": "2\u00d7 Twin Outrigger Gas-Core NTR (+X Starboard @ X=+6.00 m, Nozzle Y=+0.35 m)",
+      "count": 1,
+      "dry_mass_t": 9.2448,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 820.0,
+      "cost": 253400,
+      "z_com_m": 2.698,
+      "resources": {
+        "EnrichedUranium": 160.0,
+        "DepletedFuel": 160.0
+      },
+      "fuel_config": "820 kN Vac | 1,625 s Vac Isp | 4\u00b0 Gimbal | Pure LH2 (1,640 kN Twin Total)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        5.9962,
+        2.6977,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": 4.772,
+            "y": 0.379,
+            "w": 2.448,
+            "h": 4.236,
+            "fill": "#334155",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Stage 0 main propulsion; 4\u00b0 gimbal easily trims <2 cm lateral CoM offset",
+        "Nozzle centerline at X = \u00b16.00 m (inner rim 4.77 m -> +2.62 m clear of Phoebe 4 hull / +2.02 m clear of deployed legs)"
+      ],
+      "why": "Twin gas-core NTRs deliver 1,640 kN at 1,625 s Isp (full-stack TWR ~0.93 \u2014 short ~4 min Duna transfer burns!) with unobstructed aft centerline docking."
+    },
+    {
+      "id": "pylon_attach_port",
+      "callout": 26,
+      "part_name": "truss-octo-attach-01",
+      "title": "Octo-Girder Radial Attach Node",
+      "category": "Structural",
+      "tech_node": "advMetalworks",
+      "symmetry": "2\u00d7 Pylon Root Saddle (-X Port on H500-576 @ Y=6.47 m)",
+      "count": 1,
+      "dry_mass_t": 0.1,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 875,
+      "z_com_m": 6.472,
+      "resources": {},
+      "fuel_config": "Octo-Girder Radial Attach Node (B9: Ortho Hollow) \u2014 Rigidly Anchors Outrigger Truss",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -2.4987,
+        6.4718,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.86,
+            "y": 5.095,
+            "w": 1.866,
+            "h": 2.754,
+            "fill": "#475569",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "2\u00d7 symmetry on \u00b1X of lower H500-576; B9 meshSwitch: Ortho Hollow",
+        "Set Rigid Attachment: ON + Autostrut: Grandparent for zero flex under 1,640 kN thrust"
+      ],
+      "why": "Transfers 820 kN thrust load per outrigger pod cleanly into the 5.0 m central cryo tank wall.",
+      "b9_subtypes": {
+        "meshSwitch": "Ortho Hollow"
+      }
+    },
+    {
+      "id": "pylon_truss_port",
+      "callout": 27,
+      "part_name": "truss-octo-03",
+      "title": "Octo-Girder Modular Truss Mini",
+      "category": "Structural",
+      "tech_node": "advMetalworks",
+      "symmetry": "2\u00d7 Outrigger Truss Boom (-X Port, 1.87 m Span -> Pod CL @ X=-6.00 m)",
+      "count": 1,
+      "dry_mass_t": 0.1125,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 200,
+      "z_com_m": 6.472,
+      "resources": {},
+      "fuel_config": "Octo-Girder Modular Truss Mini (B9: Hollow) \u2014 Sets 12.0 m Engine-to-Engine Span",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -3.7877,
+        6.4718,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -4.726,
+            "y": 5.284,
+            "w": 1.867,
+            "h": 2.375,
+            "fill": "#64748b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 meshSwitch: Hollow; Rigid Attachment ON + Autostrut: Grandparent; Fuel Crossfeed: ENABLED",
+        "Spaces Liberator nozzle centerline 6.00 m off-axis (+2.03 m clear gap past Phoebe 4 deployed legs)"
+      ],
+      "why": "Provides exact lateral standoff so Liberator exhaust completely clears Phoebe 4 docked on the aft centerline.",
+      "b9_subtypes": {
+        "meshSwitch": "Hollow"
+      }
+    },
+    {
+      "id": "pylon_hub_port",
+      "callout": 28,
+      "part_name": "truss-octo-hub-01",
+      "title": "Octo-Girder Modular Hub",
+      "category": "Structural",
+      "tech_node": "advMetalworks",
+      "symmetry": "2\u00d7 Outrigger 6-Way Truss Hub (-X Port @ X=-6.00 m)",
+      "count": 1,
+      "dry_mass_t": 0.5,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 6.472,
+      "resources": {},
+      "fuel_config": "Octo-Girder 6-Way Junction \u2014 Carries H250-64 Tank (+Y) & NV-GE 'Liberator' (-Y)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -5.9962,
+        6.4718,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -7.269,
+            "y": 5.196,
+            "w": 2.545,
+            "h": 2.545,
+            "fill": "#475569",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Enable Fuel Crossfeed so central H500 tanks and pod H250-64 tanks feed both Liberators evenly",
+        "Rigid Attachment: ON + Autostrut: Heaviest Part"
+      ],
+      "why": "Structural backbone of each outrigger propulsion nacelle uniting the lateral boom, pod tank, and nuclear engine."
+    },
+    {
+      "id": "pod_adp_top_port",
+      "callout": 29,
+      "part_name": "truss-octo-adapter-01",
+      "title": "Octo-Girder Modular Adapter",
+      "category": "Structural",
+      "tech_node": "advMetalworks",
+      "symmetry": "2\u00d7 Upper Pod Truss-to-Tank Adapter (-X Port)",
+      "count": 1,
+      "dry_mass_t": 0.08,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 550,
+      "z_com_m": 8.09,
+      "resources": {},
+      "fuel_config": "Octo-Girder -> 2.5 m Cylindrical Tank Adapter (Inverted 180\u00b0, Crossfeed ON)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -5.9962,
+        8.0901,
+        0.0
+      ],
+      "rot3d_deg": [
+        180.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -7.245,
+            "y": 7.742,
+            "w": 2.5,
+            "h": 0.738,
+            "fill": "#64748b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Inverted 180\u00b0 onto hub +Y node so octagonal face mates hub and 2.5 m circular face mates H250-64"
+      ],
+      "why": "Clean structural and propellant-feed transition between the outrigger hub and H250-64 pod tank."
+    },
+    {
+      "id": "pod_h250_port",
+      "callout": 30,
+      "part_name": "hydrogen-25-1",
+      "title": "H250-64 Cryogenic Fuel Tank",
+      "category": "FuelTank",
+      "tech_node": "largeVolumeContainment",
+      "symmetry": "2\u00d7 Outrigger LH2 Pod Tanks (-X Port, 48k u / 3.40 t Each = 96k u Total)",
+      "count": 1,
+      "dry_mass_t": 0.68016,
+      "fuel_mass_t": 3.4008,
+      "thrust_kn": 0.0,
+      "cost": 8625,
+      "z_com_m": 12.195,
+      "resources": {
+        "LqdHydrogen": 48000.0
+      },
+      "fuel_config": "48,000 u Pure LH2 (3.40 t) | B9: LH2 + Foil | 2.4 EC/s Cryo Cooling",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -5.9962,
+        12.1946,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -7.239,
+            "y": 8.433,
+            "w": 2.485,
+            "h": 7.523,
+            "fill": "#f59e0b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "CRITICAL: Set B9 Fuel Type = LH2 (Pure Liquid Hydrogen); B9 Appearance: Foil; Cryo Cooling ON (2.4 EC/s)",
+        "Offsets the +11 t second Liberator mass, lifting total LH2 to 636,000 u (45.06 t) and full-stack dV to 4,620+ m/s"
+      ],
+      "why": "Symmetric 2.5 m outrigger LH2 tanks directly above each Liberator boost full-stack \u0394v past 4,600 m/s while staying well under Titan 2's 135 t target.",
+      "b9_subtypes": {
+        "textureSwitch": "Foil",
+        "fuelSwitch": "LH2"
+      }
+    },
+    {
+      "id": "pod_nose_port",
+      "callout": 31,
+      "part_name": "rocketNoseCone_v3",
+      "title": "Protective Rocket Nose Cone Mk7",
+      "category": "Aero",
+      "tech_node": "advConstruction",
+      "symmetry": "2\u00d7 Outrigger Pod Aero Nose Cones (-X Port)",
+      "count": 1,
+      "dry_mass_t": 0.2,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 450,
+      "z_com_m": 15.943,
+      "resources": {},
+      "fuel_config": "2.5 m Protective Aero Cap (Fits Cleanly Inside Titan 2's 18.0 m Fairing)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -5.9962,
+        15.9432,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -7.246,
+            "y": 15.899,
+            "w": 2.5,
+            "h": 2.19,
+            "fill": "#e2e8f0",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Flush 2.5 m cap atop H250-64; pod tip at Y=18.1 m stays well below Titan 2 fairing nose taper"
+      ],
+      "why": "Clean aerodynamic termination for each 2.5 m outrigger pod with zero drag or structural exposure."
+    },
+    {
+      "id": "pod_adp_bot_port",
+      "callout": 32,
+      "part_name": "truss-octo-adapter-01",
+      "title": "Octo-Girder Modular Adapter",
+      "category": "Structural",
+      "tech_node": "advMetalworks",
+      "symmetry": "2\u00d7 Lower Pod Truss-to-Engine Adapter (-X Port)",
+      "count": 1,
+      "dry_mass_t": 0.08,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 550,
+      "z_com_m": 4.854,
+      "resources": {},
+      "fuel_config": "Octo-Girder -> 2.5 m Engine Mount Adapter (Crossfeed ON)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -5.9962,
+        4.8536,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -7.245,
+            "y": 4.464,
+            "w": 2.5,
+            "h": 0.738,
+            "fill": "#64748b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Snap onto hub -Y node; rigid thrust mount for NV-GE 'Liberator'"
+      ],
+      "why": "Clean 2.5 m thrust bulkhead seating the NV-GE 'Liberator' flush beneath the outrigger hub."
+    },
+    {
+      "id": "pod_liberator_port",
+      "callout": 33,
+      "part_name": "ntr-gc-25-1",
+      "title": "NV-GE 'Liberator' Atomic Rocket Motor",
+      "category": "Engine",
+      "tech_node": "expNuclearPropulsion",
+      "symmetry": "2\u00d7 Twin Outrigger Gas-Core NTR (-X Port @ X=-6.00 m, Nozzle Y=+0.35 m)",
+      "count": 1,
+      "dry_mass_t": 9.2448,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 820.0,
+      "cost": 253400,
+      "z_com_m": 2.698,
+      "resources": {
+        "EnrichedUranium": 160.0,
+        "DepletedFuel": 160.0
+      },
+      "fuel_config": "820 kN Vac | 1,625 s Vac Isp | 4\u00b0 Gimbal | Pure LH2 (1,640 kN Twin Total)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        -5.9962,
+        2.6977,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -7.22,
+            "y": 0.379,
+            "w": 2.448,
+            "h": 4.236,
+            "fill": "#334155",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Stage 0 main propulsion; 4\u00b0 gimbal easily trims <2 cm lateral CoM offset",
+        "Nozzle centerline at X = \u00b16.00 m (inner rim 4.77 m -> +2.62 m clear of Phoebe 4 hull / +2.02 m clear of deployed legs)"
+      ],
+      "why": "Twin gas-core NTRs deliver 1,640 kN at 1,625 s Isp (full-stack TWR ~0.93 \u2014 short ~4 min Duna transfer burns!) with unobstructed aft centerline docking."
+    },
+    {
+      "id": "aft_nradcap_5_375",
+      "callout": 34,
+      "part_name": "nflv-nflv-fueltank-adapter-5-375-4",
+      "title": "NR-AD-CAP Adapter",
+      "category": "Structural",
+      "tech_node": "nanolathing",
+      "symmetry": "1\u00d7 (Lower 5.0 m -> 3.75 m Aft Bulkhead Cap)",
+      "count": 1,
+      "dry_mass_t": 0.3,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1100,
+      "z_com_m": 4.891,
+      "resources": {},
+      "fuel_config": "5.0 m -> 3.75 m Aft Bulkhead Cap (Titan 2 5.0 m Interstage Fairing Interface)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        4.8909,
+        0.0
+      ],
+      "rot3d_deg": [
+        180.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -2.495,
+            "y": 4.778,
+            "w": 4.991,
+            "h": 0.224,
+            "fill": "#94a3b8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Inverted 180\u00b0 under H500-576; during launch, Titan 2's 5.0 m fairing truss grips H500-576's 5.0 m ring around this aft tail"
+      ],
+      "why": "Steps the 5.0 m cryo tank down cleanly to the aft reactor and Phoebe 4 centerline docking assembly.",
+      "b9_subtypes": {
+        "appearanceSwitch": "White"
+      }
+    },
+    {
+      "id": "aft_skle_25_375",
+      "callout": 35,
+      "part_name": "restock-adapter-skeletal-25-375-1",
+      "title": "Kerbodyne SKLE-2-3",
+      "category": "Structural",
+      "tech_node": "advMetalworks",
+      "symmetry": "1\u00d7 (Aft 3.75 m -> 2.5 m Skeletal Taper)",
+      "count": 1,
+      "dry_mass_t": 0.35,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 800,
+      "z_com_m": 4.421,
+      "resources": {},
+      "fuel_config": "3.75 m -> 2.5 m Open Skeletal Aft Taper",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        4.4209,
+        0.0
+      ],
+      "rot3d_deg": [
+        180.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.873,
+            "y": 3.725,
+            "w": 3.739,
+            "h": 1.075,
+            "fill": "#64748b",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Inverted 180\u00b0; lightweight open truss cone carrying the aft reactor and docking boom"
+      ],
+      "why": "0.35 t skeletal taper maintaining axial load path from the 5.0 m core to the aft Phoebe 4 berth."
+    },
+    {
+      "id": "aft_pas_125_25",
+      "callout": 36,
+      "part_name": "sspx-adapter-125-25-2",
+      "title": "PPD-PAS Adapter",
+      "category": "none",
+      "tech_node": "composites",
+      "symmetry": "1\u00d7 (Aft 2.5 m -> 1.25 m Reactor Mount Adapter)",
+      "count": 1,
+      "dry_mass_t": 0.32,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 1100,
+      "z_com_m": 3.661,
+      "resources": {},
+      "fuel_config": "2.5 m -> 1.25 m Conical Reactor Mount Adapter",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        3.6608,
+        0.0
+      ],
+      "rot3d_deg": [
+        180.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -1.319,
+            "y": 2.705,
+            "w": 2.639,
+            "h": 1.084,
+            "fill": "#cbd5e1",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Inverted 180\u00b0; mates flush to MX-1 'Garnet' top 1.25 m ring"
+      ],
+      "why": "Clean structural collar stepping down to the 1.25 m inline fission reactor.",
+      "b9_subtypes": {
+        "endcapSwitch": "WhiteHandles",
+        "endcapSwitchLower": "WhiteHandles"
+      }
+    },
+    {
+      "id": "aft_garnet",
+      "callout": 37,
+      "part_name": "nfe-reactor-125-1",
+      "title": "MX-1 'Garnet' Fission Reactor",
+      "category": "Electrical",
+      "tech_node": "largeNuclearPower",
+      "symmetry": "1\u00d7 (Aft Centerline 1.25 m Fission Reactor)",
+      "count": 1,
+      "dry_mass_t": 0.549,
+      "fuel_mass_t": 0.3291,
+      "thrust_kn": 0.0,
+      "cost": 100600,
+      "z_com_m": 1.045,
+      "resources": {
+        "ElectricCharge": 200.0,
+        "EnrichedUranium": 30.0,
+        "DepletedFuel": 0.0
+      },
+      "fuel_config": "200 EC/s | 700 kW @ 750 K | 30 u EnrichedUranium (0.878 t Wet) | B9: Inline 1.25 m",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        1.0449,
+        0.0
+      ],
+      "rot3d_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.625,
+            "y": 0.247,
+            "w": 1.25,
+            "h": 2.473,
+            "fill": "#ef4444",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "B9 meshSwitch: Inline (clean 1.25 m structural pass-through to aft Phoebe 4 docking port)",
+        "Launch SHUT DOWN on Titan 2; extend 2\u00d7 XR-500 radiators in orbit, then run Garnet at ~25\u201330% (~55 EC/s covers 31.8 EC/s cryo cooling + lab + recyclers)"
+      ],
+      "why": "Centerline aft placement maximizes radiation distance from crew hab, keeps CoM 100% symmetric, and powers 636k LH2 cryo cooling continuously.",
+      "b9_subtypes": {
+        "meshSwitch": "Inline"
+      }
+    },
+    {
+      "id": "aft_dock_phoebe",
+      "callout": 38,
+      "part_name": "dockingPort2",
+      "title": "Clamp-O-Tron Docking Port",
+      "category": "Coupling",
+      "tech_node": "specializedConstruction",
+      "symmetry": "1\u00d7 (Aft Axial 1.25 m Phoebe 4 Centerline Berth)",
+      "count": 1,
+      "dry_mass_t": 0.05,
+      "fuel_mass_t": 0.0,
+      "thrust_kn": 0.0,
+      "cost": 600,
+      "z_com_m": 0.283,
+      "resources": {},
+      "fuel_config": "1.25 m Aft Axial Berth \u2014 Docks 44.2 t Phoebe 4 Mining Lander on Centerline (Y = 0.00 m)",
+      "control_axis": null,
+      "is_cargo_door": false,
+      "is_internal": false,
+      "shape": "custom_svg",
+      "pos3d": [
+        0.0,
+        0.2829,
+        0.0
+      ],
+      "rot3d_deg": [
+        180.0,
+        0.0,
+        0.0
+      ],
+      "geom": {
+        "side_shapes": [
+          {
+            "type": "rect",
+            "x": -0.623,
+            "y": -0.003,
+            "w": 1.245,
+            "h": 0.594,
+            "fill": "#94a3b8",
+            "stroke": "#64748b",
+            "stroke_width": 1.0
+          }
+        ]
+      },
+      "paw_tweaks": [
+        "Inverted 180\u00b0 (docking face at Y = 0.00 m, level w/ twin Liberator nozzles at Y = +0.35 m); Crossfeed: DISABLED",
+        "Phoebe 4 (r=2.15 m stowed / 2.75 m legs) docks axially along centerline with +2.02 to +2.62 m clear radial gap to Liberator nozzle rims"
+      ],
+      "why": "Enables zero-offset centerline thrusting with heavy 44.2 t Phoebe 4 docked aft \u2014 impossible on an inline single-engine layout.",
+      "b9_subtypes": {
+        "lookSwitch": "White"
+      },
+      "variant_name": "White"
+    }
+  ]
+}
