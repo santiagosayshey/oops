@@ -1,13 +1,18 @@
 # OOPS Session Handoff
 
 ## Recent Sessions
+- **Mk3 Lander Can Exterior:** Built and deployed 3.75 m 3-seat lander (`oops-mk3-lander`, ReStock bake, plug doors, shutters, Mk1-3 RCS); updated `ksp-part-modding`.
 - **Olympus CRV-6 Commissioning:** Flew `2×` 6-crew lifeboats (`12` crew, `Mercury` deployed, `Kronos 2` `0.77`/`1.11 km` KSC, `missions/olympus_crv6/report.md`).
 - **Hestia Return & Delta-V:** Returned `Hestia 1`'s 4 crew on `Helios 2` (`missions/hestia_return/report.md`); replaced BFS fuel walker with single-RPC MechJeb `stage_stats`.
 - **Olympus CRV-6 FT-1/2:** Proved `CRV-6` (`6.05 g`) & `Kronos 2` `4× Poodle` (`0.94 km` KSC, `missions/olympus_crv6_ft2/report.md`); shipped subsonic drogue gate & chute warp.
-- **Aphrodite 1 & FSW:** Flew Eve/Gilly surveys & landing (`missions/aphrodite_1/report.md`); shipped solar-dive, staggered-chute, and lint rules.
 
 ## Up Next
-- Restart `Mk3 Lander Can` mod (`scratch/mk3_lander/`) from concept using ReStock `Mk2` Lander Can exterior/IVA textures as baseline, beefed up for a 3-seat mining lander.
+- Fix `oops-mk3-lander` forward anim snap (`Mk3BayDoors` open & `Mk3WindowShutters` close instant; reverse smooth — check `layer`/clip timing in `export_phase3.py` & `.cfg`).
+- After live KSP check, decide whether to keep the `205k`-tri mesh or decimate, then run `tools/parts.py --rebuild` and verify Craft Studio `/studio`.
+- Audit `FreeIva`, `NearFutureProps`, `HabTechProps`, `JSI`, and `StationPartsExpansionReduxIVAs` to lock walkable hatch corridors and reusable IVA props for `Mk3`.
+- Build `Mk3` interior skeleton (`interior_skeleton.py` + `INTERIOR_CONTRACT.md`) inside `scratch/mk3_lander/src/skeleton.py`'s locked 3-seat octagonal envelope.
+- Build the `Mk3` custom IVA shell via 8 parallel workers: chairs, lower/upper consoles, port storage, starboard science, floor/ceiling FreeIVA hatches, and rear airlock.
+- Populate `internal.cfg` with `NearFutureProps`/`HabTechProps`/`JSI` MFDs, `FreeIva` hatches, and dry Kerbal Easter eggs (`scratch/mk3_lander/phase0/spec.md`), then clean scratch.
 - Add a dedicated nuclear fuel processing and storage module (`Whirlijig` + uranium drums) to `Olympus` for reusable nuclear servicing.
 - Design and assemble `Odysseus 1` at `Olympus` with nose `CRV-6` lifeboat and `Mk3` mining lander; run a Mun shakedown (12 untouched biomes) before Duna.
 - Build MC V7: resizable CapCom side pane with bundled fonts, Transfer Windows panel, and live 3D planet-scaling fix.
