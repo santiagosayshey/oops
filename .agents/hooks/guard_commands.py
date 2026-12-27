@@ -97,8 +97,12 @@ def main() -> int:
         )
         return 0
 
-    # Clean commands: auto-allow inside sandbox; defer to Always-Allow cache when BypassSandbox=True.
-    if bypass:
+    # Clean commands: auto-allow inside sandbox and for clean read-only tools/status.py calls;
+    # defer all other BypassSandbox=True commands to user approval.
+    is_clean_status = bool(
+        re.match(r"^\s*\.venv/bin/python\s+tools/status\.py(\s+[^|;&><$`\n]+)?\s*$", cmd)
+    )
+    if bypass and not is_clean_status:
         _emit("ask", "")
     else:
         _emit("allow", "")

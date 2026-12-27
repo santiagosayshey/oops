@@ -16,6 +16,7 @@ def _part_block(
     *,
     istg: int = 0,
     y: float = 10.0,
+    rot: tuple[float, float, float, float] | None = None,
     links: list[str] | None = None,
     att_nodes: dict[str, str] | None = None,
     modules: list[tuple[str, dict[str, str]]] | None = None,
@@ -26,8 +27,10 @@ def _part_block(
         "{",
         f"\tpart = {uid}",
         f"\tpos = 0,{y},0",
-        f"\tistg = {istg}",
     ]
+    if rot is not None:
+        lines.append(f"\trot = {rot[0]},{rot[1]},{rot[2]},{rot[3]}")
+    lines.append(f"\tistg = {istg}")
     for lk in links or ():
         lines.append(f"\tlink = {lk}")
     for aname, target in (att_nodes or {}).items():
@@ -951,6 +954,113 @@ class TestInspectCraft(unittest.TestCase):
         self.assertAlmostEqual(rows_open[3]["m_dry"], 6.78, places=2)
         self.assertAlmostEqual(rows_open[3]["dv_vac"], 4144.0, delta=3.0)
         self.assertEqual(rows_open[2]["dv_vac"], 0.0)
+
+    def test_drill_ground_clearance_audit(self) -> None:
+        cat = _synthetic_catalog()
+        cat.update(
+            {
+                "oops-alr-375": {"mass": 3.0, "category": "Ground"},
+                "oops-alr-250": {"mass": 1.25, "category": "Ground"},
+                "oops-alr-500": {"mass": 5.685, "category": "Ground"},
+                "landingleg1-2": {"mass": 0.1, "category": "Ground"},
+                "radialdrill": {"mass": 1.25, "category": "Utility"},
+                "minidrill": {"mass": 0.25, "category": "Utility"},
+            }
+        )
+
+        # 1. Phoebe 4 geometry: RadialDrill (y=15.20, tip=9.38) on oops-alr-375 (y=15.71, deployPercent=80 -> gnd=12.70)
+        #    Must pass cleanly with +3.32 m penetration (and report 100% legs: +2.71 m), zero blockers/warnings.
+        phoebe_txt = _craft_text(
+            "Phoebe Drill Pass",
+            [
+                _part_block("probeStackSmall_1", istg=-1, y=19.3, links=["oops-alr-375_2"]),
+                _part_block(
+                    "oops-alr-375_2",
+                    istg=-1,
+                    y=15.7105,
+                    links=["RadialDrill_3", "RadialDrill_4"],
+                    modules=[("ModuleAnimateGeneric", {"deployPercent": "80"})],
+                ),
+                _part_block("RadialDrill_3", istg=-1, y=15.198, rot=(0.0, 0.7071068, 0.0, 0.7071068)),
+                _part_block("RadialDrill_4", istg=-1, y=15.198, rot=(0.0, 0.7071068, 0.0, -0.7071068)),
+            ],
+        )
+        blockers: list[str] = []
+        warnings: list[str] = []
+        lines = inspect_craft._audit_drill_clearance(
+            inspect_craft._parse_craft_parts(phoebe_txt, cat), blockers, warnings
+        )
+        self.assertEqual(blockers, [])
+        self.assertEqual(warnings, [])
+        joined = "\n".join(lines)
+        self.assertIn("2x RadialDrill", joined)
+        self.assertIn("+3.32 m", joined)
+        self.assertIn("100% legs: +2.71 m", joined)
+
+        # 2. MiniDrill (reach 1.77 m) mounted too high above oops-alr-250 (foot at y=10 - 3.17 = 6.83) -> BLOCKER.
+        short_txt = _craft_text(
+            "MiniDrill Too High",
+            [
+                _part_block("probeStackSmall_1", istg=-1, y=12.0, links=["oops-alr-250_2"]),
+                _part_block("oops-alr-250_2", istg=-1, y=10.0, links=["MiniDrill_3"]),
+                _part_block("MiniDrill_3", istg=-1, y=9.5),
+            ],
+        )
+        b_short, w_short = [], []
+        inspect_craft._audit_drill_clearance(inspect_craft._parse_craft_parts(short_txt, cat), b_short, w_short)
+        self.assertEqual(len(b_short), 1)
+        self.assertIn("ABOVE deployed oops-alr-250 ground plane", b_short[0])
+        self.assertEqual(w_short, [])
+
+        # 3. Tilted stock LT-2 (-35 deg around X matching KSP node_attach -> dy=-1.687 m) with MiniDrill (+0.12 m) -> WARN.
+        #    foot_y = 10.0 - 1.687 = 8.313 m; MiniDrill at y=9.96 -> tip_y = 8.193 m -> penetration = +0.12 m (< 0.25 m).
+        lt2_txt = _craft_text(
+            "MiniDrill Marginal LT2",
+            [
+                _part_block("probeStackSmall_1", istg=-1, y=12.0, links=["landingLeg1-2_2", "MiniDrill_3"]),
+                _part_block("landingLeg1-2_2", istg=-1, y=10.0, rot=(-0.3007058, 0.0, 0.0, 0.9537170)),
+                _part_block("MiniDrill_3", istg=-1, y=9.96),
+            ],
+        )
+        b_lt2, w_lt2 = [], []
+        inspect_craft._audit_drill_clearance(inspect_craft._parse_craft_parts(lt2_txt, cat), b_lt2, w_lt2)
+        self.assertEqual(b_lt2, [])
+        self.assertEqual(len(w_lt2), 1)
+        self.assertIn("slope margin", w_lt2[0])
+
+        # 4. Stacked launch vehicle: lander RadialDrill + ALR-37 above decoupled Titan 2 booster ALR-50 -> ignores ALR-50.
+        stacked_txt = _craft_text(
+            "Phoebe On Titan",
+            [
+                _part_block("probeStackSmall_1", istg=-1, y=42.0, links=["oops-alr-375_2"]),
+                _part_block("oops-alr-375_2", istg=-1, y=38.0, links=["RadialDrill_3", "Decoupler.2_4"]),
+                _part_block("RadialDrill_3", istg=-1, y=37.5),
+                _part_block("Decoupler.2_4", istg=3, y=36.0, links=["oops-alr-500_5"]),
+                _part_block("oops-alr-500_5", istg=-1, y=10.0),
+            ],
+        )
+        b_stk, w_stk = [], []
+        lines_stk = inspect_craft._audit_drill_clearance(
+            inspect_craft._parse_craft_parts(stacked_txt, cat), b_stk, w_stk
+        )
+        self.assertEqual(b_stk, [])
+        self.assertEqual(w_stk, [])
+        self.assertIn("oops-alr-375", "\n".join(lines_stk))
+        self.assertNotIn("oops-alr-500", "\n".join(lines_stk))
+
+        # 5. Upside-down RadialDrill -> BLOCKER.
+        inv_txt = _craft_text(
+            "Inverted Drill",
+            [
+                _part_block("probeStackSmall_1", istg=-1, y=15.0, links=["oops-alr-375_2"]),
+                _part_block("oops-alr-375_2", istg=-1, y=12.0, links=["RadialDrill_3"]),
+                _part_block("RadialDrill_3", istg=-1, y=11.5, rot=(1.0, 0.0, 0.0, 0.0)),
+            ],
+        )
+        b_inv, w_inv = [], []
+        inspect_craft._audit_drill_clearance(inspect_craft._parse_craft_parts(inv_txt, cat), b_inv, w_inv)
+        self.assertEqual(len(b_inv), 1)
+        self.assertIn("tilted", b_inv[0])
 
     def test_status_print_active_vessel_reports_active_and_max_total_not_stage0(self) -> None:
         import io
