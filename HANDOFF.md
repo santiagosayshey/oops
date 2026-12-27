@@ -11,7 +11,6 @@
 - Finish `Helios 2 S1` Stage 6 #2: fix `fsw/payload.py` to retract deployable science booms (`Magnetometer` `ModuleDeployablePart`) in `stow_payload()` and verify shielded bays.
 - Finish `Helios 2 S1` Stage 6 #3: add read-only `--containers` and `--telemetry` flags to `tools/status.py` (+ unit tests) so container checks and debriefs avoid `python -c`.
 - Finish `Helios 2 S1` Stage 6 #4: document KSP `Process in Lab` copy consumption in `ksp-reference` and commit the pending session changes cleanly.
-- Fix Scatterer `useRaymarchedCloudGodrays = False` log spam (`Scatterer-EVE/RaymarchCloud` `godraysStepCount` error every frame in `KSP.log`).
 - Update `Odysseus 1` with `Orbital Megastructures` (`5 m` Annular Truss / `SDV-2 'Atlas'`), then fly `Artemis 4` assembly (`missions/artemis_4/artemis_4_assembly_plan.md`).
 - Build MC V7: resizable CapCom side pane with bundled fonts, Transfer Windows panel, and live 3D planet-scaling fix.
 - Add optional lab-full warp pause to `fsw/warp.py` so long interplanetary coasts stop near `500` stored science for transmission.
