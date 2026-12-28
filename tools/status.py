@@ -13,11 +13,16 @@ Examples:
   .venv/bin/python tools/status.py --biomes Minmus       # Offline per-biome science audit (sandboxed)
   .venv/bin/python tools/status.py --log 20              # Offline tail of logs/latest.log (sandboxed)
   .venv/bin/python tools/status.py --events              # Offline INFO/SAFE/PROMPT/WARN/ERROR/ABORT transitions from logs/latest.log
+  .venv/bin/python tools/status.py --containers          # Live active vessel science containers & uncollected data
+  .venv/bin/python tools/status.py --containers --vessel "Helios 2"  # Offline .sfs container & duplicate copy audit
+  .venv/bin/python tools/status.py --telemetry [PATH|SLUG]           # Offline Schema v2 JSONL telemetry summary (default: latest)
 """
 
 from __future__ import annotations
 
 import argparse
+from collections import Counter
+import json
 import math
 from pathlib import Path
 import re
@@ -28,6 +33,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from tools.missions import discover_missions
 from tools.parts import SAVE_DIR
 
 SFS_PATH = SAVE_DIR / "persistent.sfs"
@@ -182,8 +188,625 @@ def _parse_sfs_vessels(text: str) -> list[dict]:
             "ecc": float(m_ecc.group(1)) if m_ecc else 0.0,
             "inc": float(m_inc.group(1)) if m_inc else 0.0,
             "ref": int(m_ref.group(1)) if m_ref else -1,
+            "raw": raw,
         })
     return out
+
+
+_SFS_BOX_PARTS = frozenset({"ScienceBox", "restock-sciencebox-stack-1"})
+_SFS_POD_HINTS = ("pod", "cockpit", "lander", "cabin", "command-", "mk1", "mk2", "mk3", "mk4")
+_SFS_PROBE_HINTS = ("probe", "drone", "hecs", "okto", "stayputnik", "qbe", "rovemate")
+
+
+def _iter_config_blocks(text: str, block_name: str) -> list[str]:
+    """Extract brace-balanced ConfigNode block bodies matching `block_name`."""
+    blocks: list[str] = []
+    pat = re.compile(rf"(?:^|\n)[ \t]*{re.escape(block_name)}[ \t]*\r?\n?[ \t]*\{{")
+    pos = 0
+    n = len(text)
+    while pos < n:
+        m = pat.search(text, pos)
+        if not m:
+            break
+        brace_start = m.end() - 1
+        depth = 0
+        end = -1
+        for i in range(brace_start, n):
+            ch = text[i]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    end = i
+                    break
+        if end == -1:
+            blocks.append(text[brace_start + 1 :])
+            break
+        blocks.append(text[brace_start + 1 : end])
+        pos = end + 1
+    return blocks
+
+
+def _parse_top_level_kv(block: str) -> list[tuple[str, str]]:
+    """Return `(key, value)` pairs at brace depth 0 inside a ConfigNode block."""
+    out: list[tuple[str, str]] = []
+    depth = 0
+    for line in block.splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        opens = s.count("{")
+        closes = s.count("}")
+        if depth == 0 and "=" in s and "{" not in s and "}" not in s:
+            k, v = s.split("=", 1)
+            out.append((k.strip(), v.strip()))
+        depth += opens - closes
+    return out
+
+
+def _parse_sfs_science_data_blocks(mod_block: str) -> list[dict]:
+    items: list[dict] = []
+    for sd in _iter_config_blocks(mod_block, "ScienceData"):
+        kv = dict(_parse_top_level_kv(sd))
+        sid = kv.get("subjectID", "").strip()
+        if not sid:
+            continue
+        try:
+            data_val = float(kv.get("data", "0") or 0.0)
+        except ValueError:
+            data_val = 0.0
+        items.append({
+            "subject_id": sid,
+            "title": kv.get("title", "").strip() or sid,
+            "data": data_val,
+        })
+    return items
+
+
+def _classify_sfs_container_role(
+    part_name: str,
+    *,
+    has_lab: bool,
+    has_cmd: bool,
+    min_crew: int,
+    crew_count: int,
+) -> str:
+    norm = part_name.replace("_", ".")
+    if part_name in _SFS_BOX_PARTS or norm in _SFS_BOX_PARTS:
+        return "box"
+    if has_lab:
+        return "lab"
+    low = part_name.lower()
+    if crew_count > 0 or min_crew >= 1:
+        return "pod"
+    if any(h in low for h in _SFS_POD_HINTS) and not any(h in low for h in _SFS_PROBE_HINTS):
+        return "pod"
+    if has_cmd:
+        return "probe"
+    return "other"
+
+
+def parse_sfs_vessel_containers(raw_vessel: str) -> dict:
+    """Parse offline `persistent.sfs` vessel science containers, uncollected experiments, docked state, and duplicates."""
+    docked = False
+    containers: list[dict] = []
+    uncollected: list[dict] = []
+
+    for part_blk in _iter_config_blocks(raw_vessel, "PART"):
+        kvs = _parse_top_level_kv(part_blk)
+        part_name = next((v for k, v in kvs if k == "name"), "unknown")
+        crew_list = [v for k, v in kvs if k == "crew"]
+        mods = _iter_config_blocks(part_blk, "MODULE")
+
+        parsed_mods: list[tuple[str, dict[str, str], str]] = []
+        for mb in mods:
+            mkv = dict(_parse_top_level_kv(mb))
+            mname = mkv.get("name", "")
+            parsed_mods.append((mname, mkv, mb))
+            if mname == "ModuleDockingNode":
+                st = mkv.get("state", "").lower()
+                if st.startswith("docked"):
+                    docked = True
+
+        has_lab = any(mn == "ModuleScienceLab" for mn, _, _ in parsed_mods)
+        has_cmd = any(mn == "ModuleCommand" for mn, _, _ in parsed_mods)
+        min_crew = 0
+        for mn, mkv, _ in parsed_mods:
+            if mn == "ModuleCommand":
+                try:
+                    min_crew = max(min_crew, int(float(mkv.get("minimumCrew", "0") or 0)))
+                except ValueError:
+                    pass
+
+        role = _classify_sfs_container_role(
+            part_name,
+            has_lab=has_lab,
+            has_cmd=has_cmd,
+            min_crew=min_crew,
+            crew_count=len(crew_list),
+        )
+
+        for mn, mkv, mb in parsed_mods:
+            if mn == "ModuleScienceContainer":
+                items = _parse_sfs_science_data_blocks(mb)
+                containers.append({
+                    "part": part_name,
+                    "role": role,
+                    "count": len(items),
+                    "items": items,
+                })
+            elif mn == "ModuleScienceExperiment":
+                items = _parse_sfs_science_data_blocks(mb)
+                for item in items:
+                    uncollected.append({
+                        "part": part_name,
+                        "inoperable": mkv.get("Inoperable", "").lower() == "true",
+                        "subject_id": item["subject_id"],
+                        "title": item["title"],
+                        "data": item["data"],
+                    })
+
+    subject_counts: Counter[str] = Counter()
+    for c in containers:
+        for item in c["items"]:
+            subject_counts[item["subject_id"]] += 1
+
+    total_stored = sum(c["count"] for c in containers)
+    duplicate_subjects = sorted(sid for sid, cnt in subject_counts.items() if cnt >= 2)
+    single_copy_subjects = sorted(sid for sid, cnt in subject_counts.items() if cnt == 1)
+
+    return {
+        "docked": docked,
+        "containers": containers,
+        "uncollected": uncollected,
+        "total_stored": total_stored,
+        "unique_subjects": len(subject_counts),
+        "duplicate_subjects": duplicate_subjects,
+        "single_copy_subjects": single_copy_subjects,
+        "subject_counts": dict(subject_counts),
+    }
+
+
+def _print_sfs_vessel_containers(v: dict, info: dict | None = None) -> None:
+    data = info if info is not None else parse_sfs_vessel_containers(v.get("raw", ""))
+    dock_tag = "DOCKED" if data["docked"] else "solo"
+    print(f"\n=== SCIENCE CONTAINERS: {v['name']} ({v['sit']}, {dock_tag}) ===")
+    if not data["containers"] and not data["uncollected"]:
+        print("  No ModuleScienceContainer or uncollected experiment data.")
+        return
+
+    boxes = [c for c in data["containers"] if c["role"] == "box"]
+    passive = [c for c in data["containers"] if c["role"] != "box"]
+    print(
+        f"  Summary   : {len(boxes)} active box(es), {len(passive)} passive container(s) | "
+        f"{data['total_stored']} stored ({data['unique_subjects']} unique, "
+        f"{len(data['duplicate_subjects'])} with >=2 copies, {len(data['single_copy_subjects'])} single-copy) | "
+        f"{len(data['uncollected'])} uncollected on sensor(s)"
+    )
+    for idx, c in enumerate(data["containers"]):
+        print(f"  [{idx}] [{c['role']:5s}] {c['part']}: {c['count']} stored")
+        for item in c["items"][:8]:
+            print(f"      - {item['subject_id']} ({item['data']:.1f} data)")
+        if len(c["items"]) > 8:
+            print(f"      ... +{len(c['items']) - 8} more")
+
+    if data["uncollected"]:
+        print(f"  Uncollected Sensor Data ({len(data['uncollected'])}):")
+        for u in data["uncollected"]:
+            inop = " [inoperable]" if u["inoperable"] else ""
+            print(f"    - {u['part']}: {u['subject_id']} ({u['data']:.1f} data){inop}")
+
+
+def _fmt_met(seconds: float) -> str:
+    sec = max(0, int(round(seconds)))
+    day_s = 6 * 3600
+    d, rem = divmod(sec, day_s)
+    h, rem = divmod(rem, 3600)
+    m, s = divmod(rem, 60)
+    if d > 0:
+        return f"{d}d {h:02d}h {m:02d}m {s:02d}s"
+    return f"{h:02d}h {m:02d}m {s:02d}s"
+
+
+def _list_telemetry_files(*, root: Path = ROOT) -> list[tuple[str, Path]]:
+    """Discover Schema v2 JSONL telemetry files across active and archived mission log directories."""
+    base_root = root.resolve()
+    mdir = base_root / "missions"
+    seen: set[Path] = set()
+    found: list[tuple[str, Path]] = []
+
+    def _add_dir(slug: str, log_dir: Path) -> None:
+        if not log_dir.is_dir():
+            return
+        for jf in sorted(log_dir.glob("*.jsonl")):
+            if not jf.is_file():
+                continue
+            resolved = jf.resolve()
+            if resolved in seen:
+                continue
+            seen.add(resolved)
+            found.append((slug, resolved))
+
+    for entry in discover_missions(root=base_root):
+        if entry.group and entry.group != "archive":
+            _add_dir(entry.group, mdir / entry.group / "logs")
+
+    if mdir.is_dir():
+        for child in sorted(mdir.iterdir()):
+            if child.is_dir() and not child.name.startswith(("_", ".")):
+                _add_dir(child.name, child / "logs")
+
+    return found
+
+
+def resolve_telemetry_path(spec: str | None = None, *, root: Path = ROOT) -> Path | None:
+    """Resolve a `--telemetry` argument (`None`/`latest`, file path, directory, or mission slug) to a `.jsonl` path."""
+    raw = (spec or "latest").strip()
+    if raw and raw.lower() != "latest":
+        cand = Path(raw).expanduser()
+        if cand.is_file():
+            return cand.resolve()
+        rel_cand = (root / raw).resolve()
+        if rel_cand.is_file():
+            return rel_cand
+        for d in (cand, rel_cand):
+            if d.is_dir():
+                sub = d / "logs" if (d / "logs").is_dir() else d
+                files = [p for p in sub.glob("*.jsonl") if p.is_file()]
+                if files:
+                    files.sort(key=lambda p: (p.stat().st_mtime, p.name), reverse=True)
+                    return files[0].resolve()
+
+    all_files = _list_telemetry_files(root=root)
+    if not all_files:
+        return None
+
+    def _sort_key(item: tuple[str, Path]) -> tuple[float, str]:
+        p = item[1]
+        try:
+            mt = p.stat().st_mtime
+        except OSError:
+            mt = 0.0
+        return (mt, p.name)
+
+    if not raw or raw.lower() == "latest":
+        all_files.sort(key=_sort_key, reverse=True)
+        return all_files[0][1]
+
+    q = raw.lower()
+    exact_slug = [item for item in all_files if item[0].lower() == q]
+    if exact_slug:
+        exact_slug.sort(key=_sort_key, reverse=True)
+        return exact_slug[0][1]
+
+    partial = [item for item in all_files if q in item[0].lower() or q in item[1].stem.lower()]
+    if partial:
+        partial.sort(key=_sort_key, reverse=True)
+        return partial[0][1]
+
+    return None
+
+
+def summarize_telemetry(path: Path) -> dict:
+    """Parse a Schema v2 `.jsonl` flight recording and return a structured summary dict."""
+    meta: dict = {}
+    samples: list[dict] = []
+    events: list[dict] = []
+
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        try:
+            rec = json.loads(s)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(rec, dict):
+            continue
+        rtype = rec.get("type")
+        if rtype == "meta" and not meta:
+            meta = rec
+        elif rtype == "sample":
+            samples.append(rec)
+        elif rtype == "event":
+            events.append(rec)
+
+    def _f(rec: dict, key: str, default: float = 0.0) -> float:
+        val = rec.get(key, default)
+        try:
+            f = float(val)
+            return f if math.isfinite(f) else default
+        except (TypeError, ValueError):
+            return default
+
+    ut_candidates: list[float] = []
+    if "ut_start" in meta:
+        ut_candidates.append(_f(meta, "ut_start", 0.0))
+    for rec in samples:
+        if "ut" in rec:
+            ut_candidates.append(_f(rec, "ut", 0.0))
+    for rec in events:
+        if "ut" in rec:
+            ut_candidates.append(_f(rec, "ut", 0.0))
+
+    ut_start = ut_candidates[0] if ut_candidates else 0.0
+    ut_end = max(ut_candidates) if ut_candidates else ut_start
+    met_s = max(0.0, ut_end - ut_start)
+
+    bodies: list[str] = []
+    for rec in samples:
+        b = str(rec.get("body") or "").strip()
+        if b and (not bodies or bodies[-1] != b):
+            if b not in bodies:
+                bodies.append(b)
+    if not bodies and meta.get("body"):
+        bodies.append(str(meta["body"]))
+
+    overall = {
+        "max_alt_km": 0.0,
+        "min_alt_km": 0.0,
+        "max_spd_ms": 0.0,
+        "max_mach": 0.0,
+        "max_q_kpa": 0.0,
+        "max_g": 0.0,
+        "max_skin_k": 0.0,
+    }
+    phase_map: dict[str, dict] = {}
+    phase_order: list[str] = []
+
+    if samples:
+        overall["min_alt_km"] = float("inf")
+        for srec in samples:
+            alt_km = _f(srec, "alt") / 1000.0
+            spd = _f(srec, "spd")
+            mach = _f(srec, "mach")
+            q_kpa = _f(srec, "q_kpa", -1.0)
+            if q_kpa < 0.0:
+                q_kpa = _f(srec, "q_pa") / 1000.0
+            g_val = _f(srec, "g")
+            skin_k = _f(srec, "skin_k")
+            t_val = _f(srec, "t")
+
+            overall["max_alt_km"] = max(overall["max_alt_km"], alt_km)
+            overall["min_alt_km"] = min(overall["min_alt_km"], alt_km)
+            overall["max_spd_ms"] = max(overall["max_spd_ms"], spd)
+            overall["max_mach"] = max(overall["max_mach"], mach)
+            overall["max_q_kpa"] = max(overall["max_q_kpa"], q_kpa)
+            overall["max_g"] = max(overall["max_g"], g_val)
+            overall["max_skin_k"] = max(overall["max_skin_k"], skin_k)
+
+            ph = str(srec.get("phase") or "unknown")
+            if ph not in phase_map:
+                phase_order.append(ph)
+                phase_map[ph] = {
+                    "phase": ph,
+                    "samples": 0,
+                    "t_first": t_val,
+                    "t_last": t_val,
+                    "max_alt_km": alt_km,
+                    "max_spd_ms": spd,
+                    "max_mach": mach,
+                    "max_q_kpa": q_kpa,
+                    "max_g": g_val,
+                    "max_skin_k": skin_k,
+                }
+            pm = phase_map[ph]
+            pm["samples"] += 1
+            pm["t_last"] = max(pm["t_last"], t_val)
+            pm["max_alt_km"] = max(pm["max_alt_km"], alt_km)
+            pm["max_spd_ms"] = max(pm["max_spd_ms"], spd)
+            pm["max_mach"] = max(pm["max_mach"], mach)
+            pm["max_q_kpa"] = max(pm["max_q_kpa"], q_kpa)
+            pm["max_g"] = max(pm["max_g"], g_val)
+            pm["max_skin_k"] = max(pm["max_skin_k"], skin_k)
+
+        if not math.isfinite(overall["min_alt_km"]):
+            overall["min_alt_km"] = 0.0
+
+    phase_peaks = [
+        {
+            "phase": ph,
+            "samples": phase_map[ph]["samples"],
+            "dt_s": max(0.0, phase_map[ph]["t_last"] - phase_map[ph]["t_first"]),
+            "max_alt_km": phase_map[ph]["max_alt_km"],
+            "max_spd_ms": phase_map[ph]["max_spd_ms"],
+            "max_mach": phase_map[ph]["max_mach"],
+            "max_q_kpa": phase_map[ph]["max_q_kpa"],
+            "max_g": phase_map[ph]["max_g"],
+            "max_skin_k": phase_map[ph]["max_skin_k"],
+        }
+        for ph in phase_order
+    ]
+
+    if samples:
+        first_s = samples[0]
+        last_s = samples[-1]
+        ec_vals = [_f(s, "ec_pct") for s in samples]
+        resources = {
+            "fuel_start": _f(first_s, "fuel"),
+            "fuel_end": _f(last_s, "fuel"),
+            "fuel_delta": _f(last_s, "fuel") - _f(first_s, "fuel"),
+            "fuel_pct_start": _f(first_s, "fuel_pct"),
+            "fuel_pct_end": _f(last_s, "fuel_pct"),
+            "fuel_pct_delta": _f(last_s, "fuel_pct") - _f(first_s, "fuel_pct"),
+            "ec_pct_start": _f(first_s, "ec_pct"),
+            "ec_pct_end": _f(last_s, "ec_pct"),
+            "ec_pct_min": min(ec_vals),
+            "ec_pct_delta": _f(last_s, "ec_pct") - _f(first_s, "ec_pct"),
+            "dv_start": _f(first_s, "dv"),
+            "dv_end": _f(last_s, "dv"),
+            "dv_delta": _f(last_s, "dv") - _f(first_s, "dv"),
+        }
+        final_state = {
+            "phase": str(last_s.get("phase") or "?"),
+            "body": str(last_s.get("body") or "?"),
+            "sit": str(last_s.get("sit") or "?"),
+            "alt_km": _f(last_s, "alt") / 1000.0,
+            "radar_m": _f(last_s, "radar", _f(last_s, "agl")),
+            "spd_ms": _f(last_s, "spd"),
+            "ap_km": _f(last_s, "ap") / 1000.0,
+            "pe_km": _f(last_s, "pe") / 1000.0,
+            "lat": _f(last_s, "lat"),
+            "lon": _f(last_s, "lon"),
+            "biome": str(last_s.get("biome") or ""),
+            "fuel": _f(last_s, "fuel"),
+            "fuel_pct": _f(last_s, "fuel_pct"),
+            "ec_pct": _f(last_s, "ec_pct"),
+            "dv": _f(last_s, "dv"),
+        }
+    else:
+        resources = {
+            "fuel_start": 0.0,
+            "fuel_end": 0.0,
+            "fuel_delta": 0.0,
+            "fuel_pct_start": 0.0,
+            "fuel_pct_end": 0.0,
+            "fuel_pct_delta": 0.0,
+            "ec_pct_start": 0.0,
+            "ec_pct_end": 0.0,
+            "ec_pct_min": 0.0,
+            "ec_pct_delta": 0.0,
+            "dv_start": 0.0,
+            "dv_end": 0.0,
+            "dv_delta": 0.0,
+        }
+        final_state = None
+
+    event_timeline = [
+        {
+            "t": _f(ev, "t"),
+            "ut": _f(ev, "ut"),
+            "phase": str(ev.get("phase") or "?"),
+            "body": str(ev.get("body") or "?"),
+            "category": str(ev.get("category") or "event"),
+            "label": str(ev.get("label") or ""),
+            "alt_km": _f(ev, "alt") / 1000.0,
+            "spd_ms": _f(ev, "spd"),
+        }
+        for ev in events
+    ]
+
+    return {
+        "path": str(path),
+        "mission": str(meta.get("mission") or path.stem),
+        "vessel": str(meta.get("vessel") or "Unknown"),
+        "kind": str(meta.get("kind") or "mission"),
+        "schema": int(meta.get("schema", meta.get("version", 0)) or 0),
+        "started_at": str(meta.get("started_at") or ""),
+        "ut_start": ut_start,
+        "ut_end": ut_end,
+        "met_s": met_s,
+        "sample_count": len(samples),
+        "event_count": len(events),
+        "bodies": bodies,
+        "overall_peaks": overall,
+        "phase_peaks": phase_peaks,
+        "resources": resources,
+        "final": final_state,
+        "events": event_timeline,
+    }
+
+
+def _print_telemetry_summary(summary: dict) -> None:
+    p = Path(summary["path"])
+    print(f"\n=== TELEMETRY SUMMARY: {summary['mission']} ({p.name}) ===")
+    print(
+        f"  Vessel  : {summary['vessel']} | kind={summary['kind']} | schema=v{summary['schema']} | "
+        f"{summary['sample_count']} samples, {summary['event_count']} events"
+    )
+    print(
+        f"  Window  : {_fmt_kerbin_ut(summary['ut_start'])} -> {_fmt_kerbin_ut(summary['ut_end'])} "
+        f"| MET {_fmt_met(summary['met_s'])} ({summary['met_s']:.1f} s)"
+    )
+    print(f"  Bodies  : {', '.join(summary['bodies']) or '(none)'}")
+
+    ov = summary["overall_peaks"]
+    print(
+        f"  Peaks   : Alt {ov['max_alt_km']:.2f} km (min {ov['min_alt_km']:.2f} km) | "
+        f"Spd {ov['max_spd_ms']:.1f} m/s | M{ov['max_mach']:.2f} | "
+        f"Max-Q {ov['max_q_kpa']:.2f} kPa | {ov['max_g']:.2f} g | Skin {ov['max_skin_k']:.0f} K"
+    )
+
+    res = summary["resources"]
+    print(
+        f"  Prop/EC : Fuel {res['fuel_start']:.1f} -> {res['fuel_end']:.1f} ({res['fuel_delta']:+.1f}) | "
+        f"Fuel% {res['fuel_pct_start']:.1f}% -> {res['fuel_pct_end']:.1f}% ({res['fuel_pct_delta']:+.1f}%) | "
+        f"EC {res['ec_pct_start']:.1f}% -> {res['ec_pct_end']:.1f}% (min {res['ec_pct_min']:.1f}%) | "
+        f"dV {res['dv_start']:.0f} -> {res['dv_end']:.0f} m/s ({res['dv_delta']:+.0f})"
+    )
+
+    if summary["phase_peaks"]:
+        print("\n  Per-Phase Peaks:")
+        for pp in summary["phase_peaks"]:
+            print(
+                f"    - {pp['phase']:14s} ({pp['samples']:3d} smp, {pp['dt_s']:6.0f}s): "
+                f"Alt {pp['max_alt_km']:7.2f} km | Spd {pp['max_spd_ms']:6.1f} m/s | "
+                f"M{pp['max_mach']:4.2f} | Q {pp['max_q_kpa']:5.2f} kPa | "
+                f"{pp['max_g']:4.2f} g | Skin {pp['max_skin_k']:4.0f} K"
+            )
+
+    fin = summary["final"]
+    if fin is not None:
+        print(
+            f"\n  Final   : {fin['sit']} @ {fin['body']} (phase={fin['phase']}, biome={fin['biome'] or '?'}) | "
+            f"Alt {fin['alt_km']:.2f} km (radar {fin['radar_m']:.1f} m) | Spd {fin['spd_ms']:.1f} m/s | "
+            f"Ap {fin['ap_km']:.1f} x Pe {fin['pe_km']:.1f} km | ({fin['lat']:+.3f}, {fin['lon']:+.3f})"
+        )
+
+    if summary["events"]:
+        print(f"\n  Event Timeline ({len(summary['events'])}):")
+        for ev in summary["events"]:
+            print(
+                f"    T+{ev['t']:8.1f}s [{ev['phase']:11s}] ({ev['category']}) {ev['label']} "
+                f"[Alt {ev['alt_km']:.1f} km, {ev['spd_ms']:.0f} m/s]"
+            )
+
+
+def _print_live_containers(conn) -> int:
+    """Print live active-vessel science containers, roles, docked status, and uncollected experiment data."""
+    scene = conn.krpc.game_scene.name
+    if scene != "flight":
+        print(f"Live --containers requires flight scene (currently {scene}).")
+        return 1
+
+    from fsw.science import _is_vessel_docked, list_science_containers
+
+    v = conn.space_center.active_vessel
+    body_name = v.orbit.body.name
+    docked = _is_vessel_docked(v)
+    containers = list_science_containers(v)
+    boxes = [c for c in containers if c.role == "box"]
+    passive = [c for c in containers if c.role != "box"]
+
+    print(f"\n=== LIVE SCIENCE CONTAINERS: {v.name} ({v.situation.name} @ {body_name}, {'DOCKED' if docked else 'solo'}) ===")
+    print(f"  Active Boxes : {len(boxes)} | Passive Containers : {len(passive)}")
+    if not containers:
+        print("  (No ModuleScienceContainer parts found)")
+    for idx, c in enumerate(containers):
+        print(f"  [{idx}] [{c.role:5s}] {c.title} ({c.name}): {c.stored_count} stored")
+
+    uncollected: list[str] = []
+    for exp in getattr(v.parts, "experiments", ()) or ():
+        try:
+            if not exp.has_data:
+                continue
+            subj = getattr(exp, "science_subject", None)
+            stitle = getattr(subj, "title", None) or exp.name
+            flags = []
+            if getattr(exp, "inoperable", False):
+                flags.append("inoperable")
+            if getattr(getattr(exp, "part", None), "shielded", False) is True:
+                flags.append("shielded")
+            fstr = f" [{'/'.join(flags)}]" if flags else ""
+            uncollected.append(f"{exp.title} ({exp.name}): {stitle}{fstr}")
+        except Exception:
+            continue
+
+    print(f"  Uncollected  : {len(uncollected)} sensor(s) holding data")
+    for line in uncollected:
+        print(f"    - {line}")
+    return 0
 
 
 def _print_sfs_science(text: str, vessels: list[dict]) -> None:
@@ -431,6 +1054,12 @@ def _run_offline(args: argparse.Namespace) -> int:
         for v in vessels:
             if v["crew"] or v["type"] == "Station":
                 _print_sfs_vessel(v)
+                if args.containers:
+                    _print_sfs_vessel_containers(v)
+            elif args.containers and v["type"] != "Debris":
+                cinfo = parse_sfs_vessel_containers(v.get("raw", ""))
+                if cinfo["total_stored"] > 0 or cinfo["uncollected"] or any(c["role"] == "box" for c in cinfo["containers"]):
+                    _print_sfs_vessel_containers(v, cinfo)
     if args.vessel:
         q = args.vessel.lower()
         matches = [v for v in vessels if q in v["name"].lower() and v["type"] != "Debris"]
@@ -439,6 +1068,8 @@ def _run_offline(args: argparse.Namespace) -> int:
             return 1
         for v in matches:
             _print_sfs_vessel(v)
+            if args.containers:
+                _print_sfs_vessel_containers(v)
     return 0
 
 
@@ -649,22 +1280,42 @@ def main() -> int:
     parser.add_argument("--biomes", type=str, default=None, metavar="BODY", help="Offline per-biome science audit for BODY from persistent.sfs (no kRPC)")
     parser.add_argument("--log", nargs="?", const=20, type=int, default=None, metavar="N", help="Offline tail of logs/latest.log (default 20 lines, no kRPC)")
     parser.add_argument("--events", action="store_true", help="Offline INFO/SAFE/PROMPT/WARN/ERROR/ABORT transitions from logs/latest.log (combine with --log N, default 30)")
+    parser.add_argument("--containers", action="store_true", help="Inspect science containers and stored/uncollected experiments (live, or offline with --vessel/--save)")
+    parser.add_argument("--telemetry", nargs="?", const="latest", default=None, metavar="PATH|SLUG", help="Offline Schema v2 JSONL flight telemetry summary (default: latest)")
     args = parser.parse_args()
+
+    offline_only = False
+    rc = 0
+    if args.telemetry is not None:
+        tpath = resolve_telemetry_path(args.telemetry)
+        if tpath is None:
+            print(f"No Schema v2 telemetry file found matching '{args.telemetry}'.")
+            rc = 1
+        else:
+            _print_telemetry_summary(summarize_telemetry(tpath))
+        offline_only = True
 
     if args.log is not None or args.events:
         n = args.log if args.log is not None else 30
-        rc = _print_latest_log(n, events_only=args.events)
-        if not (args.save or args.vessel or args.science or args.biomes):
-            return rc
+        log_rc = _print_latest_log(n, events_only=args.events)
+        rc = rc or log_rc
+        offline_only = True
 
     if args.save or args.vessel or args.science or args.biomes:
-        return _run_offline(args)
+        sfs_rc = _run_offline(args)
+        return rc or sfs_rc
+
+    if offline_only and not args.containers:
+        return rc
 
     from fsw import connect
 
     with connect(name="OOPS Status") as conn:
         if args.window:
             return _print_transfer_window(conn, args.window)
+
+        if args.containers:
+            return _print_live_containers(conn)
 
         sc = conn.space_center
         scene = conn.krpc.game_scene.name

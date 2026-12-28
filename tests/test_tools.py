@@ -1557,10 +1557,9 @@ class TestLint(unittest.TestCase):
             "    craft = mission.craft()\n"
             '    craft.require(craft.deorbit_to_ksc(pe_km=24.0, target_lon=-66.0, sm_sep_bias_deg=2.0), "deorb")\n'
             '    craft.require(craft.deorbit_to_ksc(descent_angles=(35.0, 25.0, 15.0, 5.0)), "sp")\n'
-            '    craft.require(craft.reenter_and_land(collect_science=False), "reent")\n'
         )
         errs_bad, _ = self._lint_mission_source(bad_src)
-        for arg in ("pe_km", "target_lon", "sm_sep_bias_deg", "descent_angles", "collect_science"):
+        for arg in ("pe_km", "target_lon", "sm_sep_bias_deg", "descent_angles"):
             self.assertTrue(any(f"raw reentry override '{arg}'" in e for e in errs_bad), (arg, errs_bad))
 
         ok_src = (
@@ -3385,6 +3384,302 @@ UrlConfig
                 else:
                     # Centrifuges & inflatable habitats expand radially in XZ when deployed (u=0 -> u=1)
                     self.assertGreater(max(deploy[0], deploy[2]), max(stow[0], stow[2]) * 1.15, f"{pname}: {stow} -> {deploy}")
+
+
+class TestScienceLintAndStatusExtensions(unittest.TestCase):
+    def _lint_mission(self, mission_src: str, *, craft_src: str, craft_rel: str = "VAB/Kronos Athena.craft") -> list[str]:
+        cat = _synthetic_catalog()
+        cat.update({
+            "oops-mk3-lander": {"mass": 4.0, "category": "Pods"},
+            "oops-alr-375": {"mass": 3.0, "category": "Ground"},
+            "liquidengine3.v2": {"mass": 0.5, "category": "Engine"},
+            "mk4cockpit-1": {"mass": 5.0, "category": "Pods"},
+            "mk4drone-1": {"mass": 1.0, "category": "Pods"},
+            "mk4nose-docking": {"mass": 1.2, "category": "Coupling"},
+            "mk4cargo-2": {"mass": 3.5, "category": "Payload"},
+            "nfa-multimodal-25-2": {"mass": 4.0, "category": "Engine"},
+            "oops-prs-radial-2": {"mass": 0.2, "category": "Utility"},
+        })
+        craft_methods, mission_methods, fsw_funcs, fsw_mod_funcs = lint._load_fsw_signatures()
+        fleet_class_methods = lint._load_fleet_signatures()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cpath = root / craft_rel
+            cpath.parent.mkdir(parents=True, exist_ok=True)
+            cpath.write_text(craft_src, encoding="utf-8")
+            mpath = root / "missions" / "test_sci.py"
+            mpath.parent.mkdir(parents=True, exist_ok=True)
+            mpath.write_text(mission_src, encoding="utf-8")
+            errs, _ = lint.lint_file(
+                mpath,
+                craft_methods=craft_methods,
+                mission_methods=mission_methods,
+                fsw_funcs=fsw_funcs,
+                fsw_mod_funcs=fsw_mod_funcs,
+                fleet_class_methods=fleet_class_methods,
+                craft_catalog=cat,
+                craft_resolver=lambda _ref, _p=cpath: _p,
+                krpc_enums={},
+                rel_path=Path("missions/test_sci.py"),
+            )
+            return errs
+
+    def test_lint_copies_2_and_science_capable_boxes_and_bays(self) -> None:
+        # 1. copies=2 on craft with only 1 ScienceBox fails; with 2 ScienceBoxes passes.
+        mission_copies2 = (
+            '"""Dual-copy science check."""\n'
+            "from fsw import Mission, COLLECT, GRAVIOLI\n"
+            "from fsw.specs import ATHENA_3_CM, ATHENA_3_SM, KRONOS_1_S1, KRONOS_1_S2, MissionContract\n\n"
+            'CONTRACT = MissionContract(\n'
+            '    craft="VAB/Kronos Athena",\n'
+            '    stages=(KRONOS_1_S1, KRONOS_1_S2, ATHENA_3_SM, ATHENA_3_CM),\n'
+            '    crew=(0, 3),\n'
+            ')\n'
+            'with Mission("Test", contract=CONTRACT) as mission:\n'
+            "    craft = mission.craft()\n"
+            "    craft.do_science(on_data=COLLECT, copies=2)\n"
+            "    craft.sweep_orbital_science(experiments=(GRAVIOLI,), copies=2)\n"
+        )
+        errs_1box = self._lint_mission(mission_copies2, craft_src=_build_kronos_athena_craft(science_boxes=1))
+        self.assertTrue(any("do_science(copies=2)" in e and "ScienceBox" in e for e in errs_1box), errs_1box)
+        self.assertTrue(any("sweep_orbital_science(copies=2)" in e and "ScienceBox" in e for e in errs_1box), errs_1box)
+
+        errs_2box = self._lint_mission(mission_copies2, craft_src=_build_kronos_athena_craft(science_boxes=2))
+        self.assertEqual(errs_2box, [])
+
+        # 2. ScienceCapable bay_parts check on HELIOS_2 catches missing mk4cargo-2.
+        h2_mission = (
+            '"""Helios bay check."""\n'
+            "from fsw import Mission\n"
+            "from fsw.specs import HELIOS_2, MissionContract\n\n"
+            'CONTRACT = MissionContract(craft="SPH/Helios 2", stages=(HELIOS_2,), crew=(0, 4))\n'
+            'with Mission("Test", contract=CONTRACT) as mission:\n'
+            "    _ = mission\n"
+        )
+        h2_parts_nobay = [
+            _part_block("mk4cockpit-1_1", istg=-1, links=["mk4drone-1_2", "mk4nose-docking_3", "nfa-multimodal-25-2_4", "RCSBlock.v2_5", "oops-prs-radial-2_6"]),
+            _part_block("mk4drone-1_2", istg=-1),
+            _part_block("mk4nose-docking_3", istg=-1),
+            _part_block("nfa-multimodal-25-2_4", istg=0),
+            _part_block("RCSBlock.v2_5", istg=-1),
+            _part_block("oops-prs-radial-2_6", istg=0),
+        ]
+        errs_nobay = self._lint_mission(
+            h2_mission,
+            craft_src=_craft_text("Helios 2", h2_parts_nobay, ship_type="SPH"),
+            craft_rel="SPH/Helios 2.craft",
+        )
+        self.assertTrue(any("mk4cargo-2" in e for e in errs_nobay), errs_nobay)
+
+        h2_parts_ok = h2_parts_nobay + [_part_block("mk4cargo-2_7", istg=-1)]
+        errs_bay_ok = self._lint_mission(
+            h2_mission,
+            craft_src=_craft_text("Helios 2", h2_parts_ok, ship_type="SPH"),
+            craft_rel="SPH/Helios 2.craft",
+        )
+        self.assertEqual(errs_bay_ok, [])
+
+    def test_status_containers_offline_sfs_and_live(self) -> None:
+        from io import StringIO
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from tools import status
+
+        sfs_vessel = """
+\t\t\tpid = abc123
+\t\t\tname = Helios 2 S1
+\t\t\ttype = SpacePlane
+\t\t\tsit = ORBITING
+\t\t\tPART
+\t\t\t{
+\t\t\t\tname = mk4cockpit-1
+\t\t\t\tcrew = Munbro Kerman
+\t\t\t\tMODULE
+\t\t\t\t{
+\t\t\t\t\tname = ModuleCommand
+\t\t\t\t\tminimumCrew = 1
+\t\t\t\t}
+\t\t\t\tMODULE
+\t\t\t\t{
+\t\t\t\t\tname = ModuleScienceContainer
+\t\t\t\t\tScienceData
+\t\t\t\t\t{
+\t\t\t\t\t\tdata = 12
+\t\t\t\t\t\tsubjectID = gravityScan@KerbinInSpaceLowShores
+\t\t\t\t\t\ttitle = Gravity Scan above Shores
+\t\t\t\t\t}
+\t\t\t\t}
+\t\t\t}
+\t\t\tPART
+\t\t\t{
+\t\t\t\tname = probeStackSmall
+\t\t\t\tMODULE
+\t\t\t\t{
+\t\t\t\t\tname = ModuleCommand
+\t\t\t\t\tminimumCrew = 0
+\t\t\t\t}
+\t\t\t\tMODULE
+\t\t\t\t{
+\t\t\t\t\tname = ModuleScienceContainer
+\t\t\t\t}
+\t\t\t}
+\t\t\tPART
+\t\t\t{
+\t\t\t\tname = ScienceBox
+\t\t\t\tMODULE
+\t\t\t\t{
+\t\t\t\t\tname = ModuleScienceContainer
+\t\t\t\t\tScienceData
+\t\t\t\t\t{
+\t\t\t\t\t\tdata = 12
+\t\t\t\t\t\tsubjectID = gravityScan@KerbinInSpaceLowShores
+\t\t\t\t\t\ttitle = Gravity Scan above Shores
+\t\t\t\t\t}
+\t\t\t\t\tScienceData
+\t\t\t\t\t{
+\t\t\t\t\t\tdata = 8
+\t\t\t\t\t\tsubjectID = temperatureScan@KerbinInSpaceLow
+\t\t\t\t\t\ttitle = Temp Scan
+\t\t\t\t\t}
+\t\t\t\t}
+\t\t\t}
+\t\t\tPART
+\t\t\t{
+\t\t\t\tname = sensorBarometer
+\t\t\t\tMODULE
+\t\t\t\t{
+\t\t\t\t\tname = ModuleScienceExperiment
+\t\t\t\t\tInoperable = False
+\t\t\t\t\tScienceData
+\t\t\t\t\t{
+\t\t\t\t\t\tdata = 6
+\t\t\t\t\t\tsubjectID = barometerScan@KerbinFlyingLowShores
+\t\t\t\t\t\ttitle = Barometer Scan
+\t\t\t\t\t}
+\t\t\t\t}
+\t\t\t}
+\t\t\tPART
+\t\t\t{
+\t\t\t\tname = mk4nose-docking
+\t\t\t\tMODULE
+\t\t\t\t{
+\t\t\t\t\tname = ModuleDockingNode
+\t\t\t\t\tstate = Docked (docker)
+\t\t\t\t}
+\t\t\t}
+"""
+        parsed = status.parse_sfs_vessel_containers(sfs_vessel)
+        self.assertTrue(parsed["docked"])
+        roles = {c["part"]: (c["role"], c["count"]) for c in parsed["containers"]}
+        self.assertEqual(roles["mk4cockpit-1"], ("pod", 1))
+        self.assertEqual(roles["probeStackSmall"], ("probe", 0))
+        self.assertEqual(roles["ScienceBox"], ("box", 2))
+        self.assertEqual(parsed["total_stored"], 3)
+        self.assertEqual(parsed["unique_subjects"], 2)
+        self.assertEqual(parsed["duplicate_subjects"], ["gravityScan@KerbinInSpaceLowShores"])
+        self.assertEqual(parsed["single_copy_subjects"], ["temperatureScan@KerbinInSpaceLow"])
+        self.assertEqual(len(parsed["uncollected"]), 1)
+        self.assertEqual(parsed["uncollected"][0]["subject_id"], "barometerScan@KerbinFlyingLowShores")
+
+        # Live --containers output formats roles, docked status, and uncollected sensor data (real KSP Status field).
+        c_mod = SimpleNamespace(
+            name="ModuleScienceContainer",
+            field_list=[SimpleNamespace(name="status", gui_name="Status", value="7 experiments")],
+            event_list=[],
+            action_list=[],
+        )
+        box_part = SimpleNamespace(name="ScienceBox", title="ESU #1", crew_capacity=0, crew=[], modules=[c_mod])
+        uncol_exp = SimpleNamespace(
+            name="temperatureScan",
+            title="2HOT Thermometer",
+            has_data=True,
+            inoperable=False,
+            science_subject=SimpleNamespace(title="Temp Scan in Space"),
+            part=SimpleNamespace(shielded=False),
+        )
+        live_vessel = SimpleNamespace(
+            name="Phoebe 4",
+            situation=SimpleNamespace(name="orbiting"),
+            orbit=SimpleNamespace(body=SimpleNamespace(name="Mun")),
+            parts=SimpleNamespace(
+                all=[box_part],
+                docking_ports=[SimpleNamespace(state=SimpleNamespace(name="ready"))],
+                experiments=[uncol_exp],
+            ),
+        )
+        conn = SimpleNamespace(
+            krpc=SimpleNamespace(game_scene=SimpleNamespace(name="flight")),
+            space_center=SimpleNamespace(active_vessel=live_vessel),
+        )
+        buf = StringIO()
+        with patch("sys.stdout", buf):
+            rc = status._print_live_containers(conn)
+        self.assertEqual(rc, 0)
+        out = buf.getvalue()
+        self.assertIn("Phoebe 4", out)
+        self.assertIn("solo", out)
+        self.assertIn("[box  ] ESU #1 (ScienceBox): 7 stored", out)
+        self.assertIn("Temp Scan in Space", out)
+
+    def test_status_telemetry_resolution_and_summary(self) -> None:
+        from io import StringIO
+        import json
+        import os
+        from unittest.mock import patch
+        from tools import status
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            m1_logs = root / "missions" / "alpha_1" / "logs"
+            m2_logs = root / "missions" / "beta_2" / "logs"
+            m1_logs.mkdir(parents=True)
+            m2_logs.mkdir(parents=True)
+            (root / "missions" / "alpha_1" / "alpha_1.py").write_text('"""a"""\n', encoding="utf-8")
+            (root / "missions" / "beta_2" / "beta_2.py").write_text('"""b"""\n', encoding="utf-8")
+
+            f1 = m1_logs / "Alpha_1_20261227_010000.jsonl"
+            f2 = m2_logs / "Beta_2_20261228_020000.jsonl"
+            records = [
+                {"type": "meta", "schema": 2, "mission": "Beta 2", "vessel": "Helios 2", "kind": "mission", "ut_start": 1000.0, "body": "Kerbin"},
+                {"type": "sample", "t": 0.0, "ut": 1000.0, "phase": "ascent", "body": "Kerbin", "sit": "flying", "alt": 5000.0, "radar": 4900.0, "spd": 320.0, "mach": 1.05, "q_kpa": 42.5, "g": 2.1, "skin_k": 510.0, "fuel": 10000.0, "fuel_pct": 100.0, "ec_pct": 100.0, "dv": 3500.0, "ap": 12000.0, "pe": -500000.0, "lat": 0.0, "lon": -74.5, "biome": "Shores"},
+                {"type": "event", "t": 60.0, "ut": 1060.0, "phase": "ascent", "body": "Kerbin", "category": "step", "label": "Step: ascent_to_orbit", "alt": 22000.0, "spd": 1450.0},
+                {"type": "sample", "t": 120.0, "ut": 1120.0, "phase": "ascent", "body": "Kerbin", "sit": "flying", "alt": 25000.0, "radar": 25000.0, "spd": 1520.0, "mach": 5.10, "q_kpa": 88.4, "g": 2.8, "skin_k": 1420.0, "fuel": 6500.0, "fuel_pct": 65.0, "ec_pct": 92.0, "dv": 1800.0, "ap": 110000.0, "pe": -100000.0, "lat": 0.1, "lon": -68.0, "biome": "Water"},
+                {"type": "sample", "t": 3600.0, "ut": 4600.0, "phase": "coast", "body": "Mun", "sit": "orbiting", "alt": 40000.0, "radar": 38000.0, "spd": 540.0, "mach": 0.0, "q_kpa": 0.0, "g": 0.0, "skin_k": 0.0, "fuel": 4200.0, "fuel_pct": 42.0, "ec_pct": 98.0, "dv": 1100.0, "ap": 42000.0, "pe": 39000.0, "lat": 1.2, "lon": 14.5, "biome": "Midlands"},
+                {"type": "event", "t": 3600.0, "ut": 4600.0, "phase": "coast", "body": "Mun", "category": "behavior", "label": "Mun Capture", "alt": 40000.0, "spd": 540.0},
+            ]
+            f1.write_text(json.dumps(records[0]) + "\n", encoding="utf-8")
+            f2.write_text("\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")
+            os.utime(f1, (1000, 1000))
+            os.utime(f2, (2000, 2000))
+
+            self.assertEqual(status.resolve_telemetry_path("latest", root=root), f2.resolve())
+            self.assertEqual(status.resolve_telemetry_path("alpha_1", root=root), f1.resolve())
+            self.assertEqual(status.resolve_telemetry_path(str(f2), root=root), f2.resolve())
+
+            summary = status.summarize_telemetry(f2)
+            self.assertEqual(summary["mission"], "Beta 2")
+            self.assertEqual(summary["bodies"], ["Kerbin", "Mun"])
+            self.assertAlmostEqual(summary["met_s"], 3600.0, places=1)
+            self.assertAlmostEqual(summary["overall_peaks"]["max_alt_km"], 40.0, places=2)
+            self.assertAlmostEqual(summary["overall_peaks"]["max_mach"], 5.10, places=2)
+            self.assertAlmostEqual(summary["overall_peaks"]["max_q_kpa"], 88.4, places=2)
+            self.assertAlmostEqual(summary["overall_peaks"]["max_g"], 2.8, places=2)
+            self.assertAlmostEqual(summary["overall_peaks"]["max_skin_k"], 1420.0, places=1)
+            self.assertEqual([p["phase"] for p in summary["phase_peaks"]], ["ascent", "coast"])
+            self.assertAlmostEqual(summary["resources"]["fuel_delta"], -5800.0, places=1)
+            self.assertAlmostEqual(summary["resources"]["ec_pct_min"], 92.0, places=1)
+            self.assertEqual(summary["final"]["body"], "Mun")
+            self.assertEqual(len(summary["events"]), 2)
+
+            buf = StringIO()
+            with patch("sys.stdout", buf):
+                status._print_telemetry_summary(summary)
+            out = buf.getvalue()
+            self.assertIn("TELEMETRY SUMMARY: Beta 2", out)
+            self.assertIn("Kerbin, Mun", out)
+            self.assertIn("Max-Q 88.40 kPa", out)
+            self.assertIn("Skin 1420 K", out)
+            self.assertIn("Mun Capture", out)
 
 
 if __name__ == "__main__":

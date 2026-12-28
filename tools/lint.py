@@ -88,7 +88,6 @@ _MAGIC_REENTRY_ARGS = frozenset({
     "target_lon",
     "sm_sep_bias_deg",
     "descent_angles",
-    "collect_science",
 })
 
 _FLEET_PART_LITERALS: frozenset[str] = _fsw_specs.fleet_part_literals()
@@ -1165,7 +1164,109 @@ def _validate_mission_contract(
                 f"{rel}:{lineno}: stage '{st.name}' requires >= {st.reentry.science_box_count} ScienceBox parts, "
                 f"found {snapshot.science_box_count} in '{contract.craft}'"
             )
+        if st.science is not None:
+            if st.science.science_boxes > 0:
+                box_norms = {_norm_part_name(bp) for bp in st.science.box_parts if bp}
+                found_boxes = sum(
+                    1
+                    for p in snapshot.parts
+                    if p["base"] in st.science.box_parts or p["key"] in box_norms
+                )
+                if found_boxes < st.science.science_boxes:
+                    errs.append(
+                        f"{rel}:{lineno}: stage '{st.name}' ScienceCapable requires >= {st.science.science_boxes} "
+                        f"ScienceBox part(s), found {found_boxes} in '{contract.craft}'"
+                    )
+            for bay_part in st.science.bay_parts:
+                if bay_part and not snapshot.has_part(bay_part):
+                    errs.append(
+                        f"{rel}:{lineno}: stage '{st.name}' ScienceCapable declares bay part '{bay_part}' "
+                        f"missing in '{contract.craft}'"
+                    )
 
+    return errs
+
+
+def _resolve_contract_snapshot(
+    contract: _fsw_specs.MissionContract,
+    *,
+    craft_catalog: dict[str, dict] | None,
+    craft_resolver: Callable[[str], Path | None] | None,
+) -> _inspect_craft.CraftSnapshot | None:
+    """Resolve and analyze `contract.craft` if available locally; returns None when unavailable."""
+    if craft_resolver is not None:
+        if craft_catalog is None:
+            return None
+        craft_path = craft_resolver(contract.craft)
+        if craft_path is None or not craft_path.is_file():
+            return None
+        catalog = craft_catalog
+    else:
+        direct_candidate = Path(contract.craft)
+        ksp_present = _inspect_craft.VAB_DIR.is_dir() or _inspect_craft.SPH_DIR.is_dir()
+        catalog = (
+            craft_catalog
+            if craft_catalog is not None
+            else _inspect_craft._load_catalog_optional()
+        )
+        if catalog is None or (not ksp_present and not direct_candidate.is_file()):
+            return None
+        craft_path = _inspect_craft.resolve_craft_path(contract.craft)
+        if craft_path is None:
+            return None
+    try:
+        return _inspect_craft.analyze_craft(craft_path, body=contract.body, catalog=catalog)
+    except Exception:
+        return None
+
+
+def _check_science_copies_rule(
+    tree: ast.Module,
+    *,
+    rel: Path,
+    contracts: list[tuple[ast.Call, _fsw_specs.MissionContract]],
+    craft_catalog: dict[str, dict] | None,
+    craft_resolver: Callable[[str], Path | None] | None,
+) -> list[str]:
+    """Hard-error if an active mission calls do_science/run_science/sweep_orbital_science with copies>=2 on a craft with <2 ScienceBoxes."""
+    science_fns = frozenset({"do_science", "run_science", "sweep_orbital_science"})
+    copies_calls: list[tuple[int, str, int]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        fn = node.func
+        callee: str | None = None
+        if isinstance(fn, ast.Attribute) and fn.attr in science_fns:
+            callee = f"{ast.unparse(fn.value)}.{fn.attr}"
+        elif isinstance(fn, ast.Name) and fn.id in science_fns:
+            callee = fn.id
+        if callee is None:
+            continue
+        for kw in node.keywords:
+            if kw.arg == "copies":
+                ok, val = _literal_value(kw.value)
+                if ok and isinstance(val, int) and not isinstance(val, bool) and val >= 2:
+                    copies_calls.append((node.lineno, callee, val))
+                break
+
+    if not copies_calls or not contracts:
+        return []
+
+    errs: list[str] = []
+    for _, contract in contracts:
+        snapshot = _resolve_contract_snapshot(
+            contract,
+            craft_catalog=craft_catalog,
+            craft_resolver=craft_resolver,
+        )
+        if snapshot is None:
+            continue
+        for lineno, callee, copies_val in copies_calls:
+            if snapshot.science_box_count < copies_val:
+                errs.append(
+                    f"{rel}:{lineno}: {callee}(copies={copies_val}) requires >= {copies_val} ScienceBox parts, "
+                    f"found {snapshot.science_box_count} in '{contract.craft}'"
+                )
     return errs
 
 
@@ -1732,6 +1833,17 @@ def lint_file(
                     craft_resolver=craft_resolver,
                 )
             )
+
+        # 2j-ii. Static science copies>=2 vs .craft ScienceBox count check
+        errors.extend(
+            _check_science_copies_rule(
+                tree,
+                rel=rel,
+                contracts=contracts,
+                craft_catalog=craft_catalog,
+                craft_resolver=craft_resolver,
+            )
+        )
 
         # 2k. MechJeb SMA/25 rendezvous phasing-orbit margin check
         errors.extend(

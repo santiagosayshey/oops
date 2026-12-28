@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import time
-from typing import Callable, Sequence
+from typing import Callable, Iterable, Sequence
 
 from .bodies import body_spec
 from .connection import dv_provider, stage_dv_map
@@ -12,12 +12,15 @@ from .craft import Craft
 from .log import get_logger
 from .maneuver import clear_nodes
 from .mission import Mission
-from .outcomes import Ok
+from .outcomes import Ok, ScienceResult
+from .payload import _is_in_atmosphere, _wait_for_bays
 from .reentry import _has_fixed_omni_antenna, classify_parachute_role
 from .rendezvous import find_vessel_in_soi
+from .science import ALL, COLLECT, DEFAULT_BOX_PARTS
 from .specs import (
     CANONICAL_STAGES,
     MissionContract,
+    ScienceCapable,
     StageSpec,
     compute_sm_sep_bias_deg,
 )
@@ -843,6 +846,22 @@ def verify_contract(
             for chute in st.reentry.chute_parts:
                 if chute and not _has_part(v, chute):
                     issues.append(f"Stage '{st.name}' missing declared chute part '{chute}'")
+        if st.science is not None:
+            if st.science.science_boxes > 0:
+                seen_boxes: set[int] = set()
+                for bp in st.science.box_parts:
+                    if not bp:
+                        continue
+                    for p in v.parts.with_name(bp):
+                        seen_boxes.add(_part_identity(p))
+                if len(seen_boxes) < st.science.science_boxes:
+                    issues.append(
+                        f"Stage '{st.name}' requires >= {st.science.science_boxes} ScienceBox part(s), "
+                        f"found {len(seen_boxes)}"
+                    )
+            for bay_part in st.science.bay_parts:
+                if bay_part and not _has_part(v, bay_part):
+                    issues.append(f"Stage '{st.name}' missing declared science bay part '{bay_part}'")
 
     # 9. Upright pad attitude (vertical rockets only, not SSTOs).
     if not is_ssto:
@@ -2101,7 +2120,6 @@ def reenter(
         )
         craft.require(
             craft.reenter_and_land(
-                collect_science=False,
                 arm_chutes_alt_km=rec_spec.arm_chutes_alt_km,
                 deploy_legs=rec_spec.deploy_legs,
                 target_lat=-0.05,
@@ -2207,7 +2225,6 @@ def reenter(
 
     craft.require(
         craft.reenter_and_land(
-            collect_science=reentry_spec.collect_science,
             arm_chutes_alt_km=reentry_spec.arm_chutes_alt_km,
             target_lat=-0.05,
             target_lon=reentry_spec.target_lon_deg,
@@ -2578,3 +2595,150 @@ def shape_orbit(
                 craft.change_apoapsis(target_ap_km, at="periapsis", max_dv_ms=ap_dv_cap),
                 f"{actor.name} set {bspec.name} apoapsis to {target_ap_km:.0f} km",
             )
+
+
+def _wait_for_unshielded_experiments(vessel, targets: tuple[str, ...] | None, *, timeout_s: float = 4.0) -> None:
+    """Poll until targeted science experiments report unshielded (bounded by `timeout_s`)."""
+    poll_s = 0.2
+    max_steps = max(1, int(round(timeout_s / poll_s)))
+    for _ in range(max_steps):
+        still_shielded = False
+        for exp in getattr(getattr(vessel, "parts", None), "experiments", ()) or ():
+            if targets is not None:
+                name_l = str(getattr(exp, "name", "") or "").lower()
+                title_l = str(getattr(exp, "title", "") or "").lower()
+                if not any(t.lower() in name_l or t.lower() in title_l for t in targets):
+                    continue
+            part = getattr(exp, "part", None)
+            if getattr(part, "shielded", False) is True:
+                still_shielded = True
+                break
+        if not still_shielded:
+            return
+        time.sleep(poll_s)
+
+
+def do_science(
+    craft: Craft,
+    *,
+    actor: StageSpec,
+    experiments: Iterable[str] | None = None,
+    on_data: str | Callable[[object, object, ScienceResult], None] = COLLECT,
+    copies: int = 1,
+    auto_stow: bool = True,
+    allow_docked: bool = False,
+    allow_pod_drain: bool = False,
+) -> list[ScienceResult]:
+    """Run craft-aware science using `actor.science` (validates instruments, manages shielded bays, filters vacuum booms in atmo, auto-stows)."""
+    sci = actor.science if actor.science is not None else ScienceCapable()
+
+    if experiments is None:
+        requested: list[str] | None = list(sci.experiments) if sci.experiments else None
+    else:
+        requested = [str(e) for e in experiments]
+        if sci.experiments:
+            declared_low = {e.lower() for e in sci.experiments}
+            unknown = [e for e in requested if e.lower() not in declared_low]
+            if unknown:
+                craft.abort(
+                    f"Stage '{actor.name}' does not declare science experiment(s): {', '.join(unknown)}"
+                )
+
+    v = craft.vessel
+    in_atmo = _is_in_atmosphere(v)
+    if in_atmo and sci.vacuum_experiments:
+        vac_low = {e.lower() for e in sci.vacuum_experiments}
+        if requested is not None:
+            dropped = [e for e in requested if e.lower() in vac_low]
+            requested = [e for e in requested if e.lower() not in vac_low]
+            if dropped:
+                log.warning(
+                    "Filtering vacuum-only experiment(s) on %s in atmosphere: %s.",
+                    actor.name,
+                    ", ".join(dropped),
+                )
+            if not requested:
+                log.warning("No non-vacuum experiments left to run on %s in atmosphere.", actor.name)
+                return []
+        else:
+            live_exps = list(getattr(getattr(v, "parts", None), "experiments", ()) or ())
+            vac_present = [
+                str(getattr(e, "name", ""))
+                for e in live_exps
+                if str(getattr(e, "name", "")).lower() in vac_low
+            ]
+            if vac_present:
+                log.warning(
+                    "Filtering vacuum-only experiment(s) on %s in atmosphere: %s.",
+                    actor.name,
+                    ", ".join(dict.fromkeys(vac_present)),
+                )
+                requested = list(
+                    dict.fromkeys(
+                        str(getattr(e, "name", ""))
+                        for e in live_exps
+                        if str(getattr(e, "name", "")).lower() not in vac_low
+                    )
+                )
+                if not requested:
+                    return []
+
+    bay_exp_low = {e.lower() for e in sci.bay_experiments}
+    needs_bay_open = bool(sci.bay_parts) and (
+        (not bay_exp_low)
+        or (requested is None)
+        or any(e.lower() in bay_exp_low for e in requested)
+    )
+
+    opened_bays: list = []
+    if needs_bay_open and not craft.mission.dry_run:
+        bay_part_set = set(sci.bay_parts)
+        for bay in getattr(getattr(v, "parts", None), "cargo_bays", ()) or ():
+            bname = str(getattr(getattr(bay, "part", None), "name", "") or "")
+            if bname not in bay_part_set:
+                continue
+            try:
+                if not bay.open:
+                    bay.open = True
+                    opened_bays.append(bay)
+            except Exception:
+                pass
+        if opened_bays:
+            _wait_for_bays(opened_bays, target_open=True, timeout_s=4.0)
+            _wait_for_unshielded_experiments(
+                v,
+                tuple(requested) if requested is not None else None,
+                timeout_s=4.0,
+            )
+            log.info("Opened %d declared science bay(s) on %s.", len(opened_bays), actor.name)
+
+    box_parts = sci.box_parts if sci.box_parts else DEFAULT_BOX_PARTS
+    try:
+        return craft.do_science(
+            experiments=tuple(requested) if requested is not None else ALL,
+            on_data=on_data,
+            copies=copies,
+            allow_docked=allow_docked,
+            allow_pod_drain=allow_pod_drain,
+            box_parts=box_parts,
+        )
+    finally:
+        if auto_stow and not craft.mission.dry_run:
+            craft.stow_payload(
+                retract_panels=False,
+                retract_antennas=False,
+                close_bays=False,
+                retract_booms=True,
+            )
+            if opened_bays:
+                for bay in opened_bays:
+                    try:
+                        if bay.open:
+                            bay.open = False
+                    except Exception:
+                        pass
+                still_open = _wait_for_bays(opened_bays, target_open=False, timeout_s=4.0)
+                if still_open:
+                    log.warning("Science bay(s) on %s failed to close after auto_stow.", actor.name)
+                else:
+                    log.info("Closed %d science bay(s) on %s.", len(opened_bays), actor.name)

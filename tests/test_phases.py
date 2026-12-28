@@ -267,8 +267,9 @@ class TestSpecs(unittest.TestCase):
             "mod = importlib.util.module_from_spec(spec)\n"
             "sys.modules['fsw_specs_isolated'] = mod\n"
             "spec.loader.exec_module(mod)\n"
-            "assert len(mod.CANONICAL_STAGES) == 20\n"
+            "assert len(mod.CANONICAL_STAGES) == 21\n"
             "assert 'cryoengine-vesuvius-1' in mod.fleet_part_literals()\n"
+            "assert 'oops-mk3-lander' in mod.fleet_part_literals()\n"
             "assert 'command-mk4-1' in mod.fleet_part_literals()\n"
             "assert 'engine-rocket-pack-2' in mod.fleet_part_literals()\n"
         )
@@ -1414,7 +1415,7 @@ class TestPhaseOperations(unittest.TestCase):
         self.assertEqual(m_sp.call_args.kwargs["pe_km"], 34.0)
         self.assertEqual(m_sp.call_args.kwargs["target_lon"], -79.5)
 
-    def test_reenter_capsule_control_before_decouple_and_collect_science_false(self) -> None:
+    def test_reenter_capsule_control_before_decouple(self) -> None:
         pod = _make_part("command-25-1")
         sm_tank = _make_part("hydrogen-25-2")
         sm_eng = _make_engine("cryoengine-pavonis-1", parent_name="hydrogen-25-2", active=True)
@@ -1447,7 +1448,6 @@ class TestPhaseOperations(unittest.TestCase):
         self.assertLess(order.index("control:command-25-1"), order.index("decouple:Decoupler.2:HeatShield2"))
         self.assertFalse(sm_eng.active)
         m_land.assert_called_once_with(
-            collect_science=False,
             arm_chutes_alt_km=5.0,
             target_lat=-0.05,
             target_lon=-66.0,
@@ -1511,7 +1511,6 @@ class TestPhaseOperations(unittest.TestCase):
         )
         self.assertFalse(a_eng.active)
         m_a3_land.assert_called_once_with(
-            collect_science=True,
             arm_chutes_alt_km=5.0,
             target_lat=-0.05,
             target_lon=None,
@@ -1546,7 +1545,6 @@ class TestPhaseOperations(unittest.TestCase):
         m_arm.assert_called_once_with(part_name="oops-prs-inline-125")
         self.assertEqual(order, ["arm:oops-prs-inline-125", "decouple"])
         m_land.assert_called_once_with(
-            collect_science=False,
             arm_chutes_alt_km=5.0,
             target_lat=-0.05,
             target_lon=None,
@@ -2241,6 +2239,7 @@ class TestVerifyContract(unittest.TestCase):
             _make_part("mk4cockpit-1"),
             _make_part("mk4drone-1"),
             _make_part("mk4nose-docking"),
+            _make_part("mk4cargo-2"),
             _make_part("oops-prs-radial-2"),
         ]
         ssto_eng = _make_engine("nfa-multimodal-25-2", stage=1)
@@ -2268,6 +2267,7 @@ class TestVerifyContract(unittest.TestCase):
             _make_part("mk4cockpit-1", crew=["Jeb"]),
             _make_part("mk4drone-1"),
             _make_part("mk4nose-docking"),
+            _make_part("mk4cargo-2"),
             _make_part("oops-prs-radial-2"),
             _make_part("HECS2.ProbeCore"),
             _make_part("science.module"),
@@ -2662,7 +2662,6 @@ class TestVerifyContract(unittest.TestCase):
         self.assertEqual(specs.KRONOS_2_S2.recoverable.propulsive_trim_max_dv_ms, 50.0)
 
         m_land.assert_called_once_with(
-            collect_science=False,
             arm_chutes_alt_km=5.0,
             deploy_legs=True,
             target_lat=-0.05,
@@ -2717,7 +2716,6 @@ class TestVerifyContract(unittest.TestCase):
         ):
             phases.reenter(craft_k2, "Kerbin", actor=specs.KRONOS_2_S2)
         m_k2_land.assert_called_once_with(
-            collect_science=False,
             arm_chutes_alt_km=5.0,
             deploy_legs=True,
             target_lat=-0.05,
@@ -2807,7 +2805,7 @@ class TestVerifyContract(unittest.TestCase):
             modules=[SimpleNamespace(name="ModuleDockingNode", event_list=[ev_off])],
             crossfeed=False,
         )
-        cargo_bay = _make_part("mk4cargo-1", parent=drone)
+        cargo_bay = _make_part("mk4cargo-2", parent=drone)
         bay_port_locked = _make_part(
             "dockingPortLarge",
             title="Helios 2 Bay Sr.",
@@ -3251,7 +3249,6 @@ class TestAphroditePromotedPhases(unittest.TestCase):
         )
         self.assertFalse(deorbit_eng.active)
         m_land.assert_called_once_with(
-            collect_science=False,
             arm_chutes_alt_km=15.0,
             target_lat=-0.05,
             target_lon=None,
@@ -3538,6 +3535,254 @@ class TestAphroditePromotedPhases(unittest.TestCase):
                         max_dv_ms=300.0,
                     )
                 m_pe.assert_called_once_with(65.0, at=expected_at, lead_time=45.0, max_dv_ms=300.0)
+
+    def test_phoebe4_and_science_capable_specs_and_no_collect_science_on_reentry(self) -> None:
+        from dataclasses import fields
+
+        reentry_fields = {f.name for f in fields(specs.ReentryCapable)}
+        self.assertNotIn("collect_science", reentry_fields)
+
+        self.assertEqual(specs.PHOEBE_4.control_part, "oops-mk3-lander")
+        self.assertEqual(specs.PHOEBE_4.fallback_probe_part, "probeStackSmall")
+        self.assertEqual(specs.PHOEBE_4.engine_part, "liquidEngine3.v2")
+        self.assertAlmostEqual(specs.PHOEBE_4.wet_mass_t, 44.22, places=2)
+        self.assertAlmostEqual(specs.PHOEBE_4.dry_mass_t, 21.82, places=2)
+        assert specs.PHOEBE_4.lander is not None
+        self.assertIn("externalTankToroid", specs.PHOEBE_4.lander.tank_parts)
+        assert specs.PHOEBE_4.science is not None
+        self.assertEqual(specs.PHOEBE_4.science.science_boxes, 2)
+        self.assertEqual(len(specs.PHOEBE_4.science.experiments), 9)
+
+        assert specs.HELIOS_2.science is not None
+        self.assertEqual(specs.HELIOS_2.science.bay_parts, ("mk4cargo-2",))
+        self.assertIn("atmosphereAnalysis", specs.HELIOS_2.science.bay_experiments)
+        self.assertEqual(specs.HELIOS_2.science.vacuum_experiments, ("magnetometer",))
+
+    def test_phases_do_science_bay_vacuum_validation_and_autostow_lifecycle(self) -> None:
+        test_stage = specs.StageSpec(
+            name="Science Test Craft",
+            science=specs.ScienceCapable(
+                experiments=("temperatureScan", "atmosphereAnalysis", "magnetometer"),
+                bay_experiments=("atmosphereAnalysis",),
+                bay_parts=("mk4cargo-2",),
+                vacuum_experiments=("magnetometer",),
+                science_boxes=2,
+            ),
+        )
+
+        # 1. Undeclared experiment aborts before touching bays or sensors.
+        craft_bad, _, _ = _make_craft()
+        with self.assertRaises(MissionAbort):
+            phases.do_science(craft_bad, actor=test_stage, experiments=("gravityScan",))
+
+        # 2. In atmosphere: filters magnetometer with warning, opens mk4cargo-2 for atmosphereAnalysis,
+        #    waits for unshielding, calls craft.do_science(copies=2), and auto-stows booms + closes ONLY opened bay.
+        order: list[str] = []
+
+        class _Bay:
+            def __init__(self, name: str, initially_open: bool) -> None:
+                self.part = SimpleNamespace(name=name, title=name)
+                self._open = initially_open
+                self.state = SimpleNamespace(name="deployed" if initially_open else "retracted")
+
+            @property
+            def open(self) -> bool:
+                return self._open
+
+            @open.setter
+            def open(self, val: bool) -> None:
+                self._open = val
+                self.state = SimpleNamespace(name="deployed" if val else "retracted")
+                order.append(f"bay:{self.part.name}:{'open' if val else 'close'}")
+
+        cargo_bay = _Bay("mk4cargo-2", False)
+        solar_bay = _Bay("mk4servicebay-1", True)  # Already open -> must NOT be closed by phases.do_science!
+
+        exp_atmo = SimpleNamespace(
+            name="atmosphereAnalysis",
+            title="Atmo",
+            part=SimpleNamespace(name="sensorAtmosphere", shielded=False),
+        )
+        craft, _, ctx = _make_craft(body_name="Kerbin")
+        ctx.vessel.orbit.body.has_atmosphere = True
+        ctx.vessel.orbit.body.atmosphere_depth = 70_000.0
+        ctx.vessel.flight.return_value = SimpleNamespace(mean_altitude=5_000.0)
+        ctx.vessel.parts.cargo_bays = [cargo_bay, solar_bay]
+        ctx.vessel.parts.experiments = [exp_atmo]
+
+        def _fake_do_sci(**kw):
+            order.append(f"run:{kw['experiments']}:copies={kw['copies']}")
+            return []
+
+        def _fake_stow(**kw):
+            order.append(f"stow:booms={kw['retract_booms']}:bays={kw['close_bays']}")
+
+        with (
+            patch("fsw.payload.time.sleep", return_value=None),
+            patch("fsw.phases.time.sleep", return_value=None),
+            patch.object(craft, "do_science", side_effect=_fake_do_sci),
+            patch.object(craft, "stow_payload", side_effect=_fake_stow),
+            self.assertLogs("oops.phases", level="WARNING") as cm_w,
+        ):
+            phases.do_science(
+                craft,
+                actor=test_stage,
+                experiments=("atmosphereAnalysis", "magnetometer"),
+                copies=2,
+                auto_stow=True,
+            )
+
+        self.assertTrue(any("magnetometer" in m for m in cm_w.output))
+        self.assertEqual(
+            order,
+            [
+                "bay:mk4cargo-2:open",
+                "run:('atmosphereAnalysis',):copies=2",
+                "stow:booms=True:bays=False",
+                "bay:mk4cargo-2:close",
+            ],
+        )
+        self.assertFalse(cargo_bay.open)
+        self.assertTrue(solar_bay.open)
+
+        # 3. Non-bay experiment (temperatureScan) does NOT open mk4cargo-2; in vacuum magnetometer IS kept.
+        order.clear()
+        ctx.vessel.flight.return_value = SimpleNamespace(mean_altitude=120_000.0)
+        with (
+            patch("fsw.payload.time.sleep", return_value=None),
+            patch.object(craft, "do_science", side_effect=_fake_do_sci),
+            patch.object(craft, "stow_payload", side_effect=_fake_stow),
+        ):
+            phases.do_science(
+                craft,
+                actor=test_stage,
+                experiments=("temperatureScan", "magnetometer"),
+                copies=1,
+                auto_stow=False,
+            )
+        self.assertEqual(order, ["run:('temperatureScan', 'magnetometer'):copies=1"])
+        self.assertFalse(cargo_bay.open)
+
+        # 4. Real canonical HELIOS_2 actor: opens mk4cargo-2 (polling deploying -> deployed), runs science,
+        #    filters magnetometer in atmosphere, and closes mk4cargo-2 (retracting -> retracted) cleanly.
+        h2_order: list[str] = []
+
+        class _HeliosBay:
+            def __init__(self) -> None:
+                self.part = SimpleNamespace(name="mk4cargo-2", title="Mk4 Cargo Bay")
+                self._open = False
+                self.state = SimpleNamespace(name="retracted")
+
+            @property
+            def open(self) -> bool:
+                return self._open
+
+            @open.setter
+            def open(self, val: bool) -> None:
+                self._open = val
+                self.state = SimpleNamespace(name="deploying" if val else "retracting")
+                h2_order.append(f"h2_bay:{'open' if val else 'close'}")
+
+        h2_bay = _HeliosBay()
+        craft_h2, _, ctx_h2 = _make_craft(body_name="Kerbin")
+        ctx_h2.vessel.orbit.body.has_atmosphere = True
+        ctx_h2.vessel.orbit.body.atmosphere_depth = 70_000.0
+        ctx_h2.vessel.flight.return_value = SimpleNamespace(mean_altitude=2_000.0)
+        ctx_h2.vessel.parts.cargo_bays = [h2_bay]
+        ctx_h2.vessel.parts.experiments = [
+            SimpleNamespace(name="atmosphereAnalysis", title="Atmo", part=SimpleNamespace(name="sensorAtmosphere", shielded=False)),
+            SimpleNamespace(name="magnetometer", title="Mag", part=SimpleNamespace(name="magnetometer", shielded=False)),
+        ]
+
+        def _h2_sleep(_dt: float) -> None:
+            if h2_bay.state.name == "deploying":
+                h2_bay.state = SimpleNamespace(name="deployed")
+                h2_order.append("h2_bay:deployed")
+            elif h2_bay.state.name == "retracting":
+                h2_bay.state = SimpleNamespace(name="retracted")
+                h2_order.append("h2_bay:retracted")
+
+        with (
+            patch("fsw.payload.time.sleep", side_effect=_h2_sleep),
+            patch.object(craft_h2, "do_science", side_effect=lambda **kw: h2_order.append(f"h2_run:{kw['experiments']}") or []),
+            patch.object(craft_h2, "stow_payload", side_effect=lambda **kw: h2_order.append("h2_stow_booms")),
+            self.assertLogs("oops.phases", level="WARNING"),
+        ):
+            phases.do_science(craft_h2, actor=specs.HELIOS_2)
+
+        self.assertEqual(
+            h2_order,
+            [
+                "h2_bay:open",
+                "h2_bay:deployed",
+                "h2_run:('atmosphereAnalysis',)",
+                "h2_stow_booms",
+                "h2_bay:close",
+                "h2_bay:retracted",
+            ],
+        )
+        self.assertFalse(h2_bay.open)
+
+    def test_verify_contract_checks_science_boxes_and_bay_parts_on_pad(self) -> None:
+        # 1. PHOEBE_4 with 1 ScienceBox fails pad preflight; with 2 ScienceBoxes passes.
+        p4_contract = specs.MissionContract(craft="VAB/Phoebe 4", stages=(specs.PHOEBE_4,), crew=(0, 3))
+        base_parts = [
+            _make_part("oops-mk3-lander"),
+            _make_part("oops-alr-375"),
+            _make_part("dockingPort2"),
+            _make_part("ScienceBox"),
+        ]
+        p4_eng = _make_engine("liquidEngine3.v2", stage=0)
+        craft_1box, _, _ = _make_craft(
+            situation="pre_launch",
+            parts=base_parts,
+            engines=[p4_eng],
+            vessel_resources={"MonoPropellant": 200.0, "ElectricCharge": 4000.0},
+            vessel_resources_max={"MonoPropellant": 200.0, "ElectricCharge": 4000.0},
+            mass_t=44.22,
+            crew_count=0,
+            pitch_deg=90.0,
+            current_stage=1,
+            contract=p4_contract,
+        )
+        issues_1 = phases.verify_contract(craft_1box, abort_on_fail=False)
+        self.assertTrue(any("ScienceBox" in i for i in issues_1), issues_1)
+
+        craft_2box, _, _ = _make_craft(
+            situation="pre_launch",
+            parts=base_parts + [_make_part("ScienceBox")],
+            engines=[p4_eng],
+            vessel_resources={"MonoPropellant": 200.0, "ElectricCharge": 4000.0},
+            vessel_resources_max={"MonoPropellant": 200.0, "ElectricCharge": 4000.0},
+            mass_t=44.22,
+            crew_count=0,
+            pitch_deg=90.0,
+            current_stage=1,
+            contract=p4_contract,
+        )
+        self.assertEqual(phases.verify_contract(craft_2box, abort_on_fail=False), [])
+
+        # 2. HELIOS_2 missing declared science bay part mk4cargo-2 fails pad preflight.
+        h2_contract = specs.MissionContract(craft="SPH/Helios 2", stages=(specs.HELIOS_2,), crew=(0, 4))
+        craft_nobay, _, _ = _make_craft(
+            situation="pre_launch",
+            parts=[
+                _make_part("mk4cockpit-1"),
+                _make_part("mk4drone-1"),
+                _make_part("mk4nose-docking"),
+                _make_part("oops-prs-radial-2"),
+            ],
+            engines=[_make_engine("nfa-multimodal-25-2", stage=1)],
+            vessel_resources={"MonoPropellant": 600.0, "ElectricCharge": 4500.0},
+            vessel_resources_max={"MonoPropellant": 600.0, "ElectricCharge": 4500.0},
+            mass_t=214.22,
+            crew_count=0,
+            pitch_deg=0.0,
+            current_stage=2,
+            contract=h2_contract,
+        )
+        issues_bay = phases.verify_contract(craft_nobay, abort_on_fail=False)
+        self.assertTrue(any("mk4cargo-2" in i for i in issues_bay), issues_bay)
 
 
 if __name__ == "__main__":

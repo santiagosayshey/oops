@@ -23,7 +23,6 @@ from .reentry_guidance import (
     should_arm_main_chutes,
     should_hold_1x_thermal_warp,
 )
-from .science import collect_all_science
 from . import warp
 
 log = get_logger("reentry")
@@ -1536,7 +1535,6 @@ def _trim_attitude_aligned(vessel, srf_frame, *, max_angle_deg: float = 12.0) ->
 
 def reenter_and_land(
     ctx: FlightContext,
-    collect_science: bool = True,
     arm_chutes_alt_km: float = 5.0,
     *,
     deploy_legs: bool = False,
@@ -1552,10 +1550,6 @@ def reenter_and_land(
 ) -> None:
     """Fly optional closed-loop Trajectories reentry guidance, arm chutes (staggering drogues before mains), deploy legs, and wait for touchdown."""
     ctx.require_flight(require_mechjeb=False)
-
-    if collect_science:
-        log.info("Collecting vessel science into Return/Storage Unit.")
-        collect_all_science(ctx.vessel)
 
     body = ctx.vessel.orbit.body
     body_name = str(body.name)

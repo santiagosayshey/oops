@@ -1,16 +1,12 @@
 # OOPS Session Handoff
 
 ## Recent Sessions
+- **Science & Payload Overhaul:** Added `ScienceCapable` + `phases.do_science()` (`copies=2`, pod/docked guards), boom stow fix, `status.py --containers/--telemetry`, `PHOEBE_4`.
 - **Odysseus 1 & Scatterer Fix:** Berthed `Odysseus 1` at Olympus on `Titan 2` with S2 recovery (`missions/artemis_4_odysseus/report.md`); silenced Scatterer godray spam.
-- **Helios 2 S1 Sortie:** Flew Kerbin science + Olympus lab upload (`missions/helios_2_s1/report.md`); Stage 6 fixes pending below.
+- **Helios 2 S1 Sortie:** Flew Kerbin science + Olympus lab upload (`missions/helios_2_s1/report.md`); all Stage 6 follow-ups completed and tested.
 - **Artemis 4 & Tooling:** Designed DRA 5.0 `Odysseus 1`, Mun 12-biome route & Olympus nuclear module (`missions/artemis_4/`); fixed drill check, Emancipator & `status.py` hook.
-- **Mk3 Interior, Ladder & Reskins:** Shipped FreeIva/RPM `Mk3` interior (71 props), roof ladder, belly/anim fixes, silver Terrier & black Science/Goo skins; built `Phoebe 4`.
 
 ## Up Next
-- Finish `Helios 2 S1` Stage 6 #1: redesign `fsw/science.py` (decouple from reentry, 2-box `copies=2` swap w/ pre-launch `lint.py`/pad check, passive-pod & docked drain guards).
-- Finish `Helios 2 S1` Stage 6 #2: fix `fsw/payload.py` to retract deployable science booms (`Magnetometer` `ModuleDeployablePart`) in `stow_payload()` and verify shielded bays.
-- Finish `Helios 2 S1` Stage 6 #3: add read-only `--containers` and `--telemetry` flags to `tools/status.py` (+ unit tests) so container checks and debriefs avoid `python -c`.
-- Finish `Helios 2 S1` Stage 6 #4: document KSP `Process in Lab` copy consumption in `ksp-reference` and commit the pending session changes cleanly.
 - Finish `Artemis 4` assembly: deliver `Phoebe 4` to Olympus, board `Odysseus 1` crew, and fly the Mun 12-biome tour (`missions/artemis_4/artemis_4_assembly_plan.md`).
 - Build dedicated `Mk3` crew SSTO ferry (`Helios 3`) for reusable runway-to-Olympus crew rotations.
 - Build MC V7: resizable CapCom side pane with bundled fonts, Transfer Windows panel, and live 3D planet-scaling fix.

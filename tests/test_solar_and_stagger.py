@@ -988,7 +988,7 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
             patch("fsw.reentry.time.sleep", side_effect=_sleep),
             patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
         ):
-            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
+            reentry.reenter_and_land(ctx, arm_chutes_alt_km=5.0)
 
         # Drogue armed at tick 1 (4.8 km, 310 m/s), main staggered until tick 4 (1.9 km, 50 m/s), drag NEVER armed.
         self.assertEqual(arm_log, [("drogue", 1), ("main", 4)])
@@ -1011,7 +1011,7 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
             patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
             patch("fsw.reentry.classify_parachute_role", wraps=reentry.classify_parachute_role) as m_cls,
         ):
-            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0, target_lon=-74.6)
+            reentry.reenter_and_land(ctx, arm_chutes_alt_km=5.0, target_lon=-74.6)
         self.assertEqual(arm_log, [("drogue", 1), ("main", 4)])
         # 3 unique chute parts -> classify_parachute_role called exactly 3 times across all ticks (cached!).
         self.assertEqual(m_cls.call_count, 3)
@@ -1273,7 +1273,7 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
             patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
             patch.object(reentry.log, "info", side_effect=lambda fmt, *a: info_msgs.append(fmt % a if a else str(fmt))),
         ):
-            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
+            reentry.reenter_and_land(ctx, arm_chutes_alt_km=5.0)
 
         # Main armed on tick 3 (NOT tick 2 @ 2.8 km / 90 m/s), short poll detected semi_deployed in 1 step,
         # and drogue was cut immediately on tick 3 right after main deployed!
@@ -1313,7 +1313,7 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
             patch("fsw.reentry.time.sleep", side_effect=_sleep_basic),
             patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
         ):
-            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
+            reentry.reenter_and_land(ctx, arm_chutes_alt_km=5.0)
 
         self.assertIn(("arm_failed", "main", 3), actions)
         self.assertNotIn(("cut", "drogue", 3), actions)
@@ -1383,7 +1383,7 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
             patch("fsw.reentry.time.sleep", side_effect=_sleep_h),
             patch("fsw.reentry.time.monotonic", side_effect=lambda: clock_h["t"]),
         ):
-            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
+            reentry.reenter_and_land(ctx, arm_chutes_alt_km=5.0)
 
         # Main armed on tick 1; drogue stayed open on ticks 1 & 2 while main remained ARMED, then cut on tick 3!
         self.assertEqual(actions_h, [("arm", "main", 1), ("cut", "drogue", 3)])
@@ -1441,7 +1441,7 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
             patch("fsw.reentry.time.sleep", side_effect=lambda _dt: (idx_p.__setitem__("i", idx_p["i"] + 1), clock_p.__setitem__("t", clock_p["t"] + 5.0))),
             patch("fsw.reentry.time.monotonic", side_effect=lambda: clock_p["t"]),
         ):
-            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
+            reentry.reenter_and_land(ctx, arm_chutes_alt_km=5.0)
 
         self.assertEqual(actions_p, [("cut", "drogue", 2)])
         drogue_pre.cut.assert_called_once()
@@ -1557,7 +1557,7 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
             patch("fsw.reentry.time.sleep", side_effect=_sleep_r),
             patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
         ):
-            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
+            reentry.reenter_and_land(ctx, arm_chutes_alt_km=5.0)
 
         self.assertEqual(actions, [("arm", "drogue", 2), ("arm", "main", 10), ("cut", "drogue", 10)])
         self.assertEqual(warp_by_tick[3], 0)   # semi drogue pop-out -> 1x
@@ -1636,7 +1636,7 @@ class TestStaggeredDrogueMainParachutes(unittest.TestCase):
             patch("fsw.reentry.time.sleep", side_effect=_sleep_b),
             patch("fsw.reentry.time.monotonic", side_effect=lambda: clock_b["t"]),
         ):
-            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
+            reentry.reenter_and_land(ctx, arm_chutes_alt_km=5.0)
 
         self.assertEqual(actions_b, [("arm", "drogue", 1), ("arm", "main", 4)])
         self.assertEqual(warp_b[2], 0)

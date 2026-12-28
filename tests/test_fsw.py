@@ -609,7 +609,7 @@ class TestReentry(unittest.TestCase):
                     patch("fsw.reentry.warp.stop"),
                     patch("fsw.reentry.time.sleep", side_effect=_advance_sleep),
                 ):
-                    reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=15.0)
+                    reentry.reenter_and_land(ctx, arm_chutes_alt_km=15.0)
 
                 self.assertEqual(hold_calls, expected_warps)
 
@@ -679,7 +679,7 @@ class TestReentry(unittest.TestCase):
             patch("fsw.reentry.warp.stop", side_effect=_stop),
             patch("fsw.reentry.time.sleep", side_effect=_sleep),
         ):
-            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=15.0)
+            reentry.reenter_and_land(ctx, arm_chutes_alt_km=15.0)
 
         self.assertEqual(hist, [(0, 3), (0, 0), (0, 0), (0, 0)])
 
@@ -766,7 +766,7 @@ class TestReentry(unittest.TestCase):
             patch("fsw.reentry.time.sleep", side_effect=_advance_sleep),
             patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
         ):
-            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=15.0, deploy_legs=True)
+            reentry.reenter_and_land(ctx, arm_chutes_alt_km=15.0, deploy_legs=True)
 
         chute.arm.assert_called_once()
         self.assertFalse(ctx.vessel.control.rcs)
@@ -789,7 +789,7 @@ class TestReentry(unittest.TestCase):
             patch("fsw.reentry.time.sleep", side_effect=_advance_sleep),
             patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
         ):
-            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=15.0, deploy_legs=False)
+            reentry.reenter_and_land(ctx, arm_chutes_alt_km=15.0, deploy_legs=False)
         self.assertEqual(deploy_triggered_at, [])
 
     @patch("fsw.reentry.time.sleep", return_value=None)
@@ -976,8 +976,9 @@ class TestReentry(unittest.TestCase):
         orig_stow = reentry.stow_solar_and_antennas
 
         def _rec_stow(*args, **kwargs):
+            out = orig_stow(*args, **kwargs)
             events.append(f"stow:ant={kwargs.get('retract_antennas')}")
-            return orig_stow(*args, **kwargs)
+            return out
 
         def _rec_sleep(dt: float) -> None:
             if events and events[-1].startswith("stow:") and "sleep_after_stow" not in events:
@@ -1203,7 +1204,6 @@ class TestReentry(unittest.TestCase):
         ):
             reentry.reenter_and_land(
                 ctx,
-                collect_science=False,
                 arm_chutes_alt_km=5.0,
                 target_lat=-0.05,
                 target_lon=-74.6,
@@ -1327,7 +1327,7 @@ class TestReentry(unittest.TestCase):
             patch("fsw.reentry.time.sleep", side_effect=_sleep),
             patch("fsw.reentry.time.monotonic", side_effect=lambda: clock["t"]),
         ):
-            reentry.reenter_and_land(ctx, collect_science=False, arm_chutes_alt_km=5.0)
+            reentry.reenter_and_land(ctx, arm_chutes_alt_km=5.0)
 
         # Tick 0 (chute 1 full settle)=0, Tick 1 (settled semi main @ 950m)=3 (4x),
         # Tick 2 (approaching main @ 700m)=0 (1x!), Tick 3 (main full settle)=0 (1x!),
@@ -1431,7 +1431,6 @@ class TestReentry(unittest.TestCase):
         ):
             reentry.reenter_and_land(
                 ctx,
-                collect_science=False,
                 arm_chutes_alt_km=5.0,
                 target_lat=-0.05,
                 target_lon=-74.6,
@@ -1517,7 +1516,7 @@ class TestReentry(unittest.TestCase):
             patch("fsw.reentry.time.sleep", side_effect=_sleep2),
             patch("fsw.reentry.time.monotonic", side_effect=lambda: clock2["t"]),
         ):
-            reentry.reenter_and_land(ctx2, collect_science=False, arm_chutes_alt_km=5.0)
+            reentry.reenter_and_land(ctx2, arm_chutes_alt_km=5.0)
 
         self.assertEqual(w2_hist, [0, 3, 0, 3])
 
@@ -1674,7 +1673,6 @@ class TestReentry(unittest.TestCase):
         ):
             reentry.reenter_and_land(
                 ctx,
-                collect_science=False,
                 arm_chutes_alt_km=5.0,
                 target_lat=-0.05,
                 target_lon=-74.6,
@@ -2853,6 +2851,351 @@ class TestScience(unittest.TestCase):
         exp.dump.assert_not_called()
         exp.reset.assert_not_called()
 
+    def _make_container_part(
+        self,
+        name: str,
+        title: str,
+        *,
+        stored: int = 0,
+        crew_capacity: int = 0,
+        has_cmd: bool = False,
+        has_lab: bool = False,
+        on_collect=None,
+    ):
+        act = MagicMock(name="CollectAllAction", gui_name="Collect All")
+        act.name = "CollectAllAction"
+        act.gui_name = "Collect All"
+        fld = SimpleNamespace(name="status", gui_name="Status", value=f"{stored} experiments")
+        if on_collect is not None:
+            def _set_act(val: bool) -> None:
+                if val:
+                    on_collect(fld)
+            type(act).activated = property(lambda _s: False, lambda _s, v: _set_act(v))
+        c_mod = SimpleNamespace(
+            name="ModuleScienceContainer",
+            action_list=[act],
+            event_list=[],
+            field_list=[fld],
+        )
+        mods = [c_mod]
+        if has_cmd:
+            mods.append(SimpleNamespace(name="ModuleCommand"))
+        if has_lab:
+            mods.append(SimpleNamespace(name="ModuleScienceLab"))
+        part = SimpleNamespace(
+            name=name,
+            title=title,
+            crew_capacity=crew_capacity,
+            crew=[],
+            modules=mods,
+        )
+        return part, act, fld
+
+    def test_list_science_containers_classifies_probe_stack_small_as_probe_not_box(self) -> None:
+        import fsw
+
+        self.assertEqual(fsw.MAGNETOMETER, "magnetometer")
+        self.assertEqual(science.MAGNETOMETER, "magnetometer")
+
+        box1, _, _ = self._make_container_part("ScienceBox", "ESU #1", stored=3)
+        box2, _, _ = self._make_container_part("restock-sciencebox-stack-1", "ReStock ESU", stored=1)
+        probe, _, _ = self._make_container_part("probeStackSmall", "RC-001S", stored=0, crew_capacity=0, has_cmd=True)
+        pod, _, _ = self._make_container_part("mk4cockpit-1", "Mk4 Cockpit", stored=5, crew_capacity=4, has_cmd=True)
+        lab, _, _ = self._make_container_part("Large_Crewed_Lab", "MPL-LG-2", stored=2, crew_capacity=2, has_lab=True)
+
+        vessel = SimpleNamespace(parts=SimpleNamespace(all=[box1, box2, probe, pod, lab], docking_ports=[]))
+        listed = science.list_science_containers(vessel)
+        by_name = {c.name: (c.role, c.stored_count) for c in listed}
+        self.assertEqual(by_name["ScienceBox"], ("box", 3))
+        self.assertEqual(by_name["restock-sciencebox-stack-1"], ("box", 1))
+        self.assertEqual(by_name["probeStackSmall"], ("probe", 0))
+        self.assertEqual(by_name["mk4cockpit-1"], ("pod", 5))
+        self.assertEqual(by_name["Large_Crewed_Lab"], ("lab", 2))
+
+    @patch("fsw.science.time.sleep", return_value=None)
+    def test_collect_all_science_guards_docked_and_passive_pod_drain(self, _mock_sleep: MagicMock) -> None:
+        box_hits: list[str] = []
+        pod_hits: list[str] = []
+        probe_hits: list[str] = []
+
+        box, _, _ = self._make_container_part("ScienceBox", "ESU #1", stored=0, on_collect=lambda _f: box_hits.append("box"))
+        pod, _, pod_fld = self._make_container_part(
+            "mk4cockpit-1", "Mk4 Cockpit", stored=7, crew_capacity=4, has_cmd=True, on_collect=lambda _f: pod_hits.append("pod")
+        )
+        probe, _, _ = self._make_container_part(
+            "probeStackSmall", "RC-001S", stored=0, crew_capacity=0, has_cmd=True, on_collect=lambda _f: probe_hits.append("probe")
+        )
+        dp = SimpleNamespace(state=SimpleNamespace(name="docked"))
+        vessel = SimpleNamespace(parts=SimpleNamespace(all=[box, pod, probe], docking_ports=[dp]))
+
+        # 1. Docked vessel blocked when allow_docked=False.
+        self.assertEqual(science.collect_all_science(vessel), 0)
+        self.assertEqual(box_hits, [])
+
+        # 2. Undocked, but cockpit holds 7 stored experiments -> passive pod drain guard blocks!
+        dp.state = SimpleNamespace(name="ready")
+        self.assertEqual(science.collect_all_science(vessel), 0)
+        self.assertEqual(box_hits, [])
+
+        # 3. With allow_pod_drain=True, ONLY active ScienceBox triggers (pod & probe NEVER triggered).
+        self.assertEqual(science.collect_all_science(vessel, allow_pod_drain=True), 1)
+        self.assertEqual(box_hits, ["box"])
+        self.assertEqual(pod_hits, [])
+        self.assertEqual(probe_hits, [])
+
+        # 4. Docked with allow_docked=True and empty passive pod succeeds.
+        box_hits.clear()
+        dp.state = SimpleNamespace(name="docked")
+        pod_fld.value = "0 experiments"
+        self.assertEqual(science.collect_all_science(vessel, allow_docked=True), 1)
+        self.assertEqual(box_hits, ["box"])
+
+    @patch("fsw.science.time.sleep", return_value=None)
+    def test_run_science_shielded_skip_deployable_poll_and_two_box_copies_swap(self, _mock_sleep: MagicMock) -> None:
+        ctx = _make_ctx()
+        ctx.vessel.parts.docking_ports = []
+
+        # 1. Shielded experiment skipped without calling exp.run(); Magnetometer with ModuleDeployablePart polls > 100 steps.
+        subj_sh = SimpleNamespace(title="Atmo Scan", science_cap=10.0, science=0.0, is_complete=False)
+        exp_sh = MagicMock()
+        exp_sh.name = science.ATMOSPHERE
+        exp_sh.title = "Atmosphere Fluid Spectro-Variometer"
+        exp_sh.inoperable = False
+        exp_sh.has_data = False
+        exp_sh.available = True
+        exp_sh.deployed = False
+        exp_sh.science_subject = subj_sh
+        exp_sh.part = SimpleNamespace(name="sensorAtmosphere", shielded=True, modules=[])
+
+        subj_mag = SimpleNamespace(title="Magnetometer Report", science_cap=20.0, science=0.0, is_complete=False)
+        mag_polls = {"n": 0}
+
+        class _SlowMagExp:
+            name = science.MAGNETOMETER
+            title = "Magnetometer Boom"
+            inoperable = False
+            available = True
+            deployed = False
+            science_subject = subj_mag
+            data = [SimpleNamespace(science_value=18.0, transmit_value=18.0)]
+            part = SimpleNamespace(
+                name="magnetometer",
+                shielded=False,
+                modules=[SimpleNamespace(name="ModuleDeployablePart")],
+            )
+
+            def __init__(self) -> None:
+                self._started = False
+                self._collected = False
+
+            def run(self) -> None:
+                self._started = True
+
+            @property
+            def has_data(self) -> bool:
+                if not self._started or self._collected:
+                    return False
+                mag_polls["n"] += 1
+                # Magnetometer finishes deploying at poll 130 (~6.5 s > 5.0 s default, < 10.0 s extended).
+                return mag_polls["n"] >= 130
+
+        exp_mag = _SlowMagExp()
+        ctx.vessel.parts.experiments = [exp_sh, exp_mag]
+        ctx.vessel.parts.all = []
+
+        res_sh_mag = science.run_science(ctx, experiments=(science.ATMOSPHERE, science.MAGNETOMETER), on_data=science.KEEP)
+        exp_sh.run.assert_not_called()
+        self.assertEqual([r.status for r in res_sh_mag], ["shielded", "recorded"])
+        self.assertGreaterEqual(mag_polls["n"], 130)
+
+        # 2. copies=2 with 1 box warns & falls back to 1 pass.
+        box_calls: list[int] = []
+        subj_t = SimpleNamespace(title="Temp Scan", science_cap=10.0, science=0.0, is_complete=False)
+        exp_t = MagicMock()
+        exp_t.name = science.THERMOMETER
+        exp_t.title = "2HOT Thermometer"
+        exp_t.inoperable = False
+        exp_t.has_data = False
+        exp_t.available = True
+        exp_t.deployed = False
+        exp_t.science_subject = subj_t
+        exp_t.data = [SimpleNamespace(science_value=8.0, transmit_value=4.0)]
+        exp_t.part = SimpleNamespace(name="sensorThermometer", shielded=False, modules=[])
+        exp_t.run.side_effect = lambda: setattr(exp_t, "has_data", True)
+
+        def _collect_b1(_fld) -> None:
+            box_calls.append(0)
+            exp_t.has_data = False
+
+        box1, _, _ = self._make_container_part("ScienceBox", "ESU #1", stored=0, on_collect=_collect_b1)
+        ctx.vessel.parts.experiments = [exp_t]
+        ctx.vessel.parts.all = [box1]
+        res_fallback = science.run_science(ctx, experiments=(science.THERMOMETER,), on_data=science.COLLECT, copies=2)
+        self.assertEqual(len(res_fallback), 1)
+        self.assertEqual(exp_t.run.call_count, 1)
+        self.assertEqual(box_calls, [0])
+
+        # 3. copies=2 with 2 boxes: Pass 1 -> box[0], Pass 2 -> box[1] (simulates KSP ESU #2 ping-pong leaving
+        #    sensor data) -> automatically re-triggers box[0]!
+        exp_t.run.reset_mock()
+        exp_t.has_data = False
+        box_calls.clear()
+        box1_has = {"copy": False}
+
+        def _swap_b0(_fld) -> None:
+            box_calls.append(0)
+            exp_t.has_data = False
+            box1_has["copy"] = True
+
+        def _swap_b1(_fld) -> None:
+            box_calls.append(1)
+            # KSP quirk: ESU #2 pulls from ESU #1 first, leaving Copy #2 on exp_t!
+            if box1_has["copy"]:
+                box1_has["copy"] = False
+            else:
+                exp_t.has_data = False
+
+        sbox0, _, _ = self._make_container_part("ScienceBox", "ESU #1", stored=0, on_collect=_swap_b0)
+        sbox1, _, _ = self._make_container_part("ScienceBox", "ESU #2", stored=0, on_collect=_swap_b1)
+        ctx.vessel.parts.all = [sbox0, sbox1]
+
+        res_dual = science.run_science(ctx, experiments=(science.THERMOMETER,), on_data=science.COLLECT, copies=2)
+        self.assertEqual(len(res_dual), 2)
+        self.assertEqual(exp_t.run.call_count, 2)
+        self.assertEqual(box_calls, [0, 1, 0])
+        self.assertFalse(exp_t.has_data)
+
+    @patch("fsw.science.time.sleep", return_value=None)
+    def test_run_science_copies_2_non_rerunnable_and_pass1_duplicate_edge(self, _mock_sleep: MagicMock) -> None:
+        ctx = _make_ctx()
+        ctx.vessel.parts.docking_ports = []
+
+        def _make_oneshot(exp_name: str, title: str, subj_title: str) -> MagicMock:
+            e = MagicMock()
+            e.name = exp_name
+            e.title = title
+            e.inoperable = False
+            e.has_data = False
+            e.available = True
+            e.deployed = False
+            e.rerunnable = False
+            e.science_subject = SimpleNamespace(title=subj_title, science_cap=20.0, science=0.0, is_complete=False)
+            e.data = [SimpleNamespace(science_value=12.0, transmit_value=4.0)]
+            e.part = SimpleNamespace(name=exp_name, shielded=False, modules=[])
+
+            def _fire() -> None:
+                e.has_data = True
+                e.deployed = True
+
+            e.run.side_effect = _fire
+            return e
+
+        # 1. Single 1x Goo (rerunnable=False) with copies=2: Pass 1 runs & collects (Goo becomes inoperable),
+        #    Pass 2 cleanly skips inoperable Goo and returns 1 recorded copy without error.
+        goo_solo = _make_oneshot(science.GOO, "Mystery Goo #1", "Mystery Goo from Mun")
+        b_calls: list[int] = []
+
+        def _collect_solo(idx: int) -> None:
+            b_calls.append(idx)
+            if goo_solo.has_data:
+                goo_solo.has_data = False
+                goo_solo.inoperable = True
+
+        sb0, _, _ = self._make_container_part("ScienceBox", "ESU #1", stored=0, on_collect=lambda _f: _collect_solo(0))
+        sb1, _, _ = self._make_container_part("ScienceBox", "ESU #2", stored=0, on_collect=lambda _f: _collect_solo(1))
+        ctx.vessel.parts.experiments = [goo_solo]
+        ctx.vessel.parts.all = [sb0, sb1]
+
+        res_1goo = science.run_science(ctx, experiments=(science.GOO,), on_data=science.COLLECT, copies=2)
+        self.assertEqual([r.status for r in res_1goo], ["recorded"])
+        self.assertEqual(goo_solo.run.call_count, 1)
+        self.assertTrue(goo_solo.inoperable)
+        self.assertEqual(b_calls, [0])
+
+        # 2. 2x Goo + 2x Science Jr. (rerunnable=False) with copies=2: Pass 1 fires #1 -> box[0],
+        #    Pass 2 fires fresh #2 -> box[1] (with KSP ping-pong re-triggering box[0]) -> 4 copies total.
+        goo1 = _make_oneshot(science.GOO, "Mystery Goo #1", "Mystery Goo from Mun")
+        goo2 = _make_oneshot(science.GOO, "Mystery Goo #2", "Mystery Goo from Mun")
+        mat1 = _make_oneshot(science.MATERIALS, "Science Jr #1", "Materials Study from Mun")
+        mat2 = _make_oneshot(science.MATERIALS, "Science Jr #2", "Materials Study from Mun")
+        all_oneshots = [goo1, goo2, mat1, mat2]
+        b_calls.clear()
+        box0_set: set[str] = set()
+        box1_set: set[str] = set()
+
+        def _collect_pair_b0(_f) -> None:
+            b_calls.append(0)
+            for e in all_oneshots:
+                if e.has_data and e.name not in box0_set:
+                    box0_set.add(e.name)
+                    e.has_data = False
+                    e.inoperable = True
+
+        def _collect_pair_b1(_f) -> None:
+            b_calls.append(1)
+            # Simulate KSP ESU #2 pulling from ESU #1 first (leaving Pass 2 sensor data for re-trigger of box[0]).
+            for s in list(box0_set):
+                if s not in box1_set:
+                    box1_set.add(s)
+                    box0_set.remove(s)
+
+        pb0, _, _ = self._make_container_part("ScienceBox", "ESU #1", stored=0, on_collect=_collect_pair_b0)
+        pb1, _, _ = self._make_container_part("ScienceBox", "ESU #2", stored=0, on_collect=_collect_pair_b1)
+        ctx.vessel.parts.experiments = all_oneshots
+        ctx.vessel.parts.all = [pb0, pb1]
+
+        res_2pair = science.run_science(
+            ctx, experiments=(science.GOO, science.MATERIALS), on_data=science.COLLECT, copies=2
+        )
+        self.assertEqual(len(res_2pair), 4)
+        self.assertTrue(all(e.run.call_count == 1 for e in all_oneshots))
+        self.assertEqual(b_calls, [0, 1, 0])
+        self.assertEqual(box0_set, {science.GOO, science.MATERIALS})
+        self.assertEqual(box1_set, {science.GOO, science.MATERIALS})
+        self.assertTrue(all(not e.has_data and e.inoperable for e in all_oneshots))
+
+        # 3. Duplicate-on-Pass-1 edge: box[0] ALREADY holds subject S, box[1] does not.
+        #    Pass 1 leaves data on sensor after box[0]; Pass 2 MUST still trigger box[1] so Copy 2 lands cleanly!
+        exp_dup = MagicMock()
+        exp_dup.name = science.THERMOMETER
+        exp_dup.title = "2HOT Thermometer"
+        exp_dup.inoperable = False
+        exp_dup.has_data = False
+        exp_dup.available = True
+        exp_dup.deployed = False
+        exp_dup.science_subject = SimpleNamespace(title="Temp Scan", science_cap=10.0, science=0.0, is_complete=False)
+        exp_dup.data = [SimpleNamespace(science_value=8.0, transmit_value=4.0)]
+        exp_dup.part = SimpleNamespace(name="sensorThermometer", shielded=False, modules=[])
+        exp_dup.run.side_effect = lambda: setattr(exp_dup, "has_data", True)
+
+        dup_calls: list[int] = []
+        dup_b0: set[str] = {"Temp Scan"}  # Already present in box[0]!
+        dup_b1: set[str] = set()          # Missing from box[1]!
+
+        def _dup_collect_b0(_f) -> None:
+            dup_calls.append(0)
+            if exp_dup.has_data and "Temp Scan" not in dup_b0:
+                dup_b0.add("Temp Scan")
+                exp_dup.has_data = False
+
+        def _dup_collect_b1(_f) -> None:
+            dup_calls.append(1)
+            if exp_dup.has_data and "Temp Scan" not in dup_b1:
+                dup_b1.add("Temp Scan")
+                exp_dup.has_data = False
+
+        db0, _, _ = self._make_container_part("ScienceBox", "ESU #1", stored=1, on_collect=_dup_collect_b0)
+        db1, _, _ = self._make_container_part("ScienceBox", "ESU #2", stored=0, on_collect=_dup_collect_b1)
+        ctx.vessel.parts.experiments = [exp_dup]
+        ctx.vessel.parts.all = [db0, db1]
+
+        res_dup = science.run_science(ctx, experiments=(science.THERMOMETER,), on_data=science.COLLECT, copies=2)
+        self.assertEqual(len(res_dup), 1)
+        self.assertEqual(dup_calls, [0, 1])
+        self.assertEqual(dup_b0, {"Temp Scan"})
+        self.assertEqual(dup_b1, {"Temp Scan"})
+        self.assertFalse(exp_dup.has_data)
+
 
 class TestRendezvous(unittest.TestCase):
     @patch("fsw.rendezvous.time.sleep", return_value=None)
@@ -3173,6 +3516,167 @@ class TestPayload(unittest.TestCase):
         payload.deploy_solar_and_antennas(ctx_n, deploy_panels=False, deploy_antennas=False)
         ctx_n.mj.utilities.solar_panels.extend_all.assert_not_called()
         ctx_n.mj.utilities.antennas.extend_all.assert_not_called()
+
+    def _make_boom_part(self, initial_state: str = "Extended", *, log_events: list[str] | None = None):
+        fld = SimpleNamespace(name="deployState", gui_name="Status", value=initial_state)
+        toggle_act = MagicMock()
+        toggle_act.name = "ToggleAction"
+        toggle_act.gui_name = "Toggle Boom"
+        toggle_called = {"n": 0}
+        type(toggle_act).activated = property(
+            lambda _s: False,
+            lambda _s, _v: toggle_called.__setitem__("n", toggle_called["n"] + 1),
+        )
+
+        retract_act = MagicMock()
+        retract_act.name = "RetractAction"
+        retract_act.gui_name = "Retract Boom"
+        extend_act = MagicMock()
+        extend_act.name = "ExtendAction"
+        extend_act.gui_name = "Extend Boom"
+
+        def _do_retract(val: bool) -> None:
+            if val:
+                fld.value = "Retracting"
+                if log_events is not None:
+                    log_events.append("boom:retract")
+
+        def _do_extend(val: bool) -> None:
+            if val:
+                fld.value = "Extended"
+                if log_events is not None:
+                    log_events.append("boom:extend")
+
+        type(retract_act).activated = property(lambda _s: False, lambda _s, v: _do_retract(v))
+        type(extend_act).activated = property(lambda _s: False, lambda _s, v: _do_extend(v))
+        mod = SimpleNamespace(
+            name="ModuleDeployablePart",
+            action_list=[toggle_act, retract_act, extend_act],
+            event_list=[],
+            field_list=[fld],
+        )
+        part = SimpleNamespace(name="magnetometer", title="Magnetometer Boom", modules=[mod])
+        return part, fld, toggle_called
+
+    def test_stow_payload_retracts_booms_polls_before_closing_bays_and_never_toggles(self) -> None:
+        order: list[str] = []
+        boom, boom_fld, toggle_called = self._make_boom_part("Extended", log_events=order)
+
+        class _Bay:
+            def __init__(self) -> None:
+                self._open = True
+                self.part = SimpleNamespace(name="mk4cargo-2", title="Mk4 Cargo Bay")
+                self.state = SimpleNamespace(name="deployed")
+
+            @property
+            def open(self) -> bool:
+                return self._open
+
+            @open.setter
+            def open(self, val: bool) -> None:
+                self._open = val
+                order.append(f"bay:{'open' if val else 'close'}")
+                self.state = SimpleNamespace(name="deployed" if val else "retracted")
+
+        class _Panel:
+            def __init__(self) -> None:
+                self.deployable = True
+                self._deployed = True
+                self.part = SimpleNamespace(name="solarPanels1", title="SP-10L")
+                self.state = SimpleNamespace(name="deployed")
+
+            @property
+            def deployed(self) -> bool:
+                return self._deployed
+
+            @deployed.setter
+            def deployed(self, val: bool) -> None:
+                self._deployed = val
+                self.state = SimpleNamespace(name="deploying" if val else "retracting")
+                order.append(f"panel:{'extend' if val else 'retract'}")
+
+        bay = _Bay()
+        panel = _Panel()
+        ctx = _make_ctx()
+        ctx.vessel.parts.all = [boom]
+        ctx.vessel.parts.solar_panels = [panel]
+        ctx.vessel.parts.antennas = []
+        ctx.vessel.parts.cargo_bays = [bay]
+
+        polls = {"n": 0}
+
+        def _sleep(_dt: float) -> None:
+            polls["n"] += 1
+            if polls["n"] == 1 and panel.state.name == "retracting":
+                panel.state = SimpleNamespace(name="retracted")
+                order.append("panel:retracted")
+            if polls["n"] == 2 and boom_fld.value == "Retracting":
+                boom_fld.value = "Retracted"
+                order.append("boom:retracted")
+
+        with patch("fsw.payload.time.sleep", side_effect=_sleep):
+            payload.stow_solar_and_antennas(ctx, retract_panels=True, retract_antennas=False, close_bays=True, retract_booms=True)
+
+        self.assertEqual(toggle_called["n"], 0)
+        self.assertEqual(order, ["panel:retract", "boom:retract", "panel:retracted", "boom:retracted", "bay:close"])
+        self.assertFalse(bay.open)
+
+    def test_deploy_payload_polls_bay_state_and_blocks_booms_in_atmosphere(self) -> None:
+        # 1. In atmosphere -> opens bay (polling DeployableState deploying -> deployed), SKIPS boom extension with warning.
+        order: list[str] = []
+        boom_atmo, boom_fld_a, toggle_a = self._make_boom_part("Retracted", log_events=order)
+
+        class _AnimBay:
+            def __init__(self) -> None:
+                self._open = False
+                self.part = SimpleNamespace(name="mk4cargo-2", title="Mk4 Cargo Bay")
+                self.state = SimpleNamespace(name="retracted")
+
+            @property
+            def open(self) -> bool:
+                return self._open
+
+            @open.setter
+            def open(self, val: bool) -> None:
+                self._open = val
+                self.state = SimpleNamespace(name="deploying" if val else "retracting")
+                order.append(f"bay_cmd:{'open' if val else 'close'}")
+
+        bay = _AnimBay()
+        ctx = _make_ctx()
+        ctx.vessel.orbit.body.has_atmosphere = True
+        ctx.vessel.orbit.body.atmosphere_depth = 70_000.0
+        ctx.vessel.flight.return_value = SimpleNamespace(mean_altitude=10_000.0)
+        ctx.vessel.parts.all = [boom_atmo]
+        ctx.vessel.parts.cargo_bays = [bay]
+        ctx.vessel.parts.solar_panels = []
+
+        def _sleep_open(_dt: float) -> None:
+            if bay.state.name == "deploying":
+                bay.state = SimpleNamespace(name="deployed")
+                order.append("bay_opened")
+
+        with (
+            patch("fsw.payload.time.sleep", side_effect=_sleep_open),
+            self.assertLogs("oops.payload", level="WARNING") as cm_warn,
+        ):
+            payload.deploy_solar_and_antennas(
+                ctx, deploy_panels=False, deploy_antennas=False, open_bays=True, deploy_booms=True
+            )
+
+        self.assertEqual(order, ["bay_cmd:open", "bay_opened"])
+        self.assertEqual(boom_fld_a.value, "Retracted")
+        self.assertEqual(toggle_a["n"], 0)
+        self.assertTrue(any("atmosphere" in msg.lower() for msg in cm_warn.output))
+
+        # 2. In vacuum -> extends boom cleanly via ExtendAction (never Toggle).
+        ctx.vessel.flight.return_value = SimpleNamespace(mean_altitude=120_000.0)
+        with patch("fsw.payload.time.sleep", return_value=None):
+            payload.deploy_solar_and_antennas(
+                ctx, deploy_panels=False, deploy_antennas=False, open_bays=False, deploy_booms=True
+            )
+        self.assertEqual(boom_fld_a.value, "Extended")
+        self.assertEqual(toggle_a["n"], 0)
 
 
 class TestHopper(unittest.TestCase):

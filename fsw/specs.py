@@ -92,9 +92,20 @@ class ReentryCapable:
     chute_parts: tuple[str, ...] = ()
     arm_chutes_alt_km: float = 5.0
     warp_alt_km: float = 95.0
-    collect_science: bool = False
     science_box_count: int = 0
     retract_antennas: bool = True
+
+
+@dataclass(frozen=True)
+class ScienceCapable:
+    """Declarative science instruments, shielded bays, vacuum-only booms, and ScienceBox capacity."""
+
+    experiments: tuple[str, ...] = ()
+    bay_experiments: tuple[str, ...] = ()
+    bay_parts: tuple[str, ...] = ()
+    vacuum_experiments: tuple[str, ...] = ()
+    science_boxes: int = 0
+    box_parts: tuple[str, ...] = ("ScienceBox", "restock-sciencebox-stack-1")
 
 
 @dataclass(frozen=True)
@@ -130,6 +141,7 @@ class StageSpec:
     docking: DockingCapable | None = None
     lander: LanderCapable | None = None
     reentry: ReentryCapable | None = None
+    science: ScienceCapable | None = None
     spaceplane: SpaceplaneCapable | None = None
     is_ssto: bool = False
 
@@ -178,6 +190,8 @@ class StageSpec:
             if self.reentry.heat_shield_part:
                 parts.add(self.reentry.heat_shield_part)
             parts.update(p for p in self.reentry.chute_parts if p)
+        if self.science is not None:
+            parts.update(p for p in self.science.bay_parts if p)
         return frozenset(parts)
 
 
@@ -500,7 +514,6 @@ ATHENA_3_CM = StageSpec(
         chute_parts=("oops-prs-inline-125",),
         arm_chutes_alt_km=5.0,
         warp_alt_km=95.0,
-        collect_science=False,
         science_box_count=2,
         retract_antennas=True,
     ),
@@ -550,6 +563,40 @@ PHOEBE_3_ASCENT = StageSpec(
     ),
 )
 PHOEBE_3: tuple[StageSpec, StageSpec] = (PHOEBE_3_DESCENT, PHOEBE_3_ASCENT)
+
+PHOEBE_4 = StageSpec(
+    name="Phoebe 4",
+    control_part="oops-mk3-lander",
+    fallback_probe_part="probeStackSmall",
+    engine_part="liquidEngine3.v2",
+    marker_parts=("oops-mk3-lander", "oops-alr-375", "liquidEngine3.v2"),
+    wet_mass_t=44.220,
+    dry_mass_t=21.820,
+    docking=DockingCapable(port_part="dockingPort2", shielded=False, has_rcs=True),
+    lander=LanderCapable(
+        max_surface_g=0.45,
+        touchdown_speed_ms=0.5,
+        hop_touchdown_speed_ms=0.6,
+        dry_mass_t=21.820,
+        vac_isp_s=345.0,
+        prop_density_t_per_unit=0.005,
+        tank_parts=("oops-alr-375", "externalTankToroid"),
+    ),
+    science=ScienceCapable(
+        experiments=(
+            "crewReport",
+            "telemetryReport",
+            "mobileMaterialsLab",
+            "mysteryGoo",
+            "temperatureScan",
+            "barometerScan",
+            "gravityScan",
+            "seismicScan",
+            "atmosphereAnalysis",
+        ),
+        science_boxes=2,
+    ),
+)
 
 ARES_3_DESCENT = StageSpec(
     name="Ares 3 Descent",
@@ -615,7 +662,6 @@ ARES_3_CAPSULE = StageSpec(
         chute_parts=("parachuteSingle",),
         arm_chutes_alt_km=5.0,
         warp_alt_km=120.0,
-        collect_science=True,
         science_box_count=1,
         retract_antennas=True,
     ),
@@ -669,7 +715,6 @@ M1_PAYLOAD_2_CAPSULE = StageSpec(
         chute_parts=("oops-prs-inline-125",),
         arm_chutes_alt_km=5.0,
         warp_alt_km=120.0,
-        collect_science=False,
         science_box_count=0,
         retract_antennas=True,
     ),
@@ -724,7 +769,6 @@ OLYMPUS_CRV6 = StageSpec(
         chute_parts=("oops-prs-inline-125", "oops-prs-radial-1"),
         arm_chutes_alt_km=5.0,
         warp_alt_km=95.0,
-        collect_science=False,
         science_box_count=0,
         retract_antennas=False,
     ),
@@ -774,7 +818,6 @@ APHRODITE_1_LANDER = StageSpec(
         chute_parts=("parachuteSingle",),
         arm_chutes_alt_km=15.0,
         warp_alt_km=115.0,
-        collect_science=False,
         science_box_count=0,
         retract_antennas=False,
     ),
@@ -800,7 +843,6 @@ HELIOS_1 = StageSpec(
         pe_km=34.0,
         target_lon_deg=-79.5,
         warp_alt_km=72.0,
-        collect_science=False,
         retract_antennas=True,
     ),
     spaceplane=SpaceplaneCapable(fleet_class_name="Helios1", heavy_mass_t=32.0),
@@ -823,8 +865,21 @@ HELIOS_2 = StageSpec(
         target_lon_deg=-79.5,
         chute_parts=("oops-prs-radial-2",),
         warp_alt_km=72.0,
-        collect_science=False,
         retract_antennas=True,
+    ),
+    science=ScienceCapable(
+        bay_experiments=(
+            "atmosphereAnalysis",
+            "temperatureScan",
+            "barometerScan",
+            "seismicScan",
+            "gravityScan",
+            "mysteryGoo",
+            "mobileMaterialsLab",
+            "magnetometer",
+        ),
+        bay_parts=("mk4cargo-2",),
+        vacuum_experiments=("magnetometer",),
     ),
     spaceplane=SpaceplaneCapable(fleet_class_name="Helios2", heavy_mass_t=160.0),
 )
@@ -874,6 +929,7 @@ CANONICAL_STAGES: tuple[StageSpec, ...] = (
     ATHENA_3_CM,
     PHOEBE_3_DESCENT,
     PHOEBE_3_ASCENT,
+    PHOEBE_4,
     OLYMPUS_CRV6,
     HELIOS_1,
     HELIOS_2,

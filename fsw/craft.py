@@ -57,7 +57,16 @@ from .reentry import (
     reenter_and_land as _reenter_and_land,
 )
 from .rendezvous import dock_with_target, find_vessel_in_soi, rendezvous_with_target, undock as _undock
-from .science import ALL, COLLECT, GRAVIOLI, KEEP, run_science, sweep_orbital_science as _sweep_orbital_science
+from .science import (
+    ALL,
+    COLLECT,
+    DEFAULT_BOX_PARTS,
+    GRAVIOLI,
+    KEEP,
+    collect_all_science as _collect_all_science,
+    run_science,
+    sweep_orbital_science as _sweep_orbital_science,
+)
 from .spaceplane import (
     land_spaceplane_at_ksc as _land_spaceplane_at_ksc,
     set_multimodal_engine_mode as _set_multimodal_engine_mode,
@@ -1246,7 +1255,6 @@ class Craft:
 
     def reenter_and_land(
         self,
-        collect_science: bool = True,
         arm_chutes_alt_km: float = 5.0,
         *,
         deploy_legs: bool = False,
@@ -1263,7 +1271,6 @@ class Craft:
         """Monitor atmospheric reentry (optional closed-loop Trajectories guidance), arm chutes (staggered drogues->mains), deploy legs, and land."""
         _reenter_and_land(
             self.ctx,
-            collect_science=collect_science,
             arm_chutes_alt_km=arm_chutes_alt_km,
             deploy_legs=deploy_legs,
             target_lat=target_lat,
@@ -1284,13 +1291,15 @@ class Craft:
         deploy_panels: bool = True,
         deploy_antennas: bool = True,
         open_bays: bool = False,
+        deploy_booms: bool = False,
     ) -> None:
-        """Extend deployable solar panels and/or antennas (opening cargo/service bays only when `open_bays=True`)."""
+        """Extend deployable solar panels, antennas, and optional vacuum-only booms (polling bays when `open_bays=True`)."""
         deploy_solar_and_antennas(
             self.ctx,
             deploy_panels=deploy_panels,
             deploy_antennas=deploy_antennas,
             open_bays=open_bays,
+            deploy_booms=deploy_booms,
         )
 
     def stow_payload(
@@ -1299,18 +1308,37 @@ class Craft:
         retract_panels: bool = True,
         retract_antennas: bool = False,
         close_bays: bool = True,
+        retract_booms: bool = True,
     ) -> None:
-        """Retract deployable solar panels/antennas and close bays before reentry, landing, or rover driving."""
+        """Retract deployable solar panels, antennas, and booms, poll until retracted, then close bays."""
         stow_solar_and_antennas(
             self.ctx,
             retract_panels=retract_panels,
             retract_antennas=retract_antennas,
             close_bays=close_bays,
+            retract_booms=retract_booms,
         )
 
     def start_scansat(self) -> None:
         """Activate all inactive SCANsat scanners on the active vessel."""
         start_scansat_scanners(self.ctx)
+
+    def collect_science(
+        self,
+        *,
+        container_index: int | None = None,
+        allow_docked: bool = False,
+        allow_pod_drain: bool = False,
+        box_parts: Iterable[str] = DEFAULT_BOX_PARTS,
+    ) -> int:
+        """Trigger 'Collect All' strictly on active ScienceBox container(s) with docked and passive-pod guards."""
+        return _collect_all_science(
+            self.ctx.vessel,
+            container_index=container_index,
+            allow_docked=allow_docked,
+            allow_pod_drain=allow_pod_drain,
+            box_parts=box_parts,
+        )
 
     def do_science(
         self,
@@ -1318,9 +1346,24 @@ class Craft:
         on_data: str | Callable[[object, object, ScienceResult], None] = KEEP,
         force: bool = True,
         one_per_type: bool = True,
+        *,
+        copies: int = 1,
+        allow_docked: bool = False,
+        allow_pod_drain: bool = False,
+        box_parts: Iterable[str] = DEFAULT_BOX_PARTS,
     ) -> list[ScienceResult]:
-        """Run matching science experiments and handle results via KEEP, TRANSMIT, COLLECT, or callback."""
-        return run_science(self.ctx, experiments=experiments, on_data=on_data, force=force, one_per_type=one_per_type)
+        """Run matching science experiments and handle results via KEEP, TRANSMIT, COLLECT (1 or 2 copies), or callback."""
+        return run_science(
+            self.ctx,
+            experiments=experiments,
+            on_data=on_data,
+            force=force,
+            one_per_type=one_per_type,
+            copies=copies,
+            allow_docked=allow_docked,
+            allow_pod_drain=allow_pod_drain,
+            box_parts=box_parts,
+        )
 
     def sweep_orbital_science(
         self,
@@ -1330,8 +1373,13 @@ class Craft:
         target_count: int = 7,
         max_orbits: float = 3.0,
         warp_factor: int = 3,
+        *,
+        copies: int = 1,
+        allow_docked: bool = False,
+        allow_pod_drain: bool = False,
+        box_parts: Iterable[str] = DEFAULT_BOX_PARTS,
     ) -> list[ScienceResult]:
-        """Rails-warp in orbit collecting fresh biome-specific science into storage/transmission until target or max_orbits."""
+        """Rails-warp in orbit collecting fresh biome-specific science into ScienceBox(es) until target or max_orbits."""
         return _sweep_orbital_science(
             self.ctx,
             experiments=experiments,
@@ -1340,6 +1388,10 @@ class Craft:
             target_count=target_count,
             max_orbits=max_orbits,
             warp_factor=warp_factor,
+            copies=copies,
+            allow_docked=allow_docked,
+            allow_pod_drain=allow_pod_drain,
+            box_parts=box_parts,
         )
 
     def screenshot(self, label: str, *, hide_ui: bool = True, scale: int = 1):
