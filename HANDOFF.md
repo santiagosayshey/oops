@@ -12,7 +12,7 @@
 - Add single-copy subject diff to `status.py --containers` and SystemHeat Loop-ID audit to `inspect_craft.py` (plus set `VAB/Phoebe 4.craft` reactor & radiators to Loop 2).
 - Store verified KSP rails-warp altitude limits and space-high/low boundaries per body in `fsw/bodies.py`, plus `--body`/`--experiment` lookups in `tools/status.py`.
 - Trim main-session context overhead: compact `session_brief.py` and `oops-delegation`, export `/mnt/c` snapshots to `scratch`, and guard code greps in hooks.
-- Design and launch a dedicated unclogged orbital propellant depot for large nuclear motherships.
+- Build a dedicated orbital propellant depot before Odysseus 1's next mission (Duna), sized for 3+ full Odysseus 1 LH2 + Phoebe 4 LF/Ox refills before needing resupply.
 - Design and flight-test a belly-first reusable single-stage rocket booster for arbitrary top-mounted payloads.
 - Build MC V7: resizable CapCom side pane with bundled fonts, Transfer Windows panel, and live 3D planet-scaling fix.
 - Add optional lab-full warp pause to `fsw/warp.py` so long interplanetary coasts stop near `500` stored science for transmission.
