@@ -15,9 +15,9 @@ from .aircraft import (
 )
 from .ascent import AscentConfig, launch_to_orbit as _launch_to_orbit, suborbital_hop as _suborbital_hop
 from .bodies import LandingPad
-from .booster import (
-    hop_booster_to_pad as _hop_booster_to_pad,
-    land_booster_at_pad as _land_booster_at_pad,
+from .phoenix import (
+    hop_phoenix_to_pad as _hop_phoenix_to_pad,
+    land_phoenix_at_pad as _land_phoenix_at_pad,
 )
 from .connection import FlightContext, stage_dv_ms
 from .hopper import hop_to_target as _hop_to_target
@@ -835,47 +835,53 @@ class Craft:
             wait_comms=True,
         )
 
-    def hop_booster_to_pad(
+    def hop_phoenix_to_pad(
         self,
-        pad: LandingPad | str,
+        pad: LandingPad | str = "lz_2",
         *,
-        apex_alt_m: float = 3500.0,
-        ascent_engines: int = 3,
-        landing_engines: int = 2,
-        use_flaps: bool = True,
-        touchdown_speed: float = 1.5,
-        leg_deploy_alt_m: float = 320.0,
+        apex_alt_m: float = 2500.0,
+        ascent_engines: int | None = None,
+        landing_engines: int | None = None,
+        target_landing_twr: float = 2.5,
+        touchdown_speed: float = 1.2,
+        leg_deploy_alt_m: float = 250.0,
     ) -> Outcome:
-        """Fly an autonomous Grasshopper suborbital booster hop from the pad to `pad` via `fsw/pdg.py`."""
-        return _hop_booster_to_pad(
+        """Fly a Phoenix suborbital pad hop (`AoA <= 5 deg`, belly-pitch test if `apex_alt_m >= 5000`, energy-gated flip & landing)."""
+        return _hop_phoenix_to_pad(
             self.ctx,
             pad,
             apex_alt_m=apex_alt_m,
             ascent_engines=ascent_engines,
             landing_engines=landing_engines,
-            use_flaps=use_flaps,
+            target_landing_twr=target_landing_twr,
             touchdown_speed=touchdown_speed,
             leg_deploy_alt_m=leg_deploy_alt_m,
             wait_comms=True,
         )
 
-    def land_booster_at_pad(
+    def land_phoenix_at_pad(
         self,
-        pad: LandingPad | str,
+        pad: LandingPad | str = "lz_1",
         *,
-        landing_engines: int = 2,
-        entry_mode: str = "tail_first",
-        touchdown_speed: float = 1.5,
-        leg_deploy_alt_m: float = 320.0,
+        landing_engines: int | None = None,
+        target_landing_twr: float = 2.5,
+        touchdown_speed: float = 1.2,
+        leg_deploy_alt_m: float = 250.0,
+        deorbit: bool = False,
+        pe_km: float = 32.0,
+        daylight: bool = True,
     ) -> Outcome:
-        """Fly atmospheric booster descent and propulsive KSC pad landing via `fsw/pdg.py`."""
-        return _land_booster_at_pad(
+        """Fly belly-first atmospheric descent, energy-gated flip, and propulsive KSC pad landing via `fsw/pdg.py`."""
+        return _land_phoenix_at_pad(
             self.ctx,
             pad,
             landing_engines=landing_engines,
-            entry_mode=entry_mode,
+            target_landing_twr=target_landing_twr,
             touchdown_speed=touchdown_speed,
             leg_deploy_alt_m=leg_deploy_alt_m,
+            deorbit=deorbit,
+            pe_km=pe_km,
+            daylight=daylight,
             wait_comms=True,
         )
 

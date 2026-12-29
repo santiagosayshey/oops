@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import math
+from types import SimpleNamespace
 import unittest
+from unittest.mock import MagicMock
 
-from fsw.booster import compute_tail_first_aero_direction
+from fsw.reentry import _are_legs_deployed, deploy_landing_legs
 from fsw.reentry_guidance import (
     ReentryGuidanceConfig,
     ReentryGuidanceController,
@@ -82,46 +84,92 @@ class TestReentryGuidancePrimitives(unittest.TestCase):
             hdg = math.degrees(math.atan2(d[2], d[1])) % 360.0
             return (hdg, pitch)
 
-        # Cross-check all 4 error quadrants for booster (lift_sign=+1.0) directly against fsw.booster.compute_tail_first_aero_direction.
-        r_pad = (600_000.0, 0.0, 0.0)
+        # Cross-check all 4 error quadrants for booster (lift_sign=+1.0) vs capsule (lift_sign=-1.0).
         cases = [
-            # (err_east, err_north, r_imp_bf, pitch_cmp, hdg_cmp)
-            (+0.5, 0.0, (600_000.0, 0.0, +500.0), "higher", "same"),   # East overshoot -> pitch UP
-            (-0.5, 0.0, (600_000.0, 0.0, -500.0), "lower", "same"),    # West undershoot -> pitch DOWN
-            (0.0, +0.5, (600_000.0, +500.0, 0.0), "same", "north"),    # North error -> heading toward North (> 270)
-            (0.0, -0.5, (600_000.0, -500.0, 0.0), "same", "south"),    # South error -> heading toward South (< 270)
+            (+0.5, 0.0, "higher", "same"),   # East overshoot -> pitch UP
+            (-0.5, 0.0, "lower", "same"),    # West undershoot -> pitch DOWN
+            (0.0, +0.5, "same", "north"),    # North error -> heading toward North (> 270)
+            (0.0, -0.5, "same", "south"),    # South error -> heading toward South (< 270)
         ]
-        for err_e, err_n, r_imp, p_cmp, h_cmp in cases:
-            # Booster ground truth from fsw/booster.py
-            gt_dir = compute_tail_first_aero_direction(r_bf, v_bf, r_pad, r_imp, max_aoa_deg=12.0)
-            gt_hdg, gt_pitch = _dir_to_hdg_pitch(gt_dir)
-
-            # Booster guidance (lift_sign=+1.0)
+        for err_e, err_n, p_cmp, h_cmp in cases:
             bp, by = compute_aero_offsets(err_e, err_n, lift_sign=+1.0)
             b_hdg, b_pitch = retrograde_surface_attitude(r_bf, v_bf, bp, by)
 
-            # Capsule guidance (lift_sign=-1.0): exact opposite pitch/yaw deflections
             cp, cy = compute_aero_offsets(err_e, err_n, lift_sign=-1.0)
             c_hdg, c_pitch = retrograde_surface_attitude(r_bf, v_bf, cp, cy)
             self.assertAlmostEqual(cp, -bp, places=6)
             self.assertAlmostEqual(cy, -by, places=6)
 
             if p_cmp == "higher":
-                self.assertGreater(gt_pitch, base_pitch)
                 self.assertGreater(b_pitch, base_pitch)
                 self.assertLess(c_pitch, base_pitch)
             elif p_cmp == "lower":
-                self.assertLess(gt_pitch, base_pitch)
                 self.assertLess(b_pitch, base_pitch)
                 self.assertGreater(c_pitch, base_pitch)
             if h_cmp == "north":
-                self.assertGreater(gt_hdg, base_hdg)
                 self.assertGreater(b_hdg, base_hdg)
                 self.assertLess(c_hdg, base_hdg)
             elif h_cmp == "south":
-                self.assertLess(gt_hdg, base_hdg)
                 self.assertLess(b_hdg, base_hdg)
                 self.assertGreater(c_hdg, base_hdg)
+
+    def test_deploy_landing_legs_alr_and_stock_without_toggling_gear(self) -> None:
+        gear_writes: list[bool] = []
+
+        class _TrackedControl:
+            def __init__(self) -> None:
+                self._gear = True
+
+            @property
+            def gear(self) -> bool:
+                return self._gear
+
+            @gear.setter
+            def gear(self, val: bool) -> None:
+                gear_writes.append(bool(val))
+                self._gear = bool(val)
+
+        ev_dep = MagicMock(gui_name="Deploy Legs", active=True)
+        ev_ret = MagicMock(gui_name="Retract Legs", active=False)
+        ev_dep.trigger.side_effect = lambda: (setattr(ev_dep, "active", False), setattr(ev_ret, "active", True))
+        ev_ret.trigger.side_effect = lambda: (setattr(ev_ret, "active", False), setattr(ev_dep, "active", True))
+
+        alr_part = SimpleNamespace(
+            name="oops-alr-500",
+            modules=[SimpleNamespace(name="ModuleAnimateGeneric", event_list=[ev_dep, ev_ret])],
+        )
+        stock_leg_part = SimpleNamespace(name="KRE-FalconLeg-L", modules=[])
+        stock_leg = SimpleNamespace(part=stock_leg_part, deployable=True, deployed=False)
+
+        vessel = SimpleNamespace(
+            control=_TrackedControl(),
+            parts=SimpleNamespace(all=[alr_part, stock_leg_part], legs=[stock_leg]),
+        )
+
+        self.assertFalse(_are_legs_deployed(vessel))
+        self.assertEqual(deploy_landing_legs(vessel, deployed=False), 0)
+        self.assertEqual(gear_writes, [])
+
+        self.assertEqual(deploy_landing_legs(vessel, deployed=True), 2)
+        self.assertTrue(_are_legs_deployed(vessel))
+        self.assertTrue(stock_leg.deployed)
+        self.assertEqual(gear_writes, [])
+
+        self.assertEqual(deploy_landing_legs(vessel, deployed=True), 0)
+        self.assertEqual(deploy_landing_legs(vessel, deployed=False), 2)
+        self.assertFalse(_are_legs_deployed(vessel))
+        self.assertFalse(stock_leg.deployed)
+        self.assertEqual(gear_writes, [])
+
+        # Stock-only ModuleWheelDeployment legs (no oops-alr-*) also deploy/retract without touching control.gear.
+        kre_only = SimpleNamespace(
+            control=_TrackedControl(),
+            parts=SimpleNamespace(all=[stock_leg_part], legs=[stock_leg]),
+        )
+        self.assertFalse(_are_legs_deployed(kre_only))
+        self.assertEqual(deploy_landing_legs(kre_only, deployed=True), 1)
+        self.assertTrue(_are_legs_deployed(kre_only))
+        self.assertEqual(gear_writes, [])
 
     def test_should_deploy_airbrakes_thermal_mach_and_undershoot_gates(self) -> None:
         # Nominal overshoot below Mach 2.0 & skin < 1050 K -> deploy.

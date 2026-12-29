@@ -267,7 +267,7 @@ class TestSpecs(unittest.TestCase):
             "mod = importlib.util.module_from_spec(spec)\n"
             "sys.modules['fsw_specs_isolated'] = mod\n"
             "spec.loader.exec_module(mod)\n"
-            "assert len(mod.CANONICAL_STAGES) == 22\n"
+            "assert len(mod.CANONICAL_STAGES) == 21\n"
             "assert 'cryoengine-vesuvius-1' in mod.fleet_part_literals()\n"
             "assert 'oops-mk3-lander' in mod.fleet_part_literals()\n"
             "assert 'ntr-gc-25-2' in mod.fleet_part_literals()\n"
@@ -2424,13 +2424,13 @@ class TestVerifyContract(unittest.TestCase):
             ),
         )
 
-        # 1. Solo Titan 2 S2 with oops-alr-500 passes is_solo (does not collide with PROMETHEUS_1),
-        #    while PROMETHEUS_1 (cryoengine-fuji-1) and forbidden OLYMPUS_M03_M02 are rejected.
+        # 1. Solo Titan 2 S2 with oops-alr-500 passes is_solo,
+        #    while attached ODYSSEUS_1 (ntr-gc-25-2) and forbidden OLYMPUS_M03_M02 are rejected.
         craft_solo, _, _ = _make_craft(parts=[s2_core, s2_mount, s2_alr, s2_airbrake], engines=[s2_eng])
         self.assertTrue(phases.is_solo(craft_solo, (specs.TITAN_2_S2,), forbid=(specs.OLYMPUS_M03_M02,)))
 
-        craft_prom, _, _ = _make_craft(parts=[s2_core, s2_mount, s2_alr, _make_part("cryoengine-fuji-1")])
-        self.assertFalse(phases.is_solo(craft_prom, (specs.TITAN_2_S2,)))
+        craft_attached, _, _ = _make_craft(parts=[s2_core, s2_mount, s2_alr, _make_part("ntr-gc-25-2")])
+        self.assertFalse(phases.is_solo(craft_attached, (specs.TITAN_2_S2,)))
 
         # Solo Kronos 2 S2 (4x Poodle) must pass is_solo, while attached OLYMPUS_CRV6 fails is_solo;
         # stages carrying an engine_part shared with another stage's marker_parts also pass is_solo.

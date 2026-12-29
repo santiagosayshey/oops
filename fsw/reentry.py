@@ -1533,6 +1533,94 @@ def _trim_attitude_aligned(vessel, srf_frame, *, max_angle_deg: float = 12.0) ->
     return ang is not None and ang <= float(max_angle_deg)
 
 
+def _trigger_leg_module_event(events, want: bool) -> bool:
+    """Trigger an active deploy/extend or retract PAW event among `events`; return True if fired."""
+    verbs = ("deploy", "extend") if want else ("retract",)
+    for ev in events or ():
+        gui = str(getattr(ev, "gui_name", "") or "").lower()
+        if getattr(ev, "active", False) and any(v in gui for v in verbs):
+            ev.trigger()
+            return True
+    return False
+
+
+def _are_legs_deployed(vessel) -> bool:
+    """Return True if `oops-alr-*` `ModuleAnimateGeneric` or stock `ModuleWheelDeployment` legs are deployed."""
+    saw_alr = False
+    for part in getattr(getattr(vessel, "parts", None), "all", ()) or ():
+        name = str(getattr(part, "name", "") or "").lower()
+        if not name.startswith("oops-alr-"):
+            continue
+        for mod in getattr(part, "modules", ()) or ():
+            if getattr(mod, "name", None) != "ModuleAnimateGeneric":
+                continue
+            saw_alr = True
+            for ev in getattr(mod, "event_list", ()) or ():
+                if not getattr(ev, "active", False):
+                    continue
+                gui = str(getattr(ev, "gui_name", "") or "").lower()
+                if "retract" in gui:
+                    return True
+                if "deploy" in gui:
+                    return False
+
+    legs = list(getattr(getattr(vessel, "parts", None), "legs", ()) or ())
+    deployable = [leg for leg in legs if getattr(leg, "deployable", False)]
+    if deployable:
+        return any(bool(getattr(leg, "deployed", False)) for leg in deployable)
+    if saw_alr:
+        return False
+
+    for part in getattr(getattr(vessel, "parts", None), "all", ()) or ():
+        for mod in getattr(part, "modules", ()) or ():
+            if getattr(mod, "name", None) != "ModuleWheelDeployment":
+                continue
+            for ev in getattr(mod, "event_list", ()) or ():
+                if not getattr(ev, "active", False):
+                    continue
+                gui = str(getattr(ev, "gui_name", "") or "").lower()
+                if "retract" in gui:
+                    return True
+                if "deploy" in gui or "extend" in gui:
+                    return False
+    return False
+
+
+def deploy_landing_legs(vessel, deployed: bool = True) -> int:
+    """Deploy or retract stock `ModuleWheelDeployment` and `oops-alr-*` `ModuleAnimateGeneric` legs without toggling `control.gear`."""
+    want = bool(deployed)
+    changed = 0
+    handled_parts: set[int] = set()
+
+    for leg in getattr(getattr(vessel, "parts", None), "legs", ()) or ():
+        try:
+            leg_part = getattr(leg, "part", None)
+            if leg_part is not None:
+                handled_parts.add(id(leg_part))
+            if getattr(leg, "deployable", False) and bool(leg.deployed) != want:
+                leg.deployed = want
+                changed += 1
+        except Exception:
+            pass
+
+    for part in getattr(getattr(vessel, "parts", None), "all", ()) or ():
+        name = str(getattr(part, "name", "") or "").lower()
+        if name.startswith("oops-alr-"):
+            for mod in getattr(part, "modules", ()) or ():
+                if getattr(mod, "name", None) == "ModuleAnimateGeneric":
+                    if _trigger_leg_module_event(getattr(mod, "event_list", ()) or (), want):
+                        changed += 1
+        elif id(part) not in handled_parts:
+            for mod in getattr(part, "modules", ()) or ():
+                if getattr(mod, "name", None) == "ModuleWheelDeployment":
+                    if _trigger_leg_module_event(getattr(mod, "event_list", ()) or (), want):
+                        changed += 1
+
+    if changed:
+        log.info("Landing legs %s (changes=%d).", "DEPLOYED" if want else "RETRACTED", changed)
+    return changed
+
+
 def reenter_and_land(
     ctx: FlightContext,
     arm_chutes_alt_km: float = 5.0,
@@ -1670,8 +1758,6 @@ def reenter_and_land(
     legs_deployed_fn = None
     legs_deployed = False
     if deploy_legs:
-        from .booster import _are_legs_deployed, deploy_landing_legs
-
         deploy_legs_fn = deploy_landing_legs
         legs_deployed_fn = _are_legs_deployed
         legs_deployed = bool(legs_deployed_fn(ctx.vessel))

@@ -17,14 +17,14 @@ from .aircraft import (
 )
 from .ascent import AscentConfig, launch_to_orbit, suborbital_hop
 from .bodies import BODIES, KSC_LANDING_ZONES, BodySpec, LandingPad, body_spec, safe_warp_altitude_km
-from .booster import (
-    deploy_landing_legs,
-    hop_booster_to_pad,
-    land_booster_at_pad,
+from .phoenix import (
+    PHOENIX_DESCENT_ANGLES,
+    compute_starship_flap_angles,
+    configure_landing_engines,
+    hop_phoenix_to_pad,
+    land_phoenix_at_pad,
     measure_com_to_feet_m,
     resolve_landing_pad,
-    select_landing_engines,
-    set_flaps,
 )
 from .connection import FlightContext, connect, dv_provider, stage_dv_map, stage_dv_ms, stage_dv_snapshot
 from .craft import Craft
@@ -58,7 +58,7 @@ from .maneuver import (
 )
 from .mission import Mission, MissionAbort
 from .outcomes import BurnedOut, Failed, Ok, Outcome, ScienceResult, Tipped
-from . import booster, pdg, phases, reentry_guidance, specs
+from . import pdg, phases, phoenix, reentry_guidance, specs
 from .payload import (
     deploy_solar_and_antennas,
     set_deployable_parts,
@@ -98,6 +98,7 @@ from .reentry import (
     classify_parachute_role,
     cut_parachutes,
     deorbit_to_ksc,
+    deploy_landing_legs,
     lock_sas_retrograde,
     reenter_and_land,
 )
@@ -182,7 +183,6 @@ from .specs import (
     PHOEBE_3_ASCENT,
     PHOEBE_3_DESCENT,
     PHOEBE_4,
-    PROMETHEUS_1,
     RecoverableCapable,
     ReentryCapable,
     ScienceCapable,
@@ -282,7 +282,7 @@ __all__ = [
     "PHOEBE_3_ASCENT",
     "PHOEBE_3_DESCENT",
     "PHOEBE_4",
-    "PROMETHEUS_1",
+    "PHOENIX_DESCENT_ANGLES",
     "PROMPT",
     "RUNWAY_GATES",
     "RecoverableCapable",
@@ -321,7 +321,6 @@ __all__ = [
     "autoland_runway",
     "beep",
     "body_spec",
-    "booster",
     "capture",
     "change_apoapsis",
     "change_inclination",
@@ -335,6 +334,8 @@ __all__ = [
     "compute_aero_offsets",
     "compute_kerbin_phase_angle_rad",
     "compute_sm_sep_bias_deg",
+    "compute_starship_flap_angles",
+    "configure_landing_engines",
     "connect",
     "countdown",
     "course_correction",
@@ -360,13 +361,13 @@ __all__ = [
     "hold_sun_attitude",
     "hold_warp",
     "hop",
-    "hop_booster_to_pad",
+    "hop_phoenix_to_pad",
     "interplanetary_transfer_to",
     "is_solo",
     "is_stage_attached",
     "land",
-    "land_booster_at_pad",
     "land_on_body",
+    "land_phoenix_at_pad",
     "land_spaceplane_at_ksc",
     "launch_to_orbit",
     "liftoff",
@@ -378,6 +379,7 @@ __all__ = [
     "moon_return",
     "pdg",
     "phases",
+    "phoenix",
     "pick_flat_site",
     "plan_solar_dive_ejection",
     "plan_solar_return_phasing",
@@ -398,11 +400,9 @@ __all__ = [
     "safe_stages",
     "safe_warp_altitude_km",
     "select_chute_physics_warp",
-    "select_landing_engines",
     "select_sun_hold_step",
     "separate",
     "set_deployable_parts",
-    "set_flaps",
     "set_multimodal_engine_mode",
     "set_smart_ass",
     "setup_logging",

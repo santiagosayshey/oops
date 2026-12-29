@@ -149,7 +149,7 @@ def compute_aero_offsets(
     For `lift_sign=+1.0` (tail-first cylindrical boosters with stock `BodyLift`), positive `err_east_deg`
     (east overshoot) commands positive nose-up pitch offset to generate downward body lift and shorten
     range, and positive `err_north_deg` (north error) commands positive yaw offset toward north to push
-    the impact south — matching `fsw.booster.compute_tail_first_aero_direction`.
+    the impact south.
     For `lift_sign=-1.0` (bottom-first capsules with `ModuleLiftingSurface` `CapsuleBottom`), signs invert.
     """
     if err_east_deg is None or err_north_deg is None:

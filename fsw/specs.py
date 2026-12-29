@@ -929,34 +929,6 @@ HELIOS_2 = StageSpec(
     spaceplane=SpaceplaneCapable(fleet_class_name="Helios2", heavy_mass_t=160.0),
 )
 
-PROMETHEUS_1 = StageSpec(
-    name="Prometheus 1",
-    control_part="nflv-drone-core-5-1",
-    engine_part="cryoengine-fuji-1",
-    engine_parent="oops-alr-500",
-    marker_parts=("oops-alr-500", "cryoengine-fuji-1"),
-    deploy_parent_parts=("nflv-cargo-tube-5-1",),
-    wet_mass_t=403.276,
-    dry_mass_t=93.170,
-    is_ssto=True,
-    launch=LaunchCapable(
-        max_payload_t=90.0,
-        min_payload_t=0.0,
-        max_s1_vac_dv_ms=6500.0,
-        min_lko_dv_ms=3650.0,
-        fairing_alt_km=None,
-        hold_down_s=2,
-    ),
-    recoverable=RecoverableCapable(
-        deorbit_burnoff_dv_ms=150.0,
-        chute_parts=(),
-        airbrake_part="oops-af-500-fwd-l",
-        airbrake_max_temp_k=2700.0,
-        leg_part="oops-alr-500",
-        deploy_legs=True,
-    ),
-)
-
 CANONICAL_STAGES: tuple[StageSpec, ...] = (
     HYPERION_1_S1,
     HYPERION_1_S2,
@@ -979,7 +951,6 @@ CANONICAL_STAGES: tuple[StageSpec, ...] = (
     OLYMPUS_CRV6,
     HELIOS_1,
     HELIOS_2,
-    PROMETHEUS_1,
 )
 
 
