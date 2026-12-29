@@ -1288,6 +1288,7 @@ def moon_return(
     for attempt in range(checks):
         clear_nodes(ctx)
         op.make_nodes()
+        time.sleep(0.1)
         err = (op.error_message or "").strip()
         nodes = ctx.vessel.control.nodes
         if err or not nodes:

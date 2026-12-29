@@ -3401,6 +3401,458 @@ class TestScience(unittest.TestCase):
         self.assertEqual(dup_b1, {"Temp Scan"})
         self.assertFalse(exp_dup.has_data)
 
+    def test_ground_track_predictor_polar_circular_and_eccentric_westward_drift(self) -> None:
+        from fsw import pdg
+
+        # Mun parameters in KSP left-handed frame (+X=0E, +Y=North, +Z=90E).
+        r_mun = 200_000.0
+        mu_mun = 6.5138398e10
+        rot_period = 138_984.38
+        rot_speed = (2.0 * math.pi) / rot_period
+        rot_deg_s = math.degrees(rot_speed)
+
+        # 1. 88 deg polar circular orbit at 80 km with non-zero sidereal prime-meridian offset.
+        a_circ = r_mun + 80_000.0
+        v_circ = math.sqrt(mu_mun / a_circ)
+        inc_rad = math.radians(88.0)
+        r0_circ = (a_circ, 0.0, 0.0)
+        v0_circ = (0.0, v_circ * math.sin(inc_rad), v_circ * math.cos(inc_rad))
+        lon_x0 = 137.4
+        t0 = 10_000.0
+
+        pred_c = science._GroundTrackPredictor.from_state(
+            epoch_ut=t0,
+            r0=r0_circ,
+            v0=v0_circ,
+            mu=mu_mun,
+            rot_speed=rot_speed,
+            lon_x_deg=lon_x0,
+            lon_sign=1.0,
+            lat_sign=1.0,
+        )
+        assert pred_c is not None
+        period_c = 2.0 * math.pi * math.sqrt((a_circ ** 3) / mu_mun)
+        self.assertAlmostEqual(pred_c.period, period_c, places=6)
+
+        # Epoch match
+        lat0, lon0 = pred_c.lat_lon_at(t0)
+        self.assertAlmostEqual(lat0, 0.0, places=6)
+        self.assertAlmostEqual(lon0, lon_x0, places=6)
+
+        # Quarter orbit -> northern apex (+88 deg lat) + westward Mun rotation drift
+        lat_q, lon_q = pred_c.lat_lon_at(t0 + 0.25 * period_c)
+        self.assertAlmostEqual(lat_q, 88.0, places=5)
+        self.assertAlmostEqual(lon_q, geo.wrap_deg(lon_x0 + 90.0 - rot_deg_s * 0.25 * period_c), places=5)
+
+        # Multi-orbit ascending node crossings shift strictly westward by rot_deg_s * k * period
+        for k in (1, 5, 27):
+            lat_k, lon_k = pred_c.lat_lon_at(t0 + k * period_c)
+            self.assertAlmostEqual(lat_k, 0.0, places=5)
+            expected_lon = geo.wrap_deg(lon_x0 - rot_deg_s * k * period_c)
+            self.assertAlmostEqual(geo.wrap_deg(lon_k - expected_lon), 0.0, places=5)
+
+        # Cross-check rotation sign directly against fsw/pdg.py::rotate_around_omega (lon_x0 = 0 frame).
+        pred_zero = science._GroundTrackPredictor.from_state(
+            epoch_ut=t0,
+            r0=r0_circ,
+            v0=v0_circ,
+            mu=mu_mun,
+            rot_speed=rot_speed,
+            lon_x_deg=0.0,
+        )
+        assert pred_zero is not None
+        omega_vec = (0.0, -rot_speed, 0.0)
+        for dt in (123.0, 910.0, 4_200.0, 21_500.0):
+            r_nr = pred_zero.position_at(t0 + dt)
+            r_bf = pdg.rotate_around_omega(r_nr, omega_vec, -dt)
+            lat_ref = math.degrees(math.asin(max(-1.0, min(1.0, r_bf[1] / pdg.norm(r_bf)))))
+            lon_ref = math.degrees(math.atan2(r_bf[2], r_bf[0]))
+            lat_p, lon_p = pred_zero.lat_lon_at(t0 + dt)
+            self.assertAlmostEqual(lat_p, lat_ref, places=6)
+            self.assertAlmostEqual(geo.wrap_deg(lon_p - lon_ref), 0.0, places=6)
+
+        # 2. Eccentric inclined orbit (e=0.25, inc=60 deg) starting off-periapsis (nu0=40 deg).
+        a_ecc = 320_000.0
+        ecc = 0.25
+        inc_e = math.radians(60.0)
+        p_slr = a_ecc * (1.0 - ecc * ecc)
+        nu0 = math.radians(40.0)
+        r_nu0 = p_slr / (1.0 + ecc * math.cos(nu0))
+        # Perifocal unit vectors in KSP frame: P=(1,0,0), Q=(0, sin(i), cos(i))
+        p_hat = (1.0, 0.0, 0.0)
+        q_hat = (0.0, math.sin(inc_e), math.cos(inc_e))
+        x_pf0 = r_nu0 * math.cos(nu0)
+        y_pf0 = r_nu0 * math.sin(nu0)
+        v_scale = math.sqrt(mu_mun / p_slr)
+        vx_pf0 = -v_scale * math.sin(nu0)
+        vy_pf0 = v_scale * (ecc + math.cos(nu0))
+        r0_ecc = tuple(x_pf0 * p_hat[i] + y_pf0 * q_hat[i] for i in range(3))
+        v0_ecc = tuple(vx_pf0 * p_hat[i] + vy_pf0 * q_hat[i] for i in range(3))
+
+        pred_e = science._GroundTrackPredictor.from_state(
+            epoch_ut=t0,
+            r0=r0_ecc,
+            v0=v0_ecc,
+            mu=mu_mun,
+            rot_speed=rot_speed,
+            lon_x_deg=-25.0,
+        )
+        assert pred_e is not None
+        self.assertAlmostEqual(pred_e.a, a_ecc, places=3)
+        self.assertAlmostEqual(pred_e.e, ecc, places=7)
+        # Epoch position exact
+        r_check = pred_e.position_at(t0)
+        for i in range(3):
+            self.assertAlmostEqual(r_check[i], r0_ecc[i], places=3)
+        # Time from epoch back to periapsis (-m0 / n) -> next periapsis & apoapsis radii exact
+        t_pe = t0 + (2.0 * math.pi - pred_e.m0) / pred_e.n
+        t_ap = t_pe + 0.5 * pred_e.period
+        self.assertAlmostEqual(pdg.norm(pred_e.position_at(t_pe)), a_ecc * (1.0 - ecc), places=3)
+        self.assertAlmostEqual(pdg.norm(pred_e.position_at(t_ap)), a_ecc * (1.0 + ecc), places=3)
+        # Apoapsis is at (-P_hat) -> lat=0, lon = wrap(-25 + 180 - rot_deg_s * (t_ap - t0))
+        lat_ap, lon_ap = pred_e.lat_lon_at(t_ap)
+        self.assertAlmostEqual(lat_ap, 0.0, places=5)
+        self.assertAlmostEqual(
+            geo.wrap_deg(lon_ap - geo.wrap_deg(-25.0 + 180.0 - rot_deg_s * (t_ap - t0))),
+            0.0,
+            places=5,
+        )
+
+    def _make_predictive_sweep_harness(
+        self,
+        *,
+        biome_map,
+        live_biome_override=None,
+        complete_biomes: set[str] | None = None,
+        all_biomes: set[str] | None = None,
+        lon_x0: float = 35.0,
+    ):
+        """Build a realistic Mun 80 km polar-orbit mock with live UT progression and dual ScienceBoxes."""
+        r_mun = 200_000.0
+        mu_mun = 6.5138398e10
+        rot_period = 138_984.38
+        rot_speed = (2.0 * math.pi) / rot_period
+        a = r_mun + 80_000.0
+        v_circ = math.sqrt(mu_mun / a)
+        inc_rad = math.radians(88.0)
+        period = 2.0 * math.pi * math.sqrt((a ** 3) / mu_mun)
+        t0 = 20_000.0
+
+        r0_nr = (a, 0.0, 0.0)
+        v0_nr = (0.0, v_circ * math.sin(inc_rad), v_circ * math.cos(inc_rad))
+        truth = science._GroundTrackPredictor.from_state(
+            epoch_ut=t0,
+            r0=r0_nr,
+            v0=v0_nr,
+            mu=mu_mun,
+            rot_speed=rot_speed,
+            lon_x_deg=lon_x0,
+        )
+        assert truth is not None
+
+        ctx = _make_ctx()
+        clock = {"ut": t0}
+        warp_targets: list[float] = []
+
+        type(ctx.sc).ut = property(lambda _s: clock["ut"])
+
+        def _do_warp_to(final_ut: float) -> None:
+            warp_targets.append(float(final_ut))
+            clock["ut"] = max(clock["ut"], float(final_ut))
+
+        ctx.sc.warp_to.side_effect = _do_warp_to
+
+        nr_frame = "mun_nr"
+        srf_frame = "mun_srf"
+        body = MagicMock()
+        body.name = "Mun"
+        body.has_atmosphere = False
+        body.atmosphere_depth = 0.0
+        body.equatorial_radius = r_mun
+        body.gravitational_parameter = mu_mun
+        body.rotational_speed = rot_speed
+        body.non_rotating_reference_frame = nr_frame
+        body.reference_frame = srf_frame
+        if all_biomes is not None:
+            body.biomes = set(all_biomes)
+        else:
+            body.biomes = None
+
+        def _lat_at(pos, _rf) -> float:
+            rm = math.sqrt(pos[0] ** 2 + pos[1] ** 2 + pos[2] ** 2)
+            return math.degrees(math.asin(max(-1.0, min(1.0, pos[1] / max(1e-9, rm)))))
+
+        def _lon_at(pos, rf) -> float:
+            base = math.degrees(math.atan2(pos[2], pos[0]))
+            if rf == nr_frame:
+                return geo.wrap_deg(lon_x0 + base - math.degrees(rot_speed) * (clock["ut"] - t0))
+            return geo.wrap_deg(base)
+
+        body.latitude_at_position.side_effect = _lat_at
+        body.longitude_at_position.side_effect = _lon_at
+        body.biome_at.side_effect = biome_map
+
+        orbit = MagicMock()
+        orbit.body = body
+        orbit.semi_major_axis = a
+        orbit.eccentricity = 0.0
+        orbit.period = period
+
+        def _pos_at(ut: float, rf):
+            p_nr = truth.position_at(ut)
+            if rf == nr_frame:
+                return p_nr
+            # Rotate into body-fixed srf_frame at ut
+            lat, lon = truth.lat_lon_at(ut)
+            rm = math.sqrt(p_nr[0] ** 2 + p_nr[1] ** 2 + p_nr[2] ** 2)
+            cl = math.cos(math.radians(lat))
+            return (
+                rm * cl * math.cos(math.radians(lon)),
+                rm * math.sin(math.radians(lat)),
+                rm * cl * math.sin(math.radians(lon)),
+            )
+
+        orbit.position_at.side_effect = _pos_at
+        orbit.velocity_at.side_effect = lambda _ut, _rf: v0_nr
+
+        ctx.vessel.orbit = orbit
+        ctx.vessel.flight.return_value = SimpleNamespace(mean_altitude=80_000.0)
+
+        def _current_biome() -> str:
+            if live_biome_override is not None:
+                return live_biome_override(clock["ut"], truth)
+            lat, lon = truth.lat_lon_at(clock["ut"])
+            return biome_map(lat, lon)
+
+        type(ctx.vessel).biome = property(lambda _s: _current_biome())
+
+        done_set = set(complete_biomes or ())
+
+        class _LiveGravioli:
+            name = science.GRAVIOLI
+            title = "GRAVMAX"
+            inoperable = False
+            available = True
+            deployed = False
+            has_data = False
+            part = SimpleNamespace(name="sensorGravimeter", shielded=False, modules=[])
+
+            @property
+            def science_subject(self):
+                b = _current_biome()
+                is_done = b in done_set
+                return SimpleNamespace(
+                    id=f"gravityScan@MunInSpaceHigh{b}",
+                    title=f"Gravity Scan from Space high over Mun's {b}",
+                    science_cap=88.0,
+                    science=88.0 if is_done else 0.0,
+                    is_complete=is_done,
+                )
+
+            @property
+            def data(self):
+                return [SimpleNamespace(science_value=88.0, transmit_value=35.0)]
+
+            def run(self) -> None:
+                self.has_data = True
+
+            def dump(self) -> None:
+                self.has_data = False
+
+        grav = _LiveGravioli()
+        box_store = [set(), set()]
+
+        def _collect_box(idx: int) -> None:
+            b = _current_biome()
+            if idx == 1 and grav.has_data and b in box_store[0] and b not in box_store[1]:
+                # Simulate KSP ESU #2 ping-pong pulling from ESU #1 first
+                box_store[1].add(b)
+                box_store[0].remove(b)
+            elif grav.has_data and b not in box_store[idx]:
+                box_store[idx].add(b)
+                grav.has_data = False
+
+        sb0, _, _ = self._make_container_part("ScienceBox", "ESU #1", stored=0, on_collect=lambda _f: _collect_box(0))
+        sb1, _, _ = self._make_container_part("ScienceBox", "ESU #2", stored=0, on_collect=lambda _f: _collect_box(1))
+        ctx.vessel.parts.experiments = [grav]
+        ctx.vessel.parts.all = [sb0, sb1]
+        ctx.vessel.parts.docking_ports = []
+
+        return ctx, truth, clock, warp_targets, box_store, period
+
+    def test_sweep_orbital_science_predictive_warps_to_narrow_biome_copies_2_and_skips_complete(self) -> None:
+        # Midlands (already complete at start) -> Highlands -> narrow Canyons (~18 s wide) -> East Crater (on orbit 2).
+        def _biome_map(lat: float, lon: float) -> str:
+            if 25.0 <= lat <= 55.0:
+                return "Highlands"
+            if -22.0 <= lat <= -19.5:
+                return "Canyons"
+            # East Crater sits west of orbit 1's descending track so it is only crossed after ~1 orbit of Mun spin.
+            if -65.0 <= lat <= -40.0 and -152.0 <= lon <= -145.0:
+                return "East Crater"
+            return "Midlands"
+
+        ctx, truth, clock, warp_targets, box_store, period = self._make_predictive_sweep_harness(
+            biome_map=_biome_map,
+            complete_biomes={"Midlands"},
+            all_biomes={"Midlands", "Highlands", "Canyons", "East Crater", "Poles"},
+            lon_x0=35.0,
+        )
+
+        # Compute exact ground-truth first crossing UTs for each fresh biome (1 s resolution).
+        t0 = clock["ut"]
+        expected_entries: dict[str, float] = {}
+        for sec in range(1, int(3.0 * period)):
+            b = _biome_map(*truth.lat_lon_at(t0 + sec))
+            if b != "Midlands" and b not in expected_entries:
+                expected_entries[b] = t0 + sec
+        self.assertEqual(set(expected_entries.keys()), {"Highlands", "Canyons", "East Crater"})
+
+        def _sleep_advance(dt: float) -> None:
+            # Advance UT during 1x coasting (0.2 s polls -> +1.0 s UT step for fast test execution).
+            if dt <= 0.25:
+                clock["ut"] += 1.0
+
+        with (
+            patch("fsw.science.time.sleep", side_effect=_sleep_advance),
+            patch("fsw.science.warp.hold") as mock_hold,
+        ):
+            results = science.sweep_orbital_science(
+                ctx,
+                experiments=(science.GRAVIOLI,),
+                on_data=science.COLLECT,
+                min_science=1.0,
+                target_count=4,  # 1 already-complete (Midlands) + 3 fresh (Highlands, Canyons, East Crater)
+                max_orbits=5.0,
+                warp_factor=4,
+                copies=2,
+            )
+
+        # Slow constant-warp polling must NOT be used in predictive mode.
+        mock_hold.assert_not_called()
+
+        # Exactly 3 warp_to calls — one per fresh unvisited biome, never re-visiting Midlands.
+        ordered_expected = sorted(expected_entries.items(), key=lambda kv: kv[1])
+        self.assertEqual(len(warp_targets), 3)
+        for idx, (bname, true_entry_ut) in enumerate(ordered_expected):
+            # warp_to targets entry_ut - 5.0 with <= 2 s bisection error.
+            self.assertAlmostEqual(warp_targets[idx], true_entry_ut - 5.0, delta=3.0, msg=f"mismatch for {bname}")
+
+        # copies=2 -> 2 recorded results per fresh biome (6 total), and both ESUs hold all 3 fresh biomes!
+        self.assertEqual(len(results), 6)
+        self.assertEqual(box_store[0], {"Highlands", "Canyons", "East Crater"})
+        self.assertEqual(box_store[1], {"Highlands", "Canyons", "East Crater"})
+        # Early exit right after target_count=4 hit (well before 5-orbit limit).
+        self.assertLess(clock["ut"] - t0, 2.5 * period)
+
+    def test_sweep_orbital_science_predictive_miss_advances_without_infinite_loop_and_fallback_works(self) -> None:
+        # 1. Missed predicted biome: predictor predicts Canyons on orbit 1, but live vessel stays in Midlands
+        #    (simulates minor drift grazing a narrow edge), while Farside Basin arrives cleanly later.
+        def _biome_map(lat: float, _lon: float) -> str:
+            if 20.0 <= lat <= 22.5:
+                return "Canyons"
+            if -55.0 <= lat <= -35.0:
+                return "Farside Basin"
+            return "Midlands"
+
+        def _live_biome(ut: float, truth) -> str:
+            b = _biome_map(*truth.lat_lon_at(ut))
+            # Vessel grazes past Canyons without ever entering it; Farside Basin enters normally.
+            return "Midlands" if b == "Canyons" else b
+
+        ctx, _truth, clock, warp_targets, box_store, _period = self._make_predictive_sweep_harness(
+            biome_map=_biome_map,
+            live_biome_override=_live_biome,
+            complete_biomes={"Midlands"},
+            all_biomes={"Midlands", "Canyons", "Farside Basin"},
+        )
+
+        def _sleep_advance(dt: float) -> None:
+            if dt <= 0.25:
+                clock["ut"] += 1.0
+
+        with (
+            patch("fsw.science.time.sleep", side_effect=_sleep_advance),
+            patch("fsw.science.warp.hold") as mock_hold,
+        ):
+            results = science.sweep_orbital_science(
+                ctx,
+                experiments=(science.GRAVIOLI,),
+                on_data=science.COLLECT,
+                min_science=1.0,
+                target_count=3,
+                max_orbits=1.2,
+                copies=1,
+            )
+
+        mock_hold.assert_not_called()
+        # Caught Farside Basin despite missing Canyons, and never re-warped to the same Canyons UT twice!
+        self.assertEqual(len(results), 1)
+        self.assertEqual(box_store[0], {"Farside Basin"})
+        # Strictly increasing warp targets (zero stuck/repeated UT infinite loop).
+        for prev_ut, next_ut in zip(warp_targets, warp_targets[1:]):
+            self.assertGreater(next_ut, prev_ut + 25.0)
+
+        # 2. Backwards-compatible fallback to polling loop when predictive APIs are absent (legacy bare mock).
+        ctx_fb = _make_ctx()
+        fb_clock = {"ut": 1000.0}
+        type(ctx_fb.sc).ut = property(lambda _s: fb_clock["ut"])
+        ctx_fb.vessel.orbit.period = 2000.0
+        ctx_fb.vessel.orbit.body.name = "Mun"
+        ctx_fb.vessel.orbit.body.has_atmosphere = False
+        ctx_fb.vessel.orbit.body.biome_at = None  # No predictive API
+        ctx_fb.vessel.flight.return_value = SimpleNamespace(mean_altitude=50_000.0)
+        type(ctx_fb.vessel).biome = property(lambda _s: "Highlands" if fb_clock["ut"] >= 1050.0 else "Midlands")
+
+        exp_fb = MagicMock()
+        exp_fb.name = science.GRAVIOLI
+        exp_fb.title = "GRAVMAX"
+        exp_fb.inoperable = False
+        exp_fb.has_data = False
+        exp_fb.available = True
+        exp_fb.deployed = False
+        exp_fb.part = SimpleNamespace(name="sensorGravimeter", shielded=False, modules=[])
+        exp_fb.data = [SimpleNamespace(science_value=40.0, transmit_value=20.0)]
+        exp_fb.run.side_effect = lambda: setattr(exp_fb, "has_data", True)
+        type(exp_fb).science_subject = property(
+            lambda _s: SimpleNamespace(
+                id=f"gravityScan@Mun{ctx_fb.vessel.biome}",
+                title=f"Gravity Scan {ctx_fb.vessel.biome}",
+                science_cap=40.0,
+                science=40.0 if ctx_fb.vessel.biome == "Midlands" else 0.0,
+                is_complete=ctx_fb.vessel.biome == "Midlands",
+            )
+        )
+        sb_fb, _, _ = self._make_container_part(
+            "ScienceBox", "ESU #1", stored=0, on_collect=lambda _f: setattr(exp_fb, "has_data", False)
+        )
+        ctx_fb.vessel.parts.experiments = [exp_fb]
+        ctx_fb.vessel.parts.all = [sb_fb]
+        ctx_fb.vessel.parts.docking_ports = []
+
+        hold_calls: list[int] = []
+
+        def _fake_hold(_ctx, rails: int = 0, physics: int = 0) -> None:
+            hold_calls.append(rails)
+            fb_clock["ut"] += 30.0
+
+        with (
+            patch("fsw.science.time.sleep", return_value=None),
+            patch("fsw.science.warp.hold", side_effect=_fake_hold),
+        ):
+            res_fb = science.sweep_orbital_science(
+                ctx_fb,
+                experiments=(science.GRAVIOLI,),
+                on_data=science.COLLECT,
+                target_count=2,
+                max_orbits=1.0,
+                warp_factor=3,
+            )
+
+        self.assertEqual(len(res_fb), 1)
+        self.assertTrue(hold_calls and all(r == 3 for r in hold_calls))
+        ctx_fb.sc.warp_to.assert_not_called()
+
 
 class TestRendezvous(unittest.TestCase):
     @patch("fsw.rendezvous.time.sleep", return_value=None)

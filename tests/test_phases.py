@@ -267,9 +267,10 @@ class TestSpecs(unittest.TestCase):
             "mod = importlib.util.module_from_spec(spec)\n"
             "sys.modules['fsw_specs_isolated'] = mod\n"
             "spec.loader.exec_module(mod)\n"
-            "assert len(mod.CANONICAL_STAGES) == 21\n"
+            "assert len(mod.CANONICAL_STAGES) == 22\n"
             "assert 'cryoengine-vesuvius-1' in mod.fleet_part_literals()\n"
             "assert 'oops-mk3-lander' in mod.fleet_part_literals()\n"
+            "assert 'ntr-gc-25-2' in mod.fleet_part_literals()\n"
             "assert 'command-mk4-1' in mod.fleet_part_literals()\n"
             "assert 'engine-rocket-pack-2' in mod.fleet_part_literals()\n"
         )
@@ -3800,6 +3801,7 @@ class TestAphroditePromotedPhases(unittest.TestCase):
             _make_part("oops-mk3-lander"),
             _make_part("oops-alr-375"),
             _make_part("liquidEngine3.v2"),
+            _make_part("science.module"),
         ]
 
         # 1. Mated Kronos 2 S2 + Phoebe 4 stack: both stages detected, S2 is not solo.
@@ -3819,6 +3821,88 @@ class TestAphroditePromotedPhases(unittest.TestCase):
         self.assertFalse(phases.is_stage_attached(craft_p4_solo, specs.KRONOS_2_S2))
         self.assertTrue(phases.is_stage_attached(craft_p4_solo, specs.PHOEBE_4))
         self.assertTrue(phases.is_solo(craft_p4_solo, (specs.PHOEBE_4,), forbid=(specs.KRONOS_2_S2,)))
+
+    def test_odysseus1_canonical_spec_and_phoebe4_no_marker_collision(self) -> None:
+        import fsw
+
+        self.assertIn(specs.ODYSSEUS_1, specs.CANONICAL_STAGES)
+        self.assertIs(fsw.ODYSSEUS_1, specs.ODYSSEUS_1)
+        self.assertEqual(specs.ODYSSEUS_1.control_part, "nflv-drone-core-5-1")
+        self.assertEqual(specs.ODYSSEUS_1.engine_part, "ntr-gc-25-2")
+        self.assertEqual(
+            specs.ODYSSEUS_1.identity_parts(),
+            ("ntr-gc-25-2", "sspx-lab-5-1", "sspx-habitation-5-1"),
+        )
+        self.assertEqual(specs.ODYSSEUS_1.deploy_parent_parts, ("sspx-habitation-5-1", "Tube4"))
+        self.assertNotIn("radiator-universal-2", specs.ODYSSEUS_1.deploy_parent_parts)
+        self.assertNotIn("hydrogen-5-2", specs.ODYSSEUS_1.deploy_parent_parts)
+        self.assertNotIn("restock-adapter-skeletal-25-375-1", specs.ODYSSEUS_1.deploy_parent_parts)
+        self.assertAlmostEqual(specs.ODYSSEUS_1.wet_mass_t, 97.97, places=3)
+        self.assertAlmostEqual(specs.ODYSSEUS_1.dry_mass_t, 67.36, places=3)
+
+        self.assertIsNotNone(specs.ODYSSEUS_1.transfer)
+        assert specs.ODYSSEUS_1.transfer is not None
+        self.assertEqual(specs.ODYSSEUS_1.transfer.min_disposal_reserve_dv_ms, 0.0)
+
+        self.assertIsNotNone(specs.ODYSSEUS_1.docking)
+        assert specs.ODYSSEUS_1.docking is not None
+        self.assertEqual(specs.ODYSSEUS_1.docking.port_part, "sspx-docking-125-1")
+        self.assertTrue(specs.ODYSSEUS_1.docking.shielded)
+        self.assertTrue(specs.ODYSSEUS_1.docking.has_rcs)
+        self.assertFalse(specs.ODYSSEUS_1.docking.allow_crossfeed)
+
+        self.assertIsNotNone(specs.ODYSSEUS_1.science)
+        assert specs.ODYSSEUS_1.science is not None
+        self.assertEqual(len(specs.ODYSSEUS_1.science.experiments), 12)
+        self.assertEqual(len(specs.ODYSSEUS_1.science.bay_experiments), 7)
+        self.assertEqual(specs.ODYSSEUS_1.science.bay_parts, ("ServiceBay.250.v2",))
+        self.assertEqual(specs.ODYSSEUS_1.science.vacuum_experiments, ("magnetometer",))
+        self.assertEqual(specs.ODYSSEUS_1.science.science_boxes, 2)
+
+        # Zero marker collision between ODYSSEUS_1 and every other canonical stage.
+        od_markers = set(specs.ODYSSEUS_1.identity_parts())
+        for other in specs.CANONICAL_STAGES:
+            if other is specs.ODYSSEUS_1:
+                continue
+            self.assertEqual(
+                od_markers & set(other.identity_parts()),
+                set(),
+                msg=f"Marker collision between ODYSSEUS_1 and {other.name}",
+            )
+
+        od_parts = [
+            _make_part("ntr-gc-25-2"),
+            _make_part("sspx-lab-5-1"),
+            _make_part("sspx-habitation-5-1"),
+            _make_part("sspx-docking-125-1"),
+            _make_part("ServiceBay.250.v2"),
+            _make_part("Tube4"),
+        ]
+        p4_parts = [
+            _make_part("oops-mk3-lander"),
+            _make_part("oops-alr-375"),
+            _make_part("liquidEngine3.v2"),
+            _make_part("science.module"),
+        ]
+
+        # 1. Mated Odysseus 1 + Phoebe 4 stack: both detected, neither is solo when forbidding the other.
+        craft_mated, _, _ = _make_craft(parts=[*od_parts, *p4_parts])
+        self.assertTrue(phases.is_stage_attached(craft_mated, specs.ODYSSEUS_1))
+        self.assertTrue(phases.is_stage_attached(craft_mated, specs.PHOEBE_4))
+        self.assertFalse(phases.is_solo(craft_mated, (specs.ODYSSEUS_1,), forbid=(specs.PHOEBE_4,)))
+        self.assertFalse(phases.is_solo(craft_mated, (specs.PHOEBE_4,), forbid=(specs.ODYSSEUS_1,)))
+
+        # 2. Solo Odysseus 1: Phoebe 4 absent, Odysseus 1 present and solo.
+        craft_od_solo, _, _ = _make_craft(parts=od_parts)
+        self.assertTrue(phases.is_stage_attached(craft_od_solo, specs.ODYSSEUS_1))
+        self.assertFalse(phases.is_stage_attached(craft_od_solo, specs.PHOEBE_4))
+        self.assertTrue(phases.is_solo(craft_od_solo, (specs.ODYSSEUS_1,), forbid=(specs.PHOEBE_4,)))
+
+        # 3. Solo Phoebe 4: Odysseus 1 absent, Phoebe 4 present and solo.
+        craft_p4_solo, _, _ = _make_craft(parts=p4_parts)
+        self.assertFalse(phases.is_stage_attached(craft_p4_solo, specs.ODYSSEUS_1))
+        self.assertTrue(phases.is_stage_attached(craft_p4_solo, specs.PHOEBE_4))
+        self.assertTrue(phases.is_solo(craft_p4_solo, (specs.PHOEBE_4,), forbid=(specs.ODYSSEUS_1,)))
 
 
 if __name__ == "__main__":
