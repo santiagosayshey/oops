@@ -276,6 +276,83 @@ class _FlapHandle:
     max_angle_deg: float = _DEFAULT_CS_MAX_DEG
     min_angle_deg: float = -_DEFAULT_CS_MAX_DEG
     leeward_sign: float = 1.0
+    unidirectional: bool = False
+    zp_z: float = 1.0
+    z_mid: float | None = None
+    explicit_mirror: bool | None = None
+
+
+def _parse_bool_flag(val) -> bool | None:
+    if isinstance(val, bool):
+        return val
+    s = str(val or "").strip().lower()
+    if s in ("true", "1", "yes"):
+        return True
+    if s in ("false", "0", "no"):
+        return False
+    return None
+
+
+def _read_mirror_deploy(cs, part) -> bool | None:
+    for obj in (cs, part):
+        if obj is None:
+            continue
+        for attr in ("mirror_deploy", "mirrorDeploy"):
+            if (b := _parse_bool_flag(getattr(obj, attr, None))) is not None:
+                return b
+    for attr in ("sym_method", "symmetry_method", "symmetry_mode"):
+        raw = getattr(part, attr, None) if part is not None else None
+        s = str(getattr(raw, "name", raw) or "").strip().lower()
+        if "mirror" in s:
+            return True
+        if "radial" in s:
+            return False
+    for mod in getattr(part, "modules", ()) or ():
+        mname = str(getattr(mod, "name", "") or "")
+        if "controlsurface" not in mname.lower() and "aerosurface" not in mname.lower() and "flap" not in mname.lower():
+            continue
+        for attr in ("mirror_deploy", "mirrorDeploy"):
+            if (b := _parse_bool_flag(getattr(mod, attr, None))) is not None:
+                return b
+        for fld in getattr(mod, "field_list", ()) or ():
+            fn = str(getattr(fld, "name", "") or "").lower().replace("_", "")
+            fg = str(getattr(fld, "gui_name", "") or "").lower().replace("_", "").replace(" ", "")
+            if fn == "mirrordeploy" or fg == "mirrordeploy":
+                if isinstance(getattr(fld, "bool_value", None), bool):
+                    return bool(fld.bool_value)
+                if (b := _parse_bool_flag(getattr(fld, "value", None))) is not None:
+                    return b
+        fmap = getattr(mod, "fields", None)
+        if isinstance(fmap, dict):
+            for k, v in fmap.items():
+                if str(k).lower().replace("_", "").replace(" ", "") == "mirrordeploy":
+                    if (b := _parse_bool_flag(v)) is not None:
+                        return b
+        cfg = str(getattr(mod, "config", "") or "")
+        for line in cfg.splitlines():
+            if "=" in line:
+                k, v = line.split("=", 1)
+                if k.strip().lower().replace("_", "") == "mirrordeploy":
+                    if (b := _parse_bool_flag(v)) is not None:
+                        return b
+    return None
+
+
+def _part_bbox_z_mid(part, vessel_ref) -> float | None:
+    bbox_fn = getattr(part, "bounding_box", None)
+    if not callable(bbox_fn):
+        return None
+    try:
+        bbox = bbox_fn(vessel_ref)
+        min_pt = getattr(bbox, "min", None) or (bbox[0] if isinstance(bbox, (list, tuple)) and len(bbox) >= 2 else None)
+        max_pt = getattr(bbox, "max", None) or (bbox[1] if isinstance(bbox, (list, tuple)) and len(bbox) >= 2 else None)
+        if min_pt is not None and max_pt is not None and len(min_pt) >= 3 and len(max_pt) >= 3:
+            z0, z1 = _num(min_pt[2]), _num(max_pt[2])
+            if z0 is not None and z1 is not None:
+                return 0.5 * (z0 + z1)
+    except Exception:
+        pass
+    return None
 
 
 def _resolve_flap_handle(cs, part, vessel_ref) -> _FlapHandle:
@@ -284,8 +361,10 @@ def _resolve_flap_handle(cs, part, vessel_ref) -> _FlapHandle:
     raw_min = _num(getattr(cs, "min_deploy_angle", None))
     min_deg = raw_min if raw_min is not None else -max_deg
     if min_deg >= -0.5:
-        return _FlapHandle(cs=cs, max_angle_deg=max_deg, min_angle_deg=min_deg, leeward_sign=1.0)
+        return _FlapHandle(cs=cs, max_angle_deg=max_deg, min_angle_deg=min_deg, leeward_sign=1.0, unidirectional=True)
     inv_sign = -1.0 if bool(getattr(cs, "inverted", False)) else 1.0
+    explicit_mirror = _read_mirror_deploy(cs, part)
+    mirror_sign = -1.0 if explicit_mirror is True else 1.0
     zp_z = 1.0
     rot_fn = getattr(part, "rotation", None)
     if callable(rot_fn):
@@ -297,14 +376,22 @@ def _resolve_flap_handle(cs, part, vessel_ref) -> _FlapHandle:
                 if abs(cand_z) > 0.15:
                     zp_z = cand_z
                 else:
-                    # Fallback if blade normal is local Y_p instead of Z_p.
                     yp_z = 2.0 * (qy * qz + qw * qx)
                     if abs(yp_z) > 0.15:
                         zp_z = yp_z
         except Exception:
             pass
-    sign = 1.0 if (inv_sign * zp_z) >= 0.0 else -1.0
-    return _FlapHandle(cs=cs, max_angle_deg=max_deg, min_angle_deg=min_deg, leeward_sign=sign)
+    sign = 1.0 if (inv_sign * mirror_sign * zp_z) >= 0.0 else -1.0
+    return _FlapHandle(
+        cs=cs,
+        max_angle_deg=max_deg,
+        min_angle_deg=min_deg,
+        leeward_sign=sign,
+        unidirectional=False,
+        zp_z=zp_z,
+        z_mid=_part_bbox_z_mid(part, vessel_ref),
+        explicit_mirror=explicit_mirror,
+    )
 
 
 @dataclass
@@ -368,6 +455,20 @@ def scan_phoenix_hardware(vessel) -> PhoenixHardware:
             slot_a = 0 if is_fwd else 2
             is_left = (px < 0.0) if abs(px) > 0.05 else (True if ("-l" in low or low.endswith("_l")) else (False if ("-r" in low or low.endswith("_r")) else len(hw.flank_flaps[slot_a]) <= len(hw.flank_flaps[slot_a + 1])))
             hw.flank_flaps[slot_a + (0 if is_left else 1)].append(handle)
+        # Fallback Unity Scale(1,1,-1) + RotY(180) detection when ModuleControlSurface hides mirrorDeploy:
+        # if Port and Starboard have opposite zp_z (RotY 180) yet asymmetric bbox Z-centroids sit on the SAME Z_v side,
+        # the mirrored twin's mesh scale is reflected in Z -> flip its leeward_sign to cancel double-inversion.
+        for slot_a in (0, 2):
+            if len(hw.flank_flaps[slot_a]) == 1 and len(hw.flank_flaps[slot_a + 1]) == 1:
+                hl, hr = hw.flank_flaps[slot_a][0], hw.flank_flaps[slot_a + 1][0]
+                if not hl.unidirectional and not hr.unidirectional and hl.zp_z * hr.zp_z < -0.5:
+                    if hl.z_mid is not None and hr.z_mid is not None and abs(hl.z_mid) > 0.04 and abs(hr.z_mid) > 0.04 and hl.z_mid * hr.z_mid > 0.0:
+                        if hr.explicit_mirror is None and hr.zp_z < 0.0:
+                            inv_r = -1.0 if bool(getattr(hr.cs, "inverted", False)) else 1.0
+                            hw.flank_flaps[slot_a + 1][0] = _FlapHandle(cs=hr.cs, max_angle_deg=hr.max_angle_deg, min_angle_deg=hr.min_angle_deg, leeward_sign=(1.0 if (-inv_r * hr.zp_z) >= 0.0 else -1.0), unidirectional=False, zp_z=hr.zp_z, z_mid=hr.z_mid, explicit_mirror=True)
+                        elif hl.explicit_mirror is None and hl.zp_z < 0.0:
+                            inv_l = -1.0 if bool(getattr(hl.cs, "inverted", False)) else 1.0
+                            hw.flank_flaps[slot_a][0] = _FlapHandle(cs=hl.cs, max_angle_deg=hl.max_angle_deg, min_angle_deg=hl.min_angle_deg, leeward_sign=(1.0 if (-inv_l * hl.zp_z) >= 0.0 else -1.0), unidirectional=False, zp_z=hl.zp_z, z_mid=hl.z_mid, explicit_mirror=True)
 
     hw.anchor_part = getattr(hw.engines[0], "part", None) if hw.engines else (all_parts[-1] if all_parts else None)
     for cand in (getattr(parts_obj, "root", None), getattr(hw.airbrakes[0], "part", None) if hw.airbrakes else None, getattr(non_ab[0][0].cs, "part", None) if non_ab else None, hw.anchor_part):
@@ -392,7 +493,7 @@ def _drive_starship_flaps(hw: PhoenixHardware, fractions: tuple[float, float, fl
         f_clamped = max(0.0, min(1.0, float(frac)))
         for handle in slot_handles:
             cs = handle.cs
-            raw_deg = handle.leeward_sign * f_clamped * handle.max_angle_deg
+            raw_deg = ((1.0 - f_clamped) * handle.max_angle_deg) if handle.unidirectional else (handle.leeward_sign * f_clamped * handle.max_angle_deg)
             ang = round(max(handle.min_angle_deg, min(handle.max_angle_deg, raw_deg)), 2)
             prev = hw.flap_state.get(id(cs))
             if prev is not None and prev[0] is True and abs(prev[1] - ang) < 0.25:

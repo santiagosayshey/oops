@@ -207,14 +207,31 @@ class TestPhoenixHardwareAndPureControlLaws(unittest.TestCase):
         self.assertEqual(phoenix.compute_starship_flap_angles(0.0, 0.5), (15.0, 45.0, 15.0, 45.0))
         self.assertEqual(phoenix.compute_starship_flap_angles(1.5, 0.0), (0.0, 0.0, 65.0, 65.0))
 
-        # Blocker 3: Stock Big-S (max_deploy_angle=25, Radial 2x symmetry q_stbd=(0,1,0,0) flipping Z_p -> -Z_v)
-        # AND custom oops-pf-* (max_deploy_angle=65, Mirror 2x symmetry with cs.inverted=True on starboard).
+        # Blocker 3: Explicit tests for BOTH VAB Radial (RotY(180) + mirrorDeploy=False)
+        # AND VAB Mirror ('R' key: RotY(180) + mirrorDeploy=True, inverted=False) + unidirectional ModuleAeroSurface!
         def _mk_cs(
-            name: str, x: float, y: float, *, max_ang: float | None, q=(0.0, 0.0, 0.0, 1.0), inverted: bool = False
+            name: str,
+            x: float,
+            y: float,
+            *,
+            max_ang: float | None,
+            min_ang: float | None = None,
+            q=(0.0, 0.0, 0.0, 1.0),
+            inverted: bool = False,
+            mirror_deploy: bool | None = None,
         ) -> SimpleNamespace:
+            mods = []
+            if mirror_deploy is not None:
+                mods.append(
+                    SimpleNamespace(
+                        name="ModuleControlSurface",
+                        field_list=[SimpleNamespace(name="mirrorDeploy", value=str(mirror_deploy), bool_value=mirror_deploy)],
+                    )
+                )
             ns = SimpleNamespace(
                 part=SimpleNamespace(
                     name=name,
+                    modules=mods,
                     position=lambda _rf=None, px=x, py=y: (px, py, 0.0),
                     rotation=lambda _rf=None, qt=q: qt,
                 ),
@@ -228,16 +245,17 @@ class TestPhoenixHardwareAndPureControlLaws(unittest.TestCase):
             )
             if max_ang is not None:
                 ns.max_deploy_angle = max_ang
-                ns.min_deploy_angle = -max_ang
+                ns.min_deploy_angle = (-max_ang) if min_ang is None else min_ang
             return ns
 
-        # Forward pair: stock Big-S Elevon 1 (max=25 deg) placed in Radial 2x symmetry (starboard rotated 180 deg about +Y).
-        fwd_l = _mk_cs("wingShuttleElevon1", -1.9, +10.5, max_ang=25.0, q=(0.0, 0.0, 0.0, 1.0))
-        fwd_r = _mk_cs("wingShuttleElevon1", +1.9, +10.5, max_ang=25.0, q=(0.0, 1.0, 0.0, 0.0))
-        # Aft pair: custom oops-pf-375 (max=65 deg) placed in Mirror symmetry where starboard has inverted=True.
-        aft_l = _mk_cs("oops-pf-375-aft", -1.9, -12.0, max_ang=65.0, q=(0.0, 0.0, 0.0, 1.0), inverted=False)
-        aft_r = _mk_cs("oops-pf-375-aft", +1.9, -12.0, max_ang=65.0, q=(0.0, 0.0, 0.0, 1.0), inverted=True)
-        ab = _mk_cs("airbrake1", 0.0, +8.0, max_ang=70.0)
+        # Forward pair: VAB Radial 2x symmetry (RotY(180) q=(0,1,0,0) on Starboard + mirrorDeploy=False) -> flips sign (-11.25)!
+        fwd_l = _mk_cs("wingShuttleElevon1", -1.9, +10.5, max_ang=25.0, q=(0.0, 0.0, 0.0, 1.0), mirror_deploy=False)
+        fwd_r = _mk_cs("wingShuttleElevon1", +1.9, +10.5, max_ang=25.0, q=(0.0, 1.0, 0.0, 0.0), mirror_deploy=False)
+        # Aft pair: VAB Mirror ('R' key: RotY(180) q=(0,1,0,0) + Scale(1,1,-1) / mirrorDeploy=True, inverted=False)
+        # -> BOTH Port and Starboard get +29.25 deg (no double-inversion)!
+        aft_l = _mk_cs("oops-pf-375-aft", -1.9, -12.0, max_ang=65.0, q=(0.0, 0.0, 0.0, 1.0), mirror_deploy=False)
+        aft_r = _mk_cs("oops-pf-375-aft", +1.9, -12.0, max_ang=65.0, q=(0.0, 1.0, 0.0, 0.0), mirror_deploy=True)
+        ab = _mk_cs("airbrake1", 0.0, +8.0, max_ang=70.0, min_ang=0.0)
 
         vessel = SimpleNamespace(
             reference_frame="vref",
@@ -253,21 +271,27 @@ class TestPhoenixHardwareAndPureControlLaws(unittest.TestCase):
 
         # Verify world-space tip displacement under neutral V (0.45) folds BOTH port & starboard leeward (-Z_v)!
         self.assertEqual(phoenix._drive_starship_flaps(hw, (0.45, 0.45, 0.45, 0.45)), 4)
-        self.assertAlmostEqual(fwd_l.deploy_angle, +11.25)  # +0.45 * 25
-        self.assertAlmostEqual(fwd_r.deploy_angle, -11.25)  # Radial 180-deg +Y flip -> -11.25 folds leeward (-Z_v)!
-        self.assertAlmostEqual(aft_l.deploy_angle, +29.25)  # +0.45 * 65
-        self.assertAlmostEqual(aft_r.deploy_angle, -29.25)  # Mirror inverted=True -> -29.25 folds leeward (-Z_v)!
-        for cs, q in ((fwd_l, (0, 0, 0, 1)), (fwd_r, (0, 1, 0, 0)), (aft_l, (0, 0, 0, 1)), (aft_r, (0, 0, 0, 1))):
+        self.assertAlmostEqual(fwd_l.deploy_angle, +11.25)  # Radial Port: +0.45 * 25
+        self.assertAlmostEqual(fwd_r.deploy_angle, -11.25)  # Radial Stbd (RotY 180, mirrorDeploy=False): -11.25
+        self.assertAlmostEqual(aft_l.deploy_angle, +29.25)  # VAB Mirror Port: +0.45 * 65
+        self.assertAlmostEqual(aft_r.deploy_angle, +29.25)  # VAB Mirror Stbd (RotY 180 + mirrorDeploy=True): +29.25!
+        for cs, q, mir in (
+            (fwd_l, (0, 0, 0, 1), False),
+            (fwd_r, (0, 1, 0, 0), False),
+            (aft_l, (0, 0, 0, 1), False),
+            (aft_r, (0, 1, 0, 0), True),
+        ):
             zp_z = 1.0 - 2.0 * (q[0] * q[0] + q[1] * q[1])
             inv = -1.0 if cs.inverted else 1.0
-            # Physical vessel-frame Z displacement of -Y_part blade tip = (-inv * zp_z) * deploy_angle < 0 (leeward -Z_v).
-            tip_dz_vessel = (-inv * zp_z) * cs.deploy_angle
+            mir_scale_z = -1.0 if mir else 1.0
+            # Physical vessel-frame Z displacement including Scale(1,1,-1) when mirrorDeploy=True -> strictly < 0 (-Z_v leeward)!
+            tip_dz_vessel = (-inv * mir_scale_z * zp_z) * cs.deploy_angle
             self.assertLess(tip_dz_vessel, -5.0, msg=f"{cs.part.name} folded windward (+Z) instead of leeward (-Z)!")
 
-        # Drive flip fractions (0, 0, 1, 1) -> fwd=0 deg, aft=+-65 deg; idempotent re-call does 0 writes.
+        # Drive flip fractions (0, 0, 1, 1) -> fwd=0 deg, aft=+65 deg on both VAB-Mirrored aft flaps; re-call = 0 writes.
         self.assertEqual(phoenix._drive_starship_flaps(hw, (0.0, 0.0, 1.0, 1.0)), 4)
         self.assertEqual((fwd_l.deploy_angle, fwd_r.deploy_angle), (0.0, 0.0))
-        self.assertEqual((aft_l.deploy_angle, aft_r.deploy_angle), (65.0, -65.0))
+        self.assertEqual((aft_l.deploy_angle, aft_r.deploy_angle), (65.0, 65.0))
         self.assertEqual(phoenix._drive_starship_flaps(hw, (0.0, 0.0, 1.0, 1.0)), 0)
 
         # Retract/neutralize -> deployed=False, deploy_angle=0, authority_limiter=0; restore brings back VAB state.
@@ -280,6 +304,33 @@ class TestPhoenixHardwareAndPureControlLaws(unittest.TestCase):
         for cs in (fwd_l, fwd_r, aft_l, aft_r):
             self.assertEqual(cs.authority_limiter, 100.0)
             self.assertTrue(cs.pitch_enabled and cs.roll_enabled and cs.yaw_enabled)
+
+        # Unidirectional ModuleAeroSurface (min_deploy_angle=0 >= -0.5, max_deploy_angle=85):
+        # 0 deg = tucked leeward (f=1.0), 85 deg = flat broadside windward (f=0.0), 46.75 deg = neutral V (f=0.45).
+        aero_fl = _mk_cs("oops-af-500-fwd-l", -2.5, +12.0, max_ang=85.0, min_ang=0.0)
+        aero_fr = _mk_cs("oops-af-500-fwd-r", +2.5, +12.0, max_ang=85.0, min_ang=0.0)
+        aero_al = _mk_cs("oops-af-500-aft-l", -2.5, -12.0, max_ang=85.0, min_ang=0.0)
+        aero_ar = _mk_cs("oops-af-500-aft-r", +2.5, -12.0, max_ang=85.0, min_ang=0.0)
+        v_aero = SimpleNamespace(
+            reference_frame="vref",
+            parts=SimpleNamespace(
+                all=[aero_fl.part, aero_fr.part, aero_al.part, aero_ar.part],
+                engines=[],
+                control_surfaces=[aero_fl, aero_fr, aero_al, aero_ar],
+                launch_clamps=[],
+            ),
+        )
+        hw_aero = phoenix.scan_phoenix_hardware(v_aero)
+        phoenix._drive_starship_flaps(hw_aero, (0.45, 0.45, 0.45, 0.45))
+        self.assertEqual(
+            (aero_fl.deploy_angle, aero_fr.deploy_angle, aero_al.deploy_angle, aero_ar.deploy_angle),
+            (46.75, 46.75, 46.75, 46.75),
+        )
+        phoenix._drive_starship_flaps(hw_aero, (0.0, 0.0, 1.0, 1.0))  # Flip: fwd flat broadside 85 deg, aft tucked 0 deg!
+        self.assertEqual(
+            (aero_fl.deploy_angle, aero_fr.deploy_angle, aero_al.deploy_angle, aero_ar.deploy_angle),
+            (85.0, 85.0, 0.0, 0.0),
+        )
 
     def test_belly_glide_guidance_aoa_bank_airbrakes_and_3d_direction(self) -> None:
         # Equator at 0E (+X=Up, +Y=North, +Z=East), descending Eastward (v_up=-250, v_east=+450).
