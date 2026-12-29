@@ -1,13 +1,12 @@
 # OOPS Session Handoff
 
 ## Recent Sessions
-- **Artemis 4 Mun Tour:** Flew 12/12 Mun biomes, orbital science & SCANsat (`missions/artemis_4/report.md`); shipped predictive `warp_to` biome sweeps and `ODYSSEUS_1`.
+- **Artemis 4 Mun Tour:** Completed 12/12 Mun biomes, SCANsat & `Helios 2` crew/science return (`missions/artemis_4/report.md`); shipped predictive `warp_to` sweeps.
 - **Artemis 4 Phoebe:** Berthed `Phoebe 4` on `Odysseus 1` (`missions/artemis_4_phoebe/report.md`); fixed `ALR-37` markers, maneuver node race, and removed drill check.
 - **Science & Payload Overhaul:** Added `ScienceCapable` + `phases.do_science()` (`copies=2`, pod/docked guards), boom stow fix, `status.py --containers/--telemetry`, `PHOEBE_4`.
 - **Odysseus 1 & Scatterer Fix:** Berthed `Odysseus 1` at Olympus on `Titan 2` with S2 recovery (`missions/artemis_4_odysseus/report.md`); silenced Scatterer godray spam.
 
 ## Up Next
-- Fly `Helios 2` down from Olympus with Jeb, Val, Bill, Bob, and Copy #1 of the Artemis 4 Mun science, and load Copy #2 into the Olympus lab.
 - Fix Artemis 4 science seams: `ODYSSEUS_1` `infraredTelescope` spec, `copies=2` sensor reset, and lab `Clean Experiments` (`missions/artemis_4/report.md`).
 - Add single-copy subject diff to `status.py --containers` and SystemHeat Loop-ID audit to `inspect_craft.py` (plus set `VAB/Phoebe 4.craft` reactor & radiators to Loop 2).
 - Store verified KSP rails-warp altitude limits and space-high/low boundaries per body in `fsw/bodies.py`, plus `--body`/`--experiment` lookups in `tools/status.py`.
