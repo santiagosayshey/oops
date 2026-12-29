@@ -8,6 +8,8 @@ import math
 import time
 from typing import Callable
 
+from krpc.services.krpc import ObjectDestroyedException
+
 from .bodies import BODIES
 from .connection import FlightContext, has_dv_provider, stage_dv_ms
 from .log import get_logger, play_jingle
@@ -93,10 +95,21 @@ def _time_ref(ctx: FlightContext, name: str):
     return getattr(ctx.mj.TimeReference, name)
 
 
+def _read_node_float(node, attr: str, default: float) -> float:
+    """Read a numeric node attribute, returning `default` if MechJeb already deleted the node."""
+    try:
+        return float(getattr(node, attr))
+    except ObjectDestroyedException:
+        return default
+
+
 def clear_nodes(ctx: FlightContext) -> None:
     """Remove all maneuver nodes on the active vessel."""
     for node in list(ctx.vessel.control.nodes):
-        node.remove()
+        try:
+            node.remove()
+        except ObjectDestroyedException:
+            pass
 
 
 def set_smart_ass(ctx: FlightContext, mode: str) -> None:
@@ -350,7 +363,7 @@ def execute_next_node(
             now = time.monotonic()
             v = ctx.vessel
             active_nodes = v.control.nodes
-            rem = active_nodes[0].remaining_delta_v if active_nodes else 0.0
+            rem = _read_node_float(active_nodes[0], "remaining_delta_v", 0.0) if active_nodes else 0.0
             burning = v.thrust > 0.1
 
             if not burn_started and (burning or (node_dv > 0.5 and rem < node_dv - 0.5)):
@@ -366,7 +379,7 @@ def execute_next_node(
                 burn_started
                 and not burning
                 and rem > 3.0
-                and (not active_nodes or active_nodes[0].time_to <= 0.0)
+                and (not active_nodes or _read_node_float(active_nodes[0], "time_to", 1.0) <= 0.0)
             )
             dry_since = (now if dry_since is None else dry_since) if dry_now else None
             stalled_since = (now if stalled_since is None else stalled_since) if stalled_now else None
@@ -408,7 +421,7 @@ def execute_next_node(
 
     rem_nodes = ctx.vessel.control.nodes
     if rem_nodes:
-        remaining_dv = float(rem_nodes[0].remaining_delta_v)
+        remaining_dv = _read_node_float(rem_nodes[0], "remaining_delta_v", 0.0)
         if remaining_dv > max(5.0, 0.05 * node_dv):
             warp.stop(ctx)
             try:

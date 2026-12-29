@@ -294,163 +294,6 @@ def _parse_parachute(
     }
 
 
-# Verified .cfg + .mu ground-truth surface-drill reach geometry (Unity LH part-local coords, +Y up).
-# KSP ModuleResourceHarvester casts a ray from ImpactTransform along its +Z (forward) axis for ImpactRange m.
-_DRILL_REACH_GEOMETRY: dict[str, dict[str, object]] = {
-    # RadialDrill.cfg (ImpactRange=5.42) + ReStock/Assets/Resource/restock-drill-radial-2.mu:
-    # ImpactTransform=(-1.2000, -0.4000, 0.0), +Z=(0, -1, 0) -> raycast tip y=-5.8200 m (roller pivots -5.627 m).
-    "radialdrill": {
-        "impact_pos": (-1.2000, -0.4000, 0.0),
-        "impact_dir": (0.0, -1.0, 0.0),
-        "impact_range": 5.42,
-    },
-    # MiniDrill.cfg (ImpactRange=1.08) + ReStock/Assets/Resource/restock-drill-radial-1.mu:
-    # ImpactTransform=(-0.2769, -0.6872, 0.0), +Z=(0, -1, 0) -> raycast tip y=-1.7672 m.
-    "minidrill": {
-        "impact_pos": (-0.2769, -0.6872, 0.0),
-        "impact_dir": (0.0, -1.0, 0.0),
-        "impact_range": 1.08,
-    },
-}
-
-# Verified .mu deployed landing-leg footpad-bottom coordinates (part-local, rescaleFactor applied).
-# OOPS ALR clips start deployed at u=0.0 (revClampPercent=True -> u = 1 - deployPercent/100).
-# Stock/ReStock/NearFuture clips finish deployed at u=1.0.
-_LANDING_LEG_GEOMETRY: dict[str, dict[str, object]] = {
-    "oops-alr-0625": {
-        "foot_local": (0.0, -0.4397, 0.0),
-        "rev_clamp": True,
-        "deploy_curve": (
-            (0.0, -0.4397), (0.1, -0.4106), (0.2, -0.3702),
-            (0.3, -0.3190), (0.4, -0.2163), (0.5, -0.0337), (0.8, 0.0030), (1.0, 0.0030),
-        ),
-    },
-    "oops-alr-125": {
-        "foot_local": (0.0, -0.9918, 0.0),
-        "rev_clamp": True,
-        "deploy_curve": (
-            (0.0, -0.9918), (0.1, -1.1064), (0.2, -1.1909),
-            (0.3, -1.2385), (0.4, -1.2124), (0.5, -0.8568), (0.8, -0.0380), (1.0, -0.0380),
-        ),
-    },
-    "oops-alr-1875": {
-        "foot_local": (0.0, -1.3258, 0.0),
-        "rev_clamp": True,
-        "deploy_curve": (
-            (0.0, -1.3258), (0.4, -1.3258), (0.5, -1.1954), (0.8, -0.0180), (1.0, -0.0180),
-        ),
-    },
-    "oops-alr-250": {
-        "foot_local": (0.0, -3.1732, 0.0),
-        "rev_clamp": True,
-        "deploy_curve": (
-            (0.0, -3.1732), (0.4, -3.1732), (0.5, -2.9053), (0.8, -1.0806), (1.0, -1.0000),
-        ),
-    },
-    "oops-alr-375": {
-        "foot_local": (0.0, -3.6219, 0.0),
-        "rev_clamp": True,
-        "deploy_curve": (
-            (0.0, -3.6219), (0.1, -3.4781), (0.2, -3.0149),
-            (0.3, -2.2275), (0.4, -1.7250), (1.0, -1.7250),
-        ),
-    },
-    "oops-alr-500": {
-        "foot_local": (0.0, -6.0771, 0.0),
-        "rev_clamp": True,
-        "deploy_curve": (
-            (0.0, -6.0771), (0.5, -6.0776), (0.8, -2.4650), (1.0, -2.4650),
-        ),
-    },
-    "minilandingleg": {"foot_local": (-0.5789, -0.9034, 0.0000)},
-    "landingleg1": {"foot_local": (0.0000, -1.9594, 0.4080)},
-    "landingleg1-2": {"foot_local": (0.1197, -2.2217, 0.2314)},
-    "restock-leg-1-rigid": {"foot_local": (-0.5262, -0.9039, 0.0000)},
-    "restock-leg-2-rigid": {"foot_local": (0.0000, -1.6840, 0.9525)},
-    "restock-leg-3-rigid": {"foot_local": (0.1572, -1.6994, 1.4263)},
-    "landingleg-pod-1": {"foot_local": (-0.7186, -0.9024, -0.1020)},
-    "nfex-landing-leg-nano-1": {"foot_local": (0.2756, -0.3827, 0.0010)},
-}
-
-_DRILL_MIN_SLOPE_MARGIN_M = 0.25
-
-
-def _quat_rotate_vec(
-    q: tuple[float, float, float, float],
-    v: tuple[float, float, float],
-) -> tuple[float, float, float]:
-    """Rotate a 3D vector by a Unity (x, y, z, w) quaternion."""
-    qx, qy, qz, qw = q
-    n = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
-    if n < 1e-12:
-        return v
-    qx, qy, qz, qw = qx / n, qy / n, qz / n, qw / n
-    vx, vy, vz = v
-    tx = 2.0 * (qy * vz - qz * vy)
-    ty = 2.0 * (qz * vx - qx * vz)
-    tz = 2.0 * (qx * vy - qy * vx)
-    return (
-        vx + qw * tx + (qy * tz - qz * ty),
-        vy + qw * ty + (qz * tx - qx * tz),
-        vz + qw * tz + (qx * ty - qy * tx),
-    )
-
-
-def _eval_deploy_curve(curve: tuple[tuple[float, float], ...], u: float) -> float:
-    """Linearly interpolate a verified (u, min_y) animation profile."""
-    if u <= curve[0][0]:
-        return curve[0][1]
-    if u >= curve[-1][0]:
-        return curve[-1][1]
-    for i in range(len(curve) - 1):
-        u0, y0 = curve[i]
-        u1, y1 = curve[i + 1]
-        if u0 <= u <= u1:
-            span = u1 - u0
-            frac = (u - u0) / span if span > 1e-9 else 0.0
-            return y0 + frac * (y1 - y0)
-    return curve[-1][1]
-
-
-def _leg_foot_world_y(part: dict, *, force_full_deploy: bool = False) -> float | None:
-    """Return deployed footpad-bottom Y in vessel coordinates for a known landing leg."""
-    spec = _LANDING_LEG_GEOMETRY.get(part["key"])
-    if spec is None:
-        return None
-    curve = spec.get("deploy_curve")
-    if isinstance(curve, tuple):
-        if force_full_deploy:
-            u = 0.0
-        else:
-            pct = max(0.0, min(100.0, float(part.get("deploy_percent", 100.0))))
-            u = (1.0 - pct / 100.0) if spec.get("rev_clamp") else (pct / 100.0)
-        foot_local = (0.0, _eval_deploy_curve(curve, u), 0.0)
-    else:
-        foot_local = spec["foot_local"]  # type: ignore[assignment]
-    rot = part.get("rot", (0.0, 0.0, 0.0, 1.0))
-    return float(part["y"]) + _quat_rotate_vec(rot, foot_local)[1]
-
-
-def _drill_reach_world(part: dict) -> tuple[float, float, float] | None:
-    """Return (tip_world_y, down_cos, local_reach_m) for a known surface drill."""
-    spec = _DRILL_REACH_GEOMETRY.get(part["key"])
-    if spec is None:
-        return None
-    ip = spec["impact_pos"]  # type: ignore[assignment]
-    idir = spec["impact_dir"]  # type: ignore[assignment]
-    irange = float(spec["impact_range"])  # type: ignore[arg-type]
-    tip_local = (
-        ip[0] + idir[0] * irange,
-        ip[1] + idir[1] * irange,
-        ip[2] + idir[2] * irange,
-    )
-    rot = part.get("rot", (0.0, 0.0, 0.0, 1.0))
-    tip_world = _quat_rotate_vec(rot, tip_local)
-    dir_world = _quat_rotate_vec(rot, idir)
-    down_cos = -dir_world[1]
-    return float(part["y"]) + tip_world[1], down_cos, abs(tip_local[1])
-
-
 def _parse_abort_actions(actions_blk: str) -> set[str]:
     """Return action names inside an ACTIONS { ... } block whose actionGroup includes Abort."""
     bound: set[str] = set()
@@ -475,17 +318,6 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
         key = norm_name(base_name)
         pos = next((l.split("=", 1)[1].strip() for l in lines if l.strip().startswith("pos =")), "0,0,0")
         y = float(pos.split(",")[1]) if "," in pos else 0.0
-        rot_str = next((l.split("=", 1)[1].strip() for l in lines if l.strip().startswith("rot =")), "0,0,0,1")
-        rot_bits = [x.strip() for x in rot_str.split(",")]
-        if len(rot_bits) == 4:
-            rot = (
-                _safe_float(rot_bits[0], 0.0),
-                _safe_float(rot_bits[1], 0.0),
-                _safe_float(rot_bits[2], 0.0),
-                _safe_float(rot_bits[3], 1.0),
-            )
-        else:
-            rot = (0.0, 0.0, 0.0, 1.0)
         istg = int(next((l.split("=", 1)[1].strip() for l in lines if l.strip().startswith("istg =")), "-1"))
         thrust_str = next(
             (l.split("=", 1)[1].strip() for l in lines if l.strip().startswith("thrustPercentage =")), ""
@@ -524,7 +356,6 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
         chute_mod_name: str | None = None
         chute_mblk: str | None = None
         b9_role_subtype: str | None = None
-        deploy_percent = 100.0
         for mblk in _extract_subblocks(block, "MODULE"):
             m_name = re.search(r"^\s*name\s*=\s*(\S+)", mblk, re.M)
             mod_name = m_name.group(1).strip() if m_name else ""
@@ -550,10 +381,6 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
             elif mod_name == "ModuleParachute" and chute_mod_name is None:
                 chute_mod_name = mod_name
                 chute_mblk = mblk
-            elif mod_name == "ModuleAnimateGeneric":
-                m_dp = re.search(r"^\s*deployPercent\s*=\s*([0-9.eE+-]+)", mblk, re.M)
-                if m_dp:
-                    deploy_percent = max(0.0, min(100.0, _safe_float(m_dp.group(1), 100.0)))
             elif mod_name == "ModuleB9PartSwitch":
                 m_mid = re.search(r"^\s*moduleID\s*=\s*(\S+)", mblk, re.M)
                 if m_mid and m_mid.group(1).strip() == "parachuteRole":
@@ -586,8 +413,6 @@ def _parse_craft_parts(text: str, catalog: dict[str, dict]) -> list[dict]:
                 "base": base_name,
                 "key": key,
                 "y": y,
-                "rot": rot,
-                "deploy_percent": deploy_percent,
                 "istg": istg,
                 "thrust_pct": float(thrust_str) if thrust_str else 100.0,
                 "thrust_str": thrust_str,
@@ -1191,151 +1016,6 @@ def _audit_parachutes(
     return lines
 
 
-def _audit_drill_clearance(
-    parts: list[dict],
-    blockers: list[str],
-    warnings: list[str],
-) -> list[str]:
-    """Verify deployed surface-drill ground reach against same-stage landing legs using verified .mu geometry."""
-    drill_parts = [p for p in parts if p["key"] in _DRILL_REACH_GEOMETRY]
-    if not drill_parts:
-        return []
-
-    _, _, dropped_at = _compute_dropped_at(parts)
-    leg_parts = [p for p in parts if p["key"] in _LANDING_LEG_GEOMETRY]
-
-    # Group identical drill placements for clean summary rows & deduplicated warnings/blockers.
-    groups: dict[tuple[str, float, float, float, str, float | None, float | None], int] = defaultdict(int)
-    blocker_counts: dict[tuple[str, str], int] = defaultdict(int)
-    warning_counts: dict[tuple[str, str], int] = defaultdict(int)
-
-    for dp in sorted(drill_parts, key=lambda x: (-x["y"], x["base"], x["uid"])):
-        reach = _drill_reach_world(dp)
-        if reach is None:
-            continue
-        tip_y, down_cos, _ = reach
-        d_drop = dropped_at.get(dp["uid"], -1)
-
-        # Match only legs still attached with this drill on the surface (smallest dropped_at >= drill's dropped_at).
-        cand_legs = [lp for lp in leg_parts if dropped_at.get(lp["uid"], -1) >= d_drop]
-        matched_legs: list[dict] = []
-        if cand_legs:
-            min_leg_drop = min(dropped_at.get(lp["uid"], -1) for lp in cand_legs)
-            matched_legs = [lp for lp in cand_legs if dropped_at.get(lp["uid"], -1) == min_leg_drop]
-
-        ground_y: float | None = None
-        ground_full_y: float | None = None
-        leg_label = "no legs"
-        if matched_legs:
-            cfg_hits: list[tuple[float, dict]] = []
-            full_hits: list[float] = []
-            for lp in matched_legs:
-                fy = _leg_foot_world_y(lp, force_full_deploy=False)
-                ff = _leg_foot_world_y(lp, force_full_deploy=True)
-                if fy is not None:
-                    cfg_hits.append((fy, lp))
-                if ff is not None:
-                    full_hits.append(ff)
-            if cfg_hits:
-                ground_y, lowest_leg = min(cfg_hits, key=lambda t: t[0])
-                pct = float(lowest_leg.get("deploy_percent", 100.0))
-                spec_leg = _LANDING_LEG_GEOMETRY.get(lowest_leg["key"], {})
-                if isinstance(spec_leg.get("deploy_curve"), tuple) and pct < 99.5:
-                    leg_label = f"{lowest_leg['base']} {pct:.0f}%"
-                else:
-                    leg_label = lowest_leg["base"]
-            if full_hits:
-                ground_full_y = min(full_hits)
-
-        key_row = (
-            dp["base"],
-            round(float(dp["y"]), 2),
-            round(tip_y, 2),
-            round(down_cos, 3),
-            leg_label,
-            round(ground_y, 2) if ground_y is not None else None,
-            round(ground_full_y, 2) if ground_full_y is not None else None,
-        )
-        groups[key_row] += 1
-
-        if down_cos < 0.5:
-            tilt_deg = math.degrees(math.acos(max(-1.0, min(1.0, down_cos))))
-            blocker_counts[
-                (
-                    dp["base"],
-                    f"(y={dp['y']:.2f} m) is tilted {tilt_deg:.0f} deg off vertical — "
-                    "re-orient drill pointing straight down (-Y) for surface contact.",
-                )
-            ] += 1
-        elif ground_y is not None:
-            pen_m = ground_y - tip_y
-            if pen_m < 0.0:
-                short_m = -pen_m
-                blocker_counts[
-                    (
-                        dp["base"],
-                        f"(y={dp['y']:.2f} m, tip y={tip_y:.2f} m) stops {short_m:.2f} m ABOVE "
-                        f"deployed {leg_label} ground plane (y={ground_y:.2f} m) — "
-                        f"lower drill by >= {short_m + _DRILL_MIN_SLOPE_MARGIN_M:.2f} m in VAB.",
-                    )
-                ] += 1
-            elif pen_m < _DRILL_MIN_SLOPE_MARGIN_M:
-                warning_counts[
-                    (
-                        dp["base"],
-                        f"(y={dp['y']:.2f} m, tip y={tip_y:.2f} m) penetrates only +{pen_m:.2f} m past "
-                        f"{leg_label} ground plane (y={ground_y:.2f} m; < {_DRILL_MIN_SLOPE_MARGIN_M:.2f} m slope margin) — "
-                        "lower slightly for uneven terrain.",
-                    )
-                ] += 1
-
-    for (base, detail), cnt in blocker_counts.items():
-        prefix = f"{cnt}x " if cnt > 1 else ""
-        blockers.append(f"Drill {prefix}{base} {detail}")
-    for (base, detail), cnt in warning_counts.items():
-        prefix = f"{cnt}x " if cnt > 1 else ""
-        warnings.append(f"Drill {prefix}{base} {detail}")
-
-    part_labels = [f"{cnt}x {row[0]}" if cnt > 1 else row[0] for row, cnt in groups.items()]
-    part_w = max(10, max(len(lbl) for lbl in part_labels))
-    ground_labels = [
-        f"{row[5]:.2f} m ({row[4]})" if row[5] is not None else "N/A (no legs)"
-        for row in groups
-    ]
-    gnd_w = max(16, max(len(lbl) for lbl in ground_labels))
-
-    lines = [
-        f"  {'Part':<{part_w}s} | Mount Y | Tip Y   | {'Ground Y (Legs)':<{gnd_w}s} | Margin   | Status",
-        f"  {'-' * part_w}-+---------+---------+{'-' * (gnd_w + 2)}+----------+-------",
-    ]
-    for (row, cnt), plbl, glbl in zip(groups.items(), part_labels, ground_labels):
-        _, mount_y, tip_y, down_cos, _, ground_y, ground_full_y = row
-        if down_cos < 0.5:
-            margin_str = "   N/A  "
-            status_str = "BLOCKER (tilted)"
-        elif ground_y is None:
-            margin_str = "   N/A  "
-            status_str = "INFO (no legs)"
-        else:
-            pen_m = ground_y - tip_y
-            margin_str = f"{pen_m:+6.2f} m"
-            if pen_m < 0.0:
-                status_str = "BLOCKER (no ground contact)"
-            elif pen_m < _DRILL_MIN_SLOPE_MARGIN_M:
-                status_str = "WARN (marginal slope reach)"
-            else:
-                if ground_full_y is not None and abs(ground_full_y - ground_y) >= 0.05:
-                    full_pen = ground_full_y - tip_y
-                    status_str = f"OK (100% legs: {full_pen:+.2f} m)"
-                else:
-                    status_str = "OK"
-        lines.append(
-            f"  {plbl:<{part_w}s} | {mount_y:5.2f} m | {tip_y:5.2f} m | {glbl:<{gnd_w}s} | {margin_str:>8s} | {status_str}"
-        )
-
-    return lines
-
-
 def _fuel_label(resources: dict[str, float]) -> str:
     if "LqdMethane" in resources and "Oxidizer" in resources:
         return "LCH4/Ox"
@@ -1454,7 +1134,6 @@ class CraftSnapshot:
     crossfeed_ports: list[str]
     les_summary: str | None
     parachute_lines: list[str]
-    drill_lines: list[str]
     cryo_eclipse_warning: str | None
 
     def has_part(self, name: str) -> bool:
@@ -1723,7 +1402,6 @@ def analyze_craft(
     )
 
     parachute_lines = _audit_parachutes(parts, body_name, blockers, warnings)
-    drill_lines = _audit_drill_clearance(parts, blockers, warnings)
 
     fairing_parts = [p for p in parts if "fairing" in p["uid"].lower()]
     decoupler_parts = [p for p in parts if p["is_decoupler"] and "radial" not in p["uid"].lower()]
@@ -1787,7 +1465,6 @@ def analyze_craft(
         crossfeed_ports=crossfeed_ports,
         les_summary=les_summary,
         parachute_lines=parachute_lines,
-        drill_lines=drill_lines,
         cryo_eclipse_warning=cryo_eclipse_warning,
     )
 
@@ -1891,11 +1568,6 @@ def inspect_craft(path: Path, payload_t: float = 0.0, body: str = "Kerbin") -> i
     if snap.parachute_lines:
         print("\nParachute Audit:")
         for line in snap.parachute_lines:
-            print(line)
-
-    if snap.drill_lines:
-        print("\nDrill Ground-Clearance Audit:")
-        for line in snap.drill_lines:
             print(line)
 
     print(

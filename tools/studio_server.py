@@ -39,7 +39,7 @@ if str(ROOT) not in sys.path:
 
 from tools.aero_sim import build_aero_model, evaluate_aero, get_bodies_payload, sample_atmosphere
 from tools.blueprint import compute_metrics as compute_blueprint_metrics, render_html as render_blueprint_html
-from tools.inspect_craft import _audit_drill_clearance, _parse_craft_parts, _simulate_stages
+from tools.inspect_craft import _parse_craft_parts, _simulate_stages
 from tools.mu_parser import (
     PART_DATABASE,
     PartConfigIndex,
@@ -1321,29 +1321,6 @@ def parse_saved_craft(
                         }
                     )
             cum_dv += r["dv_vac"]
-
-        drill_blockers: list[str] = []
-        drill_warnings: list[str] = []
-        _audit_drill_clearance(ic_parts, drill_blockers, drill_warnings)
-        drill_uids = [p["uid"] for p in ic_parts if p["key"] in ("radialdrill", "minidrill")]
-        for msg in drill_blockers:
-            warnings.append(
-                {
-                    "severity": "critical",
-                    "code": "DRILL_GROUND_CONTACT",
-                    "message": msg,
-                    "part_uids": drill_uids,
-                }
-            )
-        for msg in drill_warnings:
-            warnings.append(
-                {
-                    "severity": "warning",
-                    "code": "DRILL_GROUND_CONTACT",
-                    "message": msg,
-                    "part_uids": drill_uids,
-                }
-            )
 
     # Automated SPH & general engineering checks
     if crooked_gear_uids:

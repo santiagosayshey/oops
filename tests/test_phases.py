@@ -3784,6 +3784,42 @@ class TestAphroditePromotedPhases(unittest.TestCase):
         issues_bay = phases.verify_contract(craft_nobay, abort_on_fail=False)
         self.assertTrue(any("mk4cargo-2" in i for i in issues_bay), issues_bay)
 
+    def test_kronos2_s2_and_phoebe4_shared_alr375_no_marker_collision(self) -> None:
+        self.assertEqual(specs.KRONOS_2_S2.identity_parts(), ("liquidEngine2-2.v2", "Size3SmallTank"))
+        self.assertEqual(specs.PHOEBE_4.identity_parts(), ("oops-mk3-lander",))
+        self.assertIn("oops-alr-375", specs.KRONOS_2_S2.all_part_names())
+        self.assertIn("oops-alr-375", specs.PHOEBE_4.all_part_names())
+
+        k2_parts = [
+            _make_part("restock-drone-core-375-1"),
+            _make_part("oops-alr-375"),
+            _make_part("Size3SmallTank"),
+            _make_part("liquidEngine2-2.v2"),
+        ]
+        p4_parts = [
+            _make_part("oops-mk3-lander"),
+            _make_part("oops-alr-375"),
+            _make_part("liquidEngine3.v2"),
+        ]
+
+        # 1. Mated Kronos 2 S2 + Phoebe 4 stack: both stages detected, S2 is not solo.
+        craft_mated, _, _ = _make_craft(parts=[*k2_parts, *p4_parts])
+        self.assertTrue(phases.is_stage_attached(craft_mated, specs.KRONOS_2_S2))
+        self.assertTrue(phases.is_stage_attached(craft_mated, specs.PHOEBE_4))
+        self.assertFalse(phases.is_solo(craft_mated, (specs.KRONOS_2_S2,), forbid=(specs.PHOEBE_4,)))
+
+        # 2. Solo Kronos 2 S2 carrying oops-alr-375: Phoebe 4 absent, S2 present and solo.
+        craft_k2_solo, _, _ = _make_craft(parts=k2_parts)
+        self.assertFalse(phases.is_stage_attached(craft_k2_solo, specs.PHOEBE_4))
+        self.assertTrue(phases.is_stage_attached(craft_k2_solo, specs.KRONOS_2_S2))
+        self.assertTrue(phases.is_solo(craft_k2_solo, (specs.KRONOS_2_S2,), forbid=(specs.PHOEBE_4,)))
+
+        # 3. Solo Phoebe 4 carrying oops-alr-375: Kronos 2 S2 absent, Phoebe 4 present and solo.
+        craft_p4_solo, _, _ = _make_craft(parts=p4_parts)
+        self.assertFalse(phases.is_stage_attached(craft_p4_solo, specs.KRONOS_2_S2))
+        self.assertTrue(phases.is_stage_attached(craft_p4_solo, specs.PHOEBE_4))
+        self.assertTrue(phases.is_solo(craft_p4_solo, (specs.PHOEBE_4,), forbid=(specs.KRONOS_2_S2,)))
+
 
 if __name__ == "__main__":
     unittest.main()

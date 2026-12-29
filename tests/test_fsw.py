@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 import krpc
+from krpc.services.krpc import ObjectDestroyedException
 
 from fsw import ascent, bodies, connection, geo, hopper, landing, maneuver, payload, phases, reentry, rendezvous, science, specs
 from fsw.craft import Craft
@@ -2220,6 +2221,210 @@ class TestManeuver(unittest.TestCase):
         op_cc_err.make_nodes.side_effect = lambda: setattr(ctx_cc_err.vessel.control, "nodes", [_mk_node(ctx_cc_err, dv=45.0)])
         with self.assertRaises(RuntimeError):
             maneuver.course_correction(ctx_cc_err, 90.0, execute=False, wait_comms=False)
+
+    @patch("fsw.maneuver.time.sleep", return_value=None)
+    @patch("fsw.maneuver.play_jingle", return_value=None)
+    @patch("fsw.maneuver.stage_dv_ms", return_value=2000.0)
+    def test_execute_next_node_handles_mid_loop_remaining_dv_node_destroyed(
+        self,
+        _mock_dv: MagicMock,
+        _mock_jingle: MagicMock,
+        _mock_sleep: MagicMock,
+    ) -> None:
+        class _VanishingRemNode:
+            delta_v = 100.0
+            time_to = 5.0
+            ut = 10_005.0
+
+            @property
+            def remaining_delta_v(self) -> float:
+                raise ObjectDestroyedException("Node deleted by MechJeb")
+
+            def remove(self) -> None:
+                raise ObjectDestroyedException("Node deleted by MechJeb")
+
+        ctx = _make_ctx()
+        node = _VanishingRemNode()
+        ctx.vessel.thrust = 0.0
+        ctx.vessel.control.nodes = [node]
+
+        exec_states = iter([True, False])
+
+        class _Planner:
+            autowarp = True
+            lead_time = 3.0
+            kill_roll_rotation = True
+
+            @property
+            def executing_node(self) -> bool:
+                return next(exec_states)
+
+            def execute_next_node(self) -> None:
+                pass
+
+        ctx.mj.maneuver_planner = _Planner()
+        res = maneuver.execute_next_node(ctx, wait_comms=False)
+        self.assertIsInstance(res, Ok)
+
+    @patch("fsw.maneuver.time.sleep", return_value=None)
+    @patch("fsw.maneuver.play_jingle", return_value=None)
+    @patch("fsw.maneuver.stage_dv_ms", return_value=2000.0)
+    def test_execute_next_node_handles_mid_loop_time_to_node_destroyed_without_false_burnout(
+        self,
+        _mock_dv: MagicMock,
+        _mock_jingle: MagicMock,
+        _mock_sleep: MagicMock,
+    ) -> None:
+        class _VanishingTimeToNode:
+            delta_v = 200.0
+            ut = 10_005.0
+
+            def __init__(self) -> None:
+                self._rem_calls = 0
+                self._time_to_calls = 0
+
+            @property
+            def remaining_delta_v(self) -> float:
+                self._rem_calls += 1
+                return 150.0 if self._rem_calls == 1 else 10.0
+
+            @property
+            def time_to(self) -> float:
+                self._time_to_calls += 1
+                if self._time_to_calls == 1:
+                    return 5.0
+                raise ObjectDestroyedException("Node deleted by MechJeb")
+
+            def remove(self) -> None:
+                pass
+
+        ctx = _make_ctx()
+        node = _VanishingTimeToNode()
+
+        # First loop tick burns (sets burn_started=True); subsequent ticks span > 6.0 s with zero thrust
+        # and rem > 3.0 m/s while node.time_to raises ObjectDestroyedException — must not return BurnedOut.
+        tick = {"n": 0}
+        mono_values = [0.0, 0.0, 3.0, 7.0, 10.0, 10.0]
+        mono_idx = {"i": 0}
+
+        def _next_mono() -> float:
+            val = mono_values[min(mono_idx["i"], len(mono_values) - 1)]
+            mono_idx["i"] += 1
+            return val
+
+        class _Vessel(MagicMock):
+            @property
+            def thrust(self) -> float:
+                return 100.0 if tick["n"] == 1 else 0.0
+
+        vessel = _Vessel()
+        vessel.name = "Test Vessel"
+        vessel.parts.engines = [SimpleNamespace(active=True, has_fuel=True)]
+        vessel.control.throttle = 0.0
+        vessel.control.nodes = [node]
+        ctx.vessel = vessel
+
+        class _Planner:
+            autowarp = True
+            lead_time = 3.0
+            kill_roll_rotation = True
+
+            @property
+            def executing_node(self) -> bool:
+                tick["n"] += 1
+                if tick["n"] > 4:
+                    ctx.vessel.control.nodes = []
+                    return False
+                return True
+
+            def execute_next_node(self) -> None:
+                pass
+
+            def abort_node_execution(self) -> None:
+                raise AssertionError("abort_node_execution should not be called on vanished node")
+
+        ctx.mj.maneuver_planner = _Planner()
+
+        with patch("fsw.maneuver.time.monotonic", side_effect=_next_mono):
+            res = maneuver.execute_next_node(ctx, wait_comms=False)
+
+        self.assertIsInstance(res, Ok)
+        self.assertGreaterEqual(node._time_to_calls, 2)
+
+    @patch("fsw.maneuver.play_jingle", return_value=None)
+    @patch("fsw.maneuver.stage_dv_ms", return_value=2000.0)
+    def test_execute_next_node_post_loop_and_clear_nodes_handle_object_destroyed(
+        self,
+        _mock_dv: MagicMock,
+        _mock_jingle: MagicMock,
+    ) -> None:
+        class _PostLoopVanishedNode:
+            delta_v = 120.0
+            time_to = 5.0
+            ut = 10_005.0
+
+            def __init__(self) -> None:
+                self.remove_called = False
+
+            @property
+            def remaining_delta_v(self) -> float:
+                raise ObjectDestroyedException("Node deleted by MechJeb")
+
+            def remove(self) -> None:
+                self.remove_called = True
+                raise ObjectDestroyedException("Node already removed")
+
+        ctx = _make_ctx()
+        node = _PostLoopVanishedNode()
+        ctx.vessel.control.nodes = [node]
+        ctx.mj.maneuver_planner.executing_node = False
+
+        res = maneuver.execute_next_node(ctx, wait_comms=False)
+        self.assertIsInstance(res, Ok)
+        self.assertTrue(node.remove_called)
+
+        # Direct clear_nodes skips vanished nodes and still removes remaining valid nodes.
+        ctx_clear = _make_ctx()
+        vanished = MagicMock()
+        vanished.remove.side_effect = ObjectDestroyedException("Already gone")
+        live = MagicMock()
+        ctx_clear.vessel.control.nodes = [vanished, live]
+
+        maneuver.clear_nodes(ctx_clear)
+        vanished.remove.assert_called_once()
+        live.remove.assert_called_once()
+
+    @patch("fsw.maneuver.play_jingle", return_value=None)
+    @patch("fsw.maneuver.stage_dv_ms", return_value=2000.0)
+    def test_node_helpers_propagate_non_object_destroyed_exceptions(
+        self,
+        _mock_dv: MagicMock,
+        _mock_jingle: MagicMock,
+    ) -> None:
+        class _BrokenNode:
+            delta_v = 100.0
+            time_to = 5.0
+            ut = 10_005.0
+
+            @property
+            def remaining_delta_v(self) -> float:
+                raise RuntimeError("unexpected RPC failure")
+
+            def remove(self) -> None:
+                raise RuntimeError("unexpected remove failure")
+
+        broken = _BrokenNode()
+        with self.assertRaisesRegex(RuntimeError, "unexpected RPC failure"):
+            maneuver._read_node_float(broken, "remaining_delta_v", 0.0)
+
+        ctx = _make_ctx()
+        ctx.vessel.control.nodes = [broken]
+        ctx.mj.maneuver_planner.executing_node = False
+        with self.assertRaisesRegex(RuntimeError, "unexpected RPC failure"):
+            maneuver.execute_next_node(ctx, wait_comms=False)
+
+        with self.assertRaisesRegex(RuntimeError, "unexpected remove failure"):
+            maneuver.clear_nodes(ctx)
 
 
 class TestConnection(unittest.TestCase):
