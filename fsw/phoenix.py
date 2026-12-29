@@ -29,7 +29,7 @@ PHOENIX_DESCENT_ANGLES: tuple[float, float, float, float] = (80.0, 80.0, 75.0, 1
 _LOOP_DT_S, _TRAJ_POLL_S, _SCALE_H_M, _NOZZLE_OFFSET_M = 0.05, 0.30, 5600.0, 1.50
 _PREFLIP_ALT_M, _FLIP_LEAD_S, _FLIP_MIN_THR, _FLIP_STOW_AOA_DEG = 4000.0, 3.5, 0.35, 35.0
 _GLIDE_BASE_AOA, _GLIDE_MIN_AOA, _GLIDE_MAX_AOA, _GLIDE_MAX_BANK = 78.0, 60.0, 88.0, 15.0
-_FLAP_BASE_DEG, _FLAP_MAX_DEG, _AIRBRAKE_MAX_SKIN_K = 30.0, 65.0, 1100.0
+_FLAP_BASE_FRAC, _FLAP_BASE_DEG, _FLAP_MAX_DEG, _DEFAULT_CS_MAX_DEG, _AIRBRAKE_MAX_SKIN_K = 0.45, 30.0, 65.0, 25.0, 1100.0
 _TD_ENTRY_M, _TD_VERT_M, _TD_MAX_TILT, _TD_H_GAIN, _TD_V_GAIN = 25.0, 12.0, 8.0, 0.6, 0.14
 _LEG_ALT_M, _LEG_T_GO_S, _BELLY_HOP_M, _BOOST_MAX_AOA = 250.0, 8.0, 5000.0, 5.0
 
@@ -149,9 +149,41 @@ def _choose_symmetric_indices(positions_xz: list[tuple[float, float]], weights: 
     is_ctr = [r <= max(0.20, 0.20 * max(radii, default=0.0)) for r in radii]
     if k == 1:
         return [min(range(n), key=lambda i: (round(radii[i], 4), i))]
-    if n > 18:
-        return sorted(range(n), key=lambda i: radii[i])[:k]
     want_ctr = (k % 2 == 1) and any(is_ctr)
+    if n > 18:
+        chosen: list[int] = []
+        rem = set(range(n))
+        if want_ctr:
+            ctr = min(rem, key=lambda i: (round(radii[i], 4), i))
+            chosen.append(ctr)
+            rem.remove(ctr)
+        while len(chosen) + 2 <= k and len(rem) >= 2:
+            mx0 = sum(weights[i] * centered[i][0] for i in chosen)
+            mz0 = sum(weights[i] * centered[i][1] for i in chosen)
+            w0 = sum(weights[i] for i in chosen)
+            outers_now = [i for i in chosen if not is_ctr[i]]
+
+            def _pair_score(ab: tuple[int, int]) -> tuple:
+                a, b = ab
+                wt = w0 + weights[a] + weights[b]
+                mom = math.hypot(mx0 + weights[a] * centered[a][0] + weights[b] * centered[b][0], mz0 + weights[a] * centered[a][1] + weights[b] * centered[b][1]) / wt
+                span = math.hypot(centered[a][0] - centered[b][0], centered[a][1] - centered[b][1])
+                sep = min((math.hypot(centered[x][0] - centered[o][0], centered[x][1] - centered[o][1]) for x in (a, b) for o in outers_now), default=radii[a] + radii[b])
+                ring_pref = -round(sep, 3) if outers_now else round(radii[a] + radii[b], 3)
+                return (round(mom, 4), round(abs(radii[a] - radii[b]), 3), ring_pref, -round(span, 3), ab)
+
+            a_best, b_best = min(itertools.combinations(sorted(rem), 2), key=_pair_score)
+            chosen.extend((a_best, b_best))
+            rem.discard(a_best)
+            rem.discard(b_best)
+        while len(chosen) < k and rem:
+            mx0 = sum(weights[i] * centered[i][0] for i in chosen)
+            mz0 = sum(weights[i] * centered[i][1] for i in chosen)
+            w0 = sum(weights[i] for i in chosen)
+            nxt = min(sorted(rem), key=lambda i: (round(math.hypot(mx0 + weights[i] * centered[i][0], mz0 + weights[i] * centered[i][1]) / (w0 + weights[i]), 4), round(radii[i], 4), i))
+            chosen.append(nxt)
+            rem.remove(nxt)
+        return sorted(chosen)
 
     def _score(comb: tuple[int, ...]) -> tuple:
         cw = sum(weights[i] for i in comb)
@@ -212,6 +244,19 @@ def configure_landing_engines(
     return selected
 
 
+def compute_starship_flap_fractions(
+    pitch_cmd: float, roll_cmd: float, *, base_fraction: float = _FLAP_BASE_FRAC
+) -> tuple[float, float, float, float]:
+    """Return normalized `[0.0 .. 1.0]` leeward fold fractions `(fwd_L, fwd_R, aft_L, aft_R)` (`0.45` neutral V, `0.0` flat windward, `1.0` full leeward tuck)."""
+    b, p, r = float(base_fraction), float(pitch_cmd), float(roll_cmd)
+    return (
+        max(0.0, min(1.0, b * (1.0 - p - r))),
+        max(0.0, min(1.0, b * (1.0 - p + r))),
+        max(0.0, min(1.0, b * (1.0 + p - r))),
+        max(0.0, min(1.0, b * (1.0 + p + r))),
+    )
+
+
 def compute_starship_flap_angles(
     pitch_cmd: float, roll_cmd: float, *, base_dihedral_deg: float = _FLAP_BASE_DEG, max_angle_deg: float = _FLAP_MAX_DEG
 ) -> tuple[float, float, float, float]:
@@ -225,13 +270,51 @@ def compute_starship_flap_angles(
     )
 
 
+@dataclass(frozen=True)
+class _FlapHandle:
+    cs: object
+    max_angle_deg: float = _DEFAULT_CS_MAX_DEG
+    min_angle_deg: float = -_DEFAULT_CS_MAX_DEG
+    leeward_sign: float = 1.0
+
+
+def _resolve_flap_handle(cs, part, vessel_ref) -> _FlapHandle:
+    raw_max = _num(getattr(cs, "max_deploy_angle", None))
+    max_deg = abs(raw_max) if (raw_max is not None and abs(raw_max) > 0.5) else _DEFAULT_CS_MAX_DEG
+    raw_min = _num(getattr(cs, "min_deploy_angle", None))
+    min_deg = raw_min if raw_min is not None else -max_deg
+    if min_deg >= -0.5:
+        return _FlapHandle(cs=cs, max_angle_deg=max_deg, min_angle_deg=min_deg, leeward_sign=1.0)
+    inv_sign = -1.0 if bool(getattr(cs, "inverted", False)) else 1.0
+    zp_z = 1.0
+    rot_fn = getattr(part, "rotation", None)
+    if callable(rot_fn):
+        try:
+            q = rot_fn(vessel_ref)
+            if isinstance(q, (list, tuple)) and len(q) == 4 and all(_num(v) is not None for v in q):
+                qx, qy, qz, qw = float(q[0]), float(q[1]), float(q[2]), float(q[3])
+                cand_z = 1.0 - 2.0 * (qx * qx + qy * qy)
+                if abs(cand_z) > 0.15:
+                    zp_z = cand_z
+                else:
+                    # Fallback if blade normal is local Y_p instead of Z_p.
+                    yp_z = 2.0 * (qy * qz + qw * qx)
+                    if abs(yp_z) > 0.15:
+                        zp_z = yp_z
+        except Exception:
+            pass
+    sign = 1.0 if (inv_sign * zp_z) >= 0.0 else -1.0
+    return _FlapHandle(cs=cs, max_angle_deg=max_deg, min_angle_deg=min_deg, leeward_sign=sign)
+
+
 @dataclass
 class PhoenixHardware:
     """Cached vessel handles so flip, braking, and touchdown never rescan the craft."""
 
     engines: list = field(default_factory=list)
+    saved_engines: list[tuple[object, bool, float, float | None]] = field(default_factory=list)
     airbrakes: list = field(default_factory=list)
-    flank_flaps: tuple[list, list, list, list] = field(default_factory=lambda: ([], [], [], []))
+    flank_flaps: tuple[list[_FlapHandle], list[_FlapHandle], list[_FlapHandle], list[_FlapHandle]] = field(default_factory=lambda: ([], [], [], []))
     saved_surfaces: list[tuple[object, float, bool, bool, bool, bool, float]] = field(default_factory=list)
     flap_state: dict[int, tuple[bool, float]] = field(default_factory=dict)
     flap_axes_locked: bool = False
@@ -251,37 +334,43 @@ def scan_phoenix_hardware(vessel) -> PhoenixHardware:
     clamp_parts = [getattr(c, "part", c) for c in (getattr(parts_obj, "launch_clamps", ()) or ())]
     hw.part_count = sum(1 for p in all_parts if str(getattr(p, "name", "") or "") != "launchClamp1" and not any(p == cp for cp in clamp_parts))
     hw.engines = list(getattr(parts_obj, "engines", ()) or ())
-    non_ab: list[tuple[object, str, float, float]] = []
+    for eng in hw.engines:
+        t_lim = _num(getattr(eng, "thrust_limit", None))
+        g_lim = _num(getattr(eng, "gimbal_limit", None)) if hasattr(eng, "gimbal_limit") else None
+        hw.saved_engines.append((eng, bool(getattr(eng, "active", True)), t_lim if t_lim is not None else 1.0, g_lim))
+    non_ab: list[tuple[_FlapHandle, str, float, float]] = []
     for cs in getattr(parts_obj, "control_surfaces", ()) or ():
         p = getattr(cs, "part", None)
         pname = str(getattr(p, "name", "") or "")
         if pname == "airbrake1":
             hw.airbrakes.append(cs)
             continue
+        t_auth = _num(getattr(cs, "authority_limiter", None))
+        t_ang = _num(getattr(cs, "deploy_angle", None))
         hw.saved_surfaces.append((
-            cs, _num(getattr(cs, "authority_limiter", 100.0)) or 100.0,
+            cs, t_auth if t_auth is not None else 100.0,
             bool(getattr(cs, "pitch_enabled", True)), bool(getattr(cs, "roll_enabled", True)),
             bool(getattr(cs, "yaw_enabled", True)), bool(getattr(cs, "deployed", False)),
-            _num(getattr(cs, "deploy_angle", 0.0)) or 0.0,
+            t_ang if t_ang is not None else 0.0,
         ))
         try:
             pos = p.position(ref) if p is not None else (0.0, 0.0, 0.0)
             px, py = float(pos[0]), float(pos[1])
         except Exception:
             px, py = 0.0, 0.0
-        non_ab.append((cs, pname.lower(), px, py))
+        non_ab.append((_resolve_flap_handle(cs, p, ref), pname.lower(), px, py))
 
     if non_ab:
         ys = [it[3] for it in non_ab]
         span_y, y_mid = max(ys) - min(ys), 0.5 * (max(ys) + min(ys))
-        for cs, low, px, py in non_ab:
+        for handle, low, px, py in non_ab:
             is_fwd = (py > y_mid) if span_y > 1.0 else (True if any(k in low for k in ("elevon1", "elevonsmall", "-fwd")) else (False if any(k in low for k in ("elevon2", "elevonlarge", "-aft")) else py >= 0.0))
             slot_a = 0 if is_fwd else 2
             is_left = (px < 0.0) if abs(px) > 0.05 else (True if ("-l" in low or low.endswith("_l")) else (False if ("-r" in low or low.endswith("_r")) else len(hw.flank_flaps[slot_a]) <= len(hw.flank_flaps[slot_a + 1])))
-            hw.flank_flaps[slot_a + (0 if is_left else 1)].append(cs)
+            hw.flank_flaps[slot_a + (0 if is_left else 1)].append(handle)
 
     hw.anchor_part = getattr(hw.engines[0], "part", None) if hw.engines else (all_parts[-1] if all_parts else None)
-    for cand in (getattr(parts_obj, "root", None), getattr(hw.airbrakes[0], "part", None) if hw.airbrakes else None, getattr(non_ab[0][0], "part", None) if non_ab else None, hw.anchor_part):
+    for cand in (getattr(parts_obj, "root", None), getattr(hw.airbrakes[0], "part", None) if hw.airbrakes else None, getattr(non_ab[0][0].cs, "part", None) if non_ab else None, hw.anchor_part):
         if cand is not None and not any(cand is s for s in hw.thermal_parts):
             hw.thermal_parts.append(cand)
     return hw
@@ -296,12 +385,15 @@ def _lock_flap_axes(hw: PhoenixHardware) -> None:
         hw.flap_axes_locked = True
 
 
-def _drive_starship_flaps(hw: PhoenixHardware, angles: tuple[float, float, float, float]) -> int:
+def _drive_starship_flaps(hw: PhoenixHardware, fractions: tuple[float, float, float, float]) -> int:
     _lock_flap_axes(hw)
     changed = 0
-    for slot_cs, deg in zip(hw.flank_flaps, angles):
-        ang = round(float(deg), 2)
-        for cs in slot_cs:
+    for slot_handles, frac in zip(hw.flank_flaps, fractions):
+        f_clamped = max(0.0, min(1.0, float(frac)))
+        for handle in slot_handles:
+            cs = handle.cs
+            raw_deg = handle.leeward_sign * f_clamped * handle.max_angle_deg
+            ang = round(max(handle.min_angle_deg, min(handle.max_angle_deg, raw_deg)), 2)
             prev = hw.flap_state.get(id(cs))
             if prev is not None and prev[0] is True and abs(prev[1] - ang) < 0.25:
                 continue
@@ -354,10 +446,18 @@ def _restore_cached_hardware(hw: PhoenixHardware) -> None:
                 _safe_set(cs, attr, val)
     hw.flap_state.clear()
     hw.flap_axes_locked = False
-    for eng in hw.engines:
-        for attr in ("thrust_limit", "gimbal_limit"):
-            if hasattr(eng, attr):
-                _safe_set(eng, attr, 1.0)
+    if hw.saved_engines:
+        for eng, init_act, init_tlim, init_glim in hw.saved_engines:
+            _safe_set(eng, "active", init_act)
+            if hasattr(eng, "thrust_limit"):
+                _safe_set(eng, "thrust_limit", init_tlim)
+            if init_glim is not None and hasattr(eng, "gimbal_limit"):
+                _safe_set(eng, "gimbal_limit", init_glim)
+    else:
+        for eng in hw.engines:
+            for attr in ("thrust_limit", "gimbal_limit"):
+                if hasattr(eng, attr):
+                    _safe_set(eng, attr, 1.0)
 
 
 def _calibrate_anchor(vessel, hw: PhoenixHardware, com_to_feet_m: float) -> None:
@@ -517,11 +617,14 @@ def compute_belly_glide_guidance(
     return (max(_GLIDE_MIN_AOA, min(_GLIDE_MAX_AOA, aoa)), max(-_GLIDE_MAX_BANK, min(_GLIDE_MAX_BANK, bank)), want_ab)
 
 
-def compute_belly_glide_direction(r_bf: Vec3, v_bf: Vec3, aoa_deg: float = _GLIDE_BASE_AOA, bank_deg: float = 0.0) -> Vec3:
-    """Return 3D unit nose direction pitched `+aoa_deg` skyward from `surface_prograde` and banked `bank_deg`."""
+def compute_belly_glide_attitude(
+    r_bf: Vec3, v_bf: Vec3, aoa_deg: float = _GLIDE_BASE_AOA, bank_deg: float = 0.0
+) -> tuple[Vec3, Vec3]:
+    """Return `(target_dir, u_dorsal)` in `body.reference_frame` for belly-first glide (`-Z` dorsal leeward, `+Z` belly windward)."""
     u_up, spd = unit(r_bf), norm(v_bf)
     if spd < 5.0:
-        return u_up
+        u_d = unit(sub((0.0, 1.0, 0.0), scale(u_up, u_up[1])), fallback=(0.0, 0.0, 1.0))
+        return (u_up, u_d)
     u_pro = scale(v_bf, 1.0 / spd)
     v_h = sub(v_bf, scale(u_up, dot(v_bf, u_up)))
     u_fwd = unit(v_h) if norm(v_h) > 1.0 else unit(sub((0.0, 0.0, 1.0), scale(u_up, u_up[2])), fallback=(0.0, 1.0, 0.0))
@@ -530,7 +633,24 @@ def compute_belly_glide_direction(r_bf: Vec3, v_bf: Vec3, aoa_deg: float = _GLID
     b_rad = math.radians(max(-_GLIDE_MAX_BANK, min(_GLIDE_MAX_BANK, float(bank_deg))))
     u_lift = unit(add(scale(u_pitch_up, math.cos(b_rad)), scale(u_right, math.sin(b_rad))), fallback=u_pitch_up)
     a_rad = math.radians(max(0.0, min(180.0, float(aoa_deg))))
-    return unit(add(scale(u_pro, math.cos(a_rad)), scale(u_lift, math.sin(a_rad))), fallback=u_up)
+    target_dir = unit(add(scale(u_pro, math.cos(a_rad)), scale(u_lift, math.sin(a_rad))), fallback=u_up)
+    u_dorsal = unit(add(scale(u_pro, -math.sin(a_rad)), scale(u_lift, math.cos(a_rad))), fallback=u_lift)
+    return (target_dir, u_dorsal)
+
+
+def compute_belly_glide_direction(r_bf: Vec3, v_bf: Vec3, aoa_deg: float = _GLIDE_BASE_AOA, bank_deg: float = 0.0) -> Vec3:
+    """Return 3D unit nose direction pitched `+aoa_deg` skyward from `surface_prograde` and banked `bank_deg`."""
+    return compute_belly_glide_attitude(r_bf, v_bf, aoa_deg, bank_deg)[0]
+
+
+def _command_belly_attitude(ap, target_dir: Vec3, u_dorsal: Vec3) -> None:
+    fn = getattr(ap, "set_direction_and_up", None)
+    if callable(fn):
+        fn(target_dir, u_dorsal, 0.0)
+    else:
+        ap.target_direction = target_dir
+        _safe_set(ap, "up_reference", u_dorsal)
+        ap.target_roll = 0.0
 
 
 def compute_flip_braking_throttle(
@@ -713,7 +833,7 @@ def _update_glide_flaps(hw: PhoenixHardware, dir_bf: Vec3, v_bf: Vec3, aoa_cmd: 
     spd = norm(v_bf)
     cur_aoa = math.degrees(math.acos(max(-1.0, min(1.0, dot(unit(dir_bf), scale(v_bf, 1.0 / spd)))))) if spd > 5.0 else aoa_cmd
     p_cmd = max(-1.0, min(1.0, (aoa_cmd - _GLIDE_BASE_AOA) / 14.0 + (aoa_cmd - cur_aoa) / 15.0))
-    _drive_starship_flaps(hw, compute_starship_flap_angles(p_cmd, max(-1.0, min(1.0, bank_cmd / _GLIDE_MAX_BANK))))
+    _drive_starship_flaps(hw, compute_starship_flap_fractions(p_cmd, max(-1.0, min(1.0, bank_cmd / _GLIDE_MAX_BANK))))
 
 
 def _disarm_phoenix(ctx: FlightContext, hw: PhoenixHardware, tr=None) -> None:
@@ -752,7 +872,7 @@ def _run_flip_and_touchdown(
     v_aim_bf = scale(u_tgt, -AIM_DESCENT_MS)
     tail_aoa0 = math.degrees(math.acos(max(-1.0, min(1.0, dot(unit(st0.dir_bf), unit(scale(st0.v_bf, -1.0), fallback=initial_dir))))))
     flip_flaps_stowed = tail_aoa0 < _FLIP_STOW_AOA_DEG
-    _retract_starship_flaps(hw) if flip_flaps_stowed else _drive_starship_flaps(hw, (0.0, 0.0, _FLAP_MAX_DEG, _FLAP_MAX_DEG))
+    _retract_starship_flaps(hw) if flip_flaps_stowed else _drive_starship_flaps(hw, (0.0, 0.0, 1.0, 1.0))
     control.throttle = compute_flip_braking_throttle(st0.dir_bf, initial_dir, max(0.50, initial_thr))[0]
     record_event(ctx, "landing", f"Phoenix Flip & Burn ({pad.name})", srf_frame=body_frame)
 
@@ -817,7 +937,7 @@ def _run_flip_and_touchdown(
                     _retract_starship_flaps(hw)
                     flip_flaps_stowed = True
                 else:
-                    _drive_starship_flaps(hw, (0.0, 0.0, _FLAP_MAX_DEG, _FLAP_MAX_DEG))
+                    _drive_starship_flaps(hw, (0.0, 0.0, 1.0, 1.0))
             if not legs_deployed and (foot_agl <= leg_deploy_alt_m or t_go <= _LEG_T_GO_S):
                 deploy_landing_legs(v, True)
                 legs_deployed = True
@@ -902,13 +1022,11 @@ def land_phoenix_at_pad(
         except Exception:
             tr = None
 
-    live_mj = getattr(ctx, "mj", None) is not None and (isinstance(getattr(ctx, "conn", None), krpc.Connection) or getattr(getattr(ctx, "mj", None), "supports_smart_ass", False) is True)
     ap, control = v.auto_pilot, v.control
     control.sas, control.rcs = False, True
-    if not live_mj:
-        _engage_autopilot(ap, body_frame)
+    _engage_autopilot(ap, body_frame)
 
-    aoa_cmd, bank_cmd, last_aoa, last_bank = _GLIDE_BASE_AOA, 0.0, None, None
+    aoa_cmd, bank_cmd = _GLIDE_BASE_AOA, 0.0
     preflip_armed, in_blackout, drag_k, drag_seeded, last_traj, cached_imp = False, False, 1.6e-4, False, -999.0, None
     crew_n, v_aim_bf = int(getattr(v, "crew_count", 0) or 0), scale(u_pad, -AIM_DESCENT_MS)
     record_sample(ctx, "reentry", force=True, srf_frame=body_frame)
@@ -930,16 +1048,14 @@ def land_phoenix_at_pad(
 
                 has_link = True if (crew_n > 0 or alt_m < 20_000.0) else bool(getattr(getattr(v, "comms", None), "can_communicate", True))
                 if not in_blackout and crew_n == 0 and not has_link and 24_000.0 <= alt_m <= 58_000.0:
-                    set_smart_ass(ctx, "off")
                     ap.engaged, control.sas = False, True
                     _safe_set(control, "sas_mode", getattr(getattr(ctx, "sc", None), "SASMode", None) and ctx.sc.SASMode.stability_assist)
                     _set_cached_airbrakes(hw, False)
-                    _drive_starship_flaps(hw, compute_starship_flap_angles(0.0, 0.0))
-                    in_blackout, last_aoa = True, None
+                    _drive_starship_flaps(hw, compute_starship_flap_fractions(0.0, 0.0))
+                    in_blackout = True
                 elif in_blackout and (has_link or alt_m < 24_000.0):
                     control.sas, in_blackout = False, False
-                    if not live_mj:
-                        _engage_autopilot(ap, body_frame)
+                    _engage_autopilot(ap, body_frame)
 
                 if not preflip_armed and foot_agl < _PREFLIP_ALT_M:
                     sel = configure_landing_engines(hw.engines, landing_engines, max(1.0, st.mass) / 1000.0, mu / max(1.0, norm(st.r_bf) ** 2), target_twr=target_landing_twr, ref_frame=v.reference_frame)
@@ -978,17 +1094,8 @@ def land_phoenix_at_pad(
                     _set_cached_airbrakes(hw, want_ab and alt_m <= 45_000.0)
                     if alt_m <= 65_000.0:
                         _update_glide_flaps(hw, st.dir_bf, st.v_bf, aoa_cmd, bank_cmd)
-                    if live_mj:
-                        if last_aoa is None or abs(aoa_cmd - last_aoa) >= 0.3 or abs(bank_cmd - (last_bank or 0.0)) >= 0.5:
-                            sa = ctx.mj.smart_ass
-                            sa.interface_mode = ctx.mj.SmartASSInterfaceMode.surface
-                            sa.force_pitch = sa.force_yaw = sa.force_roll = True
-                            sa.surface_vel_pitch, sa.surface_vel_yaw, sa.surface_vel_roll = aoa_cmd, 0.0, bank_cmd
-                            sa.autopilot_mode = ctx.mj.SmartASSAutopilotMode.surface_prograde
-                            sa.update(False)
-                            last_aoa, last_bank = aoa_cmd, bank_cmd
-                    else:
-                        ap.target_direction = compute_belly_glide_direction(st.r_bf, st.v_bf, aoa_cmd, bank_cmd)
+                    tgt_dir, u_dorsal = compute_belly_glide_attitude(st.r_bf, st.v_bf, aoa_cmd, bank_cmd)
+                    _command_belly_attitude(ap, tgt_dir, u_dorsal)
 
                 record_sample(ctx, "reentry", srf_frame=body_frame)
                 time.sleep(_LOOP_DT_S)
@@ -1127,11 +1234,13 @@ def hop_phoenix_to_pad(
                         )
                         _set_cached_airbrakes(hw, want_ab)
                         _update_glide_flaps(hw, st.dir_bf, st.v_bf, aoa_cmd, bank_cmd)
-                        ap.target_direction = compute_belly_glide_direction(st.r_bf, st.v_bf, aoa_cmd, bank_cmd)
+                        tgt_dir, u_dorsal = compute_belly_glide_attitude(st.r_bf, st.v_bf, aoa_cmd, bank_cmd)
+                        _command_belly_attitude(ap, tgt_dir, u_dorsal)
                     elif belly_test:
-                        _drive_starship_flaps(hw, compute_starship_flap_angles(0.0, 0.0))
+                        _drive_starship_flaps(hw, compute_starship_flap_fractions(0.0, 0.0))
                         to_pad = sub(r_pad_deck, st.r_bf)
-                        ap.target_direction = unit(sub(to_pad, scale(u_up, dot(to_pad, u_up))), fallback=u_up)
+                        horiz_dir = unit(sub(to_pad, scale(u_up, dot(to_pad, u_up))), fallback=u_up)
+                        _command_belly_attitude(ap, horiz_dir, u_up)
                     else:
                         ap.target_direction = pdg_dir if v_up < -2.0 else u_up
 

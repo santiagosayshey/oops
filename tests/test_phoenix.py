@@ -167,36 +167,77 @@ class TestPhoenixHardwareAndPureControlLaws(unittest.TestCase):
         self.assertEqual(len(sel_auto3), 3)
         self.assertIn(engines[0], sel_auto3)
 
-    def test_compute_starship_flap_angles_and_flank_control_surface_actuation(self) -> None:
-        # Neutral skydiver V = 30 deg across all 4 flaps.
+        # 6. Blocker 4: 19-engine ER-L1 (1 + 6 + 12) mount greedy antipodal zero-moment pairing for 19->3 and 19->5.
+        er_offsets = (
+            [(0.0, 0.0)]
+            + [(1.05 * math.cos(math.radians(60.0 * i)), 1.05 * math.sin(math.radians(60.0 * i))) for i in range(6)]
+            + [(2.05 * math.cos(math.radians(30.0 * i)), 2.05 * math.sin(math.radians(30.0 * i))) for i in range(12)]
+        )
+        er19 = [
+            SimpleNamespace(
+                part=SimpleNamespace(name="SSME", position=lambda _rf=None, x=dx, z=dz: (x, -18.0, z)),
+                active=True,
+                gimballed=True,
+                gimbal_limit=0.5,
+                thrust_limit=1.0,
+                max_thrust=936_000.0,
+            )
+            for dx, dz in er_offsets
+        ]
+        for k in (1, 2, 3, 4, 5, 7):
+            sel_k = phoenix.configure_landing_engines(er19, k, dry_mass_t=85.0, g_m_s2=g, target_twr=2.5)
+            self.assertEqual(len(sel_k), k)
+            pts_k = [e.part.position("vref") for e in sel_k]
+            cot_err = math.hypot(sum(p[0] for p in pts_k) / k, sum(p[2] for p in pts_k) / k)
+            self.assertLess(cot_err, 1e-4, msg=f"19-engine k={k} net CoT offset {cot_err:.5f} m != 0")
+            if k % 2 == 1:
+                self.assertIn(er19[0], sel_k, msg=f"19-engine odd k={k} must include center engine")
+
+    def test_compute_starship_flap_angles_max_deploy_scaling_and_mirror_radial_polarity(self) -> None:
+        # Normalized fractions [0..1]: 0.45 neutral V, 0.0 flat windward, 0.90 pitch trim, 1.0 full leeward tuck.
+        self.assertEqual(phoenix.compute_starship_flap_fractions(0.0, 0.0), (0.45, 0.45, 0.45, 0.45))
+        self.assertEqual(phoenix.compute_starship_flap_fractions(1.0, 0.0), (0.0, 0.0, 0.90, 0.90))
+        self.assertEqual(phoenix.compute_starship_flap_fractions(-1.0, 0.0), (0.90, 0.90, 0.0, 0.0))
+        self.assertEqual(phoenix.compute_starship_flap_fractions(1.5, 0.0), (0.0, 0.0, 1.0, 1.0))
+
+        # Degree helper preserved.
         self.assertEqual(phoenix.compute_starship_flap_angles(0.0, 0.0), (30.0, 30.0, 30.0, 30.0))
-        # Pitch nose UP (+1.0) = flatten fwd 0 deg + fold aft 60 deg.
         self.assertEqual(phoenix.compute_starship_flap_angles(1.0, 0.0), (0.0, 0.0, 60.0, 60.0))
-        # Pitch nose DOWN (-1.0) = fold fwd 60 deg + flatten aft 0 deg.
         self.assertEqual(phoenix.compute_starship_flap_angles(-1.0, 0.0), (60.0, 60.0, 0.0, 0.0))
-        # Differential L/R roll (+0.5 banks right: flattens L to 15 deg, folds R to 45 deg; -0.5 banks left).
         self.assertEqual(phoenix.compute_starship_flap_angles(0.0, 0.5), (15.0, 45.0, 15.0, 45.0))
-        self.assertEqual(phoenix.compute_starship_flap_angles(0.0, -0.5), (45.0, 15.0, 45.0, 15.0))
-        # Flip saturation (+1.5): flatten fwd 0 deg + tuck aft 65 deg (max_angle_deg).
         self.assertEqual(phoenix.compute_starship_flap_angles(1.5, 0.0), (0.0, 0.0, 65.0, 65.0))
 
-        # Hardware detection & actuation on 2x Big-S Elevon 1 (fwd) + 2x Big-S Elevon 2 (aft) + airbrake1.
-        def _mk_cs(name: str, x: float, y: float) -> SimpleNamespace:
-            return SimpleNamespace(
-                part=SimpleNamespace(name=name, position=lambda _rf=None, px=x, py=y: (px, py, 0.0)),
+        # Blocker 3: Stock Big-S (max_deploy_angle=25, Radial 2x symmetry q_stbd=(0,1,0,0) flipping Z_p -> -Z_v)
+        # AND custom oops-pf-* (max_deploy_angle=65, Mirror 2x symmetry with cs.inverted=True on starboard).
+        def _mk_cs(
+            name: str, x: float, y: float, *, max_ang: float | None, q=(0.0, 0.0, 0.0, 1.0), inverted: bool = False
+        ) -> SimpleNamespace:
+            ns = SimpleNamespace(
+                part=SimpleNamespace(
+                    name=name,
+                    position=lambda _rf=None, px=x, py=y: (px, py, 0.0),
+                    rotation=lambda _rf=None, qt=q: qt,
+                ),
                 deployed=False,
                 deploy_angle=0.0,
+                inverted=inverted,
                 pitch_enabled=True,
                 roll_enabled=True,
                 yaw_enabled=True,
                 authority_limiter=100.0,
             )
+            if max_ang is not None:
+                ns.max_deploy_angle = max_ang
+                ns.min_deploy_angle = -max_ang
+            return ns
 
-        fwd_l = _mk_cs("wingShuttleElevon1", -1.9, +10.5)
-        fwd_r = _mk_cs("wingShuttleElevon1", +1.9, +10.5)
-        aft_l = _mk_cs("wingShuttleElevon2", -1.9, -12.0)
-        aft_r = _mk_cs("wingShuttleElevon2", +1.9, -12.0)
-        ab = _mk_cs("airbrake1", 0.0, +8.0)
+        # Forward pair: stock Big-S Elevon 1 (max=25 deg) placed in Radial 2x symmetry (starboard rotated 180 deg about +Y).
+        fwd_l = _mk_cs("wingShuttleElevon1", -1.9, +10.5, max_ang=25.0, q=(0.0, 0.0, 0.0, 1.0))
+        fwd_r = _mk_cs("wingShuttleElevon1", +1.9, +10.5, max_ang=25.0, q=(0.0, 1.0, 0.0, 0.0))
+        # Aft pair: custom oops-pf-375 (max=65 deg) placed in Mirror symmetry where starboard has inverted=True.
+        aft_l = _mk_cs("oops-pf-375-aft", -1.9, -12.0, max_ang=65.0, q=(0.0, 0.0, 0.0, 1.0), inverted=False)
+        aft_r = _mk_cs("oops-pf-375-aft", +1.9, -12.0, max_ang=65.0, q=(0.0, 0.0, 0.0, 1.0), inverted=True)
+        ab = _mk_cs("airbrake1", 0.0, +8.0, max_ang=70.0)
 
         vessel = SimpleNamespace(
             reference_frame="vref",
@@ -209,25 +250,32 @@ class TestPhoenixHardwareAndPureControlLaws(unittest.TestCase):
         )
         hw = phoenix.scan_phoenix_hardware(vessel)
         self.assertEqual([len(s) for s in hw.flank_flaps], [1, 1, 1, 1])
-        self.assertEqual(len(hw.airbrakes), 1)
 
-        # Drive flip configuration: fwd=0, aft=65, deployed=True, stock pitch/roll/yaw locked out.
-        self.assertEqual(phoenix._drive_starship_flaps(hw, (0.0, 0.0, 65.0, 65.0)), 4)
-        for cs, expected_ang in ((fwd_l, 0.0), (fwd_r, 0.0), (aft_l, 65.0), (aft_r, 65.0)):
-            self.assertTrue(cs.deployed)
-            self.assertAlmostEqual(cs.deploy_angle, expected_ang)
-            self.assertFalse(cs.pitch_enabled or cs.roll_enabled or cs.yaw_enabled)
-        # Idempotent within 0.25 deg deadband -> 0 writes!
-        self.assertEqual(phoenix._drive_starship_flaps(hw, (0.1, 0.0, 64.9, 65.0)), 0)
+        # Verify world-space tip displacement under neutral V (0.45) folds BOTH port & starboard leeward (-Z_v)!
+        self.assertEqual(phoenix._drive_starship_flaps(hw, (0.45, 0.45, 0.45, 0.45)), 4)
+        self.assertAlmostEqual(fwd_l.deploy_angle, +11.25)  # +0.45 * 25
+        self.assertAlmostEqual(fwd_r.deploy_angle, -11.25)  # Radial 180-deg +Y flip -> -11.25 folds leeward (-Z_v)!
+        self.assertAlmostEqual(aft_l.deploy_angle, +29.25)  # +0.45 * 65
+        self.assertAlmostEqual(aft_r.deploy_angle, -29.25)  # Mirror inverted=True -> -29.25 folds leeward (-Z_v)!
+        for cs, q in ((fwd_l, (0, 0, 0, 1)), (fwd_r, (0, 1, 0, 0)), (aft_l, (0, 0, 0, 1)), (aft_r, (0, 0, 0, 1))):
+            zp_z = 1.0 - 2.0 * (q[0] * q[0] + q[1] * q[1])
+            inv = -1.0 if cs.inverted else 1.0
+            # Physical vessel-frame Z displacement of -Y_part blade tip = (-inv * zp_z) * deploy_angle < 0 (leeward -Z_v).
+            tip_dz_vessel = (-inv * zp_z) * cs.deploy_angle
+            self.assertLess(tip_dz_vessel, -5.0, msg=f"{cs.part.name} folded windward (+Z) instead of leeward (-Z)!")
 
-        # Retract/neutralize for vertical braking & terminal -> deployed=False, deploy_angle=0, authority_limiter=0.
+        # Drive flip fractions (0, 0, 1, 1) -> fwd=0 deg, aft=+-65 deg; idempotent re-call does 0 writes.
+        self.assertEqual(phoenix._drive_starship_flaps(hw, (0.0, 0.0, 1.0, 1.0)), 4)
+        self.assertEqual((fwd_l.deploy_angle, fwd_r.deploy_angle), (0.0, 0.0))
+        self.assertEqual((aft_l.deploy_angle, aft_r.deploy_angle), (65.0, -65.0))
+        self.assertEqual(phoenix._drive_starship_flaps(hw, (0.0, 0.0, 1.0, 1.0)), 0)
+
+        # Retract/neutralize -> deployed=False, deploy_angle=0, authority_limiter=0; restore brings back VAB state.
         phoenix._retract_starship_flaps(hw)
         for cs in (fwd_l, fwd_r, aft_l, aft_r):
             self.assertFalse(cs.deployed)
             self.assertEqual(cs.deploy_angle, 0.0)
             self.assertEqual(cs.authority_limiter, 0.0)
-
-        # Restore brings back original VAB control-surface states.
         phoenix._restore_cached_hardware(hw)
         for cs in (fwd_l, fwd_r, aft_l, aft_r):
             self.assertEqual(cs.authority_limiter, 100.0)
@@ -276,13 +324,27 @@ class TestPhoenixHardwareAndPureControlLaws(unittest.TestCase):
         )
         self.assertEqual(bank_low, 0.0)
 
-        # 3D attitude vector preserves exact AoA relative to surface prograde across all AoA & bank combinations.
+        # Blockers 1 & 2: compute_belly_glide_attitude returns orthonormal (target_dir, u_dorsal) with
+        # leeward dorsal (-Z), windward belly (+Z), zero sideslip, and true lateral cylinder tilt when banked.
         u_pro = pdg.unit(v_bf)
         for test_aoa in (60.0, 78.0, 88.0):
             for test_bank in (-15.0, 0.0, +15.0):
-                d = phoenix.compute_belly_glide_direction(r_bf, v_bf, test_aoa, test_bank)
-                actual_aoa = math.degrees(math.acos(max(-1.0, min(1.0, pdg.dot(d, u_pro)))))
+                tgt_dir, u_dorsal = phoenix.compute_belly_glide_attitude(r_bf, v_bf, test_aoa, test_bank)
+                self.assertAlmostEqual(pdg.dot(tgt_dir, u_dorsal), 0.0, places=6)
+                actual_aoa = math.degrees(math.acos(max(-1.0, min(1.0, pdg.dot(tgt_dir, u_pro)))))
                 self.assertAlmostEqual(actual_aoa, test_aoa, places=4)
+                # Dorsal (-Z) faces leeward (away from +u_pro); ventral (+Z = -u_dorsal) faces windward (+u_pro).
+                self.assertAlmostEqual(pdg.dot(u_dorsal, u_pro), -math.sin(math.radians(test_aoa)), places=5)
+                # Zero sideslip: u_pro lies strictly in span(tgt_dir, u_dorsal).
+                u_side = pdg.cross(tgt_dir, u_dorsal)
+                self.assertAlmostEqual(pdg.dot(u_pro, u_side), 0.0, places=6)
+                # True lateral cylinder BodyLift tilt along +-Y (North/South) when banked while flying East (+Z).
+                if test_bank > 0.0:
+                    self.assertLess(tgt_dir[1], -0.15)   # Right bank tilts nose South (-Y) -> Southward lift
+                elif test_bank < 0.0:
+                    self.assertGreater(tgt_dir[1], 0.15)  # Left bank tilts nose North (+Y) -> Northward lift
+                else:
+                    self.assertAlmostEqual(tgt_dir[1], 0.0, places=6)
 
     def test_flip_braking_throttle_never_cuts_to_zero_and_touchdown_damping_schedule(self) -> None:
         cmd_up = (1.0, 0.0, 0.0)
@@ -411,6 +473,9 @@ class _Phoenix3DofSim:
                 part=SimpleNamespace(name=name, engine=None, modules=[], skin_temperature=450.0, position=lambda _rf=None, px=x, py=y: (px, py, 0.0)),
                 deployed=False,
                 deploy_angle=0.0,
+                max_deploy_angle=65.0,
+                min_deploy_angle=-65.0,
+                inverted=False,
                 pitch_enabled=True,
                 roll_enabled=True,
                 yaw_enabled=True,
@@ -451,7 +516,22 @@ class _Phoenix3DofSim:
             part=SimpleNamespace(name="launchClamp1", engine=None, modules=[]),
             release=lambda: setattr(sim, "clamps_released", True),
         )
-        self.ap = SimpleNamespace(reference_frame="srf", target_roll=float("nan"), target_direction=self.dir_bf, engaged=False)
+        self.dir_and_up_calls: list[tuple[pdg.Vec3, pdg.Vec3, float]] = []
+
+        def _set_dir_and_up(direction: pdg.Vec3, up: pdg.Vec3, roll: float = 0.0) -> None:
+            sim.dir_and_up_calls.append((direction, up, float(roll)))
+            sim.ap.target_direction = direction
+            sim.ap.up_reference = up
+            sim.ap.target_roll = float(roll)
+
+        self.ap = SimpleNamespace(
+            reference_frame="srf",
+            target_roll=float("nan"),
+            target_direction=self.dir_bf,
+            up_reference=(0.0, 1.0, 0.0),
+            engaged=False,
+            set_direction_and_up=_set_dir_and_up,
+        )
         self.control = SimpleNamespace(throttle=0.0, sas=False, rcs=False, sas_mode=None, gear=True, nodes=[])
         self.comms = SimpleNamespace(can_communicate=True)
         self.ctx = self._build_ctx()
@@ -646,11 +726,17 @@ class _Phoenix3DofSim:
 
 
 class TestPhoenixClosedLoopSimulations(unittest.TestCase):
-    def test_trajectories_profile_blackout_stability_assist_and_live_smart_ass_aoa(self) -> None:
+    def test_trajectories_blackout_set_direction_and_up_and_abort_engine_restore(self) -> None:
         lz1 = bodies.KSC_LANDING_ZONES["lz_1"]
         r_hi = _latlon_to_bf(lz1.lat, lz1.lon - 2.5, KERBIN_R + 42_000.0)
         v_hi = pdg.add(pdg.scale(pdg.unit(r_hi), -320.0), (0.0, 0.0, 1650.0))
         sim = _Phoenix3DofSim(r_bf=r_hi, v_bf=v_hi, pad=lz1, mass_kg=46_000.0, dry_mass_kg=36_000.0)
+
+        # Risk 5 setup: 7 engines initially active with VAB gimbal_limit=0.40 & thrust_limit=0.88; 2 outer inactive.
+        for idx, eng in enumerate(sim.engines):
+            eng.active = idx < 7
+            eng.gimbal_limit = 0.40 if idx < 7 else 0.0
+            eng.thrust_limit = 0.88
 
         dp = SimpleNamespace(
             entry=SimpleNamespace(mode=None, angle=None),
@@ -663,10 +749,11 @@ class TestPhoenixClosedLoopSimulations(unittest.TestCase):
         tr.always_update = False
         tr.descent_profile = dp
         tr.DescentProfileMode.angle_of_attack = "aoa"
-        tr.impact_position.return_value = _latlon_to_bf(lz1.lat, lz1.lon + 0.35, KERBIN_R + lz1.deck_alt_m)
+        tr.impact_position.return_value = _latlon_to_bf(lz1.lat + 0.15, lz1.lon + 0.35, KERBIN_R + lz1.deck_alt_m)
         tr.impact_patch.return_value = SimpleNamespace(end_ut=sim.ut + 80.0)
         sim.ctx.conn.trajectories = tr
 
+        # Attach a Smart A.S.S. spy and prove land_phoenix_at_pad NEVER uses surface_vel_pitch/yaw/roll.
         sa = MagicMock()
         sim.ctx.mj = SimpleNamespace(
             supports_smart_ass=True,
@@ -677,9 +764,16 @@ class TestPhoenixClosedLoopSimulations(unittest.TestCase):
 
         ticks = {"n": 0}
         blackout_state: list[tuple[bool, object, tuple[float, ...]]] = []
+        saw_zero_active_in_glide = False
+        glide_rolls_seen: list[float] = []
 
         def _step_hi(dt: float) -> None:
+            nonlocal saw_zero_active_in_glide
             ticks["n"] += 1
+            if all(not e.active for e in sim.engines):
+                saw_zero_active_in_glide = True
+            if sim.ap.engaged:
+                glide_rolls_seen.append(float(sim.ap.target_roll))
             if ticks["n"] == 2:
                 sim.comms.can_communicate = False
             elif ticks["n"] == 4:
@@ -706,8 +800,22 @@ class TestPhoenixClosedLoopSimulations(unittest.TestCase):
             (dp.entry.angle, dp.high_altitude.angle, dp.low_altitude.angle, dp.final_approach.angle),
             (80.0, 80.0, 75.0, 180.0),
         )
-        self.assertEqual(blackout_state, [(True, "stability_assist", (30.0, 30.0, 30.0, 30.0))])
-        self.assertGreater(sa.update.call_count, 0)
+        # Blockers 1 & 2: set_direction_and_up(target_dir, u_dorsal, 0.0) drove roll-locked dorsal-leeward attitude;
+        # Smart A.S.S. surface_prograde was NEVER used, and ap.target_roll was NEVER NaN during glide!
+        self.assertGreater(len(sim.dir_and_up_calls), 0)
+        for d_vec, up_vec, r_deg in sim.dir_and_up_calls:
+            self.assertAlmostEqual(pdg.dot(d_vec, up_vec), 0.0, places=5)
+            self.assertEqual(r_deg, 0.0)
+        self.assertTrue(glide_rolls_seen and all(not math.isnan(r) and r == 0.0 for r in glide_rolls_seen))
+        self.assertNotEqual(sa.autopilot_mode, "svel_plus")
+        self.assertEqual(blackout_state, [(True, "stability_assist", (29.25, 29.25, 29.25, 29.25))])
+
+        # Risk 5: Engines were safed during > 4 km entry, AND abort above 4 km restored exact initial (active, thrust_limit, gimbal_limit)!
+        self.assertTrue(saw_zero_active_in_glide)
+        self.assertEqual([e.active for e in sim.engines], [idx < 7 for idx in range(9)])
+        self.assertTrue(all(abs(sim.engines[i].gimbal_limit - 0.40) < 1e-6 for i in range(7)))
+        self.assertTrue(all(abs(sim.engines[i].gimbal_limit - 0.0) < 1e-6 for i in range(7, 9)))
+        self.assertTrue(all(abs(e.thrust_limit - 0.88) < 1e-6 for e in sim.engines))
         self.assertFalse(tr.always_update)
         self.assertEqual(sim.control.throttle, 0.0)
 

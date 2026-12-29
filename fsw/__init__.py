@@ -19,7 +19,9 @@ from .ascent import AscentConfig, launch_to_orbit, suborbital_hop
 from .bodies import BODIES, KSC_LANDING_ZONES, BodySpec, LandingPad, body_spec, safe_warp_altitude_km
 from .phoenix import (
     PHOENIX_DESCENT_ANGLES,
+    compute_belly_glide_attitude,
     compute_starship_flap_angles,
+    compute_starship_flap_fractions,
     configure_landing_engines,
     hop_phoenix_to_pad,
     land_phoenix_at_pad,
@@ -332,9 +334,11 @@ __all__ = [
     "clear_nodes",
     "collect_all_science",
     "compute_aero_offsets",
+    "compute_belly_glide_attitude",
     "compute_kerbin_phase_angle_rad",
     "compute_sm_sep_bias_deg",
     "compute_starship_flap_angles",
+    "compute_starship_flap_fractions",
     "configure_landing_engines",
     "connect",
     "countdown",
