@@ -1,15 +1,15 @@
 # OOPS Session Handoff
 
 ## Recent Sessions
+- **Artemis 4 Phoebe:** Berthed `Phoebe 4` on `Odysseus 1` (`missions/artemis_4_phoebe/report.md`); fixed `ALR-37` markers, maneuver node race, and removed drill check.
 - **Science & Payload Overhaul:** Added `ScienceCapable` + `phases.do_science()` (`copies=2`, pod/docked guards), boom stow fix, `status.py --containers/--telemetry`, `PHOEBE_4`.
 - **Odysseus 1 & Scatterer Fix:** Berthed `Odysseus 1` at Olympus on `Titan 2` with S2 recovery (`missions/artemis_4_odysseus/report.md`); silenced Scatterer godray spam.
 - **Helios 2 S1 Sortie:** Flew Kerbin science + Olympus lab upload (`missions/helios_2_s1/report.md`); all Stage 6 follow-ups completed and tested.
-- **Artemis 4 & Tooling:** Designed DRA 5.0 `Odysseus 1`, Mun 12-biome route & Olympus nuclear module (`missions/artemis_4/`); fixed drill check, Emancipator & `status.py` hook.
 
 ## Up Next
-- Finish `Artemis 4` assembly: deliver `Phoebe 4` to Olympus, board `Odysseus 1` crew, and fly the Mun 12-biome tour (`missions/artemis_4/artemis_4_assembly_plan.md`).
-- Build dedicated `Mk3` crew SSTO ferry (`Helios 3`) for reusable runway-to-Olympus crew rotations.
+- Fly the `Artemis 4` Mun 12-biome tour with Jeb, Val, Bill, and Bob aboard `Odysseus 1` (`missions/artemis_4/artemis_4_assembly_plan.md`).
 - Build MC V7: resizable CapCom side pane with bundled fonts, Transfer Windows panel, and live 3D planet-scaling fix.
+- Trim main-session context overhead: compact `session_brief.py` and `oops-delegation`, export `/mnt/c` snapshots to `scratch`, and guard code greps in hooks.
 - Add optional lab-full warp pause to `fsw/warp.py` so long interplanetary coasts stop near `500` stored science for transmission.
 - Fly `Explore Kerbol` probe then crewed corona dives (`< 99,000 km` Sun altitude) using a shared nuclear bus on `Titan 2` with a swappable return pod.
 - Fly `Ares 5` Duna rover + coaxial drone mission to complete the `Land a rover on Duna` contract.
