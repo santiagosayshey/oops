@@ -14,32 +14,42 @@ Gated 4-phase workflow for native KSP `.mu` part packs (`GameData/OOPS_Parts/`) 
 
 ---
 
+## Conversation Rules (Every Phase)
+
+- **Describe things like a normal person, not a blueprint (`AGENTS.md` orange-tail rule):** Talk in simple, obvious visual strokes — overall shape, main colors, and how it attaches. Save exact dimensions, mechanical internals, and shader specifics for `spec.md`, `ground_truth.md`, and code.
+- **Keep simple parts simple:** Do not inflate a straightforward part with extra sub-pieces, invented surface details, or artificial "faces" just to fit a template.
+- **Stick to the few things that actually need a decision:** Only discuss the high-level choices that matter to the operator (for example: general shape, mount style, paint variants), and settle them one at a time if there are 3 or more.
+- **Show images instead of writing descriptions:** At review gates, point to the renders with a short plain note rather than narrating every detail on screen.
+
+---
+
 ## Non-Negotiable Gate Rules
 
 1. **Entry Discussion Before Every Phase:** Never start work in Phase `N` until the phase's entry discussion points are aligned with the operator.
 2. **Hard Per-Phase Operator Sign-Off (`Phase N -> STOP -> Explicit GO -> Phase N+1`):** Never create `scratch/<project>/phase{N+1}/`, write Phase `N+1` scripts, or launch Phase `N+1` agents without explicit operator sign-off on Phase `N`. Any critique or tweak means Phase `N` stays open — fix, re-verify with `Photo Analyst`, and re-present inside Phase `N` (never defer fixes to a later phase).
 3. **Zero Coloring in Phase 1 / Frozen Geometry in Phase 2:** Phase 1 renders use strictly neutral untextured clay (zero textures, zero color). Phase 2 freezes Phase 1 geometry and authors all materials, textures, and finish variants.
-4. **1 Dedicated Agent Per Face in Phase 1 — No Exceptions Ever:** Every face agreed in Phase 0 gets its own dedicated Gemini `self` agent writing only its own file (`src/face_<name>.py`) against `FACE_CONTRACT.md`.
-5. **Fix `Photo Analyst` Defects Before Asking for Sign-Off:** Never present a phase to the operator while `Photo Analyst` reports clipping, Z-fighting, bad seams, or broken geometry.
+4. **1 Dedicated Agent Per Agreed Component/Face in Phase 1:** Every distinct physical piece or face agreed in Phase 0 gets its own dedicated Gemini `self` agent writing only its own file (`src/part_<name>.py` or `src/face_<name>.py`) against `FACE_CONTRACT.md` — never invent artificial subdivisions for simple parts.
+5. **Fix `Photo Analyst` Defects Before Asking for Sign-Off (Phases 1–3):** Never present Phase 1, 2, or 3 Blender/export renders to the operator while `Photo Analyst` reports clipping, Z-fighting, bad seams, or broken geometry. Do **not** waste turns running `Photo Analyst` on Phase 0 Nano Banana concepts that the operator is reviewing directly.
 
 ---
 
 ## The 4-Phase Pipeline
 
 ### Phase 0 — Concept Design (Nano Banana Only — Zero Blender, Zero 3D Code)
-- **Entry Discussion:** What the part is and what hull/size it fits; which distinct faces/zones to concept separately; visual style and ReStock references for each face.
+- **Entry Discussion:** What the part is and what it mounts on; the distinct physical pieces/views to concept (only real components — e.g., connector, main body, texture variants); visual style and ReStock look.
 - **Work:**
   1. Pull live ReStock visual references into `scratch/<project>/phase0/ref/`.
-  2. Generate **1 Nano Banana concept per face** via `image-generator` — immediately `mv` (never `cp`) out of `.gemini/brain/` into `scratch/<project>/phase0/face_<name>.webp`.
-  3. Generate **1 Hero concept** combining all faces (`scratch/<project>/phase0/hero.webp`), plus finish variant preview if applicable.
-  4. Write compact `scratch/<project>/phase0/spec.md` locking the agreed face list, roles, and proportions.
-- **Exit Gate:** Operator explicitly approves every face concept and the combined hero concept.
+  2. **Dependency-ordered concepts, 1 focused subject per image, strictly 1 call at a time:** Generate and align independent base pieces first (mounting connectors and standalone part shapes) before anything that depends on them. Only once the base shapes are approved, generate dependent sheets in order: texture/color variants using the locked shapes, and finally the combined Hero view using all locked pieces. To eliminate cross-contamination, keep every image to one focused subject: split distinct shapes/parts/sides into separate images, and **when concepting texture or color variants, show them on ONE part only (never all parts in a family together)**. Run `image-generator` strictly **1 call at a time (never in parallel)** to minimize `503` capacity errors. Always spawn a **brand-new `image-generator` subagent** whenever regenerating a bad concept (never reuse an old poisoned thread). Transient `503` capacity errors will still happen — **just keep retrying automatically (do not stop to ask the operator)** until the image succeeds, then immediately convert/`mv` (never `cp`) out of `.gemini/brain/` into `scratch/<project>/phase0/<name>.webp` and hand it straight to the operator (skip `Photo Analyst` in Phase 0).
+  3. **Crop out anything unwanted before locking:** If a concept contains a good panel next to an unwanted view or inset, physically crop out the unwanted area with `/usr/bin/ffmpeg` before locking the image so Phase 1/2 agents are never tempted to copy it.
+  4. **Combined Hero concept last (`scratch/<project>/phase0/hero.webp`):** Generated only after all base shapes, connectors, and texture variants are approved, referencing those locked images directly.
+  5. Write compact `scratch/<project>/phase0/spec.md` locking the agreed components, roles, proportions, and an explicit **Take / Ignore** note for every locked Phase 0 image so Phase 1 and Phase 2 agents know exactly what to build and what minor AI quirks to ignore.
+- **Exit Gate:** Operator explicitly approves every concept and the combined hero view.
 
 ### Phase 1 — Kinematics & Pure Untextured 3D Geometry (Neutral Clay Only)
 - **Entry Discussion:** Exact meter dimensions and hull clearances; attach/symmetry and motion (axes, travel range, stowed vs deployed); which concept details are real 3D geometry vs left for Phase 2 textures.
 - **Work:**
   1. Build pure-Python `src/kinematics.py` + `src/test_kinematics.py` (`0` collisions, `0` coplanar overlaps, `>= 2 mm` clearances, verified Blender -> `io_object_mu` -> Unity attach/mirror/hinge axis proofs) and `src/FACE_CONTRACT.md` (exact shared seams, bounds, neutral clay shader). Run `test_kinematics.py` in `.venv/bin/python` until PASS.
-  2. Spawn **1 dedicated Gemini `self` agent per agreed face** (`src/face_<name>.py`) building final-grade untextured clay geometry against `FACE_CONTRACT.md` and `phase0/face_<name>.webp`.
+  2. Spawn **1 dedicated Gemini `self` agent per agreed component/face** (`src/part_<name>.py` or `src/face_<name>.py`) building final-grade untextured clay geometry against `FACE_CONTRACT.md` and `phase0/<name>.webp`.
   3. Assemble all faces onto the live KSP parent `.mu` in headless Blender `4.2.9 LTS` (`src/assemble_phase1.py`), render pure untextured clay orthographics + seam close-ups (`scratch/<project>/phase1/*.webp`) + animated ping-pong `.gif` (if animated).
   4. Run independent `Photo Analyst` QA on combined seams, clearances, and motion; fix only affected face files if defects appear.
 - **Exit Gate:** `test_kinematics.py` PASS + `Photo Analyst` PASS + operator explicitly approves 3D shape, mounting fit, and animation.
