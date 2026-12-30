@@ -39,7 +39,7 @@ All local fixes live in `GameData/OOPS_Patches/` so original mod files remain un
 | `MechJebUnlocked` | Unlocks all MechJeb2 modules from Career start | Manual / Local | Required for full FSW automation from Day 1 |
 
 <!-- BEGIN CKAN -->
-## 3. CKAN-Managed Mods (66 User-Selected)
+## 3. CKAN-Managed Mods (68 User-Selected)
 
 Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` (excluding `39` auto-installed dependencies and `10` DLC/texture/config sub-packs).
 
@@ -101,6 +101,7 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 | **ReStock** | `ReStock` | `1.5.1` | A community-built replacement for KSP's part models and textures. |
 | **ReStock+** | `ReStockPlus` | `1.5.1` | A carefully curated set of new parts that fill gaping holes in the stock lineup, adding for… |
 | **ReStock Extra - Rigid Legs** | `RestockRigidLegs` | `1.5.1` | A copy of the redone Restock legs with no suspension included |
+| **Kerbal Reusability Expansion** | `SpaceXLegs` | `2.9.3` | KRE - A collection of parts to make your rockets reusable. |
 | **Stockalike Station Parts Expansion Redux** | `StationPartsExpansionRedux` | `2.0.11` | A plethora of new station parts in several size classes. |
 
 ### Career, Gameplay & Life Support
@@ -136,6 +137,7 @@ Generated from `CKAN/registry.json` via `.venv/bin/python tools/export_mods.py` 
 | **KSC Enhanced** | `KSCEnhanced` | `2.0.0` | An enhancement of the stock KSC |
 | **Restock Waterfall Expansion** | `RestockWaterfallExpansion` | `3.1.0` | A customized version of Stock Waterfall Effects, Waterfall Restock, and Jet Sounds Continue… |
 | **Speed Unit Annex** | `SpeedUnitAnnex` | `1.6.1` | Add (annex) some new speed unit and helpful values to the navball's top line, depending fro… |
+| **System Heat - Nuclear Engine Configuration** | `SystemHeat-FissionEngines` | `0.9.1` | This System Heat config package changes nuclear thermal engines to use the System Heat back… |
 
 <details>
 <summary>Auto-installed dependencies (39) &amp; companion sub-packs (10)</summary>
