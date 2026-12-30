@@ -320,27 +320,53 @@ def _career_state_summary() -> str:
         return "### Career State (Auto-Derived) [STALE]\n- Career state unavailable."
 
 
-def build_brief(*, include_handoff: bool = True, full_handoff: bool = False) -> str:
+def build_brief(
+    *,
+    include_handoff: bool = True,
+    full_handoff: bool = False,
+    include_fsw: bool = False,
+) -> str:
     sections = [
         "# OOPS Deterministic Session Brief",
         _git_summary(),
         _career_state_summary(),
-        _parse_fsw_codemap(),
-        "### Cross-Cutting FSW Invariants\n" + "\n".join(f"- {item}" for item in _CROSS_CUTTING_INVARIANTS),
-        "### Canonical Gen-2 Reference Missions (ignore pre-refactor Gen-1 archive scripts like boreas_3.py / selene_5.py)\n"
-        + "\n".join(f"- `{path}` — {desc}" for path, desc in _CANONICAL_MISSIONS),
     ]
+    if include_fsw:
+        sections.extend([
+            _parse_fsw_codemap(),
+            "### Cross-Cutting FSW Invariants\n" + "\n".join(f"- {item}" for item in _CROSS_CUTTING_INVARIANTS),
+            "### Canonical Gen-2 Reference Missions (ignore pre-refactor Gen-1 archive scripts like boreas_3.py / selene_5.py)\n"
+            + "\n".join(f"- `{path}` — {desc}" for path, desc in _CANONICAL_MISSIONS),
+        ])
+    else:
+        sections.append(
+            "FSW API codemap & canonical references omitted at startup — "
+            "run .venv/bin/python tools/session_brief.py --fsw when authoring missions or flight software."
+        )
     if include_handoff:
         sections.append(_handoff_excerpt(full=full_handoff))
     return "\n\n".join(sections) + "\n"
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Emit deterministic AST-derived FSW + workspace session brief.")
+    parser = argparse.ArgumentParser(
+        description="Emit deterministic workspace + career session brief (use --fsw for AST FSW codemap)."
+    )
+    parser.add_argument(
+        "--fsw",
+        action="store_true",
+        help="Include AST-derived FSW API codemap, invariants, and canonical Gen-2 missions.",
+    )
     parser.add_argument("--no-handoff", action="store_true", help="Omit HANDOFF.md sections.")
     parser.add_argument("--full-handoff", action="store_true", help="Include full HANDOFF.md verbatim.")
     args = parser.parse_args()
-    sys.stdout.write(build_brief(include_handoff=not args.no_handoff, full_handoff=args.full_handoff))
+    sys.stdout.write(
+        build_brief(
+            include_handoff=not args.no_handoff,
+            full_handoff=args.full_handoff,
+            include_fsw=args.fsw,
+        )
+    )
     return 0
 
 
