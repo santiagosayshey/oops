@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SessionStart hook: deterministically inject git state, live career state, and HANDOFF."""
+"""SessionStart hook: deterministically inject FSW API codemap, Gen-2 references, git state, and HANDOFF."""
 
 from __future__ import annotations
 
@@ -27,10 +27,10 @@ def main() -> None:
 
     system_msg = (
         "Deterministic OOPS session brief loaded automatically via SessionStart hook. "
-        "Treat this workspace state, live career state, and HANDOFF.md as authoritative; "
-        "run `.venv/bin/python tools/session_brief.py --fsw` when writing missions or flight software, "
-        "read full fsw/*.py modules only when editing them or debugging flight logs, "
-        "load oops-delegation before starting any mission, and load ksp-reference when designing rockets or checking LV limits.\n\n"
+        "Treat these AST-derived FSW signatures, invariants, canonical Gen-2 mission references, "
+        "and workspace state as authoritative; read full fsw/*.py modules only when editing them "
+        "or debugging flight logs, load oops-delegation before starting any mission, "
+        "and load ksp-reference when designing rockets or checking LV limits.\n\n"
         + brief
     )
 
@@ -41,8 +41,8 @@ def main() -> None:
                     "systemMessage": system_msg,
                     "metadata": {
                         "user_markdown": (
-                            "**[OOPS Session Brief]** Loaded git state, live career state, and `HANDOFF.md` "
-                            "(run `tools/session_brief.py --fsw` for the FSW API codemap)."
+                            "**[OOPS Session Brief]** Loaded deterministic FSW API codemap, "
+                            "Gen-2 references, git state, and `HANDOFF.md`."
                         )
                     },
                 }
