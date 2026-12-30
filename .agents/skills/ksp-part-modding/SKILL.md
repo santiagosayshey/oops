@@ -3,10 +3,10 @@ name: ksp-part-modding
 description: >-
   Phased multi-model pipeline for designing, modeling, shading, baking, and
   exporting ReStock-calibrated bespoke KSP .mu part mods (Gemini Orchestrator +
-  Nano Banana concepts + live-monitored headless claude-opus-5-6 via
-  tools/claude_worker.py + independent Gemini Photo Analyst & Craft Studio QA).
-  Load whenever creating custom KSP parts, parametric multi-size hardware
-  families, or Blender-to-KSP visual look-dev and texture bakes.
+  Nano Banana concepts + Gemini self / headless Blender 4.2.9 LTS builders +
+  independent Gemini Photo Analyst & Craft Studio QA). Load whenever creating
+  custom KSP parts, parametric multi-size hardware families, or Blender-to-KSP
+  visual look-dev and texture bakes.
 ---
 
 # OOPS Custom KSP Part Mod Pipeline (ReStock-First Multi-Model)
@@ -19,11 +19,20 @@ Standard gated workflow for building native KSP `.mu` part packs (`GameData/OOPS
 
 | Role | Agent / Tool | Responsibility |
 |---|---|---|
-| **Orchestrator & Release Gate** | **Gemini Main** | Scope, Phase 0 spec & `B9PartSwitch` consolidation plan, ReStock reference extraction, launching/monitoring `tools/claude_worker.py`, independent QA gates, live `GameData/OOPS_Parts/` install (ONLY after QA passes), Craft Studio `/studio` sign-off, and git commits |
+| **Orchestrator & Release Gate** | **Gemini Main** | Scope, Phase 0 spec & `B9PartSwitch` consolidation plan, ReStock reference extraction, running headless Blender `4.2.9 LTS` / delegating builder subagents, enforcing hard per-phase operator sign-off gates, live `GameData/OOPS_Parts/` install (ONLY after QA passes), Craft Studio `/studio` sign-off, and git commits |
 | **Concept Artist** | `image-generator` (**Nano Banana**) | Phase 0 orthographic + 3/4 hero concept sheets — **immediately `mv` (never `cp`) out of `.gemini/brain/` into `scratch/<project>/phase0/*.webp`** |
-| **3D Geometry, Look-Dev & Export Builder** | **`claude-opus-5-6`** via `tools/claude_worker.py` (`CLAUDE.md` auto-loaded) | Phases 1–4 pure-Python `kinematics.py` + `test_kinematics.py` and Blender `4.2.9 LTS` builders in `scratch/<project>/src/`, ReStock-calibrated Cycles PBR approval renders written directly to `scratch/<project>/phase{1,2,3,4}/*.webp` (plus ping-pong `.gif`), `.blend`/bakes/staged `export/` in `scratch/<project>/build/`, and offline C# plugin compiles (`build.sh` without `--deploy`) |
-| **Independent Visual Auditor** | `research` (**Photo Analyst**, per `photo-analyst` skill) | Unbiased visual review of Phase 1 blockout/GIFs, Phase 2 side-by-side ReStock parity sheets, and Phase 3 **exported `.mu` round-trip renders** (never rely solely on the builder's self-review) |
+| **3D Geometry, Look-Dev & Export Builder** | **Gemini `self` subagent** *(default; or `tools/claude_worker.py` only when an active Claude subscription is available)* | Phases 1–4 pure-Python `kinematics.py` + `test_kinematics.py` and Blender `4.2.9 LTS` builders in `scratch/<project>/src/`, ReStock-calibrated Cycles PBR approval renders written directly to `scratch/<project>/phase{1,2,3,4}/*.webp` (plus ping-pong `.gif`), `.blend`/bakes/staged `export/` in `scratch/<project>/build/`, and offline C# plugin compiles (`build.sh` without `--deploy`). *(When using Gemini `self` subagents, write/test pure-Python scripts sandboxed in the subagent and invoke `/home/schau/.local/bin/blender` directly from Main to avoid 60s subagent sandbox prompts.)* |
+| **Independent Visual Auditor** | `research` (**Photo Analyst**, per `photo-analyst` skill) | Unbiased visual review of Phase 0 concepts/skeleton, Phase 1 blockout/GIFs, Phase 2 side-by-side ReStock parity sheets, and Phase 3 **exported `.mu` round-trip renders** (never rely solely on the builder's self-review) |
 | **Deterministic Gatekeepers** | `test_kinematics.py`, `tools/mu_parser.py`, `tools/studio_server.py`, `tools/parts.py`, `tools/lint.py` | Math/clearance/axis proofs (`0` collisions, `0` coplanar overlaps), binary `.mu` structure & shader checks (`0` errors), Craft Studio 3D mesh checks, catalog rebuild, and `0/0` lint |
+
+---
+
+## Hard Per-Phase Operator Sign-Off Gate (STOP Between Every Phase — Zero Exceptions)
+
+1. **Explicit Approval Required Before Advancing (`Phase N -> STOP -> Explicit GO -> Phase N+1`):** Never create `scratch/<project>/phase{N+1}/`, write Phase `N+1` scripts, or launch a Phase `N+1` builder until the operator replies with an explicit, unambiguous sign-off on Phase `N` (e.g., *"Phase 0 approved, move to Phase 1"*). Silence, partial praise mixed with changes, or answering an unrelated question is **NOT** approval to advance.
+2. **Critique or Design Tweaks = Stay in Current Phase (NEVER Advance on Feedback):** Any operator critique, size/shape tweak, connector change, or skin complaint on Phase `N` means **Phase `N` FAILED its exit gate**. Stay strictly inside Phase `N` (`scratch/<project>/phaseN/`), iterate Phase `N`'s deliverables until every critique item is resolved, re-verify with `Photo Analyst`, re-present Phase `N`, and wait for explicit Phase `N` approval — **never** defer Phase `N` fixes into Phase `N+1` (*"we'll fix that in Phase 2"* is strictly forbidden).
+3. **No Vibes into Phase 1 (`skeleton_views.webp` Mandatory in Phase 0):** Phase 0 is never complete from Nano Banana concepts alone. Before Phase 0 can close, it must deliver and pass operator sign-off on **both** the meter-accurate orthographic 3D volume & connector skeleton (`src/skeleton.py` + `test_skeleton.py` + `phase0/skeleton_views.webp` mounted on the live KSP parent `.mu`) **and** the skeleton-anchored concept sheets + `spec.md`, so Phase 1 builds against concrete coordinates rather than vibes.
+4. **Fix `Photo Analyst` Defects Before Asking for Phase Sign-Off:** If `Photo Analyst` flags Z-fighting, clipping, wrong faces, or broken geometry in Phase `N`, fix and re-render inside Phase `N` *before* asking the operator to sign off Phase `N`.
 
 ---
 
