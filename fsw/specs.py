@@ -929,6 +929,32 @@ HELIOS_2 = StageSpec(
     spaceplane=SpaceplaneCapable(fleet_class_name="Helios2", heavy_mass_t=160.0),
 )
 
+PHOENIX_LIGHT = StageSpec(
+    name="Phoenix Light",
+    control_part="restock-drone-core-375-1",
+    engine_part="SSME",
+    engine_parent="EnginePlate3",
+    marker_parts=("oops-pf-375-fwd", "oops-pf-375-aft", "SSME"),
+    fairing_part="fairingSize3",
+    wet_mass_t=292.586,
+    dry_mass_t=55.586,
+    launch=LaunchCapable(
+        max_payload_t=30.0,
+        min_payload_t=0.0,
+        max_s1_vac_dv_ms=5500.0,
+        min_lko_dv_ms=3650.0,
+        fairing_alt_km=55.0,
+        hold_down_s=2,
+    ),
+    recoverable=RecoverableCapable(
+        pe_km=32.0,
+        target_lon_deg=-74.706,
+        leg_part="KRE-FalconLegMk2-M",
+        deploy_legs=True,
+    ),
+    is_ssto=True,
+)
+
 CANONICAL_STAGES: tuple[StageSpec, ...] = (
     HYPERION_1_S1,
     HYPERION_1_S2,
@@ -951,6 +977,7 @@ CANONICAL_STAGES: tuple[StageSpec, ...] = (
     OLYMPUS_CRV6,
     HELIOS_1,
     HELIOS_2,
+    PHOENIX_LIGHT,
 )
 
 

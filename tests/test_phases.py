@@ -267,7 +267,7 @@ class TestSpecs(unittest.TestCase):
             "mod = importlib.util.module_from_spec(spec)\n"
             "sys.modules['fsw_specs_isolated'] = mod\n"
             "spec.loader.exec_module(mod)\n"
-            "assert len(mod.CANONICAL_STAGES) == 21\n"
+            "assert len(mod.CANONICAL_STAGES) == 22\n"
             "assert 'cryoengine-vesuvius-1' in mod.fleet_part_literals()\n"
             "assert 'oops-mk3-lander' in mod.fleet_part_literals()\n"
             "assert 'ntr-gc-25-2' in mod.fleet_part_literals()\n"

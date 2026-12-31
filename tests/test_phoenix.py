@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
-from fsw import bodies, pdg, phoenix
+from fsw import bodies, pdg, phoenix, specs
 from fsw.craft import Craft
 from fsw.outcomes import Failed, Ok, Tipped
 
@@ -331,6 +331,152 @@ class TestPhoenixHardwareAndPureControlLaws(unittest.TestCase):
             (aero_fl.deploy_angle, aero_fr.deploy_angle, aero_al.deploy_angle, aero_ar.deploy_angle),
             (85.0, 85.0, 0.0, 0.0),
         )
+
+    def test_prefab_mod_config_uses_mirror_deploy_does_not_double_invert_starboard(self) -> None:
+        # Realistic kRPC 0.8.0 PF-37F/PF-37A mock: ModuleControlSurface hides live mirrorDeploy,
+        # mod.config returns the prefab .cfg (usesMirrorDeploy = true, mirrorDeploy = false) on BOTH sides,
+        # and Z-symmetric blades have z_mid == 0.0. Both Port and Starboard must resolve leeward_sign == +1.0!
+        prefab_cfg = "MODULE\n{\n\tname = ModuleControlSurface\n\tusesMirrorDeploy = true\n\tmirrorDeploy = false\n}"
+
+        def _mk_pf(name: str, x: float, y: float, q: tuple[float, float, float, float]) -> SimpleNamespace:
+            mod = SimpleNamespace(name="ModuleControlSurface", field_list=[], fields={}, config=prefab_cfg)
+            return SimpleNamespace(
+                part=SimpleNamespace(
+                    name=name,
+                    modules=[mod],
+                    position=lambda _rf=None, px=x, py=y: (px, py, 0.0),
+                    rotation=lambda _rf=None, qt=q: qt,
+                    bounding_box=lambda _rf=None: ((-1.0, -1.0, -0.05), (1.0, 1.0, +0.05)),  # z_mid = 0.0
+                ),
+                deployed=False,
+                deploy_angle=0.0,
+                max_deploy_angle=70.0,
+                min_deploy_angle=-70.0,
+                inverted=False,
+                pitch_enabled=True,
+                roll_enabled=True,
+                yaw_enabled=True,
+                authority_limiter=100.0,
+            )
+
+        fwd_l = _mk_pf("oops-pf-375-fwd", -1.87, +10.0, (0.0, 0.0, 0.0, -1.0))  # Port: zp_z = +1
+        fwd_r = _mk_pf("oops-pf-375-fwd", +1.87, +10.0, (0.0, 1.0, 0.0, 0.0))   # Starboard: RotY(180), zp_z = -1
+        aft_l = _mk_pf("oops-pf-375-aft", -1.87, -12.0, (0.0, 0.0, 0.0, -1.0))  # Port: zp_z = +1
+        aft_r = _mk_pf("oops-pf-375-aft", +1.87, -12.0, (0.0, 1.0, 0.0, 0.0))   # Starboard: RotY(180), zp_z = -1
+
+        vessel = SimpleNamespace(
+            reference_frame="vref",
+            parts=SimpleNamespace(
+                all=[fwd_l.part, fwd_r.part, aft_l.part, aft_r.part],
+                engines=[],
+                control_surfaces=[fwd_l, fwd_r, aft_l, aft_r],
+                launch_clamps=[],
+            ),
+        )
+        hw = phoenix.scan_phoenix_hardware(vessel)
+        for slot in hw.flank_flaps:
+            self.assertEqual(len(slot), 1)
+            self.assertEqual(slot[0].leeward_sign, 1.0)
+
+        phoenix._drive_starship_flaps(hw, (0.45, 0.45, 0.45, 0.45))
+        self.assertEqual(
+            (fwd_l.deploy_angle, fwd_r.deploy_angle, aft_l.deploy_angle, aft_r.deploy_angle),
+            (31.5, 31.5, 31.5, 31.5),
+        )
+
+        # Also verify non-oops-pf part declaring usesMirrorDeploy = true in prefab mod.config resolves +1.0 on both sides.
+        gen_l = _mk_pf("custom-mirrored-flap", -1.87, +10.0, (0.0, 0.0, 0.0, 1.0))
+        gen_r = _mk_pf("custom-mirrored-flap", +1.87, +10.0, (0.0, 1.0, 0.0, 0.0))
+        hw_gen = phoenix.scan_phoenix_hardware(
+            SimpleNamespace(
+                reference_frame="vref",
+                parts=SimpleNamespace(
+                    all=[gen_l.part, gen_r.part],
+                    engines=[],
+                    control_surfaces=[gen_l, gen_r],
+                    launch_clamps=[],
+                ),
+            )
+        )
+        self.assertEqual(hw_gen.flank_flaps[0][0].leeward_sign, 1.0)
+        self.assertEqual(hw_gen.flank_flaps[1][0].leeward_sign, 1.0)
+
+    def test_drive_starship_flaps_restores_authority_limiter_after_retract(self) -> None:
+        flaps = [
+            SimpleNamespace(
+                part=SimpleNamespace(
+                    name=name,
+                    modules=[],
+                    position=lambda _rf=None, px=x, py=y: (px, py, 0.0),
+                    rotation=lambda _rf=None, qt=q: qt,
+                ),
+                deployed=False,
+                deploy_angle=0.0,
+                max_deploy_angle=70.0,
+                min_deploy_angle=-70.0,
+                inverted=False,
+                pitch_enabled=True,
+                roll_enabled=True,
+                yaw_enabled=True,
+                authority_limiter=100.0,
+            )
+            for name, x, y, q in (
+                ("oops-pf-375-fwd", -1.87, +10.0, (0.0, 0.0, 0.0, -1.0)),
+                ("oops-pf-375-fwd", +1.87, +10.0, (0.0, 1.0, 0.0, 0.0)),
+                ("oops-pf-375-aft", -1.87, -12.0, (0.0, 0.0, 0.0, -1.0)),
+                ("oops-pf-375-aft", +1.87, -12.0, (0.0, 1.0, 0.0, 0.0)),
+            )
+        ]
+        hw = phoenix.scan_phoenix_hardware(
+            SimpleNamespace(
+                reference_frame="vref",
+                parts=SimpleNamespace(
+                    all=[f.part for f in flaps],
+                    engines=[],
+                    control_surfaces=flaps,
+                    launch_clamps=[],
+                ),
+            )
+        )
+
+        # Pre-entry retract zeroes authority_limiter; driving flaps for glide/flip MUST restore 100.0 on all 4!
+        phoenix._retract_starship_flaps(hw)
+        for cs in flaps:
+            self.assertEqual(cs.authority_limiter, 0.0)
+            self.assertFalse(cs.deployed)
+
+        phoenix._drive_starship_flaps(hw, (0.45, 0.45, 0.45, 0.45))
+        for cs in flaps:
+            self.assertEqual(cs.authority_limiter, 100.0)
+            self.assertTrue(cs.deployed)
+            self.assertAlmostEqual(cs.deploy_angle, 31.5)
+
+    def test_phoenix_light_canonical_spec_matches_frozen_craft(self) -> None:
+        self.assertIn(specs.PHOENIX_LIGHT, specs.CANONICAL_STAGES)
+        self.assertTrue(specs.PHOENIX_LIGHT.is_ssto)
+        self.assertIsNone(specs.PHOENIX_LIGHT.spaceplane)
+        self.assertEqual(specs.PHOENIX_LIGHT.control_part, "restock-drone-core-375-1")
+        self.assertEqual(specs.PHOENIX_LIGHT.engine_part, "SSME")
+        self.assertEqual(specs.PHOENIX_LIGHT.engine_parent, "EnginePlate3")
+        self.assertEqual(specs.PHOENIX_LIGHT.identity_parts(), ("oops-pf-375-fwd", "oops-pf-375-aft", "SSME"))
+        assert specs.PHOENIX_LIGHT.launch is not None
+        self.assertEqual(specs.PHOENIX_LIGHT.launch.max_payload_t, 30.0)
+        self.assertEqual(specs.PHOENIX_LIGHT.launch.max_s1_vac_dv_ms, 5500.0)
+        self.assertEqual(specs.PHOENIX_LIGHT.launch.min_lko_dv_ms, 3650.0)
+        self.assertEqual(specs.PHOENIX_LIGHT.launch.hold_down_s, 2)
+        assert specs.PHOENIX_LIGHT.recoverable is not None
+        self.assertEqual(specs.PHOENIX_LIGHT.recoverable.leg_part, "KRE-FalconLegMk2-M")
+        self.assertTrue(specs.PHOENIX_LIGHT.recoverable.deploy_legs)
+        # Zero identity marker collision with any other canonical stage.
+        pl_markers = set(specs.PHOENIX_LIGHT.identity_parts())
+        for other in specs.CANONICAL_STAGES:
+            if other is specs.PHOENIX_LIGHT:
+                continue
+            self.assertEqual(
+                pl_markers & set(other.identity_parts()),
+                set(),
+                msg=f"Marker collision between PHOENIX_LIGHT and {other.name}",
+            )
 
     def test_belly_glide_guidance_aoa_bank_airbrakes_and_3d_direction(self) -> None:
         # Equator at 0E (+X=Up, +Y=North, +Z=East), descending Eastward (v_up=-250, v_east=+450).

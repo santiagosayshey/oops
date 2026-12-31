@@ -280,6 +280,7 @@ class _FlapHandle:
     zp_z: float = 1.0
     z_mid: float | None = None
     explicit_mirror: bool | None = None
+    uses_mirror_deploy: bool = False
 
 
 def _parse_bool_flag(val) -> bool | None:
@@ -328,14 +329,30 @@ def _read_mirror_deploy(cs, part) -> bool | None:
                 if str(k).lower().replace("_", "").replace(" ", "") == "mirrordeploy":
                     if (b := _parse_bool_flag(v)) is not None:
                         return b
+        # Never parse mirrorDeploy from mod.config: kRPC returns the prefab .cfg (mirrorDeploy=false),
+        # not live per-instance VAB mirror state.
+    return None
+
+
+def _uses_mirror_deploy(part) -> bool:
+    if part is None:
+        return False
+    if str(getattr(part, "name", "") or "").lower().startswith("oops-pf-"):
+        return True
+    for mod in getattr(part, "modules", ()) or ():
+        mname = str(getattr(mod, "name", "") or "").lower()
+        if "controlsurface" not in mname and "aerosurface" not in mname and "flap" not in mname:
+            continue
+        for attr in ("uses_mirror_deploy", "usesMirrorDeploy"):
+            if _parse_bool_flag(getattr(mod, attr, None)) is True:
+                return True
         cfg = str(getattr(mod, "config", "") or "")
         for line in cfg.splitlines():
             if "=" in line:
                 k, v = line.split("=", 1)
-                if k.strip().lower().replace("_", "") == "mirrordeploy":
-                    if (b := _parse_bool_flag(v)) is not None:
-                        return b
-    return None
+                if k.strip().lower().replace("_", "") == "usesmirrordeploy" and _parse_bool_flag(v) is True:
+                    return True
+    return False
 
 
 def _part_bbox_z_mid(part, vessel_ref) -> float | None:
@@ -391,6 +408,7 @@ def _resolve_flap_handle(cs, part, vessel_ref) -> _FlapHandle:
         zp_z=zp_z,
         z_mid=_part_bbox_z_mid(part, vessel_ref),
         explicit_mirror=explicit_mirror,
+        uses_mirror_deploy=_uses_mirror_deploy(part),
     )
 
 
@@ -455,20 +473,29 @@ def scan_phoenix_hardware(vessel) -> PhoenixHardware:
             slot_a = 0 if is_fwd else 2
             is_left = (px < 0.0) if abs(px) > 0.05 else (True if ("-l" in low or low.endswith("_l")) else (False if ("-r" in low or low.endswith("_r")) else len(hw.flank_flaps[slot_a]) <= len(hw.flank_flaps[slot_a + 1])))
             hw.flank_flaps[slot_a + (0 if is_left else 1)].append(handle)
-        # Fallback Unity Scale(1,1,-1) + RotY(180) detection when ModuleControlSurface hides mirrorDeploy:
-        # if Port and Starboard have opposite zp_z (RotY 180) yet asymmetric bbox Z-centroids sit on the SAME Z_v side,
-        # the mirrored twin's mesh scale is reflected in Z -> flip its leeward_sign to cancel double-inversion.
+        # Fallback Unity Scale(1,1,-1) + RotY(180) detection when ModuleControlSurface hides live mirrorDeploy:
+        # if Port and Starboard have opposite zp_z (RotY 180) and either the part declares usesMirrorDeploy = true
+        # (e.g. oops-pf-*) or asymmetric bbox Z-centroids sit on the SAME Z_v side, the RotY(180) twin (zp_z < 0)
+        # is VAB-Mirror-inverted -> flip its leeward_sign to cancel double-inversion.
         for slot_a in (0, 2):
             if len(hw.flank_flaps[slot_a]) == 1 and len(hw.flank_flaps[slot_a + 1]) == 1:
                 hl, hr = hw.flank_flaps[slot_a][0], hw.flank_flaps[slot_a + 1][0]
                 if not hl.unidirectional and not hr.unidirectional and hl.zp_z * hr.zp_z < -0.5:
-                    if hl.z_mid is not None and hr.z_mid is not None and abs(hl.z_mid) > 0.04 and abs(hr.z_mid) > 0.04 and hl.z_mid * hr.z_mid > 0.0:
+                    uses_mir = hl.uses_mirror_deploy or hr.uses_mirror_deploy
+                    same_z_side = (
+                        hl.z_mid is not None
+                        and hr.z_mid is not None
+                        and abs(hl.z_mid) > 0.04
+                        and abs(hr.z_mid) > 0.04
+                        and hl.z_mid * hr.z_mid > 0.0
+                    )
+                    if uses_mir or same_z_side:
                         if hr.explicit_mirror is None and hr.zp_z < 0.0:
                             inv_r = -1.0 if bool(getattr(hr.cs, "inverted", False)) else 1.0
-                            hw.flank_flaps[slot_a + 1][0] = _FlapHandle(cs=hr.cs, max_angle_deg=hr.max_angle_deg, min_angle_deg=hr.min_angle_deg, leeward_sign=(1.0 if (-inv_r * hr.zp_z) >= 0.0 else -1.0), unidirectional=False, zp_z=hr.zp_z, z_mid=hr.z_mid, explicit_mirror=True)
+                            hw.flank_flaps[slot_a + 1][0] = _FlapHandle(cs=hr.cs, max_angle_deg=hr.max_angle_deg, min_angle_deg=hr.min_angle_deg, leeward_sign=(1.0 if (-inv_r * hr.zp_z) >= 0.0 else -1.0), unidirectional=False, zp_z=hr.zp_z, z_mid=hr.z_mid, explicit_mirror=True, uses_mirror_deploy=hr.uses_mirror_deploy)
                         elif hl.explicit_mirror is None and hl.zp_z < 0.0:
                             inv_l = -1.0 if bool(getattr(hl.cs, "inverted", False)) else 1.0
-                            hw.flank_flaps[slot_a][0] = _FlapHandle(cs=hl.cs, max_angle_deg=hl.max_angle_deg, min_angle_deg=hl.min_angle_deg, leeward_sign=(1.0 if (-inv_l * hl.zp_z) >= 0.0 else -1.0), unidirectional=False, zp_z=hl.zp_z, z_mid=hl.z_mid, explicit_mirror=True)
+                            hw.flank_flaps[slot_a][0] = _FlapHandle(cs=hl.cs, max_angle_deg=hl.max_angle_deg, min_angle_deg=hl.min_angle_deg, leeward_sign=(1.0 if (-inv_l * hl.zp_z) >= 0.0 else -1.0), unidirectional=False, zp_z=hl.zp_z, z_mid=hl.z_mid, explicit_mirror=True, uses_mirror_deploy=hl.uses_mirror_deploy)
 
     hw.anchor_part = getattr(hw.engines[0], "part", None) if hw.engines else (all_parts[-1] if all_parts else None)
     for cand in (getattr(parts_obj, "root", None), getattr(hw.airbrakes[0], "part", None) if hw.airbrakes else None, getattr(non_ab[0][0].cs, "part", None) if non_ab else None, hw.anchor_part):
@@ -499,6 +526,8 @@ def _drive_starship_flaps(hw: PhoenixHardware, fractions: tuple[float, float, fl
             if prev is not None and prev[0] is True and abs(prev[1] - ang) < 0.25:
                 continue
             if prev is None or prev[0] is not True:
+                if hasattr(cs, "authority_limiter"):
+                    _safe_set(cs, "authority_limiter", 100.0)
                 _safe_set(cs, "deployed", True)
             if hasattr(cs, "deploy_angle"):
                 _safe_set(cs, "deploy_angle", ang)
