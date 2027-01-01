@@ -25,3 +25,10 @@ mods/**/@thumbs/
 *.blend[0-9]*
 *.npy
 *.npz
+
+# Personal coding-agent dotfiles (managed outside the repo)
+AGENTS.md
+CLAUDE.md
+.agents/
+.claude/
+.notes/
